@@ -111,6 +111,32 @@ theorem ids_applyToList_other (now : Time) (u : Update) (l : List Item)
   | toolCall _ _ => simp [Update.isToolCall] at hu
   | notice => exact hx _ rfl
 
+theorem not_mem_not_found (t : Id) (f : Change) (l : List Item) :
+    t ∉ toolIdsList l → (mapToolList t f l).2 = false := go l
+where
+  goItem : ∀ it : Item, t ∉ toolIdsItem it → (mapToolItem t f it).2 = false
+    | .tool id st e ch => by
+      intro h
+      simp only [toolIdsItem, List.mem_cons, not_or] at h
+      unfold mapToolItem
+      split
+      · rename_i heq; exact absurd heq.symm h.1
+      · exact go ch h.2
+    | .user _ | .assistant _ | .thought _ | .notice | .error => fun _ => rfl
+  go : ∀ l : List Item, t ∉ toolIdsList l → (mapToolList t f l).2 = false
+    | [] => fun _ => rfl
+    | it :: rest => by
+      intro h
+      simp only [toolIdsList, List.mem_append, not_or] at h
+      simp [mapToolList, goItem it h.1, go rest h.2]
+
+/-- A call update for an id no call has adds one call, with that id, at the end. -/
+theorem ids_new_call (now : Time) (id : Id) (status : Option Status) (l : List Item)
+    (h : id ∉ toolIdsList l) :
+    toolIdsList (applyToList now (.toolCall id status) l) = toolIdsList l ++ [id] := by
+  simp only [applyToList, not_mem_not_found id (merge now status) l h, Bool.false_eq_true, ite_false]
+  simp [toolIdsList_append, ids_closeThoughts, newTool, toolIdsList, toolIdsItem]
+
 /-- A call update with no parent merges into the call with its id, wherever it is, or adds a
 call whose id is new. -/
 theorem nodup_toolCall (now : Time) (id : Id) (status : Option Status) (l : List Item)
@@ -125,61 +151,123 @@ theorem nodup_toolCall (now : Time) (id : Id) (status : Option Status) (l : List
     intro a ha heq
     exact hn (heq ▸ ha)
 
-/-- Calls nested under a parent call. -/
-def Event.isNestedCall : Event → Bool
-  | .update (some _) (.toolCall _ _) => true
-  | _ => false
+/-- Adding a call `x` to the children of every call `t`: other ids keep their counts, and `x`
+is added at most as many times as `t` occurs. -/
+theorem counts_nested (t x : Id) (f : Change)
+    (hf : ∀ st e ch, x ∉ toolIdsList ch → toolIdsList (f st e ch).2.2 = toolIdsList ch ++ [x])
+    (l : List Item) (hx : x ∉ toolIdsList l) :
+    (∀ a, a ≠ x → (toolIdsList (mapToolList t f l).1).count a = (toolIdsList l).count a) ∧
+    (toolIdsList (mapToolList t f l).1).count x ≤ (toolIdsList l).count t := go l hx
+where
+  goItem : ∀ it : Item, x ∉ toolIdsItem it →
+      (∀ a, a ≠ x → (toolIdsItem (mapToolItem t f it).1).count a = (toolIdsItem it).count a) ∧
+      (toolIdsItem (mapToolItem t f it).1).count x ≤ (toolIdsItem it).count t
+    | .tool id st e ch => by
+      intro h
+      simp only [toolIdsItem, List.mem_cons, not_or] at h
+      unfold mapToolItem
+      split
+      · rename_i heq
+        subst heq
+        simp only [toolIdsItem, hf st e ch h.2, List.count_cons, List.count_append, List.count_nil]
+        refine ⟨fun a ha => by simp [Ne.symm ha], ?_⟩
+        have : (toolIdsList ch).count x = 0 := List.count_eq_zero.mpr h.2
+        have hid : (id == x) = false := by simpa using fun e => h.1 e.symm
+        simp [this, hid]
+      · have := go ch h.2
+        simp only [toolIdsItem, List.count_cons]
+        refine ⟨fun a ha => by rw [this.1 a ha], ?_⟩
+        have hid : (id == x) = false := by simpa using fun e => h.1 e.symm
+        simp only [hid, Bool.false_eq_true, ite_false, Nat.add_zero]
+        exact Nat.le_trans this.2 (Nat.le_add_right _ _)
+    | .user _ | .assistant _ | .thought _ | .notice | .error => fun _ => by
+      simp [mapToolItem, toolIdsItem]
+  go : ∀ l : List Item, x ∉ toolIdsList l →
+      (∀ a, a ≠ x → (toolIdsList (mapToolList t f l).1).count a = (toolIdsList l).count a) ∧
+      (toolIdsList (mapToolList t f l).1).count x ≤ (toolIdsList l).count t
+    | [] => fun _ => by simp [mapToolList, toolIdsList]
+    | it :: rest => by
+      intro h
+      simp only [toolIdsList, List.mem_append, not_or] at h
+      have a := goItem it h.1
+      have b := go rest h.2
+      simp only [mapToolList, toolIdsList, List.count_append]
+      exact ⟨fun c hc => by rw [a.1 c hc, b.1 c hc], by have := a.2; have := b.2; omega⟩
 
-/-- **Holds.** Every page message except a call update nested under a parent keeps call ids
-(the React keys) unique across the whole tree. -/
+theorem nodup_applyNested_other (now : Time) (parent : Option Id) (u : Update) (l : List Item)
+    (hu : u.isToolCall = false) (h : (toolIdsList l).Nodup) :
+    (toolIdsList (applyNested now parent u l)).Nodup := by
+  cases parent with
+  | none => simp only [applyNested]; rw [ids_applyToList_other now u l hu]; exact h
+  | some p =>
+    simp only [applyNested]
+    split
+    · rw [ids_mapToolList _ _ (fun _ _ ch => ids_applyToList_other now u ch hu)]; exact h
+    · rw [ids_applyToList_other now u l hu]; exact h
+
+/-- **Holds.** Every page message keeps call ids (the React keys) unique across the whole tree,
+whatever order a subagent's calls and its parent's arrive in. -/
 theorem ids_stay_unique (now : Time) (items : List Item) (e : Event)
-    (h : (toolIdsList items).Nodup) (he : e.isNestedCall = false) :
-    (toolIdsList (step now items e)).Nodup := by
+    (h : (toolIdsList items).Nodup) : (toolIdsList (step now items e)).Nodup := by
   cases e with
   | update parent u =>
-    cases parent with
-    | none =>
-      simp only [step, applyItems]
-      cases hu : u.isToolCall
-      · rw [ids_applyToList_other now u items hu]; exact h
-      · cases u <;> simp [Update.isToolCall] at hu
-        exact nodup_toolCall now _ _ items h
-    | some p =>
-      cases hu : u.isToolCall
-      · simp only [step, applyItems]
-        split
-        · rw [ids_mapToolList _ _ (fun _ _ ch => ids_applyToList_other now u ch hu)]; exact h
-        · rw [ids_applyToList_other now u items hu]; exact h
-      · cases u <;> simp_all [Update.isToolCall, Event.isNestedCall]
+    simp only [step, applyItems]
+    cases u with
+    | toolCall id status =>
+      simp only
+      split
+      · rw [ids_mapToolList _ _ (fun _ _ _ => rfl)]; exact h
+      · rename_i hf
+        have hn := not_found id (merge now status) items (by simpa using hf)
+        cases parent with
+        | none => exact nodup_toolCall now id status items h
+        | some p =>
+          simp only [applyNested]
+          split
+          · have c := counts_nested p id (fun st e ch => (st, e, applyToList now (.toolCall id status) ch))
+              (fun _ _ ch hx => ids_new_call now id status ch hx) items hn
+            rw [List.nodup_iff_count] at h ⊢
+            intro a
+            by_cases ha : a = id
+            · subst ha; exact Nat.le_trans c.2 (h p)
+            · rw [c.1 a ha]; exact h a
+          · exact nodup_toolCall now id status items h
+    | _ => exact nodup_applyNested_other now parent _ items rfl h
   | userMessage =>
     simp [step, toolIdsList_append, ids_closeThoughts, toolIdsList, toolIdsItem, h]
-  | error => simp [step, toolIdsList_append, toolIdsList, toolIdsItem, h]
-  | turnEnded => simp [step, ids_settleList, ids_closeThoughts, h]
+  | error => simp [step, toolIdsList_append, ids_closeThoughts, toolIdsList, toolIdsItem, h]
+  | turnEnded => simp [step, ids_settleList, h]
 
-/-- **Broken.** A nested call goes into its parent's children without looking anywhere else. A
-subagent's call that arrives before its parent's is put at the top level; once the parent
-exists, the next update of that call adds a second card with the same id (a duplicate React key)
-inside the parent. A call whose parent id is its own id nests a copy of itself. -/
-theorem nested_call_duplicates_id :
-    toolIdsList (run [.update (some 7) (.toolCall 8 none), .update none (.toolCall 7 none),
-      .update (some 7) (.toolCall 8 (some .completed))]) = [8, 7, 8] := by decide
+/-- Regression checks: a subagent's call before its parent's, and a call that
+names itself as its parent, keep one card each. -/
+example : toolIdsList (run [.update (some 7) (.toolCall 8 none), .update none (.toolCall 7 none),
+    .update (some 7) (.toolCall 8 (some .completed))]) = [8, 7] := by decide
 
-theorem self_parent_duplicates_id :
-    toolIdsList (run [.update none (.toolCall 7 none), .update (some 7) (.toolCall 7 none)])
-      = [7, 7] := by decide
+example : toolIdsList (run [.update none (.toolCall 7 none), .update (some 7) (.toolCall 7 none)])
+    = [7] := by decide
 
 /-! ## Drawing permission prompts -/
 
 mutual
-/-- How many times a prompt for call `t` is drawn under the calls. `shows id` says whether the
-card of call `id` shows its children: in `ToolCall`, a card with children (and not an edit or a
-Bash call) shows them while it is open, which by default is while the call is active, and the
-user can toggle it. -/
-def drawnItem (shows : Id → Bool) (t : Id) : Item → Nat
-  | .tool id _ _ ch => (if id = t then 1 else 0) + (if shows id then drawnList shows t ch else 0)
+/-- The calls `loosePermissions` counts as drawn: each call, and the children of the calls
+whose cards show children (`showsChildren`: not an edit or a Bash call, with children). -/
+def knownItem (renders : Id → Bool) : Item → List Id
+  | .tool id _ _ ch => id :: (if renders id then knownList renders ch else [])
+  | _ => []
+
+def knownList (renders : Id → Bool) : List Item → List Id
+  | [] => []
+  | it :: rest => knownItem renders it ++ knownList renders rest
+end
+
+mutual
+/-- How many times a prompt for call `t` is drawn under the calls. `shows id ch` says whether
+the card of call `id` shows its children `ch` now. -/
+def drawnItem (shows : Id → List Item → Bool) (t : Id) : Item → Nat
+  | .tool id _ _ ch => (if id = t then 1 else 0) + (if shows id ch then drawnList shows t ch else 0)
   | _ => 0
 
-def drawnList (shows : Id → Bool) (t : Id) : List Item → Nat
+def drawnList (shows : Id → List Item → Bool) (t : Id) : List Item → Nat
   | [] => 0
   | it :: rest => drawnItem shows t it + drawnList shows t rest
 end
@@ -191,58 +279,79 @@ def Item.inZen : Item → Bool
 /-- `zenItems` -/
 def zenItems (items : List Item) : List Item := items.filter Item.inZen
 
-/-- How many times `Timeline` draws a pending prompt for call `t`. -/
-def promptDrawn (zen : Bool) (shows : Id → Bool) (items : List Item) (t : Id) : Nat :=
+/-- How many times `Timeline` draws a pending prompt for call `t`: under its call, and at the
+bottom when `loosePermissions` finds no drawn call with its id. -/
+def promptDrawn (zen : Bool) (renders : Id → Bool) (shows : Id → List Item → Bool)
+    (items : List Item) (t : Id) : Nat :=
   let shown := if zen then zenItems items else items
-  drawnList shows t shown + (if t ∈ toolIdsList shown then 0 else 1)
+  drawnList shows t shown + (if t ∈ knownList renders shown then 0 else 1)
 
-theorem zen_no_tools (items : List Item) : toolIdsList (zenItems items) = [] ∧
-    ∀ shows t, drawnList shows t (zenItems items) = 0 := by
+theorem zen_no_tools (renders : Id → Bool) (items : List Item) :
+    knownList renders (zenItems items) = [] ∧ ∀ shows t, drawnList shows t (zenItems items) = 0 := by
   induction items with
   | nil => exact ⟨rfl, fun _ _ => rfl⟩
   | cons it rest ih =>
-    cases it <;> simp_all [zenItems, List.filter, Item.inZen, toolIdsList, toolIdsItem, drawnList,
+    cases it <;> simp_all [zenItems, List.filter, Item.inZen, knownList, knownItem, drawnList,
       drawnItem]
 
 /-- **Holds.** In zen mode every pending prompt is drawn exactly once, at the bottom. -/
-theorem zen_draws_each_prompt_once (shows : Id → Bool) (items : List Item) (t : Id) :
-    promptDrawn true shows items t = 1 := by
-  simp [promptDrawn, (zen_no_tools items).1, (zen_no_tools items).2]
+theorem zen_draws_each_prompt_once (renders : Id → Bool) (shows : Id → List Item → Bool)
+    (items : List Item) (t : Id) : promptDrawn true renders shows items t = 1 := by
+  simp [promptDrawn, (zen_no_tools renders items).1, (zen_no_tools renders items).2]
 
-theorem drawn_all_open (t : Id) (l : List Item) :
-    drawnList (fun _ => true) t l = (toolIdsList l).count t := go l
+theorem known_sublist (renders : Id → Bool) (l : List Item) :
+    (knownList renders l).Sublist (toolIdsList l) := go l
 where
-  goItem : ∀ it : Item, drawnItem (fun _ => true) t it = (toolIdsItem it).count t
+  goItem : ∀ it : Item, (knownItem renders it).Sublist (toolIdsItem it)
     | .tool id st e ch => by
-      simp only [drawnItem, toolIdsItem, List.count_cons, go ch, ite_true]
-      by_cases h : id = t <;> simp [h] <;> omega
-    | .user _ | .assistant _ | .thought _ | .notice | .error => rfl
-  go : ∀ l : List Item, drawnList (fun _ => true) t l = (toolIdsList l).count t
-    | [] => rfl
-    | it :: rest => by simp [drawnList, toolIdsList, List.count_append, goItem it, go rest]
+      simp only [knownItem, toolIdsItem]
+      split
+      · exact (go ch).cons_cons id
+      · exact (List.nil_sublist _).cons_cons id
+    | .user _ | .assistant _ | .thought _ | .notice | .error => List.Sublist.slnil
+  go : ∀ l : List Item, (knownList renders l).Sublist (toolIdsList l)
+    | [] => List.Sublist.slnil
+    | it :: rest => (goItem it).append (go rest)
 
-/-- **Holds, given unique ids.** With every card showing its children, each pending prompt is
-drawn exactly once: under its call, or at the bottom when no call has its id. -/
-theorem unique_ids_draw_each_prompt_once (items : List Item) (t : Id)
-    (h : (toolIdsList items).Nodup) : promptDrawn false (fun _ => true) items t = 1 := by
-  simp only [promptDrawn, Bool.false_eq_true, ite_false, drawn_all_open]
-  by_cases hm : t ∈ toolIdsList items
-  · have := List.nodup_iff_count.mp h t
+/-- A card shows its children only if it can (`h1`), and keeps them open while a prompt waits
+on one of its drawn calls (`h2`: `holdsPrompt` in `ToolCall`), whatever the user toggled. -/
+theorem drawn_eq_known (renders : Id → Bool) (shows : Id → List Item → Bool) (t : Id)
+    (h1 : ∀ id ch, shows id ch = true → renders id = true)
+    (h2 : ∀ id ch, renders id = true → t ∈ knownList renders ch → shows id ch = true)
+    (l : List Item) : drawnList shows t l = (knownList renders l).count t := go l
+where
+  goItem : ∀ it : Item, drawnItem shows t it = (knownItem renders it).count t
+    | .tool id st e ch => by
+      simp only [drawnItem, knownItem, List.count_cons]
+      by_cases hs : shows id ch = true
+      · simp only [hs, h1 id ch hs, ite_true, go ch]
+        by_cases h : id = t <;> simp [h] <;> omega
+      · simp only [hs, Bool.false_eq_true, ite_false, Nat.add_zero]
+        by_cases hr : renders id = true
+        · have hm : t ∉ knownList renders ch := fun hm => hs (h2 id ch hr hm)
+          simp only [hr, ite_true, List.count_eq_zero.mpr hm]
+          by_cases h : id = t <;> simp [h]
+        · simp only [hr, Bool.false_eq_true, ite_false, List.count_nil]
+          by_cases h : id = t <;> simp [h]
+    | .user _ | .assistant _ | .thought _ | .notice | .error => rfl
+  go : ∀ l : List Item, drawnList shows t l = (knownList renders l).count t
+    | [] => rfl
+    | it :: rest => by simp [drawnList, knownList, List.count_append, goItem it, go rest]
+
+/-- **Holds.** Each pending prompt is drawn exactly once, however the user has opened or closed
+the cards: under its call when the call is drawn, at the bottom otherwise. With the ids unique,
+which `ids_stay_unique` keeps. -/
+theorem each_prompt_drawn_once (renders : Id → Bool) (shows : Id → List Item → Bool) (t : Id)
+    (h1 : ∀ id ch, shows id ch = true → renders id = true)
+    (h2 : ∀ id ch, renders id = true → t ∈ knownList renders ch → shows id ch = true)
+    (items : List Item) (h : (toolIdsList items).Nodup) :
+    promptDrawn false renders shows items t = 1 := by
+  simp only [promptDrawn, Bool.false_eq_true, ite_false, drawn_eq_known renders shows t h1 h2]
+  have hk : (knownList renders items).Nodup := (known_sublist renders items).nodup h
+  by_cases hm : t ∈ knownList renders items
+  · have := List.nodup_iff_count.mp hk t
     have := List.count_pos_iff.mpr hm
     simp [hm]; omega
   · simp [hm, List.count_eq_zero.mpr hm]
-
-/-- **Broken.** The duplicate ids above draw the prompt for call 8 twice. -/
-theorem duplicate_id_draws_prompt_twice :
-    promptDrawn false (fun _ => true) (run [.update (some 7) (.toolCall 8 none),
-      .update none (.toolCall 7 none), .update (some 7) (.toolCall 8 (some .completed))]) 8
-      = 2 := by decide
-
-/-- **Broken.** A prompt for a subagent's call is drawn only inside its parent's card, and
-`loosePermissions` counts the call as known even when that card is closed. Closing a running
-subagent's card hides the prompt it waits on, and nothing else on the page shows it. -/
-theorem closed_card_hides_prompt :
-    promptDrawn false (fun id => id ≠ 1)
-      [.tool 1 .inProgress none [.tool 2 .pending none []]] 2 = 0 := by decide
 
 end Invariants.Items

@@ -90,6 +90,7 @@ export type State = {
   running: boolean;
   turnStartedAt: number | null;
   queue: Draft[];
+  switching: boolean;
   plan: PlanEntry[];
   permissions: PermissionRequest[];
   usage: Usage | null;
@@ -120,6 +121,7 @@ export const initialState: State = {
   running: false,
   turnStartedAt: null,
   queue: [],
+  switching: false,
   plan: [],
   permissions: [],
   usage: null,
@@ -303,6 +305,10 @@ function applyToList(items: Item[], update: SessionUpdate, moment: Moment): Item
 }
 
 function applyItems(items: Item[], update: SessionUpdate, moment: Moment): Item[] {
+  if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
+    const merged = mapTool(items, update.toolCallId, (tool) => mergeTool(tool, update, moment.now));
+    if (merged !== items) return merged;
+  }
   const parent = ClaudeCodeMetaSchema.parse(update._meta).parentToolUseId;
   if (parent) {
     const nested = mapTool(items, parent, (tool) => ({
@@ -316,6 +322,7 @@ function applyItems(items: Item[], update: SessionUpdate, moment: Moment): Item[
 
 function settleTools(items: Item[], now: number): Item[] {
   return items.map((item) => {
+    if (item.kind === "thought" && item.endedAt === null) return { ...item, endedAt: now };
     if (item.kind !== "tool") return item;
     const { tool } = item;
     const children = settleTools(tool.children, now);
@@ -367,6 +374,8 @@ export function reduce(state: State, message: MainMessage, now: number): State {
         phase: "connecting",
         agent: message.agent,
         connectingDetail: message.detail,
+        queue: state.queue,
+        switching: false,
         toast: state.toast,
         zen: state.zen,
         updateVersion: state.updateVersion,
@@ -389,6 +398,7 @@ export function reduce(state: State, message: MainMessage, now: number): State {
         updateVersion: state.updateVersion,
         updateDismissed: state.updateDismissed,
         draft: state.draft,
+        queue: state.queue,
         replaying: message.session.loadingHistory,
       };
     case "historyLoaded":
@@ -413,8 +423,6 @@ export function reduce(state: State, message: MainMessage, now: number): State {
     case "userMessage":
       return {
         ...state,
-        running: true,
-        turnStartedAt: state.running ? state.turnStartedAt : now,
         items: [
           ...closeThoughts(state.items, now),
           {
@@ -447,19 +455,35 @@ export function reduce(state: State, message: MainMessage, now: number): State {
         ),
       };
     }
+    case "turnStarted":
+      if (message.sessionId !== state.session?.sessionId) return state;
+      return { ...state, running: true, turnStartedAt: state.running ? state.turnStartedAt : now };
     case "turnEnded":
+      if (message.sessionId !== state.session?.sessionId) return state;
       return {
         ...state,
         running: false,
         turnStartedAt: null,
-        items: settleTools(closeThoughts(state.items, now), now),
+        items: settleTools(state.items, now),
       };
     case "error":
-      if (message.fatal)
-        return { ...state, phase: "failed", failure: message.message, running: false };
+      if (message.fatal) {
+        return {
+          ...state,
+          phase: "failed",
+          failure: message.message,
+          running: false,
+          turnStartedAt: null,
+          switching: false,
+        };
+      }
       return {
         ...state,
-        items: [...state.items, { kind: "error", id: localId("error"), message: message.message }],
+        switching: false,
+        items: [
+          ...closeThoughts(state.items, now),
+          { kind: "error", id: localId("error"), message: message.message },
+        ],
       };
   }
 }
@@ -492,8 +516,9 @@ export function createStore(bridge: Bridge) {
       showToast(message.text);
       return;
     }
+    const before = state;
     set(reduce(state, message, Date.now()));
-    if (message.type !== "turnEnded") return;
+    if (message.type !== "turnEnded" || !before.running || state.running || state.switching) return;
     const [next, ...rest] = state.queue;
     if (!next) return;
     set({ ...state, queue: rest });
@@ -507,8 +532,14 @@ export function createStore(bridge: Bridge) {
     toastTimer = window.setTimeout(() => set({ ...state, toast: null }), 1800);
   }
 
+  function switchAway() {
+    if (state.running) bridge.send({ type: "cancel" });
+    set({ ...state, switching: true });
+  }
+
   function sendNow(draft: Draft) {
-    if (!state.running) sendDraft(draft);
+    if (state.switching) set({ ...state, queue: [...state.queue, draft] });
+    else if (!state.running) sendDraft(draft);
     else if (state.session?.features.steer) {
       bridge.send({ type: "steer", text: draft.text, images: draft.images });
     } else {
@@ -520,15 +551,16 @@ export function createStore(bridge: Bridge) {
   const actions = {
     send(draft: Draft, { now = false } = {}) {
       if (state.phase !== "ready") return;
-      if (state.running && !now) set({ ...state, queue: [...state.queue, draft] });
-      else sendNow(draft);
+      if ((state.running || state.switching) && !now) {
+        set({ ...state, queue: [...state.queue, draft] });
+      } else sendNow(draft);
     },
     unqueue(index: number) {
       set({ ...state, queue: state.queue.filter((_, position) => position !== index) });
     },
     sendQueuedNow(index: number) {
       const draft = state.queue[index];
-      if (!draft) return;
+      if (!draft || state.switching) return;
       if (state.running && !state.session?.features.steer) {
         set({
           ...state,
@@ -560,7 +592,7 @@ export function createStore(bridge: Bridge) {
       showToast(zen ? "Zen: only the conversation" : "Zen off");
     },
     newSession() {
-      if (state.running) bridge.send({ type: "cancel" });
+      switchAway();
       bridge.send({ type: "newSession" });
     },
     listSessions() {
@@ -568,7 +600,7 @@ export function createStore(bridge: Bridge) {
       bridge.send({ type: "listSessions" });
     },
     resume(sessionId: string) {
-      if (state.running) bridge.send({ type: "cancel" });
+      switchAway();
       bridge.send({ type: "resume", sessionId });
     },
     listAgents() {
@@ -576,7 +608,7 @@ export function createStore(bridge: Bridge) {
       bridge.send({ type: "listAgents" });
     },
     switchAgent(agentId: string) {
-      if (state.running) bridge.send({ type: "cancel" });
+      switchAway();
       bridge.send({ type: "switchAgent", agentId });
     },
     authenticate(methodId: string) {

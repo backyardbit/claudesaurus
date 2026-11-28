@@ -127,14 +127,23 @@ def applyToList (now : Time) (u : Update) (items : List Item) : List Item :=
     if r.2 then r.1 else closeThoughts now items ++ [newTool now id status]
   | .notice => closeThoughts now items ++ [.notice]
 
-/-- `applyItems`: an update whose `_meta` names a parent call goes into that call's children,
-or into the top level when no call has that id. -/
-def applyItems (now : Time) (parent : Option Id) (u : Update) (items : List Item) : List Item :=
+/-- `applyItems` without the call merge: an update whose `_meta` names a parent call goes into
+that call's children, or into the top level when no call has that id. -/
+def applyNested (now : Time) (parent : Option Id) (u : Update) (items : List Item) : List Item :=
   match parent with
   | some p =>
     let r := mapToolList p (fun st e ch => (st, e, applyToList now u ch)) items
     if r.2 then r.1 else applyToList now u items
   | none => applyToList now u items
+
+/-- `applyItems`: a call update first merges into the call with its id wherever it is; only a
+new call goes under its parent. -/
+def applyItems (now : Time) (parent : Option Id) (u : Update) (items : List Item) : List Item :=
+  match u with
+  | .toolCall id status =>
+    let r := mapToolList id (merge now status) items
+    if r.2 then r.1 else applyNested now parent u items
+  | _ => applyNested now parent u items
 
 mutual
 def settleItem (now : Time) : Item → Item
@@ -142,18 +151,18 @@ def settleItem (now : Time) : Item → Item
     if st.settled then .tool id st e (settleList now ch) else .tool id .failed (some now) (settleList now ch)
   | .user m => .user m
   | .assistant m => .assistant m
-  | .thought e => .thought e
+  | .thought e => .thought (e <|> some now)
   | .notice => .notice
   | .error => .error
 
-/-- `settleTools` -/
+/-- `settleTools`: fails every call still running and ends every thought still open. -/
 def settleList (now : Time) : List Item → List Item
   | [] => []
   | it :: rest => settleItem now it :: settleList now rest
 end
 
 /-- The page messages that change the items: a session update, `userMessage`, a non-fatal
-`error`, and `turnEnded`. -/
+`error`, and a `turnEnded` of the shown session. -/
 inductive Event where
   | update (parent : Option Id) (u : Update)
   | userMessage
@@ -165,8 +174,8 @@ inductive Event where
 def step (now : Time) (items : List Item) : Event → List Item
   | .update parent u => applyItems now parent u items
   | .userMessage => closeThoughts now items ++ [.user none]
-  | .error => items ++ [.error]
-  | .turnEnded => settleList now (closeThoughts now items)
+  | .error => closeThoughts now items ++ [.error]
+  | .turnEnded => settleList now items
 
 /-- Folds events in, the i-th at time i. -/
 def run (events : List Event) (items : List Item := []) (now : Time := 0) : List Item :=
@@ -291,20 +300,26 @@ theorem applyToList_onlyLast (now : Time) (u : Update) (l : List Item)
     · exact hc _
   | notice => exact hc _
 
-theorem kinds_settleList (now : Time) (l : List Item) :
-    (settleList now l).map Item.isOpenThought = l.map Item.isOpenThought := by
+theorem noOpenTop_settle (now : Time) (l : List Item) : noOpenTop (settleList now l) = true := by
   induction l with
   | nil => rfl
   | cons it rest ih =>
-    simp only [settleList, List.map_cons, ih]
-    congr 1
+    simp only [noOpenTop, settleList, List.map_cons, List.all_cons] at ih ⊢
+    rw [ih, Bool.and_true]
     cases it with
     | tool id st e ch => unfold settleItem; split <;> rfl
+    | thought e => cases e <;> rfl
     | _ => rfl
 
-theorem noOpenTop_settle (now : Time) (l : List Item) :
-    noOpenTop (settleList now l) = noOpenTop l := by
-  simp only [noOpenTop, kinds_settleList]
+theorem applyNested_onlyLast (now : Time) (parent : Option Id) (u : Update) (l : List Item)
+    (h : onlyLastOpen l = true) : onlyLastOpen (applyNested now parent u l) = true := by
+  cases parent with
+  | none => exact applyToList_onlyLast now u l h
+  | some p =>
+    simp only [applyNested]
+    split
+    · rw [onlyLastOpen_mapToolList]; exact h
+    · exact applyToList_onlyLast now u l h
 
 /-! ## Invariants that hold -/
 
@@ -312,8 +327,7 @@ theorem noOpenTop_settle (now : Time) (l : List Item) :
 theorem turnEnded_settles_every_call (now : Time) (items : List Item) :
     settledList (step now items .turnEnded) = true := by
   simp only [step]
-  generalize closeThoughts now items = l
-  exact go l
+  exact go items
 where
   goItem : ∀ it : Item, settledItem (settleItem now it) = true
     | .tool id st e ch => by
@@ -326,53 +340,43 @@ where
     | [] => rfl
     | it :: rest => by simp [settleList, settledList, goItem it, go rest]
 
-/-- **Holds.** Every page message but a non-fatal `error` keeps "only the last top-level item
-can be an open thought". -/
+/-- **Holds.** Every page message keeps "only the last top-level item can be an open thought". -/
 theorem onlyLastOpen_preserved (now : Time) (items : List Item) (e : Event)
-    (h : onlyLastOpen items = true) (hne : e ≠ .error) :
-    onlyLastOpen (step now items e) = true := by
+    (h : onlyLastOpen items = true) : onlyLastOpen (step now items e) = true := by
   cases e with
   | update parent u =>
     simp only [step, applyItems]
-    cases parent with
-    | none => exact applyToList_onlyLast now u items h
-    | some p =>
+    cases u with
+    | toolCall id status =>
       simp only
       split
       · rw [onlyLastOpen_mapToolList]; exact h
-      · exact applyToList_onlyLast now u items h
-  | userMessage => exact noOpenTop_append _ _ (closeThoughts_noOpen now items h)
-  | error => exact absurd rfl hne
-  | turnEnded =>
-    simp only [step]
-    exact onlyLastOpen_of_noOpen _ (by rw [noOpenTop_settle]; exact closeThoughts_noOpen now items h)
+      · exact applyNested_onlyLast now parent _ items h
+    | _ => exact applyNested_onlyLast now parent _ items h
+  | userMessage | error => exact noOpenTop_append _ _ (closeThoughts_noOpen now items h)
+  | turnEnded => exact onlyLastOpen_of_noOpen _ (noOpenTop_settle now items)
 
-/-- **Holds, given the invariant above.** A turn's end leaves no top-level thought open. -/
-theorem turnEnded_closes_top_thoughts (now : Time) (items : List Item)
-    (h : onlyLastOpen items = true) : noOpenTop (step now items .turnEnded) = true := by
-  simp only [step]
-  rw [noOpenTop_settle]
-  exact closeThoughts_noOpen now items h
+/-- **Holds.** A turn's end leaves no thought saying "Thinking…", at any depth: a failed prompt's
+thought and a subagent's last thought are ended with the rest. -/
+theorem turnEnded_closes_every_thought (now : Time) (items : List Item) :
+    openThoughtsList (step now items .turnEnded) = 0 := go items
+where
+  goItem : ∀ it : Item, openThoughtsItem (settleItem now it) = 0
+    | .tool id st e ch => by
+      unfold settleItem
+      split <;> simp [openThoughtsItem, go ch]
+    | .thought e => by cases e <;> rfl
+    | .user _ | .assistant _ | .notice | .error => rfl
+  go : ∀ l : List Item, openThoughtsList (settleList now l) = 0
+    | [] => rfl
+    | it :: rest => by simp [settleList, openThoughtsList, goItem it, go rest]
 
-/-! ## Invariants that break -/
+/-- Regression checks: a prompt that fails while thinking, and a
+subagent's thought at the end of a turn. -/
+example : openThoughtsList (run [.userMessage, .update none (.thoughtChunk false), .error,
+    .turnEnded]) = 0 := by decide
 
-/-- **Broken.** A non-fatal `error` is appended without `closeThoughts`, so a thought before it
-stays open, and the next thought chunk opens a second one. -/
-theorem error_leaves_two_thoughts_open :
-    openThoughtsList (run [.userMessage, .update none (.thoughtChunk false), .error,
-      .update none (.thoughtChunk false)]) = 2 := by decide
-
-/-- **Broken.** A prompt that fails while the agent thinks (`agent.prompt` emits `error`, then
-`turnEnded`): the turn ends, and the thought says "Thinking…" for good, because
-`closeThoughts` only looks at the last item, which is the error. -/
-theorem failed_prompt_leaves_thinking :
-    openThoughtsList (run [.userMessage, .update none (.thoughtChunk false), .error, .turnEnded])
-      = 1 := by decide
-
-/-- **Broken.** `turnEnded` closes only top-level thoughts; a subagent's last thought, nested in
-its call, says "Thinking…" after the turn. -/
-theorem nested_thought_outlives_turn :
-    openThoughtsList (run [.userMessage, .update none (.toolCall 1 none),
-      .update (some 1) (.thoughtChunk false), .turnEnded]) = 1 := by decide
+example : openThoughtsList (run [.userMessage, .update none (.toolCall 1 none),
+    .update (some 1) (.thoughtChunk false), .turnEnded]) = 0 := by decide
 
 end Invariants.Items

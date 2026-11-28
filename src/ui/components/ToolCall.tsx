@@ -175,15 +175,24 @@ function genericBody(tool: ToolState) {
 
 type ToolCallProps = {
   tool: ToolState;
+  holdsPrompt: boolean;
   renderChildren(items: Item[]): ReactNode;
 };
 
-export function ToolCall({ tool, renderChildren }: ToolCallProps) {
+function isEditCall(tool: ToolState) {
+  return tool.kind === "edit" || tool.content.some((entry) => entry.type === "diff");
+}
+
+export function showsChildren(tool: ToolState) {
+  return !isEditCall(tool) && tool.toolName !== "Bash" && tool.children.length > 0;
+}
+
+export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
   const summary = summarize(tool);
   const Icon = summary.icon;
   const active = tool.status === "pending" || tool.status === "in_progress";
   const failed = tool.status === "failed";
-  const isEdit = tool.kind === "edit" || tool.content.some((entry) => entry.type === "diff");
+  const isEdit = isEditCall(tool);
   const isBash = tool.toolName === "Bash";
   const [open, setOpen] = useState<boolean | null>(null);
   const [preview, setPreview] = useState(false);
@@ -266,7 +275,7 @@ export function ToolCall({ tool, renderChildren }: ToolCallProps) {
     body = genericBody(tool);
   }
 
-  const expanded = open ?? openByDefault;
+  const expanded = holdsPrompt || (open ?? openByDefault);
   const expandable = body !== null;
 
   return (

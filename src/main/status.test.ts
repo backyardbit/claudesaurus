@@ -53,7 +53,7 @@ const session: MainMessage = {
     loadingHistory: false,
   },
 };
-const prompt: MainMessage = { type: "userMessage", text: "go", images: [] };
+const prompt: MainMessage = { type: "turnStarted", sessionId: "s" };
 
 function tool(title: string): MainMessage {
   return { type: "update", update: { sessionUpdate: "tool_call", toolCallId: title, title } };
@@ -90,7 +90,7 @@ test("reports idle, then working with what Claude is doing, then done when out o
   status.observe(tool("Read b.ts"));
   advance(2000);
   status.observe(tool("Edit a.ts"));
-  status.observe({ type: "turnEnded", stopReason: "end_turn" });
+  status.observe({ type: "turnEnded", sessionId: "s", stopReason: "end_turn" });
   expect(states()).toMatchObject([
     { state: "idle" },
     { state: "working" },
@@ -105,14 +105,14 @@ test("a turn that ends in view is idle, with no notification", () => {
   const { status, states } = reporter();
   status.focus(true);
   status.observe(prompt);
-  status.observe({ type: "turnEnded", stopReason: "end_turn" });
+  status.observe({ type: "turnEnded", sessionId: "s", stopReason: "end_turn" });
   expect(states()).toMatchObject([{ state: "working" }, { state: "idle" }]);
 });
 
 test("coming back to a finished turn marks it seen", () => {
   const { status, states } = reporter();
   status.observe(prompt);
-  status.observe({ type: "turnEnded", stopReason: "end_turn" });
+  status.observe({ type: "turnEnded", sessionId: "s", stopReason: "end_turn" });
   status.focus(true);
   expect(states().map((state) => state.state)).toEqual(["working", "done", "idle"]);
 });
@@ -139,9 +139,9 @@ test("stopping a turn is idle, and a failed one is an error", () => {
   const { status, states } = reporter();
   status.focus(true);
   status.observe(prompt);
-  status.observe({ type: "turnEnded", stopReason: "cancelled" });
+  status.observe({ type: "turnEnded", sessionId: "s", stopReason: "cancelled" });
   status.observe(prompt);
-  status.observe({ type: "turnEnded", stopReason: "error" });
+  status.observe({ type: "turnEnded", sessionId: "s", stopReason: "error" });
   expect(states().map((state) => state.state)).toEqual(["working", "idle", "working", "error"]);
 });
 

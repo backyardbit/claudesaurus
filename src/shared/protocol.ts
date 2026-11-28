@@ -92,7 +92,8 @@ export type MainMessage =
       options: PermissionOption[];
     }
   | { type: "permissionClosed"; requestId: string }
-  | { type: "turnEnded"; stopReason: StopReason | "error" }
+  | { type: "turnStarted"; sessionId: string }
+  | { type: "turnEnded"; sessionId: string; stopReason: StopReason | "error" }
   | { type: "error"; message: string; fatal: boolean };
 
 export const UI_CHANNEL = "claudesaurus:ui";
