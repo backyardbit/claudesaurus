@@ -300,6 +300,24 @@ shebang, `/// <reference>`, `biome-ignore`, `oxlint-` and `eslint-` directives, 
 `#__PURE__`-style annotations, and the `SAFETY:` notes anti-slop requires on type assertions
 (with the `//` lines that continue them). `pnpm exec oxlint --fix` deletes the rest.
 
+### Invariants
+
+`formal/` is a Lean 4 model of the app's state machines (the page's store and timeline, the page
+and main process talking over two channels, the terminal status and resume records, shell quoting,
+agent ids, release versions, and the pull request viewer's file order and timeline). Each module
+states an invariant and either proves it or checks a counterexample with `decide`. Build it with
+elan (`lean-toolchain` picks the version), with no dependencies:
+
+```sh
+cd formal && lake build && lake env lean CheckAxioms.lean
+```
+
+`CheckAxioms.lean` fails if any theorem rests on `sorry` or `native_decide`. The `invariants.test.ts`
+files in `src/ui`, `src/main` and `src/pr` run the real code against the same statements, named
+after the Lean theorems: random traces for those that hold, and `test.fails` for each known
+counterexample. Fixing one turns its `test.fails` into a failure: make it a `test`, and replace
+the Lean counterexample with a proof.
+
 Set `CLAUDESAURUS_DEBUG_DIR` to a folder to log every message sent to the page
 (`messages.jsonl`) and keep a screenshot of the page as Chromium drew it (`page.png`). With
 `rex split`, `rex send` and `rex send-key`, that is enough to drive and check a real run without

@@ -1,0 +1,6 @@
+name = "invariants"
+defaultTargets = ["Invariants"]
+
+[[lean_lib]]
+name = "Invariants"
+leanOptions = { warningAsError = true }
