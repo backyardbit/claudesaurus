@@ -314,9 +314,9 @@ cd formal && lake build && lake env lean CheckAxioms.lean
 
 `CheckAxioms.lean` fails if any theorem rests on `sorry` or `native_decide`. The `invariants.test.ts`
 files in `src/ui`, `src/main` and `src/pr` run the real code against the same statements, named
-after the Lean theorems: random traces for those that hold, and `test.fails` for each known
-counterexample. Fixing one turns its `test.fails` into a failure: make it a `test`, and replace
-the Lean counterexample with a proof.
+after the Lean theorems, on random traces. A change to one of the modelled modules changes its
+Lean model too. An invariant the code breaks goes in as a counterexample checked with `decide`
+and a `test.fails` reproducing it, until a fix turns both into a proof and a `test`.
 
 Set `CLAUDESAURUS_DEBUG_DIR` to a folder to log every message sent to the page
 (`messages.jsonl`) and keep a screenshot of the page as Chromium drew it (`page.png`). With

@@ -49,7 +49,10 @@ async function onPullRequestHead(cwd: string, reference: PullRequestRef) {
 }
 
 async function currentBranch(cwd: string) {
-  return output("git", ["branch", "--show-current"], cwd).catch(() => null);
+  return output("git", ["branch", "--show-current"], cwd).then(
+    (branch) => branch || null,
+    () => null,
+  );
 }
 
 export async function checkOutPullRequest(

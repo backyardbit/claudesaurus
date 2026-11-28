@@ -26,6 +26,9 @@ const PATHS = [
   "pnpm-lock.yaml",
   "dist/bundle.js",
   "x.ts",
+  "a/x.ts",
+  "b/x.ts",
+  "b/b/x.ts",
 ];
 
 function filePatch(file: string, lines: string[]) {
@@ -56,7 +59,9 @@ function sorted(names: string[]) {
 test("PullRequest.orderDiffFiles_perm: the Code tab shows every file once", () => {
   for (let seed = 1; seed <= 200; seed += 1) {
     const pick = seeded(seed);
-    const files = PATHS.filter(() => pick(2) === 0);
+    const files = PATHS.filter(() => pick(2) === 0).flatMap((file) =>
+      pick(6) === 0 ? [file, file] : [file],
+    );
     if (files.length === 0) continue;
     const patch = files
       .map((file) =>
@@ -74,12 +79,18 @@ test("PullRequest.orderDiffFiles_perm: the Code tab shows every file once", () =
   }
 });
 
-test.fails("PullRequest.prefix_folder_drops_a_file: a file under a top-level b/ folder is still shown", () => {
+test("PullRequest.orderDiffFiles_perm: a file under a top-level b/ folder keeps its path", () => {
   const { input, output } = namesOf(filePatch("b/x.ts", ["a"]) + filePatch("x.ts", ["b"]));
-  expect(sorted(output)).toEqual(sorted(input));
+  expect(sorted(output)).toEqual(["b/x.ts", "x.ts"]);
+  expect(sorted(input)).toEqual(["b/x.ts", "x.ts"]);
 });
 
-test.fails("PullRequest.check_key_collides: distinct workflow jobs stay distinct checks", () => {
+test("PullRequest: a plain unified diff loses its a/ and b/ prefixes once", () => {
+  const plain = "--- a/b/x.ts\n+++ b/b/x.ts\n@@ -1 +1 @@\n-a\n+b\n";
+  expect(namesOf(plain).output).toEqual(["b/x.ts"]);
+});
+
+test("PullRequest.check_key_injective: distinct workflow jobs stay distinct checks", () => {
   const checks = toChecks([
     {
       name: "lint node",

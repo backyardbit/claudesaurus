@@ -14,18 +14,23 @@ abbrev Str := List Char
 
 /-! ## Ordering the diff's files -/
 
-/-- `resolveFileDiffPath`: drops a leading `a/` or `b/`. The diff parser has already dropped
-git's own prefixes, so this drops a real directory. -/
-def resolve (p : Str) : Str :=
-  match p with
-  | 'a' :: '/' :: rest | 'b' :: '/' :: rest => rest
-  | _ => p
+/-- How `getRenderablePatch` names a file: with `diff --git` headers the parser has dropped git's
+own `a/` and `b/`, and the name is kept; a plain unified diff loses one leading `a/` or `b/`. -/
+def fileName (gitHeaders : Bool) (raw : Str) : Str :=
+  if gitHeaders then raw
+  else
+    match raw with
+    | 'a' :: '/' :: rest | 'b' :: '/' :: rest => rest
+    | _ => raw
 
-/-- `byPath`, a `Map` filled with `set`: a key keeps its first position, and its last file. -/
-def byPath (files : List Str) : List (Str × Str) :=
-  files.foldl (fun m f =>
-    if m.any (·.1 == resolve f) then m.map (fun e => if e.1 == resolve f then (e.1, f) else e)
-    else m ++ [(resolve f, f)]) []
+/-- `byPath`: each path with every file that has it, paths in the order first seen. -/
+def upd (k f : Str) (e : Str × List Str) : Str × List Str := if e.1 == k then (e.1, e.2 ++ [f]) else e
+
+def addFile (path : Str → Str) (m : List (Str × List Str)) (f : Str) : List (Str × List Str) :=
+  if m.any (·.1 == path f) then m.map (upd (path f) f) else m ++ [(path f, [f])]
+
+def byPath (path : Str → Str) (files : List Str) : List (Str × List Str) :=
+  files.foldl (addFile path) []
 
 /-- `orderByImports`: repeatedly takes the first remaining path, in sorted order, whose imports
 are all placed, or the first remaining path when there is none (a cycle). -/
@@ -67,16 +72,17 @@ theorem orderByImports_perm (sorted : List Str) (imports : Str → List Str) :
       | nil => simp at hlen
       | cons a rest => simp at hnone
 
-/-- `orderDiffFiles`, by path: source files by imports, then tests and generated files, each
-sorted (`sortTests`, `sortGenerated` stand for the two `sort` calls, which permute). -/
-def orderDiffFiles (tier : Str → Fin 3) (imports : Str → List Str)
+/-- `orderDiffFiles`: source paths by imports, then tests and generated files, each sorted
+(`sortSource`, `sortTests`, `sortGenerated` stand for the `sort` calls, which permute), each
+path giving all its files. -/
+def orderDiffFiles (path : Str → Str) (tier : Str → Fin 3) (imports : Str → List Str)
     (sortSource sortTests sortGenerated : List Str → List Str) (files : List Str) : List Str :=
-  let keys := (byPath files).map Prod.fst
-  let m := byPath files
+  let m := byPath path files
+  let keys := m.map Prod.fst
   let order :=
     orderByImports (sortSource (keys.filter (tier · == 0))) imports ++
     sortTests (keys.filter (tier · == 1)) ++ sortGenerated (keys.filter (tier · == 2))
-  order.filterMap (fun k => m.lookup k)
+  order.flatMap (fun k => (m.lookup k).getD [])
 
 theorem filter_partition (keys : List Str) (tier : Str → Fin 3) :
     (keys.filter (tier · == 0) ++ keys.filter (tier · == 1) ++ keys.filter (tier · == 2)).Perm keys := by
@@ -88,83 +94,124 @@ theorem filter_partition (keys : List Str) (tier : Str → Fin 3) :
     rcases (show tier k = 0 ∨ tier k = 1 ∨ tier k = 2 by omega) with h | h | h <;>
       simp [h, List.count_cons] <;> omega
 
-theorem byPath_unique (files : List Str) (h : (files.map resolve).Nodup) :
-    byPath files = files.map (fun f => (resolve f, f)) := by
-  unfold byPath
-  suffices ∀ (acc : List (Str × Str)) (fs : List Str), (acc.map Prod.fst ++ fs.map resolve).Nodup →
-      fs.foldl (fun m f =>
-        if m.any (·.1 == resolve f) then m.map (fun e => if e.1 == resolve f then (e.1, f) else e)
-        else m ++ [(resolve f, f)]) acc = acc ++ fs.map (fun f => (resolve f, f)) by
-    simpa using this [] files (by simpa using h)
-  intro acc fs
-  induction fs generalizing acc with
-  | nil => simp
-  | cons f fs ih =>
-    intro hn
-    have hnot : acc.any (·.1 == resolve f) = false := by
-      rw [List.any_eq_false]
-      intro e he heq
-      simp only [beq_iff_eq] at heq
-      have := (List.nodup_append.mp hn).2.2
-      exact this e.1 (List.mem_map_of_mem he) (resolve f) (by simp) heq
-    simp only [List.foldl_cons, hnot, Bool.false_eq_true, ite_false]
-    rw [ih]
-    · simp
-    · simpa using hn
+theorem upd_keys (k f : Str) (m : List (Str × List Str)) : (m.map (upd k f)).map Prod.fst = m.map Prod.fst := by
+  induction m with
+  | nil => rfl
+  | cons e rest ih => simp only [List.map_cons, ih]; unfold upd; split <;> rfl
 
-theorem filterMap_lookup_skip (g : Str) (m : List (Str × Str)) (l : List Str) (hl : ∀ k ∈ l, k ≠ resolve g) :
-    l.filterMap (fun k => List.lookup k ((resolve g, g) :: m)) = l.filterMap (fun k => List.lookup k m) := by
+theorem map_upd_absent (k f : Str) (l : List (Str × List Str)) (h : ∀ x ∈ l, x.1 ≠ k) :
+    l.map (upd k f) = l := by
   induction l with
   | nil => rfl
-  | cons k ks ih =>
-    have hk : (k == resolve g) = false := by simpa using hl k (by simp)
-    have e : List.lookup k ((resolve g, g) :: m) = List.lookup k m := by simp [List.lookup, hk]
-    rw [List.filterMap_cons, List.filterMap_cons, e, ih (fun k' hk' => hl k' (by simp [hk']))]
+  | cons x xs ih =>
+    simp only [List.map_cons, ih (fun y hy => h y (by simp [hy]))]
+    simp [upd, h x (by simp)]
 
-theorem lookup_all (files : List Str) (h : (files.map resolve).Nodup) :
-    (files.map resolve).filterMap (fun k => List.lookup k (files.map fun f => (resolve f, f))) = files := by
+theorem upd_files (k f : Str) (m : List (Str × List Str)) (hn : (m.map Prod.fst).Nodup)
+    (hk : k ∈ m.map Prod.fst) : ((m.map (upd k f)).flatMap Prod.snd).Perm (m.flatMap Prod.snd ++ [f]) := by
+  induction m with
+  | nil => simp at hk
+  | cons e rest ih =>
+    simp only [List.map_cons, List.nodup_cons] at hn
+    simp only [List.map_cons, List.flatMap_cons]
+    by_cases he : e.1 = k
+    · have hrest : rest.map (upd k f) = rest :=
+        map_upd_absent k f rest (fun x hx h => hn.1 (he ▸ h ▸ List.mem_map_of_mem hx))
+      simp only [upd, he, beq_self_eq_true, ite_true, hrest]
+      rw [List.perm_iff_count]; intro a
+      simp only [List.count_append]; omega
+    · have hk' : k ∈ rest.map Prod.fst := by
+        simp only [List.map_cons, List.mem_cons] at hk
+        rcases hk with h | h
+        · exact absurd h.symm he
+        · exact h
+      have := ih hn.2 hk'
+      simp only [upd, show (e.1 == k) = false by simpa using he, Bool.false_eq_true, ite_false]
+      rw [List.append_assoc]
+      exact this.append_left e.2
+
+theorem byPath_spec (path : Str → Str) (files : List Str) :
+    ((byPath path files).map Prod.fst).Nodup ∧ ((byPath path files).flatMap Prod.snd).Perm files := by
+  unfold byPath
+  suffices ∀ (acc : List (Str × List Str)), (acc.map Prod.fst).Nodup →
+      ((files.foldl (addFile path) acc).map Prod.fst).Nodup ∧
+      ((files.foldl (addFile path) acc).flatMap Prod.snd).Perm (acc.flatMap Prod.snd ++ files) by
+    simpa using this [] .nil
   induction files with
-  | nil => rfl
-  | cons g gs ih =>
-    have hn := List.nodup_cons.mp h
-    have e : List.lookup (resolve g) ((resolve g, g) :: gs.map fun f => (resolve f, f)) = some g := by
-      simp [List.lookup]
-    rw [List.map_cons, List.map_cons, List.filterMap_cons, e,
-      filterMap_lookup_skip g _ _ (fun k hk heq => hn.1 (heq ▸ hk)), ih hn.2]
+  | nil => intro acc h; simpa using h
+  | cons f fs ih =>
+    intro acc hn
+    simp only [List.foldl_cons]
+    have step : ((addFile path acc f).map Prod.fst).Nodup ∧
+        ((addFile path acc f).flatMap Prod.snd).Perm (acc.flatMap Prod.snd ++ [f]) := by
+      unfold addFile
+      split
+      · rename_i hany
+        have hk : path f ∈ acc.map Prod.fst := by
+          obtain ⟨e, he, heq⟩ := List.any_eq_true.mp hany
+          simpa [← beq_iff_eq.mp heq] using List.mem_map_of_mem (f := Prod.fst) he
+        exact ⟨by rw [upd_keys]; exact hn, upd_files _ _ _ hn hk⟩
+      · rename_i hany
+        refine ⟨?_, by simp⟩
+        simp only [List.map_append, List.map_cons, List.map_nil]
+        refine List.nodup_append.mpr ⟨hn, by simp, ?_⟩
+        intro a ha b hb heq
+        simp only [List.mem_singleton] at hb
+        obtain ⟨e, he, rfl⟩ := List.mem_map.mp ha
+        exact hany (List.any_eq_true.mpr ⟨e, he, by simp [heq, hb]⟩)
+    obtain ⟨h1, h2⟩ := ih _ step.1
+    refine ⟨h1, h2.trans ?_⟩
+    exact (step.2.append_right fs).trans (List.Perm.of_eq (by simp))
 
-/-- **Holds, when no two paths resolve alike.** Every file is shown once: the order is a
-permutation of the files, whatever the tiers, imports and sorts. -/
-theorem orderDiffFiles_perm (tier : Str → Fin 3) (imports : Str → List Str)
+theorem flatMap_lookup (m : List (Str × List Str)) (hn : (m.map Prod.fst).Nodup) :
+    (m.map Prod.fst).flatMap (fun k => (m.lookup k).getD []) = m.flatMap Prod.snd := by
+  induction m with
+  | nil => rfl
+  | cons e rest ih =>
+    simp only [List.map_cons, List.nodup_cons] at hn
+    simp only [List.map_cons, List.flatMap_cons, List.lookup, beq_self_eq_true]
+    congr 1
+    rw [← ih hn.2]
+    have skip : ∀ l : List Str, (∀ k ∈ l, k ≠ e.1) →
+        l.flatMap (fun k => (List.lookup k (e :: rest)).getD []) =
+          l.flatMap (fun k => (rest.lookup k).getD []) := by
+      intro l hl
+      induction l with
+      | nil => rfl
+      | cons k ks ihl =>
+        have hk : (k == e.1) = false := by simpa using hl k (by simp)
+        have hl1 : List.lookup k (e :: rest) = List.lookup k rest := by simp [List.lookup, hk]
+        rw [List.flatMap_cons, List.flatMap_cons, hl1, ihl (fun k' h' => hl k' (by simp [h']))]
+    exact skip _ (fun k hk h => hn.1 (h ▸ hk))
+
+/-- **Holds.** The Code tab shows every file once, whatever the paths: two files that come out
+with one path (a patch touching `b/x.ts` and `x.ts` no longer does) are both kept, under it. -/
+theorem orderDiffFiles_perm (path : Str → Str) (tier : Str → Fin 3) (imports : Str → List Str)
     (sortSource sortTests sortGenerated : List Str → List Str)
     (hs : ∀ l, (sortSource l).Perm l) (ht : ∀ l, (sortTests l).Perm l)
-    (hg : ∀ l, (sortGenerated l).Perm l)
-    (files : List Str) (h : (files.map resolve).Nodup) :
-    (orderDiffFiles tier imports sortSource sortTests sortGenerated files).Perm files := by
+    (hg : ∀ l, (sortGenerated l).Perm l) (files : List Str) :
+    (orderDiffFiles path tier imports sortSource sortTests sortGenerated files).Perm files := by
   unfold orderDiffFiles
-  rw [byPath_unique files h]
-  have hkeys : (files.map fun f => (resolve f, f)).map Prod.fst = files.map resolve := by simp
-  rw [hkeys]
+  obtain ⟨hn, hp⟩ := byPath_spec path files
   have horder := ((((orderByImports_perm _ imports).trans (hs _)).append (ht _)).append (hg _)).trans
-    (filter_partition (files.map resolve) tier)
-  exact (horder.filterMap _).trans (by rw [lookup_all files h])
+    (filter_partition ((byPath path files).map Prod.fst) tier)
+  refine (horder.flatMap_right _).trans ?_
+  rw [flatMap_lookup _ hn]
+  exact hp
 
-/-- **Broken.** Two files that resolve to one path keep one entry in `byPath`, so the Code tab
-drops a file: a patch touching `b/x.ts` and `x.ts` shows only one of them (checked against
-`getRenderablePatch` and `orderDiffFiles`). Any file under a top-level `a/` or `b/` folder also
-gets the wrong path, so its review threads are not placed and its comments name another file. -/
-theorem prefix_folder_drops_a_file :
-    (byPath ["b/x.ts".toList, "x.ts".toList]).length = 1 := by decide
+example : fileName true "b/x.ts".toList = "b/x.ts".toList ∧
+    fileName false "b/b/x.ts".toList = "b/x.ts".toList := by decide
 
 /-! ## Check keys -/
 
-/-- `` `${workflow ?? ""} ${name}` `` -/
-def checkKey (workflow name : Str) : Str := workflow ++ ' ' :: name
+/-- `JSON.stringify([workflow, name])`, which tells every pair apart. -/
+def checkKey (workflow : Option Str) (name : Str) : Option Str × Str := (workflow, name)
 
-/-- **Broken.** The key is not injective: a failing `lint node` job in workflow `CI` and a
-passing `node` job in workflow `CI lint` share a key, and only the newer one survives, so the
-failure disappears from the checks. -/
-theorem check_key_collides :
-    checkKey "CI".toList "lint node".toList = checkKey "CI lint".toList "node".toList := by decide
+/-- **Holds.** Distinct (workflow, name) pairs keep distinct keys, so a failing `lint node` job
+in workflow `CI` is no longer merged with a passing `node` job in workflow `CI lint`. -/
+theorem check_key_injective (w w' : Option Str) (n n' : Str) (h : checkKey w n = checkKey w' n') :
+    w = w' ∧ n = n' := by
+  simpa [checkKey] using h
 
 /-! ## Timeline rows -/
 

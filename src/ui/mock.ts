@@ -119,6 +119,7 @@ function script(): [delay: number, message: MainMessage][] {
         images: [],
       },
     ],
+    [0, { type: "turnStarted", sessionId: "mock" }],
     update(300, { sessionUpdate: "session_info_update", title: "Fix TERN_THEME override" }),
     update(100, { sessionUpdate: "usage_update", used: 64000, size: 200000 }),
     update(200, {
@@ -288,7 +289,7 @@ function script(): [delay: number, message: MainMessage][] {
       used: 71000,
       size: 200000,
     }),
-    [100, { type: "turnEnded", stopReason: "end_turn" }],
+    [100, { type: "turnEnded", sessionId: "mock", stopReason: "end_turn" }],
   ];
 }
 
@@ -345,6 +346,7 @@ export function createMockBridge(): Bridge {
       case "prompt":
         void play([
           [0, { type: "userMessage", text: message.text, images: message.images }],
+          [0, { type: "turnStarted", sessionId: "mock" }],
           [
             400,
             {
@@ -355,7 +357,7 @@ export function createMockBridge(): Bridge {
               },
             },
           ],
-          [600, { type: "turnEnded", stopReason: "end_turn" }],
+          [600, { type: "turnEnded", sessionId: "mock", stopReason: "end_turn" }],
           ...(/merge/i.test(message.text)
             ? [[0, { type: "celebrate", pr: 28 }] satisfies [number, MainMessage]]
             : []),

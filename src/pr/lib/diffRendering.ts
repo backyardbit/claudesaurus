@@ -114,11 +114,14 @@ export function getRenderablePatch(
       normalizedPatch,
       buildPatchCacheKey(normalizedPatch, cacheScope),
     );
-    const files = parsedPatches.flatMap((parsedPatch) =>
-      options.compactPartialHunkOffsets
-        ? parsedPatch.files.map(compactPartialHunkOffsets)
-        : parsedPatch.files,
-    );
+    const gitHeaders = /^diff --git /m.test(normalizedPatch);
+    const files = parsedPatches
+      .flatMap((parsedPatch) =>
+        options.compactPartialHunkOffsets
+          ? parsedPatch.files.map(compactPartialHunkOffsets)
+          : parsedPatch.files,
+      )
+      .map((file) => (gitHeaders ? file : withoutPrefixes(file)));
     if (files.length > 0) {
       return { kind: "files", files };
     }
@@ -137,20 +140,24 @@ export function getRenderablePatch(
   }
 }
 
+function withoutPrefix(path: string | undefined) {
+  return path?.startsWith("a/") || path?.startsWith("b/") ? path.slice(2) : path;
+}
+
+function withoutPrefixes(file: FileDiffMetadata): FileDiffMetadata {
+  return {
+    ...file,
+    name: withoutPrefix(file.name) ?? file.name,
+    prevName: withoutPrefix(file.prevName),
+  };
+}
+
 export function resolveFileDiffPath(fileDiff: FileDiffMetadata): string {
-  const raw = fileDiff.name ?? fileDiff.prevName ?? "";
-  if (raw.startsWith("a/") || raw.startsWith("b/")) {
-    return raw.slice(2);
-  }
-  return raw;
+  return fileDiff.name ?? fileDiff.prevName ?? "";
 }
 
 export function resolveFileDiffPreviousPath(fileDiff: FileDiffMetadata): string {
-  const raw = fileDiff.prevName ?? fileDiff.name ?? "";
-  if (raw.startsWith("a/") || raw.startsWith("b/")) {
-    return raw.slice(2);
-  }
-  return raw;
+  return fileDiff.prevName ?? fileDiff.name ?? "";
 }
 
 export function buildFileDiffRenderKey(fileDiff: FileDiffMetadata): string {

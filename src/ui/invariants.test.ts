@@ -59,13 +59,15 @@ function thought(parent: string | null) {
 }
 
 const userMessage: MainMessage = { type: "userMessage", text: "go", images: [] };
-const turnEnded: MainMessage = { type: "turnEnded", stopReason: "end_turn" };
+const turnStarted: MainMessage = { type: "turnStarted", sessionId: "s" };
+const turnEnded: MainMessage = { type: "turnEnded", sessionId: "s", stopReason: "end_turn" };
 const failure: MainMessage = { type: "error", fatal: false, message: "boom" };
 
-function randomMessage(pick: Pick, errors: boolean, nestedCalls: boolean): MainMessage {
+function randomMessage(pick: Pick): MainMessage {
   const parent = pick(3) === 0 ? `t${pick(4)}` : null;
-  const kind = pick(errors ? 9 : 8);
+  const kind = pick(10);
   if (kind === 0) return userMessage;
+  if (kind === 9) return turnStarted;
   if (kind === 1) {
     return update(
       {
@@ -79,7 +81,7 @@ function randomMessage(pick: Pick, errors: boolean, nestedCalls: boolean): MainM
   if (kind === 2) return thought(parent);
   if (kind === 3 || kind === 4) {
     const status = pick(5) === 0 ? null : (STATUSES[pick(STATUSES.length)] ?? null);
-    return toolCall(`t${pick(4)}`, status, nestedCalls ? parent : null);
+    return toolCall(`t${pick(4)}`, status, parent);
   }
   if (kind === 5) {
     return update({ sessionUpdate: "notice", severity: "info", title: "note" }, parent);
@@ -102,10 +104,10 @@ function play(messages: MainMessage[], from: State = reduce(initialState, sessio
   return messages.reduce((state, message, index) => reduce(state, message, 1000 + index), from);
 }
 
-function traces(errors: boolean, nestedCalls: boolean) {
+function traces() {
   return Array.from({ length: 300 }, (_, seed) => {
     const pick = seeded(seed + 1);
-    return Array.from({ length: 1 + pick(40) }, () => randomMessage(pick, errors, nestedCalls));
+    return Array.from({ length: 1 + pick(40) }, () => randomMessage(pick));
   });
 }
 
@@ -132,63 +134,66 @@ function promptDrawn(items: Item[], request: PermissionRequest) {
   return under + loosePermissions(items, [request]).length;
 }
 
-test("Items.turnEnded_settles_every_call: a turn's end leaves no call running, at any depth", () => {
-  for (const trace of traces(true, true)) {
-    const items = play([...trace, turnEnded]).items;
+test("Items.turnEnded_settles_every_call: a turn's end leaves no call running and no thought open, at any depth", () => {
+  for (const trace of traces()) {
+    const items = play([...trace, turnStarted, turnEnded]).items;
+    expect(openThoughts(items)).toBe(0);
     for (const item of everyItem(items)) {
       if (item.kind === "tool") expect(["completed", "failed"]).toContain(item.tool.status);
     }
   }
 });
 
-test("Items.onlyLastOpen_preserved: without errors, only the last top-level item can be an open thought", () => {
-  for (const trace of traces(false, true)) {
-    const items = play(trace).items;
-    const before = items.slice(0, -1);
+test("Items.onlyLastOpen_preserved: only the last top-level item can be an open thought", () => {
+  for (const trace of traces()) {
+    const before = play(trace).items.slice(0, -1);
     expect(before.filter((item) => item.kind === "thought" && item.endedAt === null)).toEqual([]);
-    expect(
-      play([...trace, turnEnded]).items.some(
-        (item) => item.kind === "thought" && item.endedAt === null,
-      ),
-    ).toBe(false);
   }
 });
 
-test.fails("Items.failed_prompt_leaves_thinking: a prompt that fails while thinking still ends its thought", () => {
+test("Items.failed_prompt_closes_thought: a prompt that fails while thinking ends its thought", () => {
   const items = play([
     userMessage,
+    turnStarted,
     thought(null),
     failure,
-    { type: "turnEnded", stopReason: "error" },
+    { type: "turnEnded", sessionId: "s", stopReason: "error" },
   ]).items;
   expect(openThoughts(items)).toBe(0);
 });
 
-test.fails("Items.nested_thought_outlives_turn: a turn's end closes a subagent's thought", () => {
-  const items = play([userMessage, toolCall("t1", null, null), thought("t1"), turnEnded]).items;
+test("Items.turnEnded_closes_every_thought: a turn's end closes a subagent's thought", () => {
+  const items = play([
+    userMessage,
+    turnStarted,
+    toolCall("t1", null, null),
+    thought("t1"),
+    turnEnded,
+  ]).items;
   expect(openThoughts(items)).toBe(0);
 });
 
-test("Items.ids_stay_unique: without calls nested under a parent, call ids are unique keys", () => {
-  for (const trace of traces(true, false)) {
+test("Items.ids_stay_unique: call ids are unique keys, whatever order calls arrive in", () => {
+  for (const trace of traces()) {
     const ids = toolIds(play(trace).items);
     expect(new Set(ids).size).toBe(ids.length);
   }
 });
 
-test.fails("Items.nested_call_duplicates_id: a subagent's call that comes before its parent keeps one card", () => {
+test("Items.ids_stay_unique: a subagent's call that comes before its parent keeps one card", () => {
   const ids = toolIds(
     play([
       toolCall("t8", null, "t7"),
       toolCall("t7", null, null),
       toolCall("t8", "completed", "t7"),
+      toolCall("t7", null, "t7"),
     ]).items,
   );
-  expect(new Set(ids).size).toBe(ids.length);
+  expect(ids.toSorted()).toEqual(["t7", "t8"]);
 });
 
 test("Items.zen_draws_each_prompt_once: in zen mode every prompt is drawn at the bottom", () => {
-  for (const trace of traces(true, true)) {
+  for (const trace of traces()) {
     const items = zenItems(play(trace).items);
     for (const id of ["t0", "t1", "t2", "t3", "t9"]) {
       expect(promptDrawn(items, permission(id))).toBe(1);
@@ -196,8 +201,8 @@ test("Items.zen_draws_each_prompt_once: in zen mode every prompt is drawn at the
   }
 });
 
-test("Items.unique_ids_draw_each_prompt_once: with unique ids, every prompt is drawn once", () => {
-  for (const trace of traces(true, false)) {
+test("Items.each_prompt_drawn_once: every prompt is drawn once", () => {
+  for (const trace of traces()) {
     const items = play(trace).items;
     for (const id of ["t0", "t1", "t2", "t3", "t9"]) {
       expect(promptDrawn(items, permission(id))).toBe(1);
@@ -205,13 +210,13 @@ test("Items.unique_ids_draw_each_prompt_once: with unique ids, every prompt is d
   }
 });
 
-test.fails("Items.duplicate_id_draws_prompt_twice: a prompt is drawn once even after a nested call arrives early", () => {
-  const items = play([
-    toolCall("t8", null, "t7"),
-    toolCall("t7", null, null),
-    toolCall("t8", "completed", "t7"),
-  ]).items;
-  expect(promptDrawn(items, permission("t8"))).toBe(1);
+test("Session.turn_messages_of_another_session_are_ignored", () => {
+  const state = play([
+    turnStarted,
+    { type: "turnEnded", sessionId: "old", stopReason: "cancelled" },
+  ]);
+  expect(state.running).toBe(true);
+  expect(play([{ type: "turnStarted", sessionId: "old" }]).running).toBe(false);
 });
 
 test("Session.page_lists_pending: the page lists exactly the prompts main waits on", () => {
@@ -284,11 +289,12 @@ function sorted(texts: string[]) {
 test("Session.drafts_conserved: every draft sent is queued, sent once, or removed by the user", () => {
   for (let seed = 1; seed <= 200; seed += 1) {
     const pick = seeded(seed);
-    const { store, sent, deliver } = withStore(pick(2) === 0);
+    const steer = pick(2) === 0;
+    const { store, sent, deliver } = withStore(steer);
     const submitted: string[] = [];
     const removed: string[] = [];
     for (let step = 0; step < 30; step += 1) {
-      const op = pick(5);
+      const op = pick(7);
       const queue = store.getState().queue;
       if (op === 0) {
         const draft: Draft = { text: `d${step}`, images: [] };
@@ -302,9 +308,13 @@ test("Session.drafts_conserved: every draft sent is queued, sent once, or remove
       } else if (op === 2 && queue.length > 0) {
         store.actions.sendQueuedNow(pick(queue.length));
       } else if (op === 3) {
-        deliver(userMessage);
-      } else {
+        deliver(turnStarted);
+      } else if (op === 4) {
         deliver(turnEnded);
+      } else if (op === 5) {
+        store.actions.newSession();
+      } else {
+        deliver(session(steer));
       }
       const accounted = [
         ...store.getState().queue.map((draft) => draft.text),
@@ -317,23 +327,33 @@ test("Session.drafts_conserved: every draft sent is queued, sent once, or remove
   }
 });
 
-test.fails("Session.session_drops_queue: a new session keeps or sends the drafts queued behind the turn", () => {
-  const { store, sent, deliver } = withStore(false);
-  deliver(userMessage);
+test("Session.session_keeps_queue: a new session keeps the drafts queued behind the turn", () => {
+  const { store, deliver } = withStore(false);
+  deliver(turnStarted);
   store.actions.send({ text: "queued", images: [] });
   deliver(session(false));
-  const accounted = [...store.getState().queue.map((draft) => draft.text), ...sentDrafts(sent)];
   vi.useRealTimers();
-  expect(accounted).toContain("queued");
+  expect(store.getState().queue.map((draft) => draft.text)).toEqual(["queued"]);
 });
 
-test.fails("Session.queued_draft_runs_in_abandoned_session: no draft is sent between /new and its session", () => {
-  const { store, sent, deliver } = withStore(false);
-  deliver(userMessage);
-  store.actions.send({ text: "queued", images: [] });
-  store.actions.newSession();
-  deliver(turnEnded);
-  const asked = sent.findIndex((message) => message.type === "newSession");
-  vi.useRealTimers();
-  expect(sentDrafts(sent.slice(asked))).toEqual([]);
+test("Session.no_send_while_switching: no draft is sent between /new and its session", () => {
+  for (let seed = 1; seed <= 200; seed += 1) {
+    const pick = seeded(seed);
+    const { store, sent, deliver } = withStore(pick(2) === 0);
+    deliver(turnStarted);
+    store.actions.send({ text: "queued", images: [] });
+    store.actions.newSession();
+    const asked = sent.length;
+    for (let step = 0; step < 10; step += 1) {
+      const op = pick(4);
+      if (op === 0) store.actions.send({ text: `d${step}`, images: [] }, { now: pick(2) === 0 });
+      else if (op === 1) store.actions.sendQueuedNow(0);
+      else if (op === 2) deliver(turnEnded);
+      else deliver(turnStarted);
+    }
+    expect(sentDrafts(sent.slice(asked))).toEqual([]);
+    deliver(session(false));
+    vi.useRealTimers();
+    expect(store.getState().queue.map((draft) => draft.text)).toContain("queued");
+  }
 });

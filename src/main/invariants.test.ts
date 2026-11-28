@@ -8,7 +8,7 @@ import { shellCommand } from "./agent";
 import { resolveAgentId } from "./registry";
 import { createResumeReporter, type ResumeState } from "./resume";
 import { createStatusReporter, statusApp } from "./status";
-import { compareVersions } from "./updater";
+import { compareVersions, isSemver } from "./updater";
 
 function seeded(seed: number) {
   let state = seed;
@@ -37,7 +37,7 @@ function statusState(sequence: string | undefined) {
   return /state=([a-z]+)/.exec(sequence ?? "")?.[1] ?? null;
 }
 
-test("Status.waiting_means_blocked and focused_never_done hold on random traces", () => {
+test("Status.blocked_iff_waiting and focused_never_done hold on random traces", () => {
   for (let seed = 1; seed <= 300; seed += 1) {
     const pick = seeded(seed);
     const written: string[] = [];
@@ -60,7 +60,7 @@ test("Status.waiting_means_blocked and focused_never_done hold on random traces"
         reporter.observe(sessionMessage);
         waiting = [];
       } else if (op === 2) {
-        reporter.observe({ type: "userMessage", text: "go", images: [] });
+        reporter.observe({ type: "turnStarted", sessionId: "s" });
       } else if (op === 3) {
         reporter.observe({
           type: "update",
@@ -81,7 +81,11 @@ test("Status.waiting_means_blocked and focused_never_done hold on random traces"
         reporter.observe({ type: "permissionClosed", requestId });
       } else if (op === 6) {
         const reasons = ["end_turn", "cancelled", "error"] as const;
-        reporter.observe({ type: "turnEnded", stopReason: reasons[pick(3)] ?? "end_turn" });
+        reporter.observe({
+          type: "turnEnded",
+          sessionId: "s",
+          stopReason: reasons[pick(3)] ?? "end_turn",
+        });
         waiting = [];
       } else if (op === 7) {
         const fatal = pick(2) === 0;
@@ -92,13 +96,13 @@ test("Status.waiting_means_blocked and focused_never_done hold on random traces"
         reporter.focus(focused);
       }
       const state = statusState(written.at(-1));
-      if (waiting.length > 0) expect(state).toBe("blocked");
+      expect(state === "blocked").toBe(waiting.length > 0);
       if (focused === true) expect(state).not.toBe("done");
     }
   }
 });
 
-test.fails("Status.blocked_after_prompt_closed: blocked only while a prompt waits", () => {
+test("Status.blocked_iff_waiting: a prompt that closes outside a turn leaves the pane idle", () => {
   const written: string[] = [];
   const reporter = createStatusReporter((sequence) => written.push(sequence));
   reporter.focus(true);
@@ -146,12 +150,31 @@ test("Shell: a variable whose name is an identifier reaches the program unchange
   }
 });
 
-test.fails("Shell.env_name_splits_command: a variable name cannot change the command", () => {
-  const script = shellCommand({ command: "printf", args: ["ok"], env: new Map([["A B", "x"]]) });
-  expect(runShell(script)).toBe("ok");
+test("Shell.shellCommand_reads_back: any variable name reaches the program, and cannot change it", () => {
+  for (let seed = 1; seed <= 30; seed += 1) {
+    const pick = seeded(seed);
+    const name = `N${randomWord(pick).replaceAll("=", "")}`;
+    const value = randomWord(pick);
+    const script = shellCommand({
+      command: "printenv",
+      args: [name],
+      env: new Map([
+        [name, value],
+        ["PLAIN", "1"],
+      ]),
+    });
+    expect(runShell(script)).toBe(`${value}\n`);
+  }
+});
+
+test("Shell: a program whose name looks like an assignment is still the program", () => {
+  const script = shellCommand({ command: "A=1", args: [], env: new Map() });
+  expect(() => runShell(`${script} 2>&1 | grep -q 'A=1'`)).not.toThrow();
 });
 
 const ID_CHARS = [..."aB9-_. +:;/é\t"];
+
+const REGISTRY_ID = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;
 
 test("Registry.resolve_idempotent: resolving an agent name twice is resolving it once", () => {
   const names = ["claude", " Codex ", "GROK", "antigravity", "claude-acp", "Foo"];
@@ -165,8 +188,15 @@ test("Registry.resolve_idempotent: resolving an agent name twice is resolving it
   }
 });
 
-test.fails("Registry.capital_id_does_not_resolve_to_itself: a registry id resolves to itself", () => {
+test("Registry.registry_id_resolves_to_itself: an id the registry accepts starts that agent", () => {
+  for (let seed = 1; seed <= 500; seed += 1) {
+    const pick = seeded(seed);
+    const id = Array.from({ length: 1 + pick(10) }, () => ID_CHARS[pick(ID_CHARS.length)]).join("");
+    if (!REGISTRY_ID.test(id)) continue;
+    expect(resolveAgentId(id)).toBe(id);
+  }
   expect(resolveAgentId("Foo-ACP")).toBe("Foo-ACP");
+  expect(resolveAgentId(" CODEX-ACP ")).toBe("codex-acp");
 });
 
 test("Registry.statusApp_ok: the program name always matches APP_PATTERN", () => {
@@ -177,12 +207,27 @@ test("Registry.statusApp_ok: the program name always matches APP_PATTERN", () =>
   }
 });
 
-test.fails("Version.leading_zero_compares_equal: versions compare equal only when they are the same", () => {
-  expect(compareVersions("1.02.0", "1.2.0")).not.toBe(0);
+function randomVersion(pick: ReturnType<typeof seeded>) {
+  const part = () =>
+    pick(4) === 0 ? "0" : `${1 + pick(12)}${pick(3) === 0 ? "0".repeat(pick(18)) : ""}`;
+  return `${part()}.${part()}.${part()}`;
+}
+
+test("Version.equal_means_same: versions compare equal only when they are the same", () => {
+  expect(isSemver("1.02.0")).toBe(false);
+  for (let seed = 1; seed <= 1000; seed += 1) {
+    const pick = seeded(seed);
+    const a = randomVersion(pick);
+    const b = pick(4) === 0 ? a : randomVersion(pick);
+    expect(isSemver(a)).toBe(true);
+    expect(compareVersions(a, b) === 0).toBe(a === b);
+    expect(Math.sign(compareVersions(a, b)) + Math.sign(compareVersions(b, a))).toBe(0);
+  }
 });
 
-test.fails("Version: parts past 2^53 still compare by value", () => {
+test("Version: parts past 2^53 still compare by value", () => {
   expect(compareVersions("9007199254740993.0.0", "9007199254740992.0.0")).toBeGreaterThan(0);
+  expect(compareVersions("10.0.0", "9.0.0")).toBeGreaterThan(0);
 });
 
 const RESUME_STATES: ResumeState[] = [

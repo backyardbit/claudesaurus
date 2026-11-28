@@ -93,6 +93,10 @@ export function groupPullRequestTimelineConversations(
   return rows;
 }
 
+function instant(at: string) {
+  return Date.parse(at) || 0;
+}
+
 function visibleBody(body: string): string | null {
   return body.replace(/<!--[\s\S]*?-->/gu, "").trim().length === 0 ? null : body.trim();
 }
@@ -192,7 +196,7 @@ export function buildPullRequestTimeline(
           },
         ]
       : []),
-  ].toSorted((left, right) => right.at.localeCompare(left.at));
+  ].toSorted((left, right) => instant(right.at) - instant(left.at));
 }
 
 const FINDING_LIMIT = 20;
@@ -301,7 +305,7 @@ export function buildFixFindingsHandoff(input: {
 }): FixFindingsHandoff {
   const threads = input.reviewThreads.filter(
     (thread) =>
-      !thread.isResolved && thread.comments.some((comment) => comment.body.trim().length > 0),
+      !thread.isResolved && thread.comments.some((comment) => visibleBody(comment.body) !== null),
   );
   const attached = new Set(
     input.reviewThreads.flatMap((thread) => thread.comments.map((comment) => comment.id)),

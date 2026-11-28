@@ -77,12 +77,14 @@ theorem page_lists_pending (ops : List PermOp) :
 
 /-! ## Drafts
 
-The store's actions on the queue: `send`, `sendNow`, `unqueue`, `sendQueuedNow`, and the
-`turnEnded` handler that sends the first queued draft. Drafts are numbered. -/
+The store's actions on the queue: `send`, `sendNow`, `unqueue`, `sendQueuedNow`, the
+`turnEnded` handler that sends the first queued draft, and `switchAway`, which `/new`, `/resume`
+and `/agent` call. Drafts are numbered. -/
 
 structure Drafts where
   running : Bool
   steer : Bool
+  switching : Bool
   queue : List Nat
   sent : List Nat
   removed : List Nat
@@ -95,37 +97,48 @@ inductive DraftOp where
   | unqueue (i : Nat)
   /-- Ctrl+Enter on a queued draft. -/
   | sendQueuedNow (i : Nat)
-  | userMessage
+  /-- `/new`, `/resume` or `/agent`: `switchAway`. -/
+  | switchAway
+  | turnStarted
+  /-- A `turnEnded` of the shown session. -/
   | turnEnded
-  /-- A `session` message: `reduce` starts from `initialState`, whose queue is empty. -/
+  /-- A `session` message: the new session keeps the queue and ends the switch. -/
   | session
 
-/-- `sendNow`: sends when idle, steers when the agent can take it mid-turn, else puts the
-draft first in the queue. -/
+/-- `sendNow`: holds the draft while switching, sends when idle, steers when the agent can take
+it mid-turn, and otherwise puts it first in the queue. -/
 def sendNow (s : Drafts) (d : Nat) : Drafts :=
-  if !s.running || s.steer then { s with sent := s.sent ++ [d] }
+  if s.switching then { s with queue := s.queue ++ [d] }
+  else if !s.running || s.steer then { s with sent := s.sent ++ [d] }
   else { s with queue := d :: s.queue }
 
 def draftStep (s : Drafts) : DraftOp → Drafts
   | .send d now =>
     let s := { s with submitted := s.submitted ++ [d] }
-    if s.running && !now then { s with queue := s.queue ++ [d] } else sendNow s d
+    if (s.running || s.switching) && !now then { s with queue := s.queue ++ [d] } else sendNow s d
   | .unqueue i =>
     match s.queue[i]? with
     | some d => { s with queue := s.queue.eraseIdx i, removed := s.removed ++ [d] }
     | none => s
   | .sendQueuedNow i =>
-    match s.queue[i]? with
-    | some d =>
-      if s.running && !s.steer then { s with queue := d :: s.queue.eraseIdx i }
-      else sendNow { s with queue := s.queue.eraseIdx i } d
-    | none => s
-  | .userMessage => { s with running := true }
+    if s.switching then s
+    else
+      match s.queue[i]? with
+      | some d =>
+        if s.running && !s.steer then { s with queue := d :: s.queue.eraseIdx i }
+        else sendNow { s with queue := s.queue.eraseIdx i } d
+      | none => s
+  | .switchAway => { s with switching := true }
+  | .turnStarted => { s with running := true }
   | .turnEnded =>
-    match s.queue with
-    | d :: rest => { s with running := false, queue := rest, sent := s.sent ++ [d] }
-    | [] => { s with running := false }
-  | .session => { s with running := false, queue := [] }
+    let drain := s.running && !s.switching
+    let s := { s with running := false }
+    if drain then
+      match s.queue with
+      | d :: rest => { s with queue := rest, sent := s.sent ++ [d] }
+      | [] => s
+    else s
+  | .session => { s with running := false, switching := false }
 
 /-- Every draft submitted is queued, sent, or removed by the user, once. -/
 def Conserved (s : Drafts) : Prop := s.submitted.Perm (s.queue ++ s.sent ++ s.removed)
@@ -148,16 +161,17 @@ macro "perm_by_count" : tactic => `(tactic|
    simp only [List.count_append, List.count_cons, List.count_nil] at *
    omega))
 
-theorem sendNow_conserved (s : Drafts) (d : Nat) (h : s.submitted.Perm (d :: (s.queue ++ s.sent ++ s.removed))) :
-    Conserved (sendNow s d) := by
+theorem sendNow_conserved (s : Drafts) (d : Nat)
+    (h : s.submitted.Perm (d :: (s.queue ++ s.sent ++ s.removed))) : Conserved (sendNow s d) := by
   unfold sendNow Conserved
   split
-  · refine h.trans ?_
-    perm_by_count
-  · exact h
+  · refine h.trans ?_; perm_by_count
+  · split
+    · refine h.trans ?_; perm_by_count
+    · exact h
 
-/-- **Holds.** Every op but a `session` message keeps each draft accounted for. -/
-theorem drafts_conserved (s : Drafts) (op : DraftOp) (h : Conserved s) (hop : op ≠ .session) :
+/-- **Holds.** Every op keeps each draft accounted for: a new session keeps the queue. -/
+theorem drafts_conserved (s : Drafts) (op : DraftOp) (h : Conserved s) :
     Conserved (draftStep s op) := by
   unfold Conserved at h
   cases op with
@@ -184,53 +198,88 @@ theorem drafts_conserved (s : Drafts) (op : DraftOp) (h : Conserved s) (hop : op
   | sendQueuedNow i =>
     simp only [draftStep]
     split
-    · rename_i d hd
-      have p := getElem_eraseIdx_perm _ _ _ hd
-      have h' : s.submitted.Perm (d :: (s.queue.eraseIdx i ++ s.sent ++ s.removed)) := by
-        refine h.trans ?_
-        rw [List.perm_iff_count]; intro a; have := p.count_eq a
-        simp only [List.count_append, List.count_cons] at *
-        omega
-      split
-      · simpa [Conserved] using h'
-      · exact sendNow_conserved _ d h'
     · exact h
-  | userMessage => exact h
+    · split
+      · rename_i d hd
+        have p := getElem_eraseIdx_perm _ _ _ hd
+        have h' : s.submitted.Perm (d :: (s.queue.eraseIdx i ++ s.sent ++ s.removed)) := by
+          refine h.trans ?_
+          rw [List.perm_iff_count]; intro a; have := p.count_eq a
+          simp only [List.count_append, List.count_cons] at *
+          omega
+        split
+        · simpa [Conserved] using h'
+        · exact sendNow_conserved _ d h'
+      · exact h
+  | switchAway | turnStarted | session => exact h
   | turnEnded =>
     simp only [draftStep]
     split
-    · rename_i d rest hq
-      unfold Conserved
-      rw [hq] at h
-      refine h.trans ?_
-      perm_by_count
+    · split
+      · rename_i d rest hq
+        unfold Conserved
+        rw [hq] at h
+        refine h.trans ?_
+        perm_by_count
+      · exact h
     · exact h
-  | session => exact absurd rfl hop
 
-/-- **Broken, by design or not.** A `session` message (`/new`, `/resume`, `/agent`) empties the
-queue: drafts queued behind the running turn are neither sent nor removed by the user. -/
-theorem session_drops_queue :
-    let s := [DraftOp.send 1 false, .userMessage, .send 2 false, .session].foldl draftStep
-      ⟨false, false, [], [], [], []⟩
-    s.submitted = [1, 2] ∧ s.queue ++ s.sent ++ s.removed = [1] := by decide
+/-- **Holds.** While switching to another chat, the page sends no draft: anything typed, sent
+now or queued waits in the queue for the new session. -/
+theorem no_send_while_switching (s : Drafts) (op : DraftOp) (h : s.switching = true) :
+    (draftStep s op).sent = s.sent := by
+  cases op with
+  | send d now =>
+    simp only [draftStep, h, Bool.or_true, Bool.true_and]
+    split
+    · rfl
+    · simp [sendNow]
+  | unqueue i => simp only [draftStep]; split <;> rfl
+  | sendQueuedNow i => simp [draftStep, h]
+  | switchAway | turnStarted | session => rfl
+  | turnEnded => simp [draftStep, h]
 
 /-! ## Crossing messages
 
 An asynchronous model: the page and main talk over two FIFO channels, and the agent answers
-prompts on its own time. A step that cannot happen leaves the system as it is. -/
+prompts on its own time. Main runs one prompt at a time (`turns` in `agent.ts`): a prompt that
+arrives during a turn waits, and is dropped if the chat changed by its turn. Every prompt it
+starts is announced with `turnStarted` and ends with `turnEnded`, both naming the session, and
+the page follows only the session it shows. A prompt carries the session the page showed when
+it sent it (`tag`), which the code does not send; it is only there to state a theorem. A step
+that cannot happen leaves the system as it is. -/
+
+structure Turn where
+  draft : Nat
+  session : Nat
+  tag : Nat
+  deriving DecidableEq, Repr
 
 inductive Ui where
-  | prompt (d : Nat)
-  | steer (d : Nat)
+  | prompt (d tag : Nat)
+  | steer (d tag : Nat)
   | cancel
   | newSession
   deriving DecidableEq, Repr
 
+def Ui.tag : Ui → Nat
+  | .prompt _ t | .steer _ t => t
+  | _ => 0
+
+def Ui.sends : Ui → Bool
+  | .prompt _ _ | .steer _ _ => true
+  | _ => false
+
 inductive Msg where
   | userMessage (d : Nat)
-  | turnEnded
-  | session (s : Nat)
+  | turnStarted (sid : Nat)
+  | turnEnded (sid : Nat)
+  | session (sid : Nat)
   deriving DecidableEq, Repr
+
+def Msg.sessionId : Msg → Nat
+  | .session sid => sid
+  | _ => 0
 
 structure Sys where
   /-- The page's `running`. -/
@@ -238,15 +287,18 @@ structure Sys where
   queue : List Nat := []
   /-- The session the page shows. -/
   shown : Nat := 0
+  switching : Bool := false
   toMain : List Ui := []
   /-- Main's `sessionId`. -/
   session : Nat := 0
   /-- `newSession` is waiting on the agent's `session/new`. -/
   opening : Bool := false
-  /-- Prompts the agent is running: (draft, session). -/
-  turns : List (Nat × Nat) := []
-  /-- Steers the agent has not answered yet: (draft, session). -/
-  steers : List (Nat × Nat) := []
+  /-- The prompt the agent is running. -/
+  active : Option Turn := none
+  /-- Prompts waiting for it, in order. -/
+  waiting : List Turn := []
+  /-- Steers the agent has not answered yet. -/
+  steers : List Turn := []
   toPage : List Msg := []
   deriving Repr
 
@@ -258,75 +310,391 @@ inductive Act where
   /-- `/new`: `cancel` if running, then `newSession`. -/
   | newChat
   | mainReceives
-  /-- The agent ends its oldest turn; main emits `turnEnded`. -/
+  /-- The agent ends the running prompt. -/
   | agentEndsTurn
   /-- The agent answers the oldest steer: `injected` into a running turn of that session, or
-  `promptRequired` when it has none, on which `steer` calls `prompt` and emits nothing first. -/
+  `promptRequired`, on which `steer` calls `prompt`. -/
   | agentAnswersSteer
   /-- `session/new` returns; `announce` emits `session`. -/
   | agentOpensSession
   | pageReceives
 
+/-- The next waiting prompt of the current session; prompts of an older one are dropped. -/
+def startNext (sid : Nat) : List Turn → Option Turn × List Turn
+  | [] => (none, [])
+  | t :: rest => if t.session = sid then (some t, rest) else startNext sid rest
+
+/-- `prompt`: runs now when the agent is free, else waits. -/
+def enqueue (s : Sys) (t : Turn) : Sys :=
+  match s.active with
+  | none => { s with active := some t, toPage := s.toPage ++ [.turnStarted t.session] }
+  | some _ => { s with waiting := s.waiting ++ [t] }
+
 def act (s : Sys) : Act → Sys
-  | .type d => if s.running then { s with queue := s.queue ++ [d] }
-    else { s with toMain := s.toMain ++ [.prompt d] }
-  | .steer d => if s.running then { s with toMain := s.toMain ++ [.steer d] } else s
+  | .type d =>
+    if s.running || s.switching then { s with queue := s.queue ++ [d] }
+    else { s with toMain := s.toMain ++ [.prompt d s.shown] }
+  | .steer d =>
+    if s.switching then { s with queue := s.queue ++ [d] }
+    else if s.running then { s with toMain := s.toMain ++ [.steer d s.shown] }
+    else s
   | .newChat =>
-    { s with toMain := s.toMain ++ (if s.running then [.cancel] else []) ++ [.newSession] }
+    { s with toMain := s.toMain ++ (if s.running then [.cancel] else []) ++ [.newSession],
+             switching := true }
   | .mainReceives =>
     match s.toMain with
-    | .prompt d :: rest =>
+    | .prompt d tag :: rest =>
+      enqueue { s with toMain := rest, toPage := s.toPage ++ [.userMessage d] } ⟨d, s.session, tag⟩
+    | .steer d tag :: rest =>
       { s with toMain := rest, toPage := s.toPage ++ [.userMessage d],
-               turns := s.turns ++ [(d, s.session)] }
-    | .steer d :: rest =>
-      { s with toMain := rest, toPage := s.toPage ++ [.userMessage d],
-               steers := s.steers ++ [(d, s.session)] }
+               steers := s.steers ++ [⟨d, s.session, tag⟩] }
     | .cancel :: rest => { s with toMain := rest }
     | .newSession :: rest => { s with toMain := rest, opening := true }
     | [] => s
   | .agentEndsTurn =>
-    match s.turns with
-    | _ :: rest => { s with turns := rest, toPage := s.toPage ++ [.turnEnded] }
-    | [] => s
+    match s.active with
+    | some t =>
+      let next := startNext s.session s.waiting
+      let s := { s with toPage := s.toPage ++ [.turnEnded t.session], active := next.1,
+                        waiting := next.2 }
+      match next.1 with
+      | some n => { s with toPage := s.toPage ++ [.turnStarted n.session] }
+      | none => s
+    | none => s
   | .agentAnswersSteer =>
     match s.steers with
-    | (d, sid) :: rest =>
-      if s.turns.any (·.2 == sid) then { s with steers := rest }
-      else { s with steers := rest, turns := s.turns ++ [(d, sid)] }
+    | t :: rest =>
+      if s.active.any (·.session == t.session) then { s with steers := rest }
+      else enqueue { s with steers := rest } ⟨t.draft, s.session, t.tag⟩
     | [] => s
   | .agentOpensSession =>
     if s.opening then
-      { s with opening := false, session := s.session + 1, toPage := s.toPage ++ [.session (s.session + 1)] }
+      { s with opening := false, session := s.session + 1,
+               toPage := s.toPage ++ [.session (s.session + 1)] }
     else s
   | .pageReceives =>
     match s.toPage with
-    | .userMessage _ :: rest => { s with toPage := rest, running := true }
-    | .turnEnded :: rest =>
-      match s.queue with
-      | d :: q => { s with toPage := rest, running := false, queue := q, toMain := s.toMain ++ [.prompt d] }
-      | [] => { s with toPage := rest, running := false }
-    | .session sid :: rest => { s with toPage := rest, running := false, queue := [], shown := sid }
+    | .userMessage _ :: rest => { s with toPage := rest }
+    | .turnStarted sid :: rest =>
+      { s with toPage := rest, running := if sid = s.shown then true else s.running }
+    | .turnEnded sid :: rest =>
+      if sid = s.shown then
+        let drain := s.running && !s.switching
+        let s := { s with toPage := rest, running := false }
+        if drain then
+          match s.queue with
+          | d :: q => { s with queue := q, toMain := s.toMain ++ [.prompt d s.shown] }
+          | [] => s
+        else s
+      else { s with toPage := rest }
+    | .session sid :: rest =>
+      { s with toPage := rest, running := false, shown := sid, switching := false }
     | [] => s
 
 def runActs (acts : List Act) : Sys := acts.foldl act {}
 
-/-- **Broken.** A draft queued behind a turn, then `/new`: the `cancel` ends the turn, the
-page's `turnEnded` handler sends the queued draft, and it reaches main before `session/new`
-returns, so it runs in the old session. The page then shows the new, empty session; the draft
-is neither shown nor queued, and its turn's updates are dropped as another session's. -/
-theorem queued_draft_runs_in_abandoned_session :
-    let s := runActs [.type 1, .mainReceives, .pageReceives, .type 2, .newChat,
-      .mainReceives, .mainReceives, .agentEndsTurn, .pageReceives, .mainReceives,
-      .agentOpensSession, .pageReceives, .pageReceives]
-    s.turns = [(2, 0)] ∧ s.shown = 1 ∧ s.queue = [] ∧ s.toPage = [] ∧ s.toMain = [] := by decide
+/-- What the page's `running` and `shown` become once it reads every message on the way. -/
+def pageEff (p : Bool × Nat) : Msg → Bool × Nat
+  | .userMessage _ => p
+  | .turnStarted sid => (if sid = p.2 then true else p.1, p.2)
+  | .turnEnded sid => (if sid = p.2 then false else p.1, p.2)
+  | .session sid => (false, sid)
 
-/-- **Broken.** A steer that arrives as the turn ends: main has already emitted its
-`userMessage`, the turn's `turnEnded` follows, and the agent answers `promptRequired`, so
-`steer` starts a new prompt with no `userMessage` before it. The page is idle while the agent
-works; the next Enter sends a second prompt into the same session while the first runs. -/
-theorem steer_race_runs_two_turns_while_idle :
-    let s := runActs [.type 1, .mainReceives, .pageReceives, .steer 2, .mainReceives,
-      .agentEndsTurn, .agentAnswersSteer, .pageReceives, .pageReceives, .type 3, .mainReceives]
-    s.running = false ∧ s.turns = [(2, 0), (3, 0)] := by decide
+def eventual (s : Sys) : Bool × Nat := s.toPage.foldl pageEff (s.running, s.shown)
+
+/-- * Once the page reads what is on the way, it shows main's session, and says running exactly
+  when the agent runs a prompt of that session.
+* The agent's prompt and the prompts waiting are never of a session newer than main's.
+* A prompt runs in a session no older than the one the page showed when it sent it. -/
+def Inv (s : Sys) : Prop :=
+  (eventual s).1 = s.active.any (·.session == s.session) ∧
+  (eventual s).2 = s.session ∧
+  (∀ t ∈ s.active, t.session ≤ s.session ∧ t.tag ≤ t.session) ∧
+  (∀ t ∈ s.waiting, t.session ≤ s.session ∧ t.tag ≤ t.session) ∧
+  (∀ t ∈ s.steers, t.tag ≤ s.session) ∧
+  (∀ u ∈ s.toMain, u.tag ≤ s.session) ∧
+  s.shown ≤ s.session ∧
+  (∀ m ∈ s.toPage, m.sessionId ≤ s.session)
+
+theorem startNext_some (sid : Nat) (l : List Turn) (t : Turn) (h : (startNext sid l).1 = some t) :
+    t ∈ l ∧ t.session = sid := by
+  induction l with
+  | nil => simp [startNext] at h
+  | cons x rest ih =>
+    simp only [startNext] at h
+    split at h
+    · simp at h; subst h; simp_all
+    · exact ⟨List.mem_cons_of_mem _ (ih h).1, (ih h).2⟩
+
+theorem startNext_sub (sid : Nat) (l : List Turn) : ∀ t ∈ (startNext sid l).2, t ∈ l := by
+  induction l with
+  | nil => simp [startNext]
+  | cons x rest ih =>
+    simp only [startNext]
+    split
+    · intro t ht; exact List.mem_cons_of_mem _ ht
+    · intro t ht; exact List.mem_cons_of_mem _ (ih t ht)
+
+theorem inv_init : Inv {} := by
+  refine ⟨rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp
+
+theorem eventual_append (s : Sys) (m : Msg) :
+    (s.toPage ++ [m]).foldl pageEff (s.running, s.shown) = pageEff (eventual s) m := by
+  simp [eventual, List.foldl_append]
+
+theorem shown_le (s : Sys) (h7 : s.shown ≤ s.session) (h8 : ∀ m ∈ s.toPage, m.sessionId ≤ s.session) :
+    (eventual s).2 ≤ s.session := by
+  unfold eventual
+  suffices ∀ (l : List Msg) (p : Bool × Nat), p.2 ≤ s.session → (∀ m ∈ l, m.sessionId ≤ s.session) →
+      (l.foldl pageEff p).2 ≤ s.session from this _ _ h7 h8
+  intro l
+  induction l with
+  | nil => intro p hp _; exact hp
+  | cons m rest ih =>
+    intro p hp hm
+    apply ih
+    · cases m <;> simp [pageEff, hp]
+      exact hm (.session _) (by simp)
+    · intro m' h'; exact hm m' (by simp [h'])
+
+theorem inv_enqueue (s : Sys) (t : Turn) (h : Inv s) (hs : t.session = s.session)
+    (ht : t.tag ≤ t.session) : Inv (enqueue s t) := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
+  unfold enqueue
+  split
+  · rename_i ha
+    refine ⟨?_, ?_, ?_, h4, h5, h6, h7, ?_⟩
+    · simp only [eventual] at h1 h2 ⊢
+      rw [eventual_append]; simp [pageEff, eventual, h2, hs]
+    · simp only [eventual] at h2 ⊢
+      rw [eventual_append]; simp [pageEff, eventual, h2]
+    · intro x hx; simp at hx; subst hx; exact ⟨Nat.le_of_eq hs, ht⟩
+    · intro m hm; simp at hm; rcases hm with hm | rfl
+      · exact h8 m hm
+      · simp [Msg.sessionId]
+  · refine ⟨h1, h2, h3, ?_, h5, h6, h7, h8⟩
+    intro x hx; simp at hx; rcases hx with hx | rfl
+    · exact h4 x hx
+    · exact ⟨Nat.le_of_eq hs, ht⟩
+
+/-- **Holds.** Every step of the page, main and the agent keeps `Inv`. -/
+theorem inv_preserved (s : Sys) (a : Act) (h : Inv s) : Inv (act s a) := by
+  have h0 := h
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
+  cases a with
+  | type d =>
+    simp only [act]
+    split
+    · exact h0
+    · refine ⟨h1, h2, h3, h4, h5, ?_, h7, h8⟩
+      intro u hu; simp at hu; rcases hu with hu | rfl
+      · exact h6 u hu
+      · exact h7
+  | steer d =>
+    simp only [act]
+    split
+    · exact h0
+    · split
+      · refine ⟨h1, h2, h3, h4, h5, ?_, h7, h8⟩
+        intro u hu; simp at hu; rcases hu with hu | rfl
+        · exact h6 u hu
+        · exact h7
+      · exact h0
+  | newChat =>
+    simp only [act]
+    refine ⟨h1, h2, h3, h4, h5, ?_, h7, h8⟩
+    intro u hu
+    simp only [List.mem_append] at hu
+    rcases hu with (hu | hu) | hu
+    · exact h6 u hu
+    · split at hu <;> simp_all [Ui.tag]
+    · simp at hu; subst hu; simp [Ui.tag]
+  | mainReceives =>
+    simp only [act]
+    split
+    · rename_i d tag rest hm
+      have htag : tag ≤ s.session := by simpa [Ui.tag] using h6 (.prompt d tag) (by rw [hm]; simp)
+      apply inv_enqueue _ _ _ rfl htag
+      refine ⟨?_, ?_, h3, h4, h5, fun u hu => h6 u (by rw [hm]; simp [hu]), h7, ?_⟩
+      · simp only [eventual] at h1 ⊢; rw [eventual_append]; simpa [pageEff, eventual] using h1
+      · simp only [eventual] at h2 ⊢; rw [eventual_append]; simpa [pageEff, eventual] using h2
+      · intro m hm'; simp at hm'; rcases hm' with hm' | rfl
+        · exact h8 m hm'
+        · simp [Msg.sessionId]
+    · rename_i d tag rest hm
+      have htag : tag ≤ s.session := by simpa [Ui.tag] using h6 (.steer d tag) (by rw [hm]; simp)
+      refine ⟨?_, ?_, h3, h4, ?_, fun u hu => h6 u (by rw [hm]; simp [hu]), h7, ?_⟩
+      · simp only [eventual] at h1 ⊢; rw [eventual_append]; simpa [pageEff, eventual] using h1
+      · simp only [eventual] at h2 ⊢; rw [eventual_append]; simpa [pageEff, eventual] using h2
+      · intro t ht; simp at ht; rcases ht with ht | rfl
+        · exact h5 t ht
+        · exact htag
+      · intro m hm'; simp at hm'; rcases hm' with hm' | rfl
+        · exact h8 m hm'
+        · simp [Msg.sessionId]
+    · rename_i rest hm
+      exact ⟨h1, h2, h3, h4, h5, fun u hu => h6 u (by rw [hm]; simp [hu]), h7, h8⟩
+    · rename_i rest hm
+      exact ⟨h1, h2, h3, h4, h5, fun u hu => h6 u (by rw [hm]; simp [hu]), h7, h8⟩
+    · exact h0
+  | agentEndsTurn =>
+    simp only [act]
+    split
+    · rename_i t ht
+      have hts := h3 t (by simp [ht])
+      have hsub := startNext_sub s.session s.waiting
+      split
+      · rename_i n hn
+        have hn' := startNext_some _ _ _ hn
+        refine ⟨?_, ?_, ?_, ?_, h5, h6, h7, ?_⟩
+        · simp only [eventual] at h2 ⊢
+          rw [List.foldl_append, List.foldl_append]
+          simp [pageEff, h2, hn'.2, hn]
+        · simp only [eventual] at h2 ⊢
+          rw [List.foldl_append, List.foldl_append]
+          simp [pageEff, h2]
+        · intro x hx
+          simp only [hn, Option.mem_def, Option.some.injEq] at hx
+          subst hx; exact h4 _ hn'.1
+        · intro x hx; exact h4 x (hsub x hx)
+        · intro m hm; simp only [List.mem_append, List.mem_singleton] at hm
+          rcases hm with (hm | rfl) | rfl
+          · exact h8 m hm
+          · simp [Msg.sessionId]
+          · simp [Msg.sessionId]
+      · rename_i hn
+        refine ⟨?_, ?_, ?_, ?_, h5, h6, h7, ?_⟩
+        · simp only [eventual] at h1 h2 ⊢
+          rw [List.foldl_append]
+          simp only [ht, Option.any_some] at h1
+          simp only [List.foldl, pageEff, h2, hn, Option.any_none]
+          by_cases he : t.session = s.session
+          · simp [he]
+          · simp only [he, ite_false]; rw [h1]; simp [he]
+        · simp only [eventual] at h2 ⊢
+          rw [List.foldl_append]; simp [pageEff, h2]
+        · intro x hx; simp [hn] at hx
+        · intro x hx; exact h4 x (hsub x hx)
+        · intro m hm; simp only [List.mem_append, List.mem_singleton] at hm
+          rcases hm with hm | rfl
+          · exact h8 m hm
+          · simp [Msg.sessionId]
+    · exact h0
+  | agentAnswersSteer =>
+    simp only [act]
+    split
+    · rename_i t rest hst
+      have ht := h5 t (by rw [hst]; simp)
+      split
+      · exact ⟨h1, h2, h3, h4, fun x hx => h5 x (by rw [hst]; simp [hx]), h6, h7, h8⟩
+      · exact inv_enqueue _ _ ⟨h1, h2, h3, h4, fun x hx => h5 x (by rw [hst]; simp [hx]), h6, h7, h8⟩
+          rfl ht
+    · exact h0
+  | agentOpensSession =>
+    simp only [act]
+    split
+    · simp only [Inv]
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, by omega, ?_⟩
+      · simp only [eventual]; rw [eventual_append]; simp only [pageEff]
+        cases ha : s.active with
+        | none => simp
+        | some t =>
+          have := (h3 t (by simp [ha])).1
+          simp; omega
+      · simp only [eventual]; rw [eventual_append]; simp [pageEff]
+      · intro t ht; have := h3 t ht; omega
+      · intro t ht; have := h4 t ht; omega
+      · intro t ht; have := h5 t ht; omega
+      · intro u hu; have := h6 u hu; omega
+      · intro m hm; simp at hm; rcases hm with hm | rfl
+        · have := h8 m hm; omega
+        · simp [Msg.sessionId]
+    · exact h0
+  | pageReceives =>
+    simp only [act]
+    split
+    · rename_i d rest hp
+      refine ⟨?_, ?_, h3, h4, h5, h6, h7, fun m hm => h8 m (by rw [hp]; simp [hm])⟩
+      · simpa [eventual, hp, pageEff] using h1
+      · simpa [eventual, hp, pageEff] using h2
+    · rename_i sid rest hp
+      refine ⟨?_, ?_, h3, h4, h5, h6, h7, fun m hm => h8 m (by rw [hp]; simp [hm])⟩
+      · simpa [eventual, hp, pageEff] using h1
+      · simpa [eventual, hp, pageEff] using h2
+    · rename_i sid rest hp
+      have hshown := shown_le s h7 h8
+      split
+      · rename_i hsid
+        have e1 : (eventual s).1 = (rest.foldl pageEff (false, s.shown)).1 := by
+          simp [eventual, hp, pageEff, hsid]
+        have e2 : (eventual s).2 = (rest.foldl pageEff (false, s.shown)).2 := by
+          simp [eventual, hp, pageEff, hsid]
+        have hrest : ∀ m ∈ rest, m.sessionId ≤ s.session := fun m hm => h8 m (by rw [hp]; simp [hm])
+        split
+        · split
+          · rename_i dd q hq
+            refine ⟨?_, ?_, h3, h4, h5, ?_, h7, hrest⟩
+            · simp only [eventual]; rw [← e1]; exact h1
+            · simp only [eventual]; rw [← e2]; exact h2
+            · intro u hu; simp at hu; rcases hu with hu | rfl
+              · exact h6 u hu
+              · exact h7
+          · exact ⟨by simp only [eventual]; rw [← e1]; exact h1,
+              by simp only [eventual]; rw [← e2]; exact h2, h3, h4, h5, h6, h7, hrest⟩
+        · exact ⟨by simp only [eventual]; rw [← e1]; exact h1,
+            by simp only [eventual]; rw [← e2]; exact h2, h3, h4, h5, h6, h7, hrest⟩
+      · rename_i hsid
+        refine ⟨?_, ?_, h3, h4, h5, h6, h7, fun m hm => h8 m (by rw [hp]; simp [hm])⟩
+        · simpa [eventual, hp, pageEff, hsid] using h1
+        · simpa [eventual, hp, pageEff, hsid] using h2
+    · rename_i sid rest hp
+      refine ⟨?_, ?_, h3, h4, h5, h6, ?_, fun m hm => h8 m (by rw [hp]; simp [hm])⟩
+      · simpa [eventual, hp, pageEff] using h1
+      · simpa [eventual, hp, pageEff] using h2
+      · have := h8 (.session sid) (by rw [hp]; simp); simpa [Msg.sessionId] using this
+    · exact h0
+
+theorem inv_run (acts : List Act) : Inv (runActs acts) := by
+  unfold runActs
+  suffices ∀ s, Inv s → Inv (acts.foldl act s) from this _ inv_init
+  induction acts with
+  | nil => exact fun _ h => h
+  | cons a rest ih => exact fun s h => ih _ (inv_preserved s a h)
+
+/-- **Holds.** Under any schedule, once the page has read what main sent, it shows main's session
+and says running exactly when the agent runs a prompt of that session. -/
+theorem running_matches_agent (acts : List Act) (h : (runActs acts).toPage = []) :
+    (runActs acts).running = (runActs acts).active.any (·.session == (runActs acts).session) ∧
+    (runActs acts).shown = (runActs acts).session := by
+  have := inv_run acts
+  simp only [Inv, eventual, h, List.foldl_nil] at this
+  exact ⟨this.1, this.2.1⟩
+
+/-- **Holds.** Under any schedule, no prompt runs in a session older than the one the page
+showed when it sent it; with `no_send_while_switching`, a draft queued before `/new` never runs
+in the chat the user left. -/
+theorem prompts_run_where_sent (acts : List Act) :
+    (∀ t ∈ (runActs acts).active, t.tag ≤ t.session) ∧
+    (∀ t ∈ (runActs acts).waiting, t.tag ≤ t.session) :=
+  ⟨fun t ht => ((inv_run acts).2.2.1 t ht).2, fun t ht => ((inv_run acts).2.2.2.1 t ht).2⟩
+
+/-- **Holds.** The agent runs one prompt at a time: the others wait in order. -/
+example (s : Sys) : s.active.toList.length ≤ 1 := by cases s.active <;> simp
+
+/-- The first race now: the draft queued before `/new` stays queued, for the new chat, and
+nothing runs in the old one. -/
+example :
+    let s := runActs [.type 1, .mainReceives, .pageReceives, .pageReceives, .type 2, .newChat,
+      .mainReceives, .mainReceives, .agentEndsTurn, .pageReceives, .pageReceives,
+      .agentOpensSession, .pageReceives]
+    s.active = none ∧ s.queue = [2] ∧ s.shown = 1 ∧ s.toPage = [] ∧ s.toMain = [] := by decide
+
+/-- The steer race now: the steered text runs as a prompt announced with `turnStarted`, so the
+page says running, and the next Enter is queued rather than sent beside it. -/
+example :
+    let s := runActs [.type 1, .mainReceives, .pageReceives, .pageReceives, .steer 2,
+      .mainReceives, .agentEndsTurn, .agentAnswersSteer, .pageReceives, .pageReceives,
+      .pageReceives, .type 3]
+    s.running = true ∧ s.active = some ⟨2, 0, 0⟩ ∧ s.queue = [3] := by decide
 
 end Invariants.Session

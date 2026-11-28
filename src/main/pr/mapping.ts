@@ -169,7 +169,7 @@ export function toChecks(raw: (RawCheck | null | undefined)[]) {
         realTimestamp(node.startedAt) ??
         realTimestamp(node.createdAt),
     };
-    const key = `${entry.workflow ?? ""} ${name}`;
+    const key = JSON.stringify([entry.workflow, name]);
     const kept = newest.get(key);
     const newer =
       kept === undefined ||

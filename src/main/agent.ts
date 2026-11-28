@@ -68,6 +68,8 @@ const CONTEXT_URI = "claudesaurus://display-guide";
 
 const MAX_SESSION_PAGES = 20;
 
+const NOT_SENT = "A message waiting for the last turn was not sent, since the chat changed.";
+
 const STEER_METHOD = "_session/steering";
 
 type SteerResponse = { outcome: "injected" | "promptRequired" | "startedNewTurn" };
@@ -99,6 +101,7 @@ export function createAgent(options: AgentOptions) {
   let stderrTail = "";
   let disposed = false;
   const pendingPermissions = new Map<string, (response: RequestPermissionResponse) => void>();
+  let turns = Promise.resolve();
 
   function cancelPendingPermissions() {
     for (const [requestId, resolve] of pendingPermissions) {
@@ -394,18 +397,31 @@ export function createAgent(options: AgentOptions) {
     return blocks;
   }
 
-  async function prompt(text: string, images: PromptImage[]) {
-    if (!connection || !sessionId) return;
+  async function runTurn(active: ClientConnection, id: string, prompt: ContentBlock[]) {
+    if (id !== sessionId) {
+      emit({ type: "error", fatal: false, message: NOT_SENT });
+      return;
+    }
+    emit({ type: "turnStarted", sessionId: id });
     try {
-      const response = await connection.agent.request(methods.agent.session.prompt, {
-        sessionId,
-        prompt: promptBlocks(text, images),
+      const response = await active.agent.request(methods.agent.session.prompt, {
+        sessionId: id,
+        prompt,
       });
-      emit({ type: "turnEnded", stopReason: response.stopReason });
+      emit({ type: "turnEnded", sessionId: id, stopReason: response.stopReason });
     } catch (error) {
       emit({ type: "error", fatal: false, message: ErrorMessageSchema.parse(error) });
-      emit({ type: "turnEnded", stopReason: "error" });
+      emit({ type: "turnEnded", sessionId: id, stopReason: "error" });
     }
+  }
+
+  function prompt(text: string, images: PromptImage[]) {
+    if (!connection || !sessionId) return Promise.resolve();
+    const active = connection;
+    const id = sessionId;
+    const blocks = promptBlocks(text, images);
+    turns = turns.then(() => runTurn(active, id, blocks));
+    return turns;
   }
 
   async function steer(text: string, images: PromptImage[]) {
@@ -563,13 +579,26 @@ export function terminalLogin(
   };
 }
 
+const SHELL_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+function quoted(word: string) {
+  return `'${word.replaceAll("'", "'\\''")}'`;
+}
+
 function shellWord(word: string) {
-  return /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+  return /^[\w@%+=:,./-]+$/.test(word) ? word : quoted(word);
 }
 
 export function shellCommand(command: LaunchCommand) {
-  const variables = [...command.env].map(([name, value]) => `${name}=${shellWord(value)}`);
-  return [...variables, command.command, ...command.args]
-    .map((word, index) => (index < variables.length ? word : shellWord(word)))
-    .join(" ");
+  const program = command.command.includes("=")
+    ? quoted(command.command)
+    : shellWord(command.command);
+  const words = [program, ...command.args.map(shellWord)];
+  const variables = [...command.env];
+  if (variables.every(([name]) => SHELL_NAME.test(name))) {
+    return [...variables.map(([name, value]) => `${name}=${shellWord(value)}`), ...words].join(" ");
+  }
+  return ["env", ...variables.map(([name, value]) => shellWord(`${name}=${value}`)), ...words].join(
+    " ",
+  );
 }

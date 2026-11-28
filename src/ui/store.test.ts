@@ -120,12 +120,14 @@ test("nests a subagent's work under the call that started it", () => {
 
 test("a turn's end stops the clock and fails calls that never finished", () => {
   const state = play([
+    session(false),
     { type: "userMessage", text: "go", images: [] },
+    { type: "turnStarted", sessionId: "s" },
     update({ sessionUpdate: "tool_call", toolCallId: "a", title: "ls", status: "in_progress" }),
-    { type: "turnEnded", stopReason: "cancelled" },
+    { type: "turnEnded", sessionId: "s", stopReason: "cancelled" },
   ]);
   expect(state.running).toBe(false);
-  expect(state.items[1]).toMatchObject({ kind: "tool", tool: { status: "failed", endedAt: 1002 } });
+  expect(state.items[1]).toMatchObject({ kind: "tool", tool: { status: "failed", endedAt: 1004 } });
 });
 
 test("a new session clears the conversation but keeps the account", () => {

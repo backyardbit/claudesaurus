@@ -69,6 +69,7 @@ export function createStatusReporter(write: (sequence: string) => void, now: Clo
   let activityReportedAt = Number.NEGATIVE_INFINITY;
   let lastSequence = "";
   let lastState: StatusReport["state"] | null = null;
+  let sessionId: string | null = null;
   const waiting = new Map<string, string>();
 
   function report(status: StatusReport) {
@@ -87,6 +88,7 @@ export function createStatusReporter(write: (sequence: string) => void, now: Clo
     const [question] = waiting.values();
     if (question !== undefined) report({ state: "blocked", message: question });
     else if (running) report({ state: "working", message: activity ?? title });
+    else if (lastState === "blocked") report({ state: "idle" });
   }
 
   function finish(stopReason: string) {
@@ -116,13 +118,15 @@ export function createStatusReporter(write: (sequence: string) => void, now: Clo
           report({ state: "idle" });
           break;
         case "session":
+          sessionId = message.session.sessionId;
           agentName = message.session.agent.name;
           running = false;
           waiting.clear();
           title = null;
           report({ state: "idle" });
           break;
-        case "userMessage":
+        case "turnStarted":
+          if (sessionId !== null && message.sessionId !== sessionId) break;
           running = true;
           activity = null;
           reportProgress();
@@ -151,6 +155,7 @@ export function createStatusReporter(write: (sequence: string) => void, now: Clo
           if (waiting.delete(message.requestId)) reportProgress();
           break;
         case "turnEnded":
+          if (sessionId !== null && message.sessionId !== sessionId) break;
           finish(message.stopReason);
           break;
         case "error":

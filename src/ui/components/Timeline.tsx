@@ -4,7 +4,7 @@ import type { Item, PermissionRequest } from "../store";
 import { Markdown } from "./Markdown";
 import { Permission } from "./Permission";
 import { Thought } from "./Thought";
-import { ToolCall } from "./ToolCall";
+import { showsChildren, ToolCall } from "./ToolCall";
 
 function NoticeIcon({ severity }: { severity: string }) {
   if (severity === "error") return <CircleAlert size={15} />;
@@ -37,9 +37,10 @@ const ItemView = memo(function ItemView({ item, permissions, streaming }: ItemVi
       return (
         <div className="user">
           <div className="bubble">
-            {item.images.map((image) => (
+            {item.images.map((image, index) => (
               <img
-                key={image.data.slice(0, 48)}
+                // biome-ignore lint/suspicious/noArrayIndexKey: a message's images never move, and two can share any prefix
+                key={index}
                 src={`data:${image.mimeType};base64,${image.data}`}
                 alt="Attachment"
               />
@@ -64,6 +65,12 @@ const ItemView = memo(function ItemView({ item, permissions, streaming }: ItemVi
         <div>
           <ToolCall
             tool={item.tool}
+            holdsPrompt={
+              showsChildren(item.tool) &&
+              permissions.some((request) =>
+                toolCallIds(item.tool.children).has(request.toolCall.toolCallId),
+              )
+            }
             renderChildren={(children) => (
               <ItemList items={children} permissions={permissions} streaming={streaming} />
             )}
@@ -99,7 +106,7 @@ function toolCallIds(items: Item[], found = new Set<string>()) {
   for (const item of items) {
     if (item.kind !== "tool") continue;
     found.add(item.tool.toolCallId);
-    toolCallIds(item.tool.children, found);
+    if (showsChildren(item.tool)) toolCallIds(item.tool.children, found);
   }
   return found;
 }

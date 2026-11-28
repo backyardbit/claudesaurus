@@ -28,7 +28,7 @@ const STALE_LOCK_MS = 15 * 60 * 1000;
 
 const KEEP_VERSIONS = 2;
 
-const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
+const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 export type ReleaseInfo = {
   version: string;
@@ -85,12 +85,17 @@ export function isSemver(value: string) {
   return SEMVER_RE.test(value);
 }
 
+function compareNumerals(a: string, b: string) {
+  if (a.length !== b.length) return a.length - b.length;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 export function compareVersions(a: string, b: string) {
   const left = SEMVER_RE.exec(a);
   const right = SEMVER_RE.exec(b);
   if (!left || !right) return 0;
   for (let index = 1; index <= 3; index += 1) {
-    const diff = Number(left[index]) - Number(right[index]);
+    const diff = compareNumerals(left[index] ?? "", right[index] ?? "");
     if (diff !== 0) return diff;
   }
   return 0;

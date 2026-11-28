@@ -16,6 +16,8 @@ const ALIASES = new Map([
 
 const FEATURED = [...ALIASES.values()];
 
+const KNOWN_IDS = new Map([...ALIASES, ...FEATURED.map((id): [string, string] => [id, id])]);
+
 const FEATURED_NAMES = new Map([
   [CLAUDE_ID, "Claude"],
   ["codex-acp", "Codex"],
@@ -70,9 +72,12 @@ export function parseRegistry(json: string): RegistryAgent[] {
   }
   const parsed = z.object({ agents: z.array(z.unknown()) }).safeParse(index);
   if (!parsed.success) return [];
+  const seen = new Set<string>();
   return parsed.data.agents.flatMap((entry) => {
     const agent = RegistryAgentSchema.safeParse(entry);
-    return agent.success ? [agent.data] : [];
+    if (!agent.success || seen.has(agent.data.id)) return [];
+    seen.add(agent.data.id);
+    return [agent.data];
   });
 }
 
@@ -115,8 +120,8 @@ export function pickDistribution(agent: RegistryAgent, target: string | null): D
 }
 
 export function resolveAgentId(name: string) {
-  const key = name.trim().toLowerCase();
-  return ALIASES.get(key) ?? key;
+  const trimmed = name.trim();
+  return KNOWN_IDS.get(trimmed.toLowerCase()) ?? trimmed;
 }
 
 export function pickerOrder(agents: RegistryAgent[], target: string | null) {
