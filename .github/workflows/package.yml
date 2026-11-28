@@ -14,6 +14,20 @@ on:
         default: false
 
 jobs:
+  # Checks the Lean proofs of the app's invariants (formal/), and that none rests on `sorry`.
+  invariants:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Check the proofs
+        working-directory: formal
+        run: |
+          lake build
+          lake env lean CheckAxioms.lean
   formula:
     strategy:
       fail-fast: false

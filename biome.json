@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "includes": ["**", "!tools/oxlint/anti-slop"]
+    "includes": ["**", "!tools/oxlint/anti-slop", "!formal"]
   },
   "formatter": {
     "enabled": true,
