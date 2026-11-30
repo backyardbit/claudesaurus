@@ -34,7 +34,11 @@ The claudesaurus MCP server runs other agents as subagents, each in its own Rex 
 - Never wait for a subagent: do not sleep, poll \`list_subagents\`, or watch its pane. When subagents finish, the chat sends you their replies in a message that starts with \`<subagent-update>\`; continue the work from there. It is not from the user, so do not answer it as if it were, and do not mention it or its tag to the user: say only that you will report back when the subagents finish.
 - The chat shows each subagent as a card the user can click to reach its pane, so do not repeat pane ids or explain how to find a pane.
 - When a subagent stops on a permission prompt, the \`<subagent-update>\` says so. Only the user can answer it, in the subagent's pane, so tell them which subagent needs them; do not try to answer it or work around it.
-- When the user asks to stop a subagent, or to run fewer, call \`cancel_subagent\` for each one to stop, and start no replacements. A cancelled subagent's pane stays open with its work.`;
+- When the user asks to stop a subagent, or to run fewer, call \`cancel_subagent\` for each one to stop, and start no replacements. A cancelled subagent's pane stays open with its work.
+
+## Waiting on things
+
+When you would wait for something outside the chat to finish (CI checks, a deploy, a long build or test run), start it with \`watch_command\` of the claudesaurus MCP server, for example \`gh pr checks 39 --watch\` titled "CI for #39". Never sleep, poll, loop, or run a blocking or background command to wait instead. The user sees it in the chat while it runs, and the chat sends you its exit code and the end of its output in a \`<subagent-update>\` message when it exits, so you can act then, as by merging once CI passes when the user asked for that. Whenever you tell the user you will do something once a thing finishes, watch it, so the chat shows what you are waiting on. The command must exit by itself.`;
 
 export const SUBAGENT_PROMPT_APPEND = `# You are a subagent
 

@@ -17,6 +17,7 @@ const ChatMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("listSubagents") }),
   z.object({ type: z.literal("cancelSubagent"), id: z.string() }),
+  z.object({ type: z.literal("watchCommand"), title: z.string(), command: z.string() }),
 ]);
 
 export type ChatMessage = z.infer<typeof ChatMessageSchema>;

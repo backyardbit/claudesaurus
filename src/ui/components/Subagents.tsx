@@ -1,17 +1,17 @@
-import { ArrowUpRight, CornerDownLeft, GitBranch, Hand } from "lucide-react";
+import { ArrowUpRight, CornerDownLeft, GitBranch, Hand, SquareTerminal } from "lucide-react";
 import { z } from "zod";
 import type { SubagentInfo, SubagentStatus } from "../../shared/protocol";
 import { isLive, UPDATE_TAG } from "../../shared/subagents";
 import { formatDuration } from "../format";
 import { type ToolState, useActions, useAppState } from "../store";
 
-const SPAWN_NAME = /claudesaurus(?:__|: |_|\.)spawn_subagent$/;
+const SPAWN_NAME = /claudesaurus(?:__|: |_|\.)(?:spawn_subagent|watch_command)$/;
 
 export function isSpawnCall(tool: ToolState) {
   return SPAWN_NAME.test(tool.toolName ?? "") || SPAWN_NAME.test(tool.title);
 }
 
-const SPAWNED_ID = /Started subagent (block:[\w-]+)/;
+const SPAWNED_ID = /Started (?:subagent|watching) (block:[\w-]+)/;
 
 function toolText(tool: ToolState) {
   const parts = [tool.output ?? ""];
@@ -24,6 +24,7 @@ function toolText(tool: ToolState) {
 const SpawnArgumentsSchema = z.object({
   agent: z.string().optional(),
   title: z.string().optional(),
+  command: z.string().optional(),
 });
 
 const SpawnInputSchema = z
@@ -54,7 +55,16 @@ function statusLabel(status: SubagentStatus, subagent: SubagentInfo | null) {
   }
 }
 
-function AgentMark({ agentId, name }: { agentId: string | null; name: string }) {
+type Kind = SubagentInfo["kind"];
+
+function AgentMark({ agentId, name, kind }: { agentId: string | null; name: string; kind: Kind }) {
+  if (kind === "command") {
+    return (
+      <span className="agent-mark">
+        <SquareTerminal size={13} />
+      </span>
+    );
+  }
   return (
     <span className={`agent-mark ${agentId === "claude-acp" ? "claude" : ""}`}>
       {name.slice(0, 1).toUpperCase()}
@@ -74,8 +84,9 @@ export function SubagentCard({ tool }: { tool: ToolState }) {
   if (subagent) status = subagent.status;
   else if (failedToStart) status = "failed";
   else if (id) status = "closed";
-  const name = subagent?.agentName ?? input.agent ?? "Subagent";
-  const activity = failedToStart ? text.trim() : (subagent?.activity ?? null);
+  const kind: Kind = subagent?.kind ?? (input.command === undefined ? "agent" : "command");
+  const name = subagent?.agentName ?? (kind === "command" ? "Shell" : (input.agent ?? "Subagent"));
+  const activity = failedToStart ? text.trim() : (subagent?.activity ?? input.command ?? null);
   const reachable = subagent !== null && status !== "closed";
   return (
     <button
@@ -86,9 +97,9 @@ export function SubagentCard({ tool }: { tool: ToolState }) {
       title={reachable ? `Go to ${name}'s pane` : undefined}
       onClick={() => subagent && actions.focusSubagent(subagent.id)}
     >
-      <AgentMark agentId={subagent?.agentId ?? null} name={name} />
+      <AgentMark agentId={subagent?.agentId ?? null} name={name} kind={kind} />
       <span className="subagent-title">{subagent?.title ?? input.title ?? "Subagent"}</span>
-      <span className="subagent-agent dim">{name}</span>
+      {kind === "agent" && <span className="subagent-agent dim">{name}</span>}
       {subagent?.branch && (
         <span className="subagent-branch mono" title={`Works on branch ${subagent.branch}`}>
           <GitBranch size={11} />
@@ -115,7 +126,7 @@ export function SubagentRail() {
   const live = subagents.filter(isLive);
   if (live.length === 0) return null;
   return (
-    <nav className="subagent-rail" aria-label="Running subagents">
+    <nav className="subagent-rail" aria-label="Background work">
       {live.map((subagent) => (
         <button
           key={subagent.id}
@@ -125,7 +136,7 @@ export function SubagentRail() {
           aria-label={`${subagent.title}, ${statusLabel(subagent.status, subagent)}`}
           onClick={() => actions.focusSubagent(subagent.id)}
         >
-          <AgentMark agentId={subagent.agentId} name={subagent.agentName} />
+          <AgentMark agentId={subagent.agentId} name={subagent.agentName} kind={subagent.kind} />
           <span className="rail-flyout">
             <strong>{subagent.title}</strong>
             <span className="dim">
@@ -140,7 +151,7 @@ export function SubagentRail() {
 }
 
 const UPDATE_LINE =
-  /^Subagent "(.*)" \((.+?), (block:[\w-]+)\) (finished|failed|was closed|is waiting)/gm;
+  /^(Subagent|Command) "(.*)" \((.+?), (block:[\w-]+)\) (finished|failed|was closed|is waiting)/gm;
 
 export function isSubagentUpdate(text: string) {
   return text.startsWith(UPDATE_TAG);
@@ -156,17 +167,19 @@ function updateStatus(word: string): SubagentStatus {
   return UPDATE_STATUSES.get(word) ?? "closed";
 }
 
-function updateVerb(status: SubagentStatus) {
+function updateVerb(status: SubagentStatus, kind: Kind) {
   if (status === "blocked") return "Needs you:";
+  if (kind === "command") return status === "done" ? "Finished:" : "Stopped:";
   return status === "done" ? "Reply from" : "Result of";
 }
 
 export function updateRows(text: string) {
   return Array.from(text.matchAll(UPDATE_LINE), (match) => ({
-    title: match[1] ?? "",
-    agentName: match[2] ?? "",
-    id: match[3] ?? "",
-    status: updateStatus(match[4] ?? ""),
+    kind: match[1] === "Command" ? ("command" as const) : ("agent" as const),
+    title: match[2] ?? "",
+    agentName: match[3] ?? "",
+    id: match[4] ?? "",
+    status: updateStatus(match[5] ?? ""),
   }));
 }
 
@@ -191,7 +204,7 @@ export function SubagentUpdate({ text }: { text: string }) {
           >
             {row.status === "blocked" ? <Hand size={13} /> : <CornerDownLeft size={13} />}
             <span>
-              {updateVerb(row.status)} <strong>{row.title}</strong>
+              {updateVerb(row.status, row.kind)} <strong>{row.title}</strong>
             </span>
             <span className="dim">
               {row.agentName} · {statusLabel(row.status, null)}
