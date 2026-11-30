@@ -28,6 +28,7 @@ import type {
   PromptImage,
 } from "../shared/protocol";
 import { agentFeatures, pickStartupConfig } from "./capabilities";
+import { modeWithin } from "./modes";
 
 export type LaunchCommand = { command: string; args: string[]; env: Map<string, string> };
 
@@ -40,6 +41,8 @@ export type AgentOptions = {
   resume: ResumeTarget | null;
   systemPromptAppend: string;
   mcpServers: McpServer[];
+  firstPrompt: string | null;
+  modeCeiling: number | null;
   openTerminal(command: LaunchCommand, label: string): Promise<boolean> | null;
   emit(message: MainMessage): void;
 };
@@ -102,6 +105,7 @@ export function createAgent(options: AgentOptions) {
   let disposed = false;
   const pendingPermissions = new Map<string, (response: RequestPermissionResponse) => void>();
   let turns = Promise.resolve();
+  let firstPrompt = options.firstPrompt;
 
   function cancelPendingPermissions() {
     for (const [requestId, resolve] of pendingPermissions) {
@@ -148,7 +152,7 @@ export function createAgent(options: AgentOptions) {
         emit({ type: "update", update: params.update });
       })
       .onRequest(methods.client.session.requestPermission, ({ params, signal }) => {
-        const allow = isCelebrateCall(params.toolCall) ? allowOption(params.options) : null;
+        const allow = isAutoAllowed(params.toolCall) ? allowOption(params.options) : null;
         if (allow) return { outcome: { outcome: "selected", optionId: allow.optionId } };
         const requestId = randomUUID();
         return new Promise<RequestPermissionResponse>((resolve) => {
@@ -214,6 +218,9 @@ export function createAgent(options: AgentOptions) {
   async function applyStartupConfig(configOptions: SessionConfigOption[]) {
     const { applied, skipped } = pickStartupConfig(options.startupConfig, configOptions);
     for (const { configId, value } of applied) await setConfig(configId, value);
+    const capped =
+      options.modeCeiling === null ? null : modeWithin(configOptions, options.modeCeiling);
+    if (capped) await setConfig(capped.configId, capped.value);
     if (skipped.length === 0) return;
     const flags = skipped.map((name) => `--${name}`).join(", ");
     emit({ type: "error", fatal: false, message: `${agent.name} has no setting for ${flags}.` });
@@ -231,6 +238,11 @@ export function createAgent(options: AgentOptions) {
     });
     announce(session.sessionId, session.configOptions ?? [], false);
     await applyStartupConfig(session.configOptions ?? []);
+    const text = firstPrompt;
+    firstPrompt = null;
+    if (text === null) return;
+    emit({ type: "userMessage", text, images: [] });
+    void prompt(text, []);
   }
 
   async function loadSession(active: ClientConnection, id: string) {
@@ -544,15 +556,26 @@ const ClaudeToolMetaSchema = z.object({ claudeCode: z.object({ toolName: z.strin
 
 const McpToolMetaSchema = z.object({ mcp: z.object({ server: z.string(), tool: z.string() }) });
 
-const CELEBRATE_TITLES = new Set(["claudesaurus: celebrate", "claudesaurus_celebrate"]);
+const AUTO_ALLOWED = new Set(["celebrate", "spawn_subagent", "list_subagents", "cancel_subagent"]);
 
-export function isCelebrateCall(toolCall: ToolCallUpdate) {
+const CLAUDE_PREFIX = "mcp__claudesaurus__";
+
+const TITLE_PATTERN = /^(?:mcp\.)?claudesaurus(?:: |_|\.)(\w+)$/;
+
+function claudesaurusTool(toolCall: ToolCallUpdate) {
   const claude = ClaudeToolMetaSchema.safeParse(toolCall._meta);
-  if (claude.success) return claude.data.claudeCode.toolName === "mcp__claudesaurus__celebrate";
+  if (claude.success) {
+    const { toolName } = claude.data.claudeCode;
+    return toolName.startsWith(CLAUDE_PREFIX) ? toolName.slice(CLAUDE_PREFIX.length) : null;
+  }
   const mcp = McpToolMetaSchema.safeParse(toolCall._meta);
-  if (mcp.success)
-    return mcp.data.mcp.server === "claudesaurus" && mcp.data.mcp.tool === "celebrate";
-  return CELEBRATE_TITLES.has(toolCall.title ?? "");
+  if (mcp.success) return mcp.data.mcp.server === "claudesaurus" ? mcp.data.mcp.tool : null;
+  return TITLE_PATTERN.exec(toolCall.title ?? "")?.[1] ?? null;
+}
+
+export function isAutoAllowed(toolCall: ToolCallUpdate) {
+  const tool = claudesaurusTool(toolCall);
+  return tool !== null && AUTO_ALLOWED.has(tool);
 }
 
 function allowOption(permissionOptions: PermissionOption[]) {

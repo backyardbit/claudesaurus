@@ -9,7 +9,7 @@ const run = promisify(execFile);
 
 export const rexBlock = process.env.REX_BLOCK ?? null;
 
-function claudesaurusCommand() {
+export function claudesaurusCommand() {
   const parsed = z
     .array(z.string())
     .safeParse(JSON.parse(process.env.CLAUDESAURUS_COMMAND ?? "[]"));

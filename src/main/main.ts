@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import type { McpServer } from "@agentclientprotocol/sdk";
+import type { McpServer, SessionConfigOption } from "@agentclientprotocol/sdk";
 import { z } from "zod";
 import {
   MAIN_CHANNEL,
@@ -14,6 +14,7 @@ import { type Agent, createAgent, type ResumeTarget } from "./agent";
 import { createChatSocket } from "./chatSocket";
 import { startDebugCapture } from "./debug";
 import { agentChoices, openRexPane, prepareLaunch } from "./launch";
+import { modeOption, modeRank } from "./modes";
 import { openPage } from "./page";
 import { agentName, resolveAgentId } from "./registry";
 import { createReplayAgent } from "./replay";
@@ -29,7 +30,8 @@ import { openPullRequestPane, rexBlock, takeDraftFile } from "./rexPanes";
 import { createSessionStore } from "./sessionStore";
 import { loadSettings, saveSettings } from "./settings";
 import { createStatusReporter } from "./status";
-import { SYSTEM_PROMPT_APPEND } from "./systemPrompt";
+import { createSubagents, info, loadSubagents, type Subagent, saveSubagents } from "./subagents";
+import { SUBAGENT_PROMPT_APPEND, SYSTEM_PROMPT_APPEND } from "./systemPrompt";
 import { type ReadyUpdate, startAutoUpdater } from "./updater";
 
 const cwd = process.cwd();
@@ -59,6 +61,9 @@ const FlagsSchema = z.object({
   continue: z.boolean().optional().catch(undefined),
   agent: optionalString,
   "draft-file": optionalString,
+  "prompt-file": optionalString,
+  "result-file": optionalString,
+  "mode-ceiling": z.coerce.number().int().optional().catch(undefined),
 });
 
 const { values } = parseArgs({
@@ -71,18 +76,101 @@ const { values } = parseArgs({
     continue: { type: "boolean" },
     agent: { type: "string" },
     "draft-file": { type: "string" },
+    "prompt-file": { type: "string" },
+    "result-file": { type: "string" },
+    "mode-ceiling": { type: "string" },
   },
   strict: false,
 });
 const flags = FlagsSchema.parse(values);
 
 let draft = takeDraftFile(flags["draft-file"]);
+const firstPrompt = takeDraftFile(flags["prompt-file"]);
 
 const chatSocket = createChatSocket((message) => {
-  if (message.type === "celebrate") emit(message);
-  else if (pageReady) view.webContents.send(MAIN_CHANNEL, message satisfies MainMessage);
-  else draft = message.text;
+  switch (message.type) {
+    case "celebrate":
+      emit(message);
+      return undefined;
+    case "spawnSubagent":
+      return subagents.spawn(message);
+    case "listSubagents":
+      return subagents.describe();
+    case "cancelSubagent":
+      return subagents.cancel(message.id);
+    case "draft":
+      if (pageReady) view.webContents.send(MAIN_CHANNEL, message satisfies MainMessage);
+      else draft = message.text;
+      return undefined;
+  }
 });
+
+let subagentList: Subagent[] = [];
+
+const subagents = createSubagents({
+  cwd,
+  defaultAgent: () => currentAgentId,
+  currentModel: () => currentModel,
+  modeCeiling: () => (currentMode === null ? null : modeRank(currentMode)),
+  onChange(list) {
+    subagentList = list;
+    if (sessionId) saveSubagents(sessionId, list);
+    emit({ type: "subagents", subagents: list.map(info) });
+  },
+  onFinished(message) {
+    updates.push(message);
+    if (!turnRunning || canSteer) deliverUpdates();
+  },
+});
+
+let currentModel: string | null = null;
+let currentMode: string | null = null;
+
+function rememberModel(options: SessionConfigOption[]) {
+  const model = options.find((option) => option.id === "model" || option.category === "model");
+  if (model?.type === "select") currentModel = model.currentValue;
+  currentMode = modeOption(options)?.currentValue ?? currentMode;
+}
+
+let updates: string[] = [];
+let turnRunning = false;
+let canSteer = false;
+
+function deliverUpdates() {
+  if (updates.length === 0 || !sessionId) return;
+  const text = updates.join("\n\n");
+  updates = [];
+  emit({ type: "userMessage", text, images: [] });
+  if (turnRunning) void agent.steer(text, []);
+  else void agent.prompt(text, []);
+}
+
+let reply = "";
+let replyEnded = false;
+
+function recordReply(message: MainMessage) {
+  const file = flags["result-file"];
+  if (!file) return;
+  if (message.type === "turnStarted") {
+    reply = "";
+    replyEnded = false;
+  }
+  if (message.type === "update" && message.update.sessionUpdate === "tool_call") replyEnded = true;
+  if (message.type === "update" && message.update.sessionUpdate === "agent_message_chunk") {
+    const { content } = message.update;
+    if (content.type !== "text") return;
+    if (replyEnded && content.text.trim()) {
+      reply = "";
+      replyEnded = false;
+    }
+    reply += content.text;
+  }
+  if (message.type === "turnEnded") {
+    try {
+      fs.writeFileSync(file, reply);
+    } catch {}
+  }
+}
 
 function startupConfig() {
   const config = new Map<string, string>();
@@ -222,6 +310,7 @@ function emit(original: MainMessage) {
       ? { ...original, sessions: describeSessions(original.sessions) }
       : original;
   debug?.record(message);
+  recordReply(message);
   status.observe(message);
   if (message.type === "connecting") {
     history = [];
@@ -264,8 +353,32 @@ function emit(original: MainMessage) {
       sessionStore.update(sessionId, { used: message.update.used, size: message.update.size });
     }
   }
-  if (!["sessions", "agents", "celebrate"].includes(message.type)) history.push(message);
+  if (!["sessions", "agents", "celebrate", "subagents"].includes(message.type)) {
+    history.push(message);
+  }
   if (pageReady) view.webContents.send(MAIN_CHANNEL, message);
+  if (message.type === "session") {
+    canSteer = message.session.features.steer;
+    turnRunning = false;
+    updates = [];
+    subagents.restore(loadSubagents(message.session.sessionId));
+  }
+  if (message.type === "session") rememberModel(message.session.configOptions);
+  if (message.type === "configOptions") rememberModel(message.configOptions);
+  if (message.type === "update" && message.update.sessionUpdate === "config_option_update") {
+    rememberModel(message.update.configOptions);
+  }
+  if (message.type === "update" && message.update.sessionUpdate === "current_mode_update") {
+    currentMode = message.update.currentModeId;
+  }
+  if (message.type === "turnStarted") {
+    turnRunning = true;
+    subagents.turnStarted();
+  }
+  if (message.type === "turnEnded") {
+    turnRunning = false;
+    deliverUpdates();
+  }
   if (message.type === "historyLoaded") restoreUsage();
 }
 
@@ -284,11 +397,11 @@ const claude = {
   adapterEntry: path.join(path.dirname(adapterPackage), "dist", "index.js"),
 };
 
-function celebrateServer(): McpServer {
+function claudesaurusServer(): McpServer {
   return {
     name: "claudesaurus",
     command: claude.nodePath,
-    args: [path.join(__dirname, "celebrate.cjs")],
+    args: [path.join(__dirname, "mcp.cjs")],
     env: [{ name: "CLAUDESAURUS_CHAT_SOCKET", value: chatSocket.path() }],
   };
 }
@@ -304,6 +417,7 @@ function startAgent(
   agentId: string,
   resume: ResumeTarget | null,
   config = new Map<string, string>(),
+  prompt: string | null = null,
 ): Agent {
   const started = createAgent({
     cwd,
@@ -312,8 +426,12 @@ function startAgent(
     prepare: (report) => prepareLaunch(agentId, claude, report),
     startupConfig: config,
     resume,
-    systemPromptAppend: SYSTEM_PROMPT_APPEND,
-    mcpServers: [celebrateServer()],
+    systemPromptAppend: flags["result-file"]
+      ? `${SYSTEM_PROMPT_APPEND}\n\n${SUBAGENT_PROMPT_APPEND}`
+      : SYSTEM_PROMPT_APPEND,
+    mcpServers: [claudesaurusServer()],
+    firstPrompt: prompt,
+    modeCeiling: flags["mode-ceiling"] ?? null,
     openTerminal: (command, label) => openRexPane(command, cwd, label),
     emit,
   });
@@ -323,7 +441,7 @@ function startAgent(
 
 let agent: Agent = process.env.CLAUDESAURUS_REPLAY
   ? createReplayAgent(process.env.CLAUDESAURUS_REPLAY, emit)
-  : startAgent(firstAgentId, resumeTarget(), startupConfig());
+  : startAgent(firstAgentId, resumeTarget(), startupConfig(), firstPrompt);
 if (process.env.CLAUDESAURUS_REPLAY) void agent.start();
 
 function switchAgent(nextId: string) {
@@ -371,6 +489,7 @@ function quit(clearResume = true) {
   updater?.stop();
   debug?.stop();
   chatSocket.close();
+  subagents.dispose();
   sessionStore.flush();
   status.clear();
   if (clearResume) resume.clear();
@@ -433,6 +552,10 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
         draft = null;
       }
       for (const earlier of history) view.webContents.send(MAIN_CHANNEL, earlier);
+      view.webContents.send(MAIN_CHANNEL, {
+        type: "subagents",
+        subagents: subagentList.map(info),
+      } satisfies MainMessage);
       break;
     case "prompt":
       emit({ type: "userMessage", text: message.text, images: message.images });
@@ -443,6 +566,7 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       void agent.steer(message.text, message.images);
       break;
     case "cancel":
+      subagents.stopThisTurn();
       void agent.cancel();
       break;
     case "permission":
@@ -486,6 +610,9 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       break;
     case "openLink":
       void openLink(message.url);
+      break;
+    case "focusSubagent":
+      subagents.focus(message.id);
       break;
     case "restart":
       restart();

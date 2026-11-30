@@ -5,6 +5,7 @@ import { Celebration } from "./components/Celebration";
 import { Composer } from "./components/Composer";
 import { StandingDinosaur } from "./components/Dinosaur";
 import { PlanPill } from "./components/PlanPill";
+import { SubagentRail } from "./components/Subagents";
 import { Timeline } from "./components/Timeline";
 import { Working } from "./components/Working";
 import { shortPath } from "./format";
@@ -137,6 +138,7 @@ export function App() {
         {!zen && <PlanPill plan={plan} />}
         <Composer />
       </div>
+      <SubagentRail />
       {toast && <div className="toast">{toast}</div>}
       <UpdateToast />
       {celebration && (
