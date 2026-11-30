@@ -16,6 +16,7 @@ function subagent(id: string, title: string, status: Subagent["status"]): Subage
     resultFile: "/nowhere",
     seenWork: true,
     worktree: null,
+    kind: "agent",
   };
 }
 
@@ -25,14 +26,29 @@ test("the chat reads back the update it sends the agent", () => {
     { subagent: subagent("block:b-2", "Audit", "failed"), reply: "" },
     { subagent: subagent("block:c-3", "Docs", "closed"), reply: "" },
     { subagent: subagent("block:d-4", "Tests", "blocked"), reply: "" },
+    {
+      subagent: {
+        ...subagent("block:e-5", "CI for #39", "done"),
+        kind: "command",
+        agentName: "Shell",
+      },
+      reply: "All checks were successful",
+    },
   ]);
   expect(isSubagentUpdate(text)).toBe(true);
   expect(text).toContain("All green.");
   expect(updateRows(text)).toEqual([
-    { title: 'Fix "the" tests', agentName: "Codex", id: "block:a-1", status: "done" },
-    { title: "Audit", agentName: "Codex", id: "block:b-2", status: "failed" },
-    { title: "Docs", agentName: "Codex", id: "block:c-3", status: "closed" },
-    { title: "Tests", agentName: "Codex", id: "block:d-4", status: "blocked" },
+    {
+      kind: "agent",
+      title: 'Fix "the" tests',
+      agentName: "Codex",
+      id: "block:a-1",
+      status: "done",
+    },
+    { kind: "agent", title: "Audit", agentName: "Codex", id: "block:b-2", status: "failed" },
+    { kind: "agent", title: "Docs", agentName: "Codex", id: "block:c-3", status: "closed" },
+    { kind: "agent", title: "Tests", agentName: "Codex", id: "block:d-4", status: "blocked" },
+    { kind: "command", title: "CI for #39", agentName: "Shell", id: "block:e-5", status: "done" },
   ]);
 });
 

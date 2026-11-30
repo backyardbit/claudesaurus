@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
 import { isLive } from "../shared/subagents";
-import { applyPaneClosed, applyPaneStatus, type Subagent, updateMessage } from "./subagents";
+import {
+  applyExit,
+  applyPaneClosed,
+  applyPaneStatus,
+  type Subagent,
+  updateMessage,
+} from "./subagents";
 
 const started: Subagent = {
   id: "block:1",
@@ -14,6 +20,7 @@ const started: Subagent = {
   resultFile: "/tmp/reply.md",
   seenWork: false,
   worktree: null,
+  kind: "agent",
 };
 
 function replay(steps: [string, string | null][]) {
@@ -98,4 +105,25 @@ test("the update says who waits on a prompt, and where a worktree subagent's cha
   expect(text).toContain("is waiting on a permission prompt. It asks: Run pnpm test.");
   expect(text).toContain("on branch claudesaurus/fix-1a2b");
   expect(text).toContain("Fixed.");
+});
+
+test("a watched command ends with its exit code, and the update carries its output", () => {
+  const command: Subagent = {
+    ...started,
+    kind: "command",
+    agentName: "Shell",
+    title: "CI for #39",
+    status: "working",
+    seenWork: true,
+  };
+  expect(applyExit(command, 0, "All checks passed", 5)).toMatchObject({
+    status: "done",
+    activity: "All checks passed",
+  });
+  const failed = applyExit(command, 1, "build failed", 5);
+  expect(failed).toMatchObject({ status: "failed", activity: "exit code 1" });
+  expect(applyExit(failed, 0, null, 6)).toBe(failed);
+  expect(updateMessage([{ subagent: failed, reply: "X build" }])).toContain(
+    'Command "CI for #39" (Shell, block:1) failed (exit code 1). The end of its output:\n\nX build',
+  );
 });

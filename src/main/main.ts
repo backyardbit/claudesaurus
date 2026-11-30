@@ -98,6 +98,8 @@ const chatSocket = createChatSocket((message) => {
       return subagents.describe();
     case "cancelSubagent":
       return subagents.cancel(message.id);
+    case "watchCommand":
+      return subagents.watchCommand(message);
     case "draft":
       if (pageReady) view.webContents.send(MAIN_CHANNEL, message satisfies MainMessage);
       else draft = message.text;

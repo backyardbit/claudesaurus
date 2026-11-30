@@ -275,6 +275,7 @@ test("keeps the subagent list main sends, and a new session starts with none", (
     startedAt: 1,
     endedAt: null,
     branch: null,
+    kind: "agent" as const,
   };
   const state = play([session(false), { type: "subagents", subagents: [subagent] }]);
   expect(state.subagents).toEqual([subagent]);

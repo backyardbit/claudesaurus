@@ -101,7 +101,7 @@ along the composer in a party hat and roars while confetti cannons fire from the
 corners. A chat cannot tell from outside when the work in a thread is done; the agent can. The
 tool needs no permission, and a reopened session does not play the party again.
 
-Its other three tools run subagents (`src/main/subagents.ts`), much as T3 Code's orchestrator does.
+Its other four tools run subagents and watch commands (`src/main/subagents.ts`), much as T3 Code's orchestrator does.
 
 - `spawn_subagent` starts another Claudesaurus with any agent (`--agent codex`, `grok`, …) in a
   Rex pane, with the task as its first prompt. A session's subagents share one Rex tab named
@@ -122,6 +122,13 @@ Its other three tools run subagents (`src/main/subagents.ts`), much as T3 Code's
   that cannot be steered). The chat draws it as a "Reply from" or "Needs you" row.
 - `cancel_subagent` stops a subagent's turn by pressing Esc in its pane, which stays open with its
   work. Esc in the parent does the same for every subagent started in the turn it stops.
+- `watch_command` runs something the agent would otherwise wait on, such as
+  `gh pr checks 39 --watch`, a deploy or a long test run, in a pane of the same tab, kept open
+  when it exits. It shows as a card and on the rail like a subagent, and when it exits the agent
+  gets its exit code and the last 40 lines of its output in a `<subagent-update>`, so the chat
+  shows what the agent is waiting on and the agent acts when it is done. The prompt tells the
+  agent to use it instead of sleeping, polling or background shells, and whenever it says it will
+  do something once a thing finishes.
 - `list_subagents` gives each one's status and last reply on demand.
 
 A subagent gets a note in its system prompt saying that its last message goes back to the agent
