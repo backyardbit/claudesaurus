@@ -24,7 +24,7 @@ const STARTUP_CATEGORIES = new Map([
   ["mode", "mode"],
 ]);
 
-function selectChoices(option: SessionConfigOption) {
+export function selectChoices(option: SessionConfigOption) {
   if (option.type !== "select") return [];
   return option.options.flatMap((entry) => ("options" in entry ? entry.options : [entry]));
 }

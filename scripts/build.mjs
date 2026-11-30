@@ -26,8 +26,8 @@ await esbuild({
 
 await esbuild({
   ...node,
-  entryPoints: ["src/main/celebrateServer.ts"],
-  outfile: "dist/celebrate.cjs",
+  entryPoints: ["src/main/mcpServer.ts"],
+  outfile: "dist/mcp.cjs",
 });
 
 await esbuild({

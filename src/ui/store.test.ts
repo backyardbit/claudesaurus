@@ -263,3 +263,20 @@ test("updateReady outlasts new sessions and agent switches, and re-opens on a ne
   expect(newer.updateVersion).toBe("0.3.2");
   expect(newer.updateDismissed).toBe(false);
 });
+
+test("keeps the subagent list main sends, and a new session starts with none", () => {
+  const subagent = {
+    id: "block:1",
+    agentId: "codex-acp",
+    agentName: "Codex",
+    title: "Fix the tests",
+    status: "working" as const,
+    activity: "Bash",
+    startedAt: 1,
+    endedAt: null,
+    branch: null,
+  };
+  const state = play([session(false), { type: "subagents", subagents: [subagent] }]);
+  expect(state.subagents).toEqual([subagent]);
+  expect(play([session(false)], state).subagents).toEqual([]);
+});

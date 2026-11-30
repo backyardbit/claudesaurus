@@ -42,7 +42,15 @@ export const ToolInputSchema = z
 
 export type ToolInput = z.infer<typeof ToolInputSchema>;
 
-export const ToolOutputSchema = z.string().nullable().catch(null);
+const McpResultSchema = z
+  .object({
+    result: z.object({
+      content: z.array(z.object({ type: z.literal("text"), text: z.string() })),
+    }),
+  })
+  .transform(({ result }) => result.content.map((part) => part.text).join("\n"));
+
+export const ToolOutputSchema = z.union([z.string(), McpResultSchema]).nullable().catch(null);
 
 export const ClaudeCodeMetaSchema = z
   .object({

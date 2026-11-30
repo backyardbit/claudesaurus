@@ -48,6 +48,27 @@ export type SessionInfo = {
   loadingHistory: boolean;
 };
 
+export type SubagentStatus =
+  | "starting"
+  | "working"
+  | "blocked"
+  | "done"
+  | "failed"
+  | "cancelled"
+  | "closed";
+
+export type SubagentInfo = {
+  id: string;
+  agentId: string;
+  agentName: string;
+  title: string;
+  status: SubagentStatus;
+  activity: string | null;
+  startedAt: number;
+  endedAt: number | null;
+  branch: string | null;
+};
+
 export type UiMessage =
   | { type: "ready" }
   | { type: "prompt"; text: string; images: PromptImage[] }
@@ -66,6 +87,7 @@ export type UiMessage =
   | { type: "setZen"; zen: boolean }
   | { type: "copy"; text: string }
   | { type: "openLink"; url: string }
+  | { type: "focusSubagent"; id: string }
   | { type: "restart" }
   | { type: "quit" };
 
@@ -81,6 +103,7 @@ export type MainMessage =
   | { type: "draft"; text: string }
   | { type: "toast"; text: string }
   | { type: "celebrate"; pr: number | null }
+  | { type: "subagents"; subagents: SubagentInfo[] }
   | { type: "sessions"; sessions: PastSession[] }
   | { type: "configOptions"; configOptions: SessionConfigOption[] }
   | { type: "userMessage"; text: string; images: PromptImage[] }

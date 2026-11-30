@@ -23,6 +23,7 @@ import type {
   PastSession,
   PromptImage,
   SessionInfo,
+  SubagentInfo,
 } from "../shared/protocol";
 import {
   ClaudeCodeMetaSchema,
@@ -104,6 +105,7 @@ export type State = {
   draft: string | null;
   toast: string | null;
   celebration: Celebration | null;
+  subagents: SubagentInfo[];
 };
 
 export type Celebration = { id: number; pr: number | null };
@@ -135,6 +137,7 @@ export const initialState: State = {
   draft: null,
   toast: null,
   celebration: null,
+  subagents: [],
 };
 
 let nextId = 0;
@@ -414,6 +417,8 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       return state;
     case "celebrate":
       return { ...state, celebration: { id: now, pr: message.pr } };
+    case "subagents":
+      return { ...state, subagents: message.subagents };
     case "sessions":
       return { ...state, pastSessions: message.sessions };
     case "account":
@@ -620,6 +625,9 @@ export function createStore(bridge: Bridge) {
     copy(text: string, label = "Copied") {
       bridge.send({ type: "copy", text });
       showToast(label);
+    },
+    focusSubagent(id: string) {
+      bridge.send({ type: "focusSubagent", id });
     },
     openLink(url: string) {
       bridge.send({ type: "openLink", url });

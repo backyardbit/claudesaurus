@@ -3,6 +3,7 @@ import { memo } from "react";
 import type { Item, PermissionRequest } from "../store";
 import { Markdown } from "./Markdown";
 import { Permission } from "./Permission";
+import { isSpawnCall, isSubagentUpdate, SubagentCard, SubagentUpdate } from "./Subagents";
 import { Thought } from "./Thought";
 import { showsChildren, ToolCall } from "./ToolCall";
 
@@ -34,6 +35,7 @@ type ItemViewProps = { item: Item; permissions: PermissionRequest[]; streaming: 
 const ItemView = memo(function ItemView({ item, permissions, streaming }: ItemViewProps) {
   switch (item.kind) {
     case "user":
+      if (isSubagentUpdate(item.text)) return <SubagentUpdate text={item.text} />;
       return (
         <div className="user">
           <div className="bubble">
@@ -63,18 +65,22 @@ const ItemView = memo(function ItemView({ item, permissions, streaming }: ItemVi
     case "tool":
       return (
         <div>
-          <ToolCall
-            tool={item.tool}
-            holdsPrompt={
-              showsChildren(item.tool) &&
-              permissions.some((request) =>
-                toolCallIds(item.tool.children).has(request.toolCall.toolCallId),
-              )
-            }
-            renderChildren={(children) => (
-              <ItemList items={children} permissions={permissions} streaming={streaming} />
-            )}
-          />
+          {isSpawnCall(item.tool) ? (
+            <SubagentCard tool={item.tool} />
+          ) : (
+            <ToolCall
+              tool={item.tool}
+              holdsPrompt={
+                showsChildren(item.tool) &&
+                permissions.some((request) =>
+                  toolCallIds(item.tool.children).has(request.toolCall.toolCallId),
+                )
+              }
+              renderChildren={(children) => (
+                <ItemList items={children} permissions={permissions} streaming={streaming} />
+              )}
+            />
+          )}
           {permissions
             .filter((request) => request.toolCall.toolCallId === item.tool.toolCallId)
             .map((request) => (
@@ -113,7 +119,11 @@ function toolCallIds(items: Item[], found = new Set<string>()) {
 
 export function zenItems(items: Item[]) {
   return items.filter(
-    (item) => item.kind === "user" || item.kind === "assistant" || item.kind === "error",
+    (item) =>
+      item.kind === "user" ||
+      item.kind === "assistant" ||
+      item.kind === "error" ||
+      (item.kind === "tool" && isSpawnCall(item.tool)),
   );
 }
 

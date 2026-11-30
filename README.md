@@ -94,12 +94,48 @@ Every session adds a note to Claude's system prompt (`src/main/systemPrompt.ts`)
 chat can draw, so Claude answers "show me" with an inline `html` block instead of writing a file.
 An agent that takes no system prompt gets the note with the session's first message instead.
 
-Every session also gets a small MCP server, `claudesaurus` (`src/main/celebrateServer.ts`), with
-one tool, `celebrate`. The note asks the agent to call it once a pull request from the
+Every session also gets a small MCP server, `claudesaurus` (`src/main/mcpServer.ts`). Its first
+tool is `celebrate`. The note asks the agent to call it once a pull request from the
 conversation is merged. The tool tells the chat through its socket, and the dinosaur runs in
 along the composer in a party hat and roars while confetti cannons fire from the composer's
 corners. A chat cannot tell from outside when the work in a thread is done; the agent can. The
 tool needs no permission, and a reopened session does not play the party again.
+
+Its other three tools run subagents (`src/main/subagents.ts`), much as T3 Code's orchestrator does.
+
+- `spawn_subagent` starts another Claudesaurus with any agent (`--agent codex`, `grok`, …) in a
+  Rex pane, with the task as its first prompt. A session's subagents share one Rex tab named
+  Subagents. Left without an agent, a subagent runs the parent's agent and model.
+- The agent picks `isolation` for each: `shared` works in the chat's folder, and `worktree` runs
+  the subagent in a new git worktree and `claudesaurus/…` branch made from HEAD, under
+  `~/.local/state/claudesaurus/worktrees/`, so it can edit code beside the parent or other
+  subagents. The worktree stays for the user to merge or delete.
+- A subagent never gets a broader permission mode than its parent's: the parent passes
+  `--mode-ceiling`, a rank on one ladder for every agent's modes (`src/main/modes.ts`: plan and
+  read-only, then Manual, accept edits and workspace write, Auto and Codex's auto review, then
+  bypass and full access), and the subagent lowers its mode to the broadest one at or under it
+  before its first prompt.
+- The agent need not wait or poll. When subagents finish, or stop on a permission prompt, the chat
+  sends it one `<subagent-update>` message with their last replies (the last message of each
+  one's turn) or the question waiting for the user. The message starts a turn if the agent is
+  idle and is steered into its turn if it is working (or waits for the turn to end, for an agent
+  that cannot be steered). The chat draws it as a "Reply from" or "Needs you" row.
+- `cancel_subagent` stops a subagent's turn by pressing Esc in its pane, which stays open with its
+  work. Esc in the parent does the same for every subagent started in the turn it stops.
+- `list_subagents` gives each one's status and last reply on demand.
+
+A subagent gets a note in its system prompt saying that its last message goes back to the agent
+that started it, and that it should do the work itself rather than start subagents of its own.
+The parent's note tells it to use these tools rather than its own subagent tool, to brief a
+subagent fully, when to choose a worktree, and never to sleep or poll.
+
+The chat follows the panes through `rex events`: each pane's Claudesaurus already reports its
+status to Rex, and a pane that closes is gone. Where the agent spawned one, the chat shows a card
+with its title, its branch if it has one, its latest activity or the first line of its reply, and
+its status; a rail on the right edge holds one mark for each subagent still working or waiting on
+a permission prompt, and drops it once it finishes. Clicking either runs `rex focus` on the
+subagent's pane. The list is kept per session in `~/.local/state/claudesaurus/subagents/`, so a
+resumed session gets its subagents back.
 
 A Markdown image of a video file, `![demo](/abs/path/demo.mp4)`, is shown as a player, so Claude
 can show you a recording it made. It plays MP4 and MOV (H.264, HEVC, AV1) and WebM (VP8, VP9,

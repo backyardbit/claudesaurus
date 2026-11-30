@@ -47,4 +47,10 @@ test("reads a tool's input whatever else it holds", () => {
   expect(ToolInputSchema.parse("not an object")).toEqual({});
   expect(ToolOutputSchema.parse({ text: "x" })).toBeNull();
   expect(ToolOutputSchema.parse("x")).toBe("x");
+  expect(
+    ToolOutputSchema.parse({
+      result: { content: [{ type: "text", text: "Started" }] },
+      error: null,
+    }),
+  ).toBe("Started");
 });

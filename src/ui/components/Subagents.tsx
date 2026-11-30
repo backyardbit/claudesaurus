@@ -1,0 +1,204 @@
+import { ArrowUpRight, CornerDownLeft, GitBranch, Hand } from "lucide-react";
+import { z } from "zod";
+import type { SubagentInfo, SubagentStatus } from "../../shared/protocol";
+import { isLive, UPDATE_TAG } from "../../shared/subagents";
+import { formatDuration } from "../format";
+import { type ToolState, useActions, useAppState } from "../store";
+
+const SPAWN_NAME = /claudesaurus(?:__|: |_|\.)spawn_subagent$/;
+
+export function isSpawnCall(tool: ToolState) {
+  return SPAWN_NAME.test(tool.toolName ?? "") || SPAWN_NAME.test(tool.title);
+}
+
+const SPAWNED_ID = /Started subagent (block:[\w-]+)/;
+
+function toolText(tool: ToolState) {
+  const parts = [tool.output ?? ""];
+  for (const entry of tool.content) {
+    if (entry.type === "content" && entry.content.type === "text") parts.push(entry.content.text);
+  }
+  return parts.join("\n");
+}
+
+const SpawnArgumentsSchema = z.object({
+  agent: z.string().optional(),
+  title: z.string().optional(),
+});
+
+const SpawnInputSchema = z
+  .union([
+    z.object({ arguments: SpawnArgumentsSchema }).transform((input) => input.arguments),
+    SpawnArgumentsSchema,
+  ])
+  .catch({});
+
+function statusLabel(status: SubagentStatus, subagent: SubagentInfo | null) {
+  switch (status) {
+    case "starting":
+      return "Starting";
+    case "working":
+      return "Working";
+    case "blocked":
+      return "Needs you";
+    case "done":
+      return subagent?.endedAt
+        ? `Done · ${formatDuration(subagent.endedAt - subagent.startedAt)}`
+        : "Done";
+    case "failed":
+      return "Failed";
+    case "cancelled":
+      return "Stopped";
+    case "closed":
+      return "Closed";
+  }
+}
+
+function AgentMark({ agentId, name }: { agentId: string | null; name: string }) {
+  return (
+    <span className={`agent-mark ${agentId === "claude-acp" ? "claude" : ""}`}>
+      {name.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+export function SubagentCard({ tool }: { tool: ToolState }) {
+  const text = toolText(tool);
+  const id = SPAWNED_ID.exec(text)?.[1] ?? null;
+  const subagents = useAppState((state) => state.subagents);
+  const actions = useActions();
+  const subagent = id ? (subagents.find((candidate) => candidate.id === id) ?? null) : null;
+  const input = SpawnInputSchema.parse(tool.rawInput);
+  const failedToStart = id === null && tool.status === "failed";
+  let status: SubagentStatus = "starting";
+  if (subagent) status = subagent.status;
+  else if (failedToStart) status = "failed";
+  else if (id) status = "closed";
+  const name = subagent?.agentName ?? input.agent ?? "Subagent";
+  const activity = failedToStart ? text.trim() : (subagent?.activity ?? null);
+  const reachable = subagent !== null && status !== "closed";
+  return (
+    <button
+      type="button"
+      className="subagent-card"
+      data-status={status}
+      disabled={!reachable}
+      title={reachable ? `Go to ${name}'s pane` : undefined}
+      onClick={() => subagent && actions.focusSubagent(subagent.id)}
+    >
+      <AgentMark agentId={subagent?.agentId ?? null} name={name} />
+      <span className="subagent-title">{subagent?.title ?? input.title ?? "Subagent"}</span>
+      <span className="subagent-agent dim">{name}</span>
+      {subagent?.branch && (
+        <span className="subagent-branch mono" title={`Works on branch ${subagent.branch}`}>
+          <GitBranch size={11} />
+          {subagent.branch.replace(/^claudesaurus\//, "")}
+        </span>
+      )}
+      <span className="subagent-activity mono">{activity}</span>
+      <span className="subagent-status">
+        <span className="status-dot" />
+        {statusLabel(status, subagent)}
+      </span>
+      {reachable && (
+        <span className="subagent-open">
+          Open <ArrowUpRight size={12} />
+        </span>
+      )}
+    </button>
+  );
+}
+
+export function SubagentRail() {
+  const subagents = useAppState((state) => state.subagents);
+  const actions = useActions();
+  const live = subagents.filter(isLive);
+  if (live.length === 0) return null;
+  return (
+    <nav className="subagent-rail" aria-label="Running subagents">
+      {live.map((subagent) => (
+        <button
+          key={subagent.id}
+          type="button"
+          className="rail-item"
+          data-status={subagent.status}
+          aria-label={`${subagent.title}, ${statusLabel(subagent.status, subagent)}`}
+          onClick={() => actions.focusSubagent(subagent.id)}
+        >
+          <AgentMark agentId={subagent.agentId} name={subagent.agentName} />
+          <span className="rail-flyout">
+            <strong>{subagent.title}</strong>
+            <span className="dim">
+              {subagent.agentName} · {statusLabel(subagent.status, subagent)}
+            </span>
+            {subagent.activity && <span className="mono dim">{subagent.activity}</span>}
+          </span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+const UPDATE_LINE =
+  /^Subagent "(.*)" \((.+?), (block:[\w-]+)\) (finished|failed|was closed|is waiting)/gm;
+
+export function isSubagentUpdate(text: string) {
+  return text.startsWith(UPDATE_TAG);
+}
+
+const UPDATE_STATUSES = new Map<string, SubagentStatus>([
+  ["finished", "done"],
+  ["failed", "failed"],
+  ["is waiting", "blocked"],
+]);
+
+function updateStatus(word: string): SubagentStatus {
+  return UPDATE_STATUSES.get(word) ?? "closed";
+}
+
+function updateVerb(status: SubagentStatus) {
+  if (status === "blocked") return "Needs you:";
+  return status === "done" ? "Reply from" : "Result of";
+}
+
+export function updateRows(text: string) {
+  return Array.from(text.matchAll(UPDATE_LINE), (match) => ({
+    title: match[1] ?? "",
+    agentName: match[2] ?? "",
+    id: match[3] ?? "",
+    status: updateStatus(match[4] ?? ""),
+  }));
+}
+
+export function SubagentUpdate({ text }: { text: string }) {
+  const subagents = useAppState((state) => state.subagents);
+  const actions = useActions();
+  const rows = updateRows(text);
+  return (
+    <div className="subagent-update">
+      {rows.map((row) => {
+        const reachable = subagents.some(
+          (subagent) => subagent.id === row.id && subagent.status !== "closed",
+        );
+        return (
+          <button
+            key={row.id}
+            type="button"
+            className="subagent-update-row"
+            data-status={row.status}
+            disabled={!reachable}
+            onClick={() => actions.focusSubagent(row.id)}
+          >
+            {row.status === "blocked" ? <Hand size={13} /> : <CornerDownLeft size={13} />}
+            <span>
+              {updateVerb(row.status)} <strong>{row.title}</strong>
+            </span>
+            <span className="dim">
+              {row.agentName} · {statusLabel(row.status, null)}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
