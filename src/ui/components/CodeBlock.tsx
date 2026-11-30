@@ -1,4 +1,4 @@
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, PencilLine } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useActions } from "../store";
 import { HtmlPreview } from "./HtmlPreview";
@@ -32,19 +32,32 @@ type CodeBlockProps = {
   language: string | null;
   source: string;
   children: ReactNode;
-  streaming: boolean;
+  writing: boolean;
 };
 
-export function CodeBlock({ language, source, children, streaming }: CodeBlockProps) {
+function PreviewPending({ language, source }: { language: string; source: string }) {
+  const lines = source === "" ? 0 : source.split("\n").length;
+  return (
+    <div className="preview-pending">
+      <PencilLine size={15} />
+      <span>Writing {language.toUpperCase()}…</span>
+      <span className="preview-pending-lines">
+        {lines} {lines === 1 ? "line" : "lines"}
+      </span>
+    </div>
+  );
+}
+
+export function CodeBlock({ language, source, children, writing }: CodeBlockProps) {
   const previewable = language !== null && PREVIEWABLE.has(language);
   const [view, setView] = useState<"rendered" | "source">("rendered");
-  const showPreview = previewable && !streaming && view === "rendered";
+  const preview = previewable && view === "rendered" ? language : null;
 
   return (
     <div className="code-block">
       <div className="code-header">
         <span className="code-language">{language ?? "text"}</span>
-        {previewable && !streaming && (
+        {previewable && (
           <div className="segmented">
             <button
               type="button"
@@ -64,13 +77,14 @@ export function CodeBlock({ language, source, children, streaming }: CodeBlockPr
         )}
         <CopyButton text={source} />
       </div>
-      {showPreview && language === "html" && <HtmlPreview html={source} />}
-      {showPreview && language === "svg" && (
+      {preview !== null && writing && <PreviewPending language={preview} source={source} />}
+      {preview === "html" && !writing && <HtmlPreview html={source} />}
+      {preview === "svg" && !writing && (
         <div className="svg-preview">
           <img src={svgDataUrl(source)} alt="SVG preview" />
         </div>
       )}
-      {!showPreview && <pre>{children}</pre>}
+      {preview === null && <pre>{children}</pre>}
     </div>
   );
 }

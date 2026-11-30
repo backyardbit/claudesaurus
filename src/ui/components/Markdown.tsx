@@ -15,6 +15,7 @@ import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
+import { markOpenFence } from "../fence";
 import { normalizeMath } from "../math";
 import { useActions } from "../store";
 import { isVideo } from "../video";
@@ -26,6 +27,7 @@ const sanitizeSchema = {
   attributes: {
     ...defaultSchema.attributes,
     code: [["className", /^language-./, "math-inline", "math-display"]],
+    pre: [["dataFence", "open"]],
   },
   protocols: { ...defaultSchema.protocols, src: [...(defaultSchema.protocols?.src ?? []), "file"] },
 };
@@ -62,7 +64,7 @@ function Pre({ node, children }: ComponentProps<"pre"> & { node?: Element }) {
     <CodeBlock
       language={codeLanguage(node)}
       source={textOf(children).replace(/\n$/, "")}
-      streaming={streaming}
+      writing={streaming && node?.properties.dataFence === "open"}
     >
       {children}
     </CodeBlock>
@@ -93,6 +95,7 @@ function Image({ src, alt, title }: ComponentProps<"img">) {
 const components = { pre: Pre, a: Anchor, img: Image };
 const remarkPlugins = [remarkGfm, remarkMath];
 const rehypePlugins: ComponentProps<typeof ReactMarkdown>["rehypePlugins"] = [
+  markOpenFence,
   rehypeRaw,
   [rehypeSanitize, sanitizeSchema],
   rehypeKatex,

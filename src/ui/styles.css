@@ -1087,6 +1087,23 @@ kbd {
   background: white;
 }
 
+.preview-pending {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 4.5rem;
+  padding: 0 1rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.preview-pending-lines {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--faint);
+}
+
 .svg-preview {
   padding: 0.9rem;
   background: white;
