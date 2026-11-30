@@ -103,10 +103,25 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..2133214b9c9b8c04f647f7430832ba9b
              popup.close();
          this.devtools?.close();
 diff --git a/dist/webview.js b/dist/webview.js
-index f10817bea090b8970f7ca568bfbd646904416a15..a94a37bbc762f9bb692f0f7faf5a3e4bff232fa3 100644
+index f10817bea090b8970f7ca568bfbd646904416a15..5c836f42da24b81d018a82fbbd9300b2128a4215 100644
 --- a/dist/webview.js
 +++ b/dist/webview.js
-@@ -44,6 +44,8 @@ exports.WebView = (0, react_1.forwardRef)(function WebView(props, ref) {
+@@ -21,6 +21,14 @@ const host_1 = require("./web/host");
+ const browser_session_1 = require("./web/browser-session");
+ const types_1 = require("./web/types");
+ const DRAG_RESIZE_MS = 50;
++// Patched by claudesaurus: how close to the page's edge a pinned pointer report lands, in pixels.
++const PAGE_EDGE = 8;
++function onPageEdge(event, width, height) {
++    return (event.x < PAGE_EDGE ||
++        event.y < PAGE_EDGE ||
++        event.x >= width - PAGE_EDGE ||
++        event.y >= height - PAGE_EDGE);
++}
+ exports.WebView = (0, react_1.forwardRef)(function WebView(props, ref) {
+     const registry = (0, react_1.useContext)(registry_1.RootContext);
+     if (!registry) {
+@@ -44,6 +52,8 @@ exports.WebView = (0, react_1.forwardRef)(function WebView(props, ref) {
      const frameListeners = (0, react_1.useRef)(new Set());
      const changeListeners = (0, react_1.useRef)(new Set());
      const [popup, setPopup] = (0, react_1.useState)(null);
@@ -115,7 +130,7 @@ index f10817bea090b8970f7ca568bfbd646904416a15..a94a37bbc762f9bb692f0f7faf5a3e4b
      const [pointerShapes, setPointerShapes] = (0, react_1.useState)({
          page: "default",
          devtools: "default",
-@@ -190,6 +192,7 @@ exports.WebView = (0, react_1.forwardRef)(function WebView(props, ref) {
+@@ -190,6 +200,7 @@ exports.WebView = (0, react_1.forwardRef)(function WebView(props, ref) {
              check: (check) => propsRef.current.onPermissionCheck?.(check) ?? false,
          };
          host.onQuit = () => registry.quit(entry);
@@ -123,7 +138,7 @@ index f10817bea090b8970f7ca568bfbd646904416a15..a94a37bbc762f9bb692f0f7faf5a3e4b
          host.onFrameSubmitted = () => {
              for (const listener of frameListeners.current)
                  listener();
-@@ -428,8 +431,8 @@ exports.WebView = (0, react_1.forwardRef)(function WebView(props, ref) {
+@@ -428,8 +439,8 @@ exports.WebView = (0, react_1.forwardRef)(function WebView(props, ref) {
      return ((0, jsx_runtime_1.jsxs)(react_2.Box, { ref: boxRef, style: { ...props.style, overflow: "hidden" }, children: [page && ((0, jsx_runtime_1.jsx)(react_2.Box, { surface: surfaces.current?.page, style: {
                      position: "absolute",
                      inset: { top: page.y, left: page.x },
@@ -134,3 +149,15 @@ index f10817bea090b8970f7ca568bfbd646904416a15..a94a37bbc762f9bb692f0f7faf5a3e4b
                      cornerRadius: props.style?.cornerRadius,
                      background: props.browserWindowOptions?.transparent ? undefined : theme.bg,
                      opaque: !props.browserWindowOptions?.transparent,
+@@ -447,6 +458,11 @@ exports.WebView = (0, react_1.forwardRef)(function WebView(props, ref) {
+                 }, onWheel: props.passWheel
+                     ? undefined
+                     : (event) => {
++                        // Patched by claudesaurus: Rex keeps reporting motion to the last-clicked pane after the
++                        // cursor leaves it, pinned to that pane's edge, and the engine then hands this pane the
++                        // trackpad stream meant for its neighbour. A precise wheel at the edge is that leak.
++                        if (event.precise && onPageEdge(event, frameSize?.width ?? page.width, frameSize?.height ?? page.height))
++                            return;
+                         registry.focus(entry);
+                         hostRef.current?.wheel(event);
+                     } })), devtoolsRect && surfaces.current && ((0, jsx_runtime_1.jsx)(devtools_1.DevtoolsDockPane, { rect: devtoolsRect, dock: dock, rem: rem, theme: theme, surface: surfaces.current.devtools, dividerEngaged: dividerEngaged, pointerShape: pointerShapes.devtools, onPointer: (event) => {
