@@ -51,8 +51,23 @@ export async function openPullRequestPane(url: string, cwd: string, chatSocket: 
   viewerBlock = await splitWithClaudesaurus({ cwd, label: "Pull request", args });
 }
 
+const BlockPlaceSchema = z.object({
+  session_id: z.string(),
+  block: z.object({ window_id: z.string() }),
+});
+
 export async function focusPane(block: string) {
   await run("rex", ["focus", block]).catch(() => {});
+  try {
+    const { stdout } = await run("rex", ["block", "inspect", block, "--json"]);
+    const place = BlockPlaceSchema.parse(JSON.parse(stdout));
+    await run("rex", [
+      "do",
+      "session.select",
+      `session_id=${place.session_id}`,
+      `window_id=${place.block.window_id}`,
+    ]);
+  } catch {}
 }
 
 export async function openChatPane(cwd: string, draft: string | null) {
