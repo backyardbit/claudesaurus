@@ -101,7 +101,7 @@ along the composer in a party hat and roars while confetti cannons fire from the
 corners. A chat cannot tell from outside when the work in a thread is done; the agent can. The
 tool needs no permission, and a reopened session does not play the party again.
 
-Its other four tools run subagents and watch commands (`src/main/subagents.ts`), much as T3 Code's orchestrator does.
+Its other tools run subagents and watch commands (`src/main/subagents.ts`), much as T3 Code's orchestrator does.
 
 - `spawn_subagent` starts another Claudesaurus with any agent (`--agent codex`, `grok`, …) in a
   Rex pane, with the task as its first prompt. A session's subagents share one Rex tab named
@@ -129,6 +129,14 @@ Its other four tools run subagents and watch commands (`src/main/subagents.ts`),
   shows what the agent is waiting on and the agent acts when it is done. The prompt tells the
   agent to use it instead of sleeping, polling or background shells, and whenever it says it will
   do something once a thing finishes.
+- `message_subagent` sends a subagent an answer, a correction or follow-up work: it is steered into
+  the subagent's turn, or starts a new one if it finished. A subagent gets `ask_parent`, which sends
+  the agent that started it a question and returns at once; the question wakes that agent in a
+  `<subagent-update>` ("Question from …"), and its answer comes back as a message the subagent's
+  chat shows "From parent". So one agent can advise another, such as Fable answering a Gemini 4
+  Neon worker's questions, or the main agent relaying between an advisor and a worker. Each
+  Claudesaurus records its chat socket under its Rex pane in `~/.local/state/claudesaurus/sockets/`,
+  which is how a parent and its subagents find each other, even after either restarts.
 - `list_subagents` gives each one's status and last reply on demand.
 
 A subagent gets a note in its system prompt saying that its last message goes back to the agent
@@ -137,7 +145,8 @@ The parent's note tells it to use these tools rather than its own subagent tool,
 subagent fully, when to choose a worktree, and never to sleep or poll.
 
 The chat follows the panes through `rex events`: each pane's Claudesaurus already reports its
-status to Rex, and a pane that closes is gone. Where the agent spawned one, the chat shows a card
+status to Rex, and a pane that closes is gone. Where the agent spawned one, the chat shows a card, marked with the agent's logo (Claude, Codex,
+Grok and Antigravity, from LobeHub's MIT-licensed icons in `src/ui/agents/`),
 with its title, its branch if it has one, its latest activity or the first line of its reply, and
 its status; a rail on the right edge holds one mark for each subagent still working or waiting on
 a permission prompt, and drops it once it finishes. Clicking either runs `rex focus` on the

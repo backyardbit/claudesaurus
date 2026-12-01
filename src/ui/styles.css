@@ -1703,11 +1703,6 @@ kbd {
   font-weight: 650;
 }
 
-.agent-mark.claude {
-  background: var(--accent);
-  color: white;
-}
-
 .subagent-card {
   display: flex;
   align-items: center;
@@ -1846,13 +1841,25 @@ kbd {
 
 .subagent-update-row {
   --status: var(--faint);
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 0.45rem;
+  max-width: 100%;
+  min-width: 0;
   padding: 0.15rem 0.55rem;
   border-radius: 999px;
   color: var(--muted);
   font-size: 0.83rem;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.subagent-update-row > * {
+  flex: none;
+}
+
+.subagent-update-row > .subagent-question {
+  flex: 1;
 }
 
 .subagent-update-row[data-status="done"] {
@@ -1890,4 +1897,63 @@ kbd {
   color: var(--muted);
   font-size: 0.72rem;
   white-space: nowrap;
+}
+
+.subagent-card[data-status="asking"],
+.rail-item[data-status="asking"],
+.subagent-update-row[data-status="asking"] {
+  --status: color-mix(in oklab, var(--blue) 55%, var(--red));
+}
+
+.subagent-update-row[data-status="working"] {
+  --status: var(--blue);
+}
+
+.subagent-question {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.parent-message {
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--blue);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.parent-message-label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.2rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.agent-logo {
+  display: block;
+  width: 0.95rem;
+  height: 0.95rem;
+  background: center / contain no-repeat;
+}
+
+.agent-logo[data-logo="claude"] {
+  background-image: url("./agents/claude.svg");
+}
+
+.agent-logo[data-logo="codex"] {
+  background-image: url("./agents/codex.svg");
+}
+
+.agent-logo[data-logo="antigravity"] {
+  background-image: url("./agents/antigravity.svg");
+}
+
+.agent-logo[data-logo="grok"] {
+  background: var(--fg);
+  mask: url("./agents/grok.svg") center / contain no-repeat;
 }

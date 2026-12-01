@@ -556,7 +556,14 @@ const ClaudeToolMetaSchema = z.object({ claudeCode: z.object({ toolName: z.strin
 
 const McpToolMetaSchema = z.object({ mcp: z.object({ server: z.string(), tool: z.string() }) });
 
-const AUTO_ALLOWED = new Set(["celebrate", "spawn_subagent", "list_subagents", "cancel_subagent"]);
+const AUTO_ALLOWED = new Set([
+  "celebrate",
+  "spawn_subagent",
+  "list_subagents",
+  "cancel_subagent",
+  "message_subagent",
+  "ask_parent",
+]);
 
 const CLAUDE_PREFIX = "mcp__claudesaurus__";
 
