@@ -18,6 +18,10 @@ const ChatMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("listSubagents") }),
   z.object({ type: z.literal("cancelSubagent"), id: z.string() }),
   z.object({ type: z.literal("watchCommand"), title: z.string(), command: z.string() }),
+  z.object({ type: z.literal("askParent"), question: z.string() }),
+  z.object({ type: z.literal("subagentQuestion"), from: z.string(), question: z.string() }),
+  z.object({ type: z.literal("messageSubagent"), id: z.string(), text: z.string() }),
+  z.object({ type: z.literal("parentMessage"), text: z.string() }),
 ]);
 
 export type ChatMessage = z.infer<typeof ChatMessageSchema>;
@@ -115,4 +119,33 @@ export function sendToChat(socketPath: string, message: ChatMessage) {
     });
     connection.on("error", reject);
   });
+}
+
+function socketsFolder() {
+  const state = process.env.XDG_STATE_HOME ?? path.join(os.homedir(), ".local", "state");
+  return path.join(state, "claudesaurus", "sockets");
+}
+
+function socketRecord(block: string) {
+  return path.join(socketsFolder(), block.replace(/[^\w-]/g, "_"));
+}
+
+export function publishSocket(block: string, socketPath: string) {
+  try {
+    fs.mkdirSync(socketsFolder(), { recursive: true });
+    fs.writeFileSync(socketRecord(block), socketPath);
+  } catch {}
+}
+
+export function socketOf(block: string) {
+  try {
+    return fs.readFileSync(socketRecord(block), "utf8").trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export function unpublishSocket(block: string, socketPath: string) {
+  if (socketOf(block) !== socketPath) return;
+  fs.rmSync(socketRecord(block), { force: true });
 }

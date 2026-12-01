@@ -52,6 +52,7 @@ export type SubagentStatus =
   | "starting"
   | "working"
   | "blocked"
+  | "asking"
   | "done"
   | "failed"
   | "cancelled"

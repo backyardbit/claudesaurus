@@ -21,6 +21,7 @@ const started: Subagent = {
   seenWork: false,
   worktree: null,
   kind: "agent",
+  question: null,
 };
 
 function replay(steps: [string, string | null][]) {
@@ -125,5 +126,20 @@ test("a watched command ends with its exit code, and the update carries its outp
   expect(applyExit(failed, 0, null, 6)).toBe(failed);
   expect(updateMessage([{ subagent: failed, reply: "X build" }])).toContain(
     'Command "CI for #39" (Shell, block:1) failed (exit code 1). The end of its output:\n\nX build',
+  );
+});
+
+test("a subagent that asked and then went idle is asking, not done, until it gets an answer", () => {
+  const working = replay([["working", null]]);
+  const asked: Subagent = { ...working, question: "Which file?", status: "asking" };
+  expect(applyPaneStatus(asked, "idle", null, 9)).toMatchObject({
+    status: "asking",
+    endedAt: null,
+  });
+  expect(isLive(applyPaneStatus(asked, "idle", null, 9))).toBe(true);
+  const answered: Subagent = { ...asked, question: null, status: "working" };
+  expect(applyPaneStatus(answered, "idle", null, 10)).toMatchObject({ status: "done" });
+  expect(updateMessage([{ subagent: asked, reply: "" }])).toContain(
+    'Subagent "Fix the tests" (Codex, block:1) asks:\n\nWhich file?',
   );
 });

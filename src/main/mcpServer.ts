@@ -28,7 +28,7 @@ const SPAWN_SUBAGENT = {
       agent: {
         type: "string",
         description:
-          "Which agent to run: claude, codex, grok, antigravity, or an id from the ACP registry. Leave it out to run the same agent as you.",
+          "Which agent to run: claude, codex, grok, antigravity, or an id from the ACP registry. Leave it out to run the same agent as you. Gemini models such as gemini-4-neon run through antigravity.",
       },
       title: {
         type: "string",
@@ -102,7 +102,55 @@ const WATCH_COMMAND = {
   annotations: { readOnlyHint: false, openWorldHint: true },
 };
 
-const TOOLS = [CELEBRATE, SPAWN_SUBAGENT, LIST_SUBAGENTS, CANCEL_SUBAGENT, WATCH_COMMAND];
+const MESSAGE_SUBAGENT = {
+  name: "message_subagent",
+  title: "Message subagent",
+  description:
+    "Sends a message to a subagent you started, by its id: the answer to a question it asked with ask_parent, a correction, or follow-up work. It is steered into the subagent's turn if it is working, and starts a new turn if it has finished. Returns at once; the subagent's reply comes to you in a <subagent-update> message when that turn ends.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      id: { type: "string", description: "The subagent's id, block:…" },
+      text: {
+        type: "string",
+        description: "The message. The subagent sees only this, not your conversation.",
+      },
+    },
+    required: ["id", "text"],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+};
+
+const ASK_PARENT = {
+  name: "ask_parent",
+  title: "Ask the agent that started you",
+  description:
+    "Asks the agent that started you a question, when you need a decision, knowledge or advice you do not have. It returns at once, and the answer arrives later as a message wrapped in <parent-message>. Carry on with work that does not depend on the answer, then end your turn; never sleep or poll for it.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      question: {
+        type: "string",
+        description:
+          "The question, with the context needed to answer it: that agent cannot see your conversation.",
+      },
+    },
+    required: ["question"],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+};
+
+const TOOLS = [
+  CELEBRATE,
+  SPAWN_SUBAGENT,
+  LIST_SUBAGENTS,
+  CANCEL_SUBAGENT,
+  WATCH_COMMAND,
+  MESSAGE_SUBAGENT,
+  ...(process.env.CLAUDESAURUS_SUBAGENT === "1" ? [ASK_PARENT] : []),
+];
 
 const Id = z.union([z.string(), z.number()]);
 
@@ -134,6 +182,10 @@ const SpawnInputSchema = z.object({
 });
 
 const CancelInputSchema = z.object({ id: z.string().min(1) });
+
+const MessageInputSchema = z.object({ id: z.string().min(1), text: z.string().min(1) });
+
+const AskInputSchema = z.object({ question: z.string().min(1) });
 
 const WatchInputSchema = z.object({ title: z.string().min(1), command: z.string().min(1) });
 
@@ -173,6 +225,17 @@ function chatMessage({ name, arguments: input }: Call): Parsed {
           isolation: parsed.data.isolation ?? "shared",
         },
       };
+    }
+    case MESSAGE_SUBAGENT.name: {
+      const parsed = MessageInputSchema.safeParse(input);
+      if (!parsed.success)
+        return { refusal: "message_subagent needs the subagent's id and a text." };
+      return { message: { type: "messageSubagent", ...parsed.data } };
+    }
+    case ASK_PARENT.name: {
+      const parsed = AskInputSchema.safeParse(input);
+      if (!parsed.success) return { refusal: "ask_parent needs a question." };
+      return { message: { type: "askParent", question: parsed.data.question } };
     }
     case WATCH_COMMAND.name: {
       const parsed = WatchInputSchema.safeParse(input);

@@ -17,6 +17,7 @@ function subagent(id: string, title: string, status: Subagent["status"]): Subage
     seenWork: true,
     worktree: null,
     kind: "agent",
+    question: null,
   };
 }
 
@@ -26,6 +27,10 @@ test("the chat reads back the update it sends the agent", () => {
     { subagent: subagent("block:b-2", "Audit", "failed"), reply: "" },
     { subagent: subagent("block:c-3", "Docs", "closed"), reply: "" },
     { subagent: subagent("block:d-4", "Tests", "blocked"), reply: "" },
+    {
+      subagent: { ...subagent("block:f-6", "Neon worker", "asking"), question: "Tabs or spaces?" },
+      reply: "",
+    },
     {
       subagent: {
         ...subagent("block:e-5", "CI for #39", "done"),
@@ -37,18 +42,23 @@ test("the chat reads back the update it sends the agent", () => {
   ]);
   expect(isSubagentUpdate(text)).toBe(true);
   expect(text).toContain("All green.");
+  const row = (kind: "agent" | "command", title: string, agentName: string, id: string) => ({
+    kind,
+    title,
+    agentName,
+    id,
+  });
   expect(updateRows(text)).toEqual([
+    { ...row("agent", 'Fix "the" tests', "Codex", "block:a-1"), status: "done", question: null },
+    { ...row("agent", "Audit", "Codex", "block:b-2"), status: "failed", question: null },
+    { ...row("agent", "Docs", "Codex", "block:c-3"), status: "closed", question: null },
+    { ...row("agent", "Tests", "Codex", "block:d-4"), status: "blocked", question: null },
     {
-      kind: "agent",
-      title: 'Fix "the" tests',
-      agentName: "Codex",
-      id: "block:a-1",
-      status: "done",
+      ...row("agent", "Neon worker", "Codex", "block:f-6"),
+      status: "asking",
+      question: "Tabs or spaces?",
     },
-    { kind: "agent", title: "Audit", agentName: "Codex", id: "block:b-2", status: "failed" },
-    { kind: "agent", title: "Docs", agentName: "Codex", id: "block:c-3", status: "closed" },
-    { kind: "agent", title: "Tests", agentName: "Codex", id: "block:d-4", status: "blocked" },
-    { kind: "command", title: "CI for #39", agentName: "Shell", id: "block:e-5", status: "done" },
+    { ...row("command", "CI for #39", "Shell", "block:e-5"), status: "done", question: null },
   ]);
 });
 

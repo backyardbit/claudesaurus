@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import type { SubagentInfo, SubagentStatus } from "../shared/protocol";
 import { isLive, UPDATE_TAG } from "../shared/subagents";
+import { sendToChat, socketOf } from "./chatSocket";
 import { agentName, resolveAgentId } from "./registry";
 import { claudesaurusCommand, focusPane, rexBlock } from "./rexPanes";
 
@@ -21,7 +22,16 @@ export const StoredSubagentSchema = z.object({
   agentId: z.string(),
   agentName: z.string(),
   title: z.string(),
-  status: z.enum(["starting", "working", "blocked", "done", "failed", "cancelled", "closed"]),
+  status: z.enum([
+    "starting",
+    "working",
+    "blocked",
+    "asking",
+    "done",
+    "failed",
+    "cancelled",
+    "closed",
+  ]),
   activity: z.string().nullable(),
   startedAt: z.number(),
   endedAt: z.number().nullable(),
@@ -29,6 +39,7 @@ export const StoredSubagentSchema = z.object({
   seenWork: z.boolean(),
   worktree: WorktreeSchema.nullable().default(null),
   kind: z.enum(["agent", "command"]).default("agent"),
+  question: z.string().nullable().default(null),
 });
 
 export type Subagent = z.infer<typeof StoredSubagentSchema>;
@@ -64,6 +75,7 @@ export function applyPaneStatus(
     case "done":
     case "idle":
       if (!subagent.seenWork || !isLive(subagent)) return subagent;
+      if (subagent.question !== null) return { ...subagent, status: "asking" };
       return ended(subagent, "done", now);
     case "error":
       return { ...ended(subagent, "failed", now), activity: message ?? subagent.activity };
@@ -186,13 +198,16 @@ export type Update = { subagent: Subagent; reply: string };
 
 function updatePart({ subagent, reply }: Update) {
   const noun = subagent.kind === "command" ? "Command" : "Subagent";
+  if (subagent.question !== null) {
+    return `${noun} "${subagent.title}" (${subagent.agentName}, ${subagent.id}) asks:\n\n${subagent.question}\n\nAnswer it with message_subagent and its id when the answer follows from the task, this conversation or what you know; otherwise ask the user and pass their answer on.`;
+  }
   const head = `${noun} "${subagent.title}" (${subagent.agentName}, ${subagent.id}) ${outcome(subagent)}.`;
   if (subagent.kind === "command") {
     return reply ? `${head} The end of its output:\n\n${reply}` : `${head} It printed nothing.`;
   }
   if (subagent.status === "blocked") {
     const question = subagent.activity ? ` It asks: ${subagent.activity}.` : "";
-    return `${head}${question} Only the user can answer it, in the subagent's pane, so tell them it needs them.`;
+    return `${head}${question} Only the user can answer it, in the subagent's pane, so tell them that "${subagent.title}" needs them; the chat shows them where, so do not give its id.`;
   }
   const body = reply ? ` Its last reply:\n\n${reply}` : " It sent no reply.";
   return `${head}${worktreeNote(subagent)}${body}`;
@@ -281,7 +296,12 @@ export function createSubagents(options: {
   const stopping = new Set<string>();
 
   function worthTelling(subagent: Subagent) {
-    return subagent.status === "blocked" || !isLive(subagent);
+    return subagent.question !== null || subagent.status === "blocked" || !isLive(subagent);
+  }
+
+  function tellAgent(id: string) {
+    if (!noticed.includes(id)) noticed.push(id);
+    wakeTimer ??= setTimeout(wake, WAKE_DELAY_MS);
   }
 
   function wake() {
@@ -296,9 +316,7 @@ export function createSubagents(options: {
   function notice(before: Subagent, after: Subagent) {
     const finished = isLive(before) && !isLive(after) && after.status !== "cancelled";
     const blocked = before.status !== "blocked" && after.status === "blocked";
-    if (!finished && !blocked) return;
-    if (!noticed.includes(after.id)) noticed.push(after.id);
-    wakeTimer ??= setTimeout(wake, WAKE_DELAY_MS);
+    if (finished || blocked) tellAgent(after.id);
   }
 
   function change(next: Subagent[]) {
@@ -479,6 +497,7 @@ export function createSubagents(options: {
       "--result-file",
       resultFile,
     ];
+    if (rexBlock) args.push("--parent-block", rexBlock);
     const model = request.model ?? (request.agent ? null : options.currentModel());
     if (model) args.push("--model", model);
     const ceiling = options.modeCeiling();
@@ -504,6 +523,7 @@ export function createSubagents(options: {
         seenWork: false,
         worktree: isolated?.worktree ?? null,
         kind: "agent",
+        question: null,
       },
     ]);
     const where = isolated
@@ -535,17 +555,60 @@ export function createSubagents(options: {
       seenWork: true,
       worktree: null,
       kind: "command",
+      question: null,
     };
     change([...subagents, record]);
     void checkCommand(record, true);
     return `Started watching ${id}: "${request.title}" runs in its own Rex pane, and the user sees it in the chat. When it exits, the chat sends you its exit code and the end of its output in a ${UPDATE_TAG} message. Do not wait for it, sleep or poll: carry on with other work, and end your turn when none is left.`;
   }
 
+  function receiveQuestion(from: string, question: string) {
+    const subagent = subagents.find((candidate) => candidate.id === from);
+    if (!subagent)
+      throw new Error("The agent that started you no longer lists you as its subagent.");
+    update(
+      from,
+      (current) => ({
+        ...current,
+        question,
+        activity: question,
+        status: current.status === "blocked" ? "blocked" : "asking",
+      }),
+      false,
+    );
+    tellAgent(from);
+    return `Your question went to the agent that started you. Its answer will come as a message wrapped in <parent-message>. Carry on with work that does not depend on the answer, then end your turn; do not sleep or poll.`;
+  }
+
+  async function message(id: string, text: string) {
+    const subagent = subagents.find((candidate) => candidate.id === id);
+    if (!subagent) throw new Error(`This chat started no subagent ${id}.`);
+    if (subagent.kind === "command") throw new Error(`"${subagent.title}" is a watched command.`);
+    const socket = socketOf(id);
+    if (subagent.status === "closed" || !socket) {
+      throw new Error(`"${subagent.title}" is no longer running, so it cannot get messages.`);
+    }
+    await sendToChat(socket, { type: "parentMessage", text });
+    update(
+      id,
+      (current) => ({
+        ...current,
+        question: null,
+        status: current.status === "blocked" ? "blocked" : "working",
+        seenWork: true,
+        endedAt: null,
+      }),
+      false,
+    );
+    return `Sent to "${subagent.title}". When it finishes the turn this starts, its reply comes to you in a ${UPDATE_TAG} message; do not wait for it.`;
+  }
+
   function describe() {
     if (subagents.length === 0) return "This chat has started no subagents.";
     return subagents
       .map((subagent) => {
-        const head = `- ${subagent.title} (${subagent.agentName}, ${subagent.status}) ${subagent.id}`;
+        const asks = subagent.question === null ? "" : `\n  Asks you: ${subagent.question}`;
+        const head = `- ${subagent.title} (${subagent.agentName}, ${subagent.status}) ${subagent.id}${asks}`;
         const reply = subagent.seenWork && !isLive(subagent) ? lastReply(subagent.resultFile) : "";
         return reply ? `${head}\n  Last reply:\n${reply.replace(/^/gm, "    ")}` : head;
       })
@@ -579,6 +642,8 @@ export function createSubagents(options: {
   return {
     spawn: spawnSubagent,
     watchCommand,
+    receiveQuestion,
+    message,
     cancel: cancelOne,
     turnStarted() {
       thisTurn = new Set();

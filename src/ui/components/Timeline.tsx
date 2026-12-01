@@ -3,7 +3,16 @@ import { memo } from "react";
 import type { Item, PermissionRequest } from "../store";
 import { Markdown } from "./Markdown";
 import { Permission } from "./Permission";
-import { isSpawnCall, isSubagentUpdate, SubagentCard, SubagentUpdate } from "./Subagents";
+import {
+  isMessageCall,
+  isParentMessage,
+  isSpawnCall,
+  isSubagentUpdate,
+  MessageCall,
+  ParentMessage,
+  SubagentCard,
+  SubagentUpdate,
+} from "./Subagents";
 import { Thought } from "./Thought";
 import { showsChildren, ToolCall } from "./ToolCall";
 
@@ -36,6 +45,7 @@ const ItemView = memo(function ItemView({ item, permissions, streaming }: ItemVi
   switch (item.kind) {
     case "user":
       if (isSubagentUpdate(item.text)) return <SubagentUpdate text={item.text} />;
+      if (isParentMessage(item.text)) return <ParentMessage text={item.text} />;
       return (
         <div className="user">
           <div className="bubble">
@@ -65,9 +75,9 @@ const ItemView = memo(function ItemView({ item, permissions, streaming }: ItemVi
     case "tool":
       return (
         <div>
-          {isSpawnCall(item.tool) ? (
-            <SubagentCard tool={item.tool} />
-          ) : (
+          {isSpawnCall(item.tool) && <SubagentCard tool={item.tool} />}
+          {isMessageCall(item.tool) && <MessageCall tool={item.tool} />}
+          {!isSpawnCall(item.tool) && !isMessageCall(item.tool) && (
             <ToolCall
               tool={item.tool}
               holdsPrompt={

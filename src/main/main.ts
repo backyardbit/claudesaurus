@@ -11,7 +11,13 @@ import {
   type UiMessage,
 } from "../shared/protocol";
 import { type Agent, createAgent, type ResumeTarget } from "./agent";
-import { createChatSocket } from "./chatSocket";
+import {
+  createChatSocket,
+  publishSocket,
+  sendToChat,
+  socketOf,
+  unpublishSocket,
+} from "./chatSocket";
 import { startDebugCapture } from "./debug";
 import { agentChoices, openRexPane, prepareLaunch } from "./launch";
 import { modeOption, modeRank } from "./modes";
@@ -63,6 +69,7 @@ const FlagsSchema = z.object({
   "draft-file": optionalString,
   "prompt-file": optionalString,
   "result-file": optionalString,
+  "parent-block": optionalString,
   "mode-ceiling": z.coerce.number().int().optional().catch(undefined),
 });
 
@@ -78,6 +85,7 @@ const { values } = parseArgs({
     "draft-file": { type: "string" },
     "prompt-file": { type: "string" },
     "result-file": { type: "string" },
+    "parent-block": { type: "string" },
     "mode-ceiling": { type: "string" },
   },
   strict: false,
@@ -100,12 +108,35 @@ const chatSocket = createChatSocket((message) => {
       return subagents.cancel(message.id);
     case "watchCommand":
       return subagents.watchCommand(message);
+    case "askParent":
+      return askParent(message.question);
+    case "subagentQuestion":
+      return subagents.receiveQuestion(message.from, message.question);
+    case "messageSubagent":
+      return subagents.message(message.id, message.text);
+    case "parentMessage":
+      updates.push(`${PARENT_TAG}\n${message.text}\n</parent-message>`);
+      if (!turnRunning || canSteer) deliverUpdates();
+      return "Delivered.";
     case "draft":
       if (pageReady) view.webContents.send(MAIN_CHANNEL, message satisfies MainMessage);
       else draft = message.text;
       return undefined;
   }
 });
+
+const PARENT_TAG = "<parent-message>";
+
+async function askParent(question: string) {
+  const parent = flags["parent-block"];
+  if (!parent || !rexBlock) throw new Error("You were not started as a subagent.");
+  const socket = socketOf(parent);
+  if (!socket) throw new Error("The agent that started you is not running any more.");
+  const answer = await sendToChat(socket, { type: "subagentQuestion", from: rexBlock, question });
+  return answer ?? "Your question went to the agent that started you.";
+}
+
+if (rexBlock) publishSocket(rexBlock, chatSocket.path());
 
 let subagentList: Subagent[] = [];
 
@@ -404,7 +435,10 @@ function claudesaurusServer(): McpServer {
     name: "claudesaurus",
     command: claude.nodePath,
     args: [path.join(__dirname, "mcp.cjs")],
-    env: [{ name: "CLAUDESAURUS_CHAT_SOCKET", value: chatSocket.path() }],
+    env: [
+      { name: "CLAUDESAURUS_CHAT_SOCKET", value: chatSocket.path() },
+      { name: "CLAUDESAURUS_SUBAGENT", value: flags["parent-block"] ? "1" : "0" },
+    ],
   };
 }
 
@@ -490,6 +524,7 @@ const updater = autoUpdateEnabled
 function quit(clearResume = true) {
   updater?.stop();
   debug?.stop();
+  if (rexBlock) unpublishSocket(rexBlock, chatSocket.path());
   chatSocket.close();
   subagents.dispose();
   sessionStore.flush();
