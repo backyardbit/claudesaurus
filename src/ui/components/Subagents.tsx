@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { z } from "zod";
 import type { SubagentInfo, SubagentStatus } from "../../shared/protocol";
-import { isLive, UPDATE_TAG } from "../../shared/subagents";
+import { isLive, PARENT_TAG, UPDATE_TAG } from "../../shared/subagents";
 import { formatDuration } from "../format";
 import { type ToolState, useActions, useAppState } from "../store";
 import { Glass } from "./Glass";
@@ -114,7 +114,8 @@ export function SubagentCard({ tool }: { tool: ToolState }) {
   const kind: Kind = subagent?.kind ?? (input.command === undefined ? "agent" : "command");
   const name = subagent?.agentName ?? (kind === "command" ? "Shell" : (input.agent ?? "Subagent"));
   const activity = failedToStart ? text.trim() : (subagent?.activity ?? input.command ?? null);
-  const reachable = subagent !== null && status !== "closed";
+  const reachable =
+    subagent !== null && status !== "closed" && (kind === "agent" || isLive(subagent));
   return (
     <button
       type="button"
@@ -266,8 +267,6 @@ export function SubagentUpdate({ text }: { text: string }) {
     </div>
   );
 }
-
-const PARENT_TAG = "<parent-message>";
 
 export function isParentMessage(text: string) {
   return text.startsWith(PARENT_TAG);

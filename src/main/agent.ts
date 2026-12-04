@@ -238,6 +238,10 @@ export function createAgent(options: AgentOptions) {
     });
     announce(session.sessionId, session.configOptions ?? [], false);
     await applyStartupConfig(session.configOptions ?? []);
+    sendFirstPrompt();
+  }
+
+  function sendFirstPrompt() {
     const text = firstPrompt;
     firstPrompt = null;
     if (text === null) return;
@@ -256,6 +260,7 @@ export function createAgent(options: AgentOptions) {
     emit({ type: "historyLoaded" });
     emit({ type: "configOptions", configOptions: session.configOptions ?? [] });
     await applyStartupConfig(session.configOptions ?? []);
+    sendFirstPrompt();
   }
 
   async function pastSessions(active: ClientConnection): Promise<PastSession[]> {

@@ -10,7 +10,9 @@ import {
   UI_CHANNEL,
   type UiMessage,
 } from "../shared/protocol";
+import { isLive, parentMessage } from "../shared/subagents";
 import { type Agent, createAgent, type ResumeTarget } from "./agent";
+import { createAutoClose } from "./autoClose";
 import {
   createChatSocket,
   publishSocket,
@@ -36,7 +38,14 @@ import { openPullRequestPane, rexBlock, takeDraftFile } from "./rexPanes";
 import { createSessionStore } from "./sessionStore";
 import { loadSettings, saveSettings } from "./settings";
 import { createStatusReporter } from "./status";
-import { createSubagents, info, loadSubagents, type Subagent, saveSubagents } from "./subagents";
+import {
+  createSubagents,
+  info,
+  loadSubagents,
+  type Subagent,
+  saveSubagents,
+  sessionFile,
+} from "./subagents";
 import { SUBAGENT_PROMPT_APPEND, SYSTEM_PROMPT_APPEND } from "./systemPrompt";
 import { type ReadyUpdate, startAutoUpdater } from "./updater";
 
@@ -115,7 +124,8 @@ const chatSocket = createChatSocket((message) => {
     case "messageSubagent":
       return subagents.message(message.id, message.text);
     case "parentMessage":
-      updates.push(`${PARENT_TAG}\n${message.text}\n</parent-message>`);
+      autoClose?.answered();
+      updates.push(parentMessage(message.text));
       if (!turnRunning || canSteer) deliverUpdates();
       return "Delivered.";
     case "draft":
@@ -125,20 +135,26 @@ const chatSocket = createChatSocket((message) => {
   }
 });
 
-const PARENT_TAG = "<parent-message>";
-
 async function askParent(question: string) {
   const parent = flags["parent-block"];
   if (!parent || !rexBlock) throw new Error("You were not started as a subagent.");
   const socket = socketOf(parent);
   if (!socket) throw new Error("The agent that started you is not running any more.");
   const answer = await sendToChat(socket, { type: "subagentQuestion", from: rexBlock, question });
+  autoClose?.asked();
   return answer ?? "Your question went to the agent that started you.";
 }
 
 if (rexBlock) publishSocket(rexBlock, chatSocket.path());
 
 let subagentList: Subagent[] = [];
+
+const autoClose = flags["result-file"]
+  ? createAutoClose({
+      busy: () => !canResumeSession || updates.length > 0 || subagentList.some(isLive),
+      close: () => quit(),
+    })
+  : null;
 
 const subagents = createSubagents({
   cwd,
@@ -149,6 +165,7 @@ const subagents = createSubagents({
     subagentList = list;
     if (sessionId) saveSubagents(sessionId, list);
     emit({ type: "subagents", subagents: list.map(info) });
+    autoClose?.consider();
   },
   onFinished(message) {
     updates.push(message);
@@ -201,6 +218,7 @@ function recordReply(message: MainMessage) {
   if (message.type === "turnEnded") {
     try {
       fs.writeFileSync(file, reply);
+      if (canResumeSession) fs.writeFileSync(sessionFile(file), message.sessionId);
     } catch {}
   }
 }
@@ -246,6 +264,7 @@ const { root, view } = openPage({
   onFocus(focused) {
     debug?.note("focus", focused);
     status.focus(focused);
+    autoClose?.focus(focused);
   },
 });
 
@@ -406,13 +425,18 @@ function emit(original: MainMessage) {
   }
   if (message.type === "turnStarted") {
     turnRunning = true;
+    autoClose?.turnStarted();
     subagents.turnStarted();
   }
   if (message.type === "turnEnded") {
     turnRunning = false;
     deliverUpdates();
+    if (!turnRunning) autoClose?.turnEnded(message.stopReason);
   }
-  if (message.type === "historyLoaded") restoreUsage();
+  if (message.type === "historyLoaded") {
+    autoClose?.historyLoaded();
+    restoreUsage();
+  }
 }
 
 function restoreUsage() {
@@ -595,10 +619,12 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       } satisfies MainMessage);
       break;
     case "prompt":
+      autoClose?.userWrote();
       emit({ type: "userMessage", text: message.text, images: message.images });
       void agent.prompt(message.text, message.images);
       break;
     case "steer":
+      autoClose?.userWrote();
       emit({ type: "userMessage", text: message.text, images: message.images });
       void agent.steer(message.text, message.images);
       break;

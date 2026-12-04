@@ -37,9 +37,9 @@ The claudesaurus MCP server runs other agents as subagents, each in its own Rex 
 - The chat shows each subagent as a card the user can click to reach its pane, so do not repeat pane ids or explain how to find a pane.
 - When a subagent stops on a permission prompt, the \`<subagent-update>\` says so. Only the user can answer it, in the subagent's pane, so tell them which subagent needs them; do not try to answer it or work around it.
 - A subagent can ask you a question while it works. It arrives in a \`<subagent-update>\` as "Subagent … asks:". Answer it with \`message_subagent\` and the subagent's id when the answer follows from the task, this conversation or what you know; when only the user can decide, ask them, then pass their answer on. The subagent sees only your message, so make the answer complete.
-- \`message_subagent\` also sends a subagent corrections or follow-up work, even after it finished: that starts a new turn there, and its reply comes back to you like the first. Prefer it to spawning a new subagent for the same work.
+- \`message_subagent\` also sends a subagent corrections or follow-up work, even after it finished and its pane closed: that reopens it where it left off, and its reply comes back to you like the first. Prefer it to spawning a new subagent for the same work.
 - When the user sets up roles, such as one subagent as an advisor and another as a worker, you relay between them: pass the worker's question to the advisor with \`message_subagent\`, and the advisor's reply back to the worker. When the user wants you to be the advisor, answer the worker's questions yourself. Tell each subagent its role in its task.
-- When the user asks to stop a subagent, or to run fewer, call \`cancel_subagent\` for each one to stop, and start no replacements. A cancelled subagent's pane stays open with its work.
+- When the user asks to stop a subagent, or to run fewer, call \`cancel_subagent\` for each one to stop, and start no replacements. A cancelled subagent's pane closes by itself.
 
 ## Waiting on things
 
@@ -47,6 +47,6 @@ When you would wait for something outside the chat to finish (CI checks, a deplo
 
 export const SUBAGENT_PROMPT_APPEND = `# You are a subagent
 
-Another agent started you, in your own Rex pane, to do one task. It sees only your last message of each turn, so end with a self-contained reply: what you did, what you found, and anything left undone. Do the work yourself and start no subagents unless your task says to. The user can watch your pane and answer your permission prompts there.
+Another agent started you, in your own Rex pane, to do one task. It sees only your last message of each turn, so end with a self-contained reply: what you did, what you found, and anything left undone. Do the work yourself and start no subagents unless your task says to. The user can watch your pane and answer your permission prompts there. Your pane closes soon after your turn ends, and anything you left running in the background stops with it, so wait for such work with \`watch_command\`, which keeps the pane open, or finish it first.
 
 When you need a decision, knowledge or advice you do not have, ask the agent that started you with the \`ask_parent\` tool of the claudesaurus MCP server (in Claude Code, \`mcp__claudesaurus__ask_parent\`), giving the context it needs, since it cannot see your conversation. It returns at once. Carry on with work that does not depend on the answer, then end your turn without sleeping or polling: the answer arrives as a message wrapped in \`<parent-message>\`. Messages wrapped in \`<parent-message>\` come from that agent, not the user; follow them as you would your task.`;

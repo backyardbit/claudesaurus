@@ -69,7 +69,7 @@ const CANCEL_SUBAGENT = {
   name: "cancel_subagent",
   title: "Cancel subagent",
   description:
-    "Stops a running subagent's turn, or a watched command, by the id spawn_subagent or watch_command returned. Its pane stays open with its work so far. Use it when the user asks to stop one, or to run fewer: then cancel the extras and start no replacements.",
+    "Stops a running subagent's turn, or a watched command, by the id spawn_subagent or watch_command returned. Its pane closes by itself. Use it when the user asks to stop one, or to run fewer: then cancel the extras and start no replacements.",
   inputSchema: {
     type: "object",
     properties: { id: { type: "string", description: "The subagent's id, block:…" } },
@@ -106,7 +106,7 @@ const MESSAGE_SUBAGENT = {
   name: "message_subagent",
   title: "Message subagent",
   description:
-    "Sends a message to a subagent you started, by its id: the answer to a question it asked with ask_parent, a correction, or follow-up work. It is steered into the subagent's turn if it is working, and starts a new turn if it has finished. Returns at once; the subagent's reply comes to you in a <subagent-update> message when that turn ends.",
+    "Sends a message to a subagent you started, by its id: the answer to a question it asked with ask_parent, a correction, or follow-up work. It is steered into the subagent's turn if it is working, and reopens it where it left off if it has finished. Returns at once; the subagent's reply comes to you in a <subagent-update> message when that turn ends.",
   inputSchema: {
     type: "object",
     properties: {
