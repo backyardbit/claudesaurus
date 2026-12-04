@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
+import { Glass } from "./Glass";
 
 type PopoverProps = {
   open: boolean;
@@ -33,7 +34,12 @@ export function Popover({ open, onClose, trigger, children, align = "left" }: Po
   return (
     <div className="popover-anchor" ref={container}>
       {trigger}
-      {open && <div className={`popover ${align}`}>{children}</div>}
+      {open && (
+        <div className={`popover ${align}`}>
+          <Glass />
+          <div className="popover-body">{children}</div>
+        </div>
+      )}
     </div>
   );
 }

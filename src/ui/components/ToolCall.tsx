@@ -286,8 +286,8 @@ export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
         disabled={!expandable}
         onClick={() => setOpen(!expanded)}
       >
-        <span className={`tool-icon ${active ? "active" : ""}`}>
-          <Icon size={15} />
+        <span className={`tool-icon ${active ? "active" : ""}`} data-tool={summary.label}>
+          <Icon size={13} />
         </span>
         <span className="tool-label">{summary.label}</span>
         {summary.badge && <span className="badge">{summary.badge}</span>}

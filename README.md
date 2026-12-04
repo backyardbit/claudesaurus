@@ -303,6 +303,12 @@ the strip that came into view. Three things make that work:
   one. The patch drops the duplicate. Measured on a 1572x1323 pane, scrolling went from about
   9 MB/s sent to the Rex app to about 2 MB/s.
 
+The composer, menus and other floating pieces are glass (`src/ui/components/Glass.tsx`): they lie
+over the conversation and blur and bend what is behind them, so the area under the composer is
+drawn again on every scrolled frame. On a 1200x1748 pane, scrolling for five seconds stayed at
+120 frames a second, and took 5.5 s of CPU in Claudesaurus against 3.4 s with the composer below
+the conversation, 4.3 s against 2.9 s in the Rex app, and 3.0 s against 1.5 s in the Rex server.
+
 Chromium draws on the CPU when the GPU cannot be used, which costs two to three cores while
 scrolling. Check `~/.local/state/pixel/logs/claudesaurus.stderr.log` for GPU errors.
 

@@ -12,6 +12,7 @@ import type { SubagentInfo, SubagentStatus } from "../../shared/protocol";
 import { isLive, UPDATE_TAG } from "../../shared/subagents";
 import { formatDuration } from "../format";
 import { type ToolState, useActions, useAppState } from "../store";
+import { Glass } from "./Glass";
 import { Markdown } from "./Markdown";
 
 const SPAWN_NAME = /claudesaurus(?:__|: |_|\.)(?:spawn_subagent|watch_command)$/;
@@ -153,6 +154,7 @@ export function SubagentRail() {
   if (live.length === 0) return null;
   return (
     <nav className="subagent-rail" aria-label="Background work">
+      <Glass />
       {live.map((subagent) => (
         <button
           key={subagent.id}

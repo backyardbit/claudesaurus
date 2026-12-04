@@ -14,6 +14,7 @@ import { formatAge, shortPath } from "../format";
 import { useActions, useAppState } from "../store";
 import { ConfigChips, modelOptions, SelectChip } from "./ConfigChips";
 import { ContextChip } from "./ContextChip";
+import { Glass } from "./Glass";
 
 const MAX_COMMANDS = 10;
 const MAX_SESSIONS = 10;
@@ -425,6 +426,7 @@ export function Composer() {
           {queue.map((draft, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: queued drafts have no identity but their position
             <div key={index} className="queued">
+              <Glass />
               <span className="dim">Queued</span>
               <span className="queued-text">{draft.text || "Image"}</span>
               <button
@@ -449,25 +451,29 @@ export function Composer() {
       )}
       {(entries.length > 0 || menuTitle !== null) && (
         <div className={`command-menu ${picking ? "sessions" : ""}`}>
-          {menuTitle !== null && <div className="menu-title">{menuTitle}</div>}
-          {entries.map((entry) => (
-            <button
-              type="button"
-              key={entry.key}
-              className={`menu-item ${entry === active ? "selected" : ""}`}
-              onClick={() => {
-                entry.pick();
-                input.current?.focus();
-              }}
-            >
-              <span className={`menu-name ${entry.mono ? "mono" : ""}`}>{entry.name}</span>
-              <span className="menu-description">{entry.detail}</span>
-            </button>
-          ))}
+          <Glass />
+          <div className="popover-body">
+            {menuTitle !== null && <div className="menu-title">{menuTitle}</div>}
+            {entries.map((entry) => (
+              <button
+                type="button"
+                key={entry.key}
+                className={`menu-item ${entry === active ? "selected" : ""}`}
+                onClick={() => {
+                  entry.pick();
+                  input.current?.focus();
+                }}
+              >
+                <span className={`menu-name ${entry.mono ? "mono" : ""}`}>{entry.name}</span>
+                <span className="menu-description">{entry.detail}</span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
       {showShelf && (
         <div className="composer-shelf">
+          <Glass />
           {session ? (
             <span className="shelf-cwd" title={session.cwd}>
               <Folder size={13} />
@@ -504,6 +510,7 @@ export function Composer() {
         </div>
       )}
       <div className="composer">
+        <Glass />
         {images.length > 0 && (
           <div className="attachments">
             {images.map((image, index) => (
