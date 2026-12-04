@@ -151,7 +151,7 @@ test("Items.onlyLastOpen_preserved: only the last top-level item can be an open 
   }
 });
 
-test("Items.failed_prompt_closes_thought: a prompt that fails while thinking ends its thought", () => {
+test("Items: a prompt that fails while thinking ends its thought", () => {
   const items = play([
     userMessage,
     turnStarted,
@@ -210,7 +210,7 @@ test("Items.each_prompt_drawn_once: every prompt is drawn once", () => {
   }
 });
 
-test("Session.turn_messages_of_another_session_are_ignored", () => {
+test("Session: turn messages of another session are ignored", () => {
   const state = play([
     turnStarted,
     { type: "turnEnded", sessionId: "old", stopReason: "cancelled" },
@@ -327,7 +327,7 @@ test("Session.drafts_conserved: every draft sent is queued, sent once, or remove
   }
 });
 
-test("Session.session_keeps_queue: a new session keeps the drafts queued behind the turn", () => {
+test("Session: a new session keeps the drafts queued behind the turn", () => {
   const { store, deliver } = withStore(false);
   deliver(turnStarted);
   store.actions.send({ text: "queued", images: [] });

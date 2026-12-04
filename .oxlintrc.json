@@ -22,6 +22,10 @@
     {
       "name": "no-comments",
       "specifier": "./tools/oxlint/no-comments/index.ts"
+    },
+    {
+      "name": "redraws",
+      "specifier": "./tools/oxlint/redraws/index.ts"
     }
   ],
   "rules": {
@@ -43,6 +47,18 @@
     "no-comments/no-comments": "error"
   },
   "overrides": [
+    {
+      "files": ["src/ui/**"],
+      "rules": { "redraws/no-fast-timers": "error" }
+    },
+    {
+      "files": [
+        "src/ui/components/Celebration.tsx",
+        "src/ui/components/Working.tsx",
+        "src/ui/mock.ts"
+      ],
+      "rules": { "redraws/no-fast-timers": "off" }
+    },
     {
       "files": [
         "src/pr/components/pullRequest/**",
