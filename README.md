@@ -177,7 +177,7 @@ drawn again in the terminal.
 |                          | reopen the current chat                                    |
 | `/agent`                 | Switch to another agent, starting a new chat; type to      |
 |                          | filter. Kept for later runs                                |
-| `/patches`, `/tiles`     | Choose how frames are drawn (see Performance)              |
+| `/patches`, `/tiles`     | Choose how frames are drawn (see Drawing)                  |
 | `/zen`                   | Show only the conversation: hide tool calls, thoughts,     |
 |                          | notices and the plan; again shows them. Kept for later     |
 |                          | runs. Errors and permission prompts still show             |
@@ -283,42 +283,7 @@ in Rex when the server supports resume rules; override or disable it in `~/.conf
 after the Claudesaurus block. Intentional quits (`Ctrl+Q`, `/quit`) remove the state file and
 send `clear=1`; terminal shutdowns (`SIGHUP`/`SIGTERM`) keep it so the pane resumes.
 
-## Performance
-
-Every change on the page is drawn again in the terminal, and with Rex each frame travels from this
-machine to the Rex app. So the page avoids changes that are not needed: its one animation is the
-dinosaur that hatches and grows up while Claude works, at twelve frames a second, and it shows
-streamed text in steps of 80 ms. On a 1440x1749 pane a running turn drew about 19,800 more rows a
-second than the idle pane, against 10,900 at eight frames and 7,000 for the four-frame pixel
-sprite before it; nothing is drawn for it between turns. The party for a merged pull request runs at thirty
-frames a second for about seven seconds, since confetti stutters at twelve: on a 1200x1750 pane
-it drew up to 91,000 rows a second against 3,500 idle, about 390,000 rows in all, which is what
-twenty seconds of the working dinosaur costs. During a turn the view follows the newest line, which drew about a quarter more
-than moving it a page at a time, measured as rows drawn per word of a reply; the page jumps left
-most of the pane empty below the newest line.
-
-Scrolling is cheap only when PixelGUI can move the picture already in the terminal and send just
-the strip that came into view. Three things make that work:
-
-- PixelGUI 0.3.3 or newer, which added it.
-- The conversation scrolls in an element with an opaque background (`.scroller`), which is what
-  lets Chromium scroll it on its own layer and report the scroll to PixelGUI.
-- `patches/@zenbu-labs__pixel@0.3.3.patch`. When Chromium has no working GPU it paints every
-  frame twice, once without scroll information, and PixelGUI then redraws the whole pane for each
-  one. The patch drops the duplicate. Measured on a 1572x1323 pane, scrolling went from about
-  9 MB/s sent to the Rex app to about 2 MB/s.
-
-Chromium draws on the CPU when the GPU cannot be used, which costs two to three cores while
-scrolling. Check `~/.local/state/pixel/logs/claudesaurus.stderr.log` for GPU errors.
-
-The same patch keeps resizing calm. PixelGUI gave the page's box the pane's new size at once and
-filled it with the old frame, squashed or stretched to fit, until Chromium painted the page at the
-new size about 25 ms later, so a drag squashed the whole page on every step. Now the box keeps the
-size of the frame on show and takes a new frame's size just before that frame is drawn, and the
-page is resized at most every 100 ms during a drag. A single resize lands at once, and the last
-size of a drag always lands.
-On a 40-step drag of a 1464x1749 pane's width, in `/patches`, frames drawn went from 42 to 21,
-squashed draws from 34 to 12, and the times the pane was laid out again from 98 to 58.
+## Drawing
 
 How frames are drawn is a setting, saved in `~/.config/claudesaurus/settings.json`:
 
@@ -326,91 +291,11 @@ How frames are drawn is a setting, saved in `~/.config/claudesaurus/settings.jso
 - `/patches` sends only the area that changed. Measured against a remote Rex app it sent about a
   tenth of the data for typing and streaming.
 
-`scripts/bench.sh` measures a build: it replays a recorded conversation in a split and reports
-the KB/s sent to the Rex app (the peer's `TxBytes` in `tailscale status --json`) and the app's CPU
-while idle, working, streaming and typing. It relies on two settings for development:
-
-- `CLAUDESAURUS_REPLAY=messages.jsonl` shows a conversation the debug capture recorded, without
-  starting Claude, and answers every prompt with canned streamed text (`wait` as the prompt leaves
-  the turn running).
-- `CLAUDESAURUS_RENDER='{"maxFps":10}'` overrides PixelGUI's render settings.
-
-With `CLAUDESAURUS_DEBUG_DIR` set, `notes.jsonl` gets PixelGUI's frame counts every second, and
-`kill -USR2` on the app's main process starts an engine profile; a second one stops it and notes
-the file (in `profiles/`).
-
-## Develop
-
-```sh
-pnpm dev:ui      # the chat page in a browser, with a scripted conversation (add ?static, ?dark or ?empty)
-pnpm dev:pr      # the PR viewer's page in a browser; it needs the app's bridge, so check it in Rex
-pnpm start       # build, then run in this pane
-pnpm check       # format and lint (Biome), anti-slop lint (Oxlint), typecheck, unit tests
-pnpm lint:slop   # just the anti-slop lint
-```
-
-`tools/oxlint/anti-slop/` is a copy of Dillon Mulroy's anti-slop Oxlint plugin, configured in
-`.oxlintrc.json` with every rule at `error`. Biome and Oxlint leave the copy itself alone.
-
-`tools/oxlint/no-comments/` bans comments in JS and TS. It allows only what a tool reads: a
-shebang, `/// <reference>`, `biome-ignore`, `oxlint-` and `eslint-` directives, `@ts-` pragmas,
-`#__PURE__`-style annotations, and the `SAFETY:` notes anti-slop requires on type assertions
-(with the `//` lines that continue them). `pnpm exec oxlint --fix` deletes the rest.
-
-### Invariants
-
-`formal/` is a Lean 4 model of the app's state machines (the page's store and timeline, the page
-and main process talking over two channels, the terminal status and resume records, shell quoting,
-agent ids, release versions, and the pull request viewer's file order and timeline). Each module
-states an invariant and either proves it or checks a counterexample with `decide`. Build it with
-elan (`lean-toolchain` picks the version), with no dependencies:
-
-```sh
-cd formal && lake build && lake env lean CheckAxioms.lean
-```
-
-`CheckAxioms.lean` fails if any theorem rests on `sorry` or `native_decide`. The `invariants.test.ts`
-files in `src/ui`, `src/main` and `src/pr` run the real code against the same statements, named
-after the Lean theorems, on random traces. A change to one of the modelled modules changes its
-Lean model too. An invariant the code breaks goes in as a counterexample checked with `decide`
-and a `test.fails` reproducing it, until a fix turns both into a proof and a `test`.
-
-Set `CLAUDESAURUS_DEBUG_DIR` to a folder to log every message sent to the page
-(`messages.jsonl`) and keep a screenshot of the page as Chromium drew it (`page.png`). With
-`rex split`, `rex send` and `rex send-key`, that is enough to drive and check a real run without
-looking at the pane:
-
-```sh
-rex split -- env CLAUDESAURUS_DEBUG_DIR=$PWD/.tmp/debug claudesaurus --model haiku --effort low
-rex send --block BLOCK 'say hi' && rex send-key --block BLOCK enter
-```
-
-To work on Claudesaurus from a session running in Claudesaurus, build, then hand the pane to the
-new build with `scripts/dogfood-restart.mjs`: it waits for the turn to end, quits the app and
-reopens the same session with this checkout's `bin/claudesaurus.mjs`. It detaches itself, so run
-it straight from the session; it logs to `~/.local/state/claudesaurus/restart.log`.
-
-```sh
-node scripts/dogfood-restart.mjs "$REX_BLOCK" PIXEL_PID SESSION_ID
-```
-
-`PIXEL_PID` is the pane's `pixel` process, the one listening on the Chromium debugging port.
-
-To look inside a pane that is already running, use that port: find it with
-`ss -ltnp | grep pixel` on Linux or `lsof -nP -iTCP -sTCP:LISTEN | grep pixel` on macOS, list the
-pages at `http://127.0.0.1:PORT/json`, and send `Runtime.evaluate` over the page's WebSocket.
-
 ## Release
 
-`pnpm package` builds, in `release/`, the archive `claudesaurus-VERSION.tar.gz` (the built app
-with the lockfile and patches) and the Homebrew formula for it, `claudesaurus.rb`, from
-`packaging/claudesaurus.rb`. To release, set the version in `package.json`, tag it, attach the
-archive to a GitHub release, and copy the formula to `Formula/` in
-[backyardbit/homebrew-tap](https://github.com/backyardbit/homebrew-tap).
-
-The Package workflow installs the formula with Homebrew on macOS and Linux and runs
-`scripts/smoke.sh`, which starts the installed app on a recorded conversation and keeps a
-screenshot of the page. Run it with the `tap` input to check the released formula too.
+Set the version in `package.json` and tag it, run `pnpm package`, attach
+`release/claudesaurus-VERSION.tar.gz` to a GitHub release, and copy `release/claudesaurus.rb` to
+`Formula/` in [backyardbit/homebrew-tap](https://github.com/backyardbit/homebrew-tap).
 
 ## Not built yet
 
