@@ -4,6 +4,7 @@
  * chat is. `src/ui/theme.ts` sets --bg, --fg and the ANSI colours on the root, and the scheme.
  */
 @import "tailwindcss";
+@import "../ui/surfaces.css";
 
 @custom-variant dark (&:is([data-scheme="dark"], [data-scheme="dark"] *));
 @custom-variant light (&:not([data-scheme="dark"], [data-scheme="dark"] *));
@@ -80,34 +81,31 @@
   color-scheme: light;
   --radius: 0.9rem;
   --control-radius: 999px;
-  --glass-blur: 12px;
-  --glass-opacity: 80%;
-  --glass-saturation: 1.14;
   --app-scrollbar-width: 6px;
   --app-scrollbar-thumb: color-mix(in srgb, var(--fg) 15%, transparent);
   --app-scrollbar-thumb-hover: color-mix(in srgb, var(--fg) 25%, transparent);
 
   --background: var(--bg);
   --foreground: var(--fg);
-  --card: color-mix(in oklab, var(--fg) 5%, var(--bg));
+  --card: var(--well);
   --card-foreground: var(--fg);
-  --popover: color-mix(in srgb, var(--bg) 97%, white);
+  --popover: var(--well);
   --popover-foreground: var(--fg);
-  --primary: color-mix(in oklab, var(--blue) 88%, black);
+  --primary: var(--claude);
   --primary-foreground: white;
-  --secondary: color-mix(in srgb, var(--fg) 4%, var(--bg));
+  --secondary: var(--hover);
   --secondary-foreground: var(--fg);
-  --muted: color-mix(in srgb, var(--fg) 4%, var(--bg));
+  --muted: var(--well);
   --muted-foreground: color-mix(in srgb, var(--fg) 55%, var(--bg));
   --placeholder: var(--muted-foreground);
-  --accent: color-mix(in srgb, var(--fg) 7%, var(--bg));
+  --accent: var(--hover);
   --accent-foreground: var(--fg);
   --error: var(--red);
   --error-foreground: color-mix(in oklab, var(--red) 80%, black);
   --destructive: var(--error);
   --destructive-foreground: var(--error-foreground);
-  --border: color-mix(in srgb, var(--fg) 13%, var(--bg));
-  --input: color-mix(in srgb, var(--fg) 20%, var(--bg));
+  --border: var(--line);
+  --input: var(--line);
   --ring: var(--primary);
   --info: var(--blue);
   --info-foreground: color-mix(in oklab, var(--blue) 80%, black);
@@ -123,56 +121,21 @@
 
 :root[data-scheme="dark"] {
   color-scheme: dark;
-  --glass-blur: 16px;
-  --glass-saturation: 1.08;
-  --card: color-mix(in oklab, black 32%, var(--bg));
-  --popover: color-mix(in srgb, var(--bg) 94%, white);
-  --primary: color-mix(in oklab, var(--blue) 85%, white);
-  --secondary: color-mix(in srgb, white 4%, transparent);
-  --muted: color-mix(in srgb, white 4%, transparent);
   --muted-foreground: color-mix(in srgb, var(--fg) 58%, var(--bg));
-  --accent: color-mix(in srgb, white 4%, transparent);
   --error: color-mix(in srgb, var(--red) 90%, white);
   --error-foreground: color-mix(in oklab, var(--red) 75%, white);
-  --border: color-mix(in srgb, white 6%, transparent);
-  --input: color-mix(in srgb, white 8%, transparent);
   --info-foreground: color-mix(in oklab, var(--blue) 75%, white);
   --success-foreground: color-mix(in oklab, var(--green) 75%, white);
   --warning-foreground: color-mix(in oklab, var(--yellow) 75%, white);
 }
 
-@utility surface-glass {
-  background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-}
-
-@utility dialog-glass {
-  background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  border-color: color-mix(in srgb, var(--foreground) 10%, transparent);
-  box-shadow: 0 24px 64px -24px rgb(0 0 0 / 65%);
-
-  @variant dark {
-    border-color: color-mix(in srgb, white 8%, transparent);
-    box-shadow:
-      inset 0 1px rgb(255 255 255 / 4%),
-      0 24px 72px -20px rgb(0 0 0 / 90%);
-  }
+@utility floating {
+  border: 1px solid var(--border);
+  background: var(--popover);
 }
 
 @utility dialog-backdrop {
-  background: color-mix(in srgb, var(--background) 60%, transparent);
-  backdrop-filter: blur(4px);
-}
-
-@utility dropdown-glass {
-  background: color-mix(
-    in srgb,
-    var(--popover) 18%,
-    color-mix(in srgb, var(--popover) var(--glass-opacity), transparent)
-  );
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+  background: color-mix(in srgb, var(--background) 70%, transparent);
 }
 
 @layer base {

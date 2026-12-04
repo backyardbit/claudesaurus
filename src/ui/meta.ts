@@ -27,6 +27,8 @@ export const ToolInputSchema = z
     notebook_path: optionalString,
     content: optionalString,
     command: optionalString,
+    CommandLine: optionalString,
+    command_line: optionalString,
     description: optionalString,
     pattern: optionalString,
     url: optionalString,
@@ -37,6 +39,10 @@ export const ToolInputSchema = z
       .array(z.object({ status: optionalString }))
       .optional()
       .catch(undefined),
+  })
+  .transform(({ CommandLine, command_line, ...input }) => {
+    const command = input.command ?? CommandLine ?? command_line;
+    return command === undefined ? input : { ...input, command };
   })
   .catch({});
 
@@ -50,7 +56,21 @@ const McpResultSchema = z
   })
   .transform(({ result }) => result.content.map((part) => part.text).join("\n"));
 
-export const ToolOutputSchema = z.union([z.string(), McpResultSchema]).nullable().catch(null);
+const CommandOutputSchema = z
+  .object({ formatted_output: z.string() })
+  .transform((result) => result.formatted_output);
+
+export const ToolOutputSchema = z
+  .union([z.string(), McpResultSchema, CommandOutputSchema])
+  .nullable()
+  .catch(null);
+
+export const TerminalMetaSchema = z
+  .object({
+    terminal_output_delta: z.object({ data: z.string() }).optional().catch(undefined),
+    terminal_exit: z.object({ exit_code: z.number().nullish() }).optional().catch(undefined),
+  })
+  .catch({});
 
 export const ClaudeCodeMetaSchema = z
   .object({

@@ -89,8 +89,39 @@ function summarize(tool: ToolState): Summary {
     case "Skill":
       return { icon: Sparkles, label: "Skill", detail: input.skill ?? tool.title };
     default:
-      return { icon: Wrench, label: tool.toolName ?? "Tool", detail: tool.title };
+      return summarizeKind(tool);
   }
+}
+
+export function toolFile({ input, locations, content }: ToolState) {
+  const diff = content.find((entry) => entry.type === "diff");
+  return input.file_path ?? input.notebook_path ?? locations[0]?.path ?? diff?.path;
+}
+
+function isCommand(tool: ToolState) {
+  return tool.toolName === "Bash" || (tool.kind === "execute" && tool.input.command !== undefined);
+}
+
+function summarizeKind(tool: ToolState): Summary {
+  const { input, kind, title } = tool;
+  const file = toolFile(tool);
+  if (isCommand(tool)) {
+    const detail = input.description ?? input.command?.split("\n")[0] ?? title;
+    return { icon: SquareTerminal, label: "Shell", detail, mono: !input.description };
+  }
+  if (kind === "read" && file) {
+    return { icon: FileText, label: "Read", detail: basename(file), mono: true };
+  }
+  if (kind === "edit" && file) {
+    return { icon: Pencil, label: "Edit", detail: basename(file), mono: true };
+  }
+  if (kind === "search") {
+    return { icon: Search, label: "Search", detail: input.pattern ?? input.query ?? title };
+  }
+  if (kind === "fetch") {
+    return { icon: Globe, label: "Fetch", detail: input.url ?? input.query ?? title };
+  }
+  return { icon: Wrench, label: tool.toolName ?? "Tool", detail: title };
 }
 
 export function toolDetail(tool: ToolState) {
@@ -177,6 +208,8 @@ function genericBody(tool: ToolState) {
   );
 }
 
+const SHORTEST_MS = 10;
+
 type ToolCallProps = {
   tool: ToolState;
   holdsPrompt: boolean;
@@ -201,7 +234,7 @@ export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
   const active = tool.status === "pending" || tool.status === "in_progress";
   const failed = tool.status === "failed";
   const isEdit = isEditCall(tool);
-  const isBash = tool.toolName === "Bash";
+  const isBash = isCommand(tool);
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState(false);
   const { response, content } = tool;
@@ -267,7 +300,9 @@ export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
       meta = (
         <>
           {failed && <span className="removed">Failed</span>}
-          {tool.timed && <span>{formatDuration(tool.endedAt - tool.startedAt)}</span>}
+          {tool.timed && tool.endedAt - tool.startedAt >= SHORTEST_MS && (
+            <span>{formatDuration(tool.endedAt - tool.startedAt)}</span>
+          )}
         </>
       );
     }
