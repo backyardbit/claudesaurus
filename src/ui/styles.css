@@ -14,7 +14,11 @@
   --surface-strong: color-mix(in oklab, var(--fg) 9%, var(--bg));
   --raised: color-mix(in oklab, var(--bg) 60%, white);
 
-  --sans: "Inter Variable", system-ui, sans-serif;
+  --glass: color-mix(in oklab, var(--raised) 86%, transparent);
+  --rim: rgb(255 255 255 / 95%);
+  --rim-faint: rgb(255 255 255 / 40%);
+
+  --sans: system-ui, "Inter Variable", sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, monospace;
   --column: 54rem;
 
@@ -24,6 +28,9 @@
 
 :root[data-scheme="dark"] {
   --raised: color-mix(in oklab, var(--bg) 90%, white);
+  --glass: color-mix(in oklab, var(--raised) 86%, transparent);
+  --rim: rgb(255 255 255 / 42%);
+  --rim-faint: rgb(255 255 255 / 9%);
   color-scheme: dark;
 }
 
@@ -104,15 +111,14 @@ kbd {
 /* Layout */
 
 .app {
-  display: flex;
-  flex-direction: column;
+  position: relative;
   height: 100%;
 }
 
 .scroller {
-  position: relative;
-  flex: 1;
-  min-height: 0;
+  --dock: 9rem;
+  position: absolute;
+  inset: 0;
   overflow-y: auto;
   overflow-x: hidden;
   container-type: size;
@@ -124,7 +130,7 @@ kbd {
 .column {
   max-width: var(--column);
   margin: 0 auto;
-  padding: 1rem 1.5rem 2rem;
+  padding: 1rem 1.5rem calc(var(--dock) + 2rem);
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
@@ -137,12 +143,69 @@ kbd {
   padding-bottom: calc(100cqh - 4rem);
 }
 
+/* The dock floats over the conversation, so that there is something for its glass to bend. */
 .dock {
-  position: relative;
+  position: absolute;
+  inset: auto 0 0;
   max-width: var(--column);
-  width: 100%;
   margin: 0 auto;
-  padding: 0 1.5rem 0.9rem;
+  padding: 0 1rem 0.9rem;
+  pointer-events: none;
+}
+
+.dock > * {
+  pointer-events: auto;
+}
+
+/* Glass: a layer behind the contents of anything that floats. It is never the parent of what it
+   holds, because an element with a backdrop filter hides the page from glass nested inside it. */
+
+.composer,
+.popover,
+.command-menu,
+.queued,
+.chip.plan,
+.chip.jump,
+.subagent-rail,
+.update-toast {
+  isolation: isolate;
+  box-shadow:
+    0 4px 4px rgb(0 0 0 / 12%),
+    0 10px 28px rgb(0 0 0 / 16%);
+}
+
+.glass {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--glass);
+  box-shadow: inset 0 0 14px var(--rim-faint);
+  pointer-events: none;
+}
+
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1.2px;
+  border-radius: inherit;
+  background: linear-gradient(
+    155deg,
+    var(--rim),
+    var(--rim-faint) 32%,
+    var(--rim-faint) 66%,
+    var(--rim)
+  );
+  mask:
+    linear-gradient(black 0 0) content-box exclude,
+    linear-gradient(black 0 0);
+}
+
+.glass-lens {
+  position: absolute;
+  width: 0;
+  height: 0;
 }
 
 /* Buttons and chips */
@@ -361,16 +424,15 @@ kbd {
 /* Messages */
 
 .user {
-  display: flex;
-  justify-content: flex-end;
   margin-top: 0.6rem;
 }
 
 .bubble {
-  max-width: 82%;
   padding: 0.55rem 1rem;
-  border-radius: 1.15rem;
-  background: var(--surface-strong);
+  border-radius: 1.25rem;
+  background: var(--raised);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 12%);
+  font-weight: 500;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -432,21 +494,51 @@ kbd {
 }
 
 .tool-icon {
-  display: inline-flex;
-  color: var(--muted);
+  --tile: #7c828d;
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 0.45rem;
+  background: var(--tile);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 40%),
+    inset 0 0 0 1px rgb(255 255 255 / 13%);
+  color: white;
+}
+
+.tool-icon:is([data-tool="Read"], [data-tool="Search"], [data-tool="Find"]) {
+  --tile: #3f83f0;
+}
+
+.tool-icon:is([data-tool="Edit"], [data-tool="Write"]) {
+  --tile: #d97757;
+}
+
+.tool-icon[data-tool="Bash"] {
+  --tile: #38a169;
+}
+
+.tool-icon:is([data-tool="Agent"], [data-tool="Skill"]) {
+  --tile: #8b5cf6;
+}
+
+.tool-icon:is([data-tool="Fetch"], [data-tool="Web search"]) {
+  --tile: #1497ad;
 }
 
 .tool-icon.active {
-  color: var(--accent);
+  outline: 2px solid color-mix(in oklab, var(--tile) 45%, transparent);
+  outline-offset: 1px;
 }
 
 .tool.failed .tool-icon {
-  color: var(--red);
+  --tile: var(--red);
 }
 
 .tool-label {
-  font-weight: 600;
+  font-weight: 500;
   flex-shrink: 0;
 }
 
@@ -1159,6 +1251,7 @@ kbd {
 /* Composer */
 
 .composer-wrap {
+  --shelf: 2.1rem;
   position: relative;
 }
 
@@ -1166,12 +1259,12 @@ kbd {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  margin: 0 0.9rem -1px;
-  padding: 0.3rem 0.65rem 0.35rem;
-  border: 1px solid var(--line);
-  border-bottom: none;
-  border-radius: 11px 11px 0 0;
-  background: var(--surface);
+  position: relative;
+  isolation: isolate;
+  height: var(--shelf);
+  margin: 0 1.1rem;
+  padding: 0 0.65rem;
+  border-radius: 0.8rem 0.8rem 0 0;
   min-width: 0;
 }
 
@@ -1189,7 +1282,7 @@ kbd {
 
 .shelf-cwd svg {
   flex-shrink: 0;
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .shelf-cwd-text {
@@ -1212,12 +1305,12 @@ kbd {
 }
 
 .shelf-button:hover {
-  background: var(--surface-strong);
+  background: color-mix(in oklab, var(--fg) 14%, transparent);
   color: var(--fg);
 }
 
 .shelf-button svg:last-child {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .shelf-model {
@@ -1234,20 +1327,21 @@ kbd {
   flex-shrink: 0;
 }
 
+.composer-shelf .glass::after {
+  padding-bottom: 0;
+}
+
 .composer {
   position: relative;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--raised);
-  box-shadow: 0 4px 18px color-mix(in oklab, black 9%, transparent);
-  padding: 0.65rem 0.7rem 0.55rem;
+  border-radius: 1.25rem;
+  padding: 0.55rem 0.6rem 0.5rem 1.15rem;
 }
 
 .composer textarea {
   display: block;
   width: 100%;
   max-height: 40vh;
-  padding: 0.1rem 0.3rem 0.5rem;
+  padding: 0.25rem 0;
   border: none;
   outline: none;
   resize: none;
@@ -1258,15 +1352,31 @@ kbd {
 }
 
 .composer textarea::placeholder {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .composer-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.1rem 0.85rem;
   min-width: 0;
+}
+
+.composer-bar .chip:not(.context-chip) {
+  height: 1.5rem;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 0.8rem;
+}
+
+.composer-bar .chip:not(.effort-chip, .zen-chip, .context-chip) {
+  color: var(--muted);
+}
+
+.composer-bar .chip:not(.context-chip):hover {
+  color: var(--fg);
 }
 
 .composer-actions {
@@ -1275,10 +1385,6 @@ kbd {
   gap: 0.4rem;
   margin-left: auto;
   flex-shrink: 0;
-}
-
-.spacer {
-  flex: 1;
 }
 
 .send {
@@ -1322,7 +1428,7 @@ kbd {
 }
 
 .context-ring-track {
-  stroke: var(--line);
+  stroke: color-mix(in oklab, var(--fg) 24%, transparent);
 }
 
 .context-ring-fill {
@@ -1358,7 +1464,7 @@ kbd {
   height: 8px;
   margin: 0.55rem 0 0.5rem;
   border-radius: 4px;
-  background: var(--line);
+  background: color-mix(in oklab, var(--fg) 24%, transparent);
   overflow: hidden;
 }
 
@@ -1424,8 +1530,8 @@ kbd {
   align-items: center;
   gap: 0.6rem;
   padding: 0.2rem 0.4rem 0.2rem 0.9rem;
-  border: 1px dashed var(--line);
-  border-radius: 10px;
+  position: relative;
+  border-radius: 1rem;
   font-size: 0.88rem;
 }
 
@@ -1451,13 +1557,26 @@ kbd {
   z-index: 20;
   min-width: 15rem;
   max-width: min(26rem, 80vw);
+  border-radius: 1.25rem;
+}
+
+.popover-body {
   max-height: min(24rem, 60vh);
   overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--raised);
-  box-shadow: 0 8px 28px color-mix(in oklab, black 16%, transparent);
-  padding: 0.3rem;
+  padding: 0.4rem;
+}
+
+.popover-body::-webkit-scrollbar-track {
+  margin: 1rem 0;
+}
+
+/* The composer's menus open above the shelf, since glass over glass is hard to read. */
+.composer .popover-anchor {
+  position: static;
+}
+
+.composer .popover {
+  bottom: calc(100% + var(--shelf) + 0.45rem);
 }
 
 .popover.left {
@@ -1477,7 +1596,7 @@ kbd {
 .menu-title {
   padding: 0.3rem 0.6rem 0.2rem;
   font-size: 0.75rem;
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .menu-item {
@@ -1486,14 +1605,14 @@ kbd {
   gap: 0.5rem;
   width: 100%;
   padding: 0.35rem 0.6rem;
-  border-radius: 8px;
+  border-radius: 0.85rem;
   text-align: left;
   font-size: 0.88rem;
 }
 
 .menu-item:hover,
 .menu-item.selected {
-  background: var(--surface-strong);
+  background: color-mix(in oklab, var(--fg) 14%, transparent);
 }
 
 .menu-check {
@@ -1553,8 +1672,10 @@ kbd {
 }
 
 .chip.plan {
+  position: relative;
   max-width: 22rem;
-  box-shadow: 0 2px 10px color-mix(in oklab, black 8%, transparent);
+  border: none;
+  background: none;
 }
 
 .plan-current {
@@ -1597,10 +1718,14 @@ kbd {
 
 .chip.jump {
   position: absolute;
-  top: -2.4rem;
-  left: 50%;
-  transform: translateX(-50%);
-  box-shadow: 0 2px 10px color-mix(in oklab, black 10%, transparent);
+  top: -2.75rem;
+  right: 1.5rem;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: none;
+  background: none;
 }
 
 .toast {
@@ -1626,10 +1751,7 @@ kbd {
   gap: 0.45rem;
   max-width: calc(100vw - 2rem);
   padding: 0.25rem 0.3rem 0.25rem 0.7rem;
-  border: 1px solid color-mix(in oklab, var(--accent) 45%, var(--line));
   border-radius: 999px;
-  background: var(--raised);
-  box-shadow: 0 4px 16px color-mix(in oklab, black 12%, transparent);
   font-size: 0.83rem;
 }
 
@@ -1781,9 +1903,7 @@ kbd {
   flex-direction: column;
   gap: 0.6rem;
   padding: 0.5rem 0.35rem;
-  border: 1px solid var(--line);
   border-radius: 999px;
-  background: var(--raised);
   transform: translateY(-50%);
 }
 

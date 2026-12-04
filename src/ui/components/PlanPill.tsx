@@ -1,6 +1,7 @@
 import type { PlanEntry } from "@agentclientprotocol/sdk";
 import { Circle, CircleCheck, CircleDashed } from "lucide-react";
 import { useState } from "react";
+import { Glass } from "./Glass";
 import { Popover } from "./Popover";
 
 function EntryIcon({ status }: { status: PlanEntry["status"] }) {
@@ -26,6 +27,7 @@ export function PlanPill({ plan }: { plan: PlanEntry[] }) {
         align="right"
         trigger={
           <button type="button" className="chip plan" onClick={() => setOpen(!open)}>
+            <Glass />
             <EntryIcon status={current.status} />
             <span className="plan-current">{current.content}</span>
             <span className="dim">
