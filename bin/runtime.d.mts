@@ -18,3 +18,4 @@ export function restartArgs(previousArgs: string[], request: RestartRequest): st
 export function envWithoutResumeToken(env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
 export function resolveResumeFileArgs(args: string[]): string[];
 export function prepareRuntime(appRoot: string, version: string): string;
+export const PNPM: string;
