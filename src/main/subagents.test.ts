@@ -22,6 +22,8 @@ const started: Subagent = {
   worktree: null,
   kind: "agent",
   question: null,
+  pane: null,
+  cwd: null,
 };
 
 function replay(steps: [string, string | null][]) {

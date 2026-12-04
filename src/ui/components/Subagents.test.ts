@@ -18,6 +18,8 @@ function subagent(id: string, title: string, status: Subagent["status"]): Subage
     worktree: null,
     kind: "agent",
     question: null,
+    pane: null,
+    cwd: null,
   };
 }
 

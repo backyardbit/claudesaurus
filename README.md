@@ -120,10 +120,15 @@ Its other tools run subagents and watch commands (`src/main/subagents.ts`), much
   one's turn) or the question waiting for the user. The message starts a turn if the agent is
   idle and is steered into its turn if it is working (or waits for the turn to end, for an agent
   that cannot be steered). The chat draws it as a "Reply from" or "Needs you" row.
-- `cancel_subagent` stops a subagent's turn by pressing Esc in its pane, which stays open with its
-  work. Esc in the parent does the same for every subagent started in the turn it stops.
+- A subagent closes its own pane four seconds after it finishes (`src/main/autoClose.ts`), and the
+  Subagents tab goes with the last one. It stays while the user is looking at it, once they have
+  written in it, after a failed turn, and while it waits for an answer, its own subagents or a
+  watched command. Its conversation is kept: clicking its card, or `message_subagent`, reopens it
+  in a new pane where it left off.
+- `cancel_subagent` stops a subagent's turn by pressing Esc in its pane, which then closes. Esc in
+  the parent does the same for every subagent started in the turn it stops.
 - `watch_command` runs something the agent would otherwise wait on, such as
-  `gh pr checks 39 --watch`, a deploy or a long test run, in a pane of the same tab, kept open
+  `gh pr checks 39 --watch`, a deploy or a long test run, in a pane of the same tab, which closes
   when it exits. It shows as a card and on the rail like a subagent, and when it exits the agent
   gets its exit code and the last 40 lines of its output in a `<subagent-update>`, so the chat
   shows what the agent is waiting on and the agent acts when it is done. The prompt tells the

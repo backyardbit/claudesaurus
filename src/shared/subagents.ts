@@ -4,6 +4,12 @@ const LIVE: ReadonlySet<SubagentStatus> = new Set(["starting", "working", "block
 
 export const UPDATE_TAG = "<subagent-update>";
 
+export const PARENT_TAG = "<parent-message>";
+
+export function parentMessage(text: string) {
+  return `${PARENT_TAG}\n${text}\n</parent-message>`;
+}
+
 export function isLive(subagent: { status: SubagentStatus }) {
   return LIVE.has(subagent.status);
 }
