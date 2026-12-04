@@ -100,8 +100,8 @@ inductive DraftOp where
   /-- `/new`, `/resume` or `/agent`: `switchAway`. -/
   | switchAway
   | turnStarted
-  /-- A `turnEnded` of the shown session. -/
-  | turnEnded
+  /-- A `turnEnded` of the shown session (`cancelled = true` when stopped by the user). -/
+  | turnEnded (cancelled : Bool)
   /-- A `session` message: the new session keeps the queue and ends the switch. -/
   | session
 
@@ -130,8 +130,8 @@ def draftStep (s : Drafts) : DraftOp → Drafts
       | none => s
   | .switchAway => { s with switching := true }
   | .turnStarted => { s with running := true }
-  | .turnEnded =>
-    let drain := s.running && !s.switching
+  | .turnEnded cancelled =>
+    let drain := s.running && !s.switching && !cancelled
     let s := { s with running := false }
     if drain then
       match s.queue with
@@ -212,7 +212,7 @@ theorem drafts_conserved (s : Drafts) (op : DraftOp) (h : Conserved s) :
         · exact sendNow_conserved _ d h'
       · exact h
   | switchAway | turnStarted | session => exact h
-  | turnEnded =>
+  | turnEnded cancelled =>
     simp only [draftStep]
     split
     · split
@@ -237,7 +237,14 @@ theorem no_send_while_switching (s : Drafts) (op : DraftOp) (h : s.switching = t
   | unqueue i => simp only [draftStep]; split <;> rfl
   | sendQueuedNow i => simp [draftStep, h]
   | switchAway | turnStarted | session => rfl
-  | turnEnded => simp [draftStep, h]
+  | turnEnded cancelled => simp [draftStep, h]
+
+/-- **Holds.** Stopping a turn sends nothing from the queue: queued drafts stay queued until
+the user sends them or another turn finishes on its own. -/
+theorem no_send_on_cancel (s : Drafts) :
+    (draftStep s (.turnEnded true)).sent = s.sent ∧
+    (draftStep s (.turnEnded true)).queue = s.queue := by
+  simp [draftStep]
 
 /-! ## Crossing messages
 
@@ -273,7 +280,7 @@ def Ui.sends : Ui → Bool
 inductive Msg where
   | userMessage (d : Nat)
   | turnStarted (sid : Nat)
-  | turnEnded (sid : Nat)
+  | turnEnded (sid : Nat) (cancelled : Bool)
   | session (sid : Nat)
   deriving DecidableEq, Repr
 
@@ -310,8 +317,8 @@ inductive Act where
   /-- `/new`: `cancel` if running, then `newSession`. -/
   | newChat
   | mainReceives
-  /-- The agent ends the running prompt. -/
-  | agentEndsTurn
+  /-- The agent ends the running prompt (`cancelled = true` when stopped). -/
+  | agentEndsTurn (cancelled : Bool)
   /-- The agent answers the oldest steer: `injected` into a running turn of that session, or
   `promptRequired`, on which `steer` calls `prompt`. -/
   | agentAnswersSteer
@@ -351,11 +358,11 @@ def act (s : Sys) : Act → Sys
     | .cancel :: rest => { s with toMain := rest }
     | .newSession :: rest => { s with toMain := rest, opening := true }
     | [] => s
-  | .agentEndsTurn =>
+  | .agentEndsTurn cancelled =>
     match s.active with
     | some t =>
       let next := startNext s.session s.waiting
-      let s := { s with toPage := s.toPage ++ [.turnEnded t.session], active := next.1,
+      let s := { s with toPage := s.toPage ++ [.turnEnded t.session cancelled], active := next.1,
                         waiting := next.2 }
       match next.1 with
       | some n => { s with toPage := s.toPage ++ [.turnStarted n.session] }
@@ -377,9 +384,9 @@ def act (s : Sys) : Act → Sys
     | .userMessage _ :: rest => { s with toPage := rest }
     | .turnStarted sid :: rest =>
       { s with toPage := rest, running := if sid = s.shown then true else s.running }
-    | .turnEnded sid :: rest =>
+    | .turnEnded sid cancelled :: rest =>
       if sid = s.shown then
-        let drain := s.running && !s.switching
+        let drain := s.running && !s.switching && !cancelled
         let s := { s with toPage := rest, running := false }
         if drain then
           match s.queue with
@@ -397,7 +404,7 @@ def runActs (acts : List Act) : Sys := acts.foldl act {}
 def pageEff (p : Bool × Nat) : Msg → Bool × Nat
   | .userMessage _ => p
   | .turnStarted sid => (if sid = p.2 then true else p.1, p.2)
-  | .turnEnded sid => (if sid = p.2 then false else p.1, p.2)
+  | .turnEnded sid _ => (if sid = p.2 then false else p.1, p.2)
   | .session sid => (false, sid)
 
 def eventual (s : Sys) : Bool × Nat := s.toPage.foldl pageEff (s.running, s.shown)
@@ -537,7 +544,7 @@ theorem inv_preserved (s : Sys) (a : Act) (h : Inv s) : Inv (act s a) := by
     · rename_i rest hm
       exact ⟨h1, h2, h3, h4, h5, fun u hu => h6 u (by rw [hm]; simp [hu]), h7, h8⟩
     · exact h0
-  | agentEndsTurn =>
+  | agentEndsTurn cancelled =>
     simp only [act]
     split
     · rename_i t ht
@@ -621,7 +628,7 @@ theorem inv_preserved (s : Sys) (a : Act) (h : Inv s) : Inv (act s a) := by
       refine ⟨?_, ?_, h3, h4, h5, h6, h7, fun m hm => h8 m (by rw [hp]; simp [hm])⟩
       · simpa [eventual, hp, pageEff] using h1
       · simpa [eventual, hp, pageEff] using h2
-    · rename_i sid rest hp
+    · rename_i sid cancelled rest hp
       have hshown := shown_le s h7 h8
       split
       · rename_i hsid
@@ -685,7 +692,7 @@ example (s : Sys) : s.active.toList.length ≤ 1 := by cases s.active <;> simp
 nothing runs in the old one. -/
 example :
     let s := runActs [.type 1, .mainReceives, .pageReceives, .pageReceives, .type 2, .newChat,
-      .mainReceives, .mainReceives, .agentEndsTurn, .pageReceives, .pageReceives,
+      .mainReceives, .mainReceives, .agentEndsTurn true, .pageReceives, .pageReceives,
       .agentOpensSession, .pageReceives]
     s.active = none ∧ s.queue = [2] ∧ s.shown = 1 ∧ s.toPage = [] ∧ s.toMain = [] := by decide
 
@@ -693,8 +700,14 @@ example :
 page says running, and the next Enter is queued rather than sent beside it. -/
 example :
     let s := runActs [.type 1, .mainReceives, .pageReceives, .pageReceives, .steer 2,
-      .mainReceives, .agentEndsTurn, .agentAnswersSteer, .pageReceives, .pageReceives,
+      .mainReceives, .agentEndsTurn false, .agentAnswersSteer, .pageReceives, .pageReceives,
       .pageReceives, .type 3]
     s.running = true ∧ s.active = some ⟨2, 0, 0⟩ ∧ s.queue = [3] := by decide
+
+/-- Stopping a turn with a queued draft leaves the draft queued and starts no new turn. -/
+example :
+    let s := runActs [.type 1, .mainReceives, .pageReceives, .pageReceives, .type 2,
+      .agentEndsTurn true, .pageReceives]
+    s.running = false ∧ s.active = none ∧ s.queue = [2] ∧ s.toMain = [] := by decide
 
 end Invariants.Session

@@ -310,7 +310,11 @@ test("Session.drafts_conserved: every draft sent is queued, sent once, or remove
       } else if (op === 3) {
         deliver(turnStarted);
       } else if (op === 4) {
-        deliver(turnEnded);
+        deliver(
+          pick(2) === 0
+            ? turnEnded
+            : { type: "turnEnded", sessionId: "s", stopReason: "cancelled" },
+        );
       } else if (op === 5) {
         store.actions.newSession();
       } else {
@@ -356,4 +360,20 @@ test("Session.no_send_while_switching: no draft is sent between /new and its ses
     vi.useRealTimers();
     expect(store.getState().queue.map((draft) => draft.text)).toContain("queued");
   }
+});
+
+test("Session.no_send_on_cancel: stopping a turn leaves queued drafts in the queue", () => {
+  const { store, sent, deliver } = withStore(false);
+  deliver(turnStarted);
+  store.actions.send({ text: "queued", images: [] });
+  const beforeCancel = sent.length;
+  store.actions.cancel();
+  deliver({ type: "turnEnded", sessionId: "s", stopReason: "cancelled" });
+  expect(sentDrafts(sent.slice(beforeCancel))).toEqual([]);
+  expect(store.getState().running).toBe(false);
+  expect(store.getState().queue.map((draft) => draft.text)).toEqual(["queued"]);
+  store.actions.sendQueuedNow(0);
+  vi.useRealTimers();
+  expect(sentDrafts(sent.slice(beforeCancel))).toEqual(["queued"]);
+  expect(store.getState().queue).toEqual([]);
 });

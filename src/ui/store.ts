@@ -531,7 +531,15 @@ export function createStore(bridge: Bridge) {
     }
     const before = state;
     set(reduce(state, message, Date.now()));
-    if (message.type !== "turnEnded" || !before.running || state.running || state.switching) return;
+    if (
+      message.type !== "turnEnded" ||
+      message.stopReason === "cancelled" ||
+      !before.running ||
+      state.running ||
+      state.switching
+    ) {
+      return;
+    }
     const [next, ...rest] = state.queue;
     if (!next) return;
     set({ ...state, queue: rest });
