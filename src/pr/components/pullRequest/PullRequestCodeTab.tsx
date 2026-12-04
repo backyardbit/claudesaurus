@@ -772,7 +772,7 @@ export function PullRequestCodeTab({
     review.verdicts.length === 0 ? null : (
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10">
         {reviewOpen ? (
-          <div className="surface-glass pointer-events-auto absolute inset-x-3 bottom-17 rounded-2xl border shadow-lg">
+          <div className="surface-glass pointer-events-auto absolute inset-x-3 bottom-3 rounded-2xl border border-border/60 shadow-lg">
             <Button
               type="button"
               size="icon-sm"
@@ -794,7 +794,7 @@ export function PullRequestCodeTab({
           </div>
         ) : (
           <Button
-            className="pointer-events-auto absolute right-4 bottom-17 rounded-full shadow-lg"
+            className="pointer-events-auto absolute right-4 bottom-3 rounded-full shadow-lg"
             onClick={() => setReviewOpen(true)}
             size="compact"
             variant="glass"

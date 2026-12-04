@@ -52,7 +52,6 @@ import {
 import { cn } from "~/lib/utils";
 import { formatReviewCommentFence, type ReviewCommentContext } from "~/reviewCommentContext";
 import { formatRelativeTimeLabel } from "~/timestampFormat";
-import { Glass } from "../../../ui/components/Glass";
 import { DiffPanelLoadingState } from "../DiffPanelShell";
 import {
   AlertDialog,
@@ -1210,104 +1209,103 @@ export function PullRequestDetailPanel({
             ) : null}
           </>
         ) : null}
-        {detail ? (
-          <nav
-            className="absolute inset-x-3 bottom-3 z-20 isolate flex h-11 items-center gap-0.5 rounded-full pr-4 pl-1.5 shadow-lg"
-            aria-label="Pull request tabs"
-          >
-            <Glass />
-            {visibleTabs.map((item) => (
-              <button
-                key={item.value}
-                type="button"
-                aria-pressed={tab === item.value}
-                onClick={() => setTab(item.value)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition-colors",
-                  tab === item.value
-                    ? "bg-foreground/12 text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
-            {tab === "summary" ? (
-              <span
-                className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
-                aria-label={checksSummary ? `Checks: ${checksSummary}` : "Checks"}
-              >
-                {detail && checksState !== null ? (
-                  <PullRequestChecksPopover checks={detail.checks} checksState={checksState} />
-                ) : (
-                  <CircleDotIcon aria-hidden className="size-3.5" />
-                )}
-                {checksSummary}
-              </span>
-            ) : tab === "timeline" ? (
-              <div className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-                <PullRequestMetaLine
-                  className={cn(
-                    "whitespace-nowrap text-[11px] transition-opacity max-[440px]:hidden",
-                    (activityPending || activityError) && "opacity-35",
-                  )}
-                >
-                  <span
-                    className="inline-flex items-center gap-1"
-                    aria-label={
-                      activityError
-                        ? "Comments unavailable"
-                        : `${detail.commentCount.toLocaleString()} ${
-                            detail.commentCount === 1 ? "comment" : "comments"
-                          }`
-                    }
-                  >
-                    <MessageSquareIcon aria-hidden className="size-3" />
-                    {activityError
-                      ? "—"
-                      : activityPending
-                        ? "…"
-                        : detail.commentCount.toLocaleString()}
-                  </span>
-                  <span
-                    className="inline-flex items-center gap-1"
-                    aria-label={
-                      activityError
-                        ? "Commits unavailable"
-                        : `${detail.commits.length.toLocaleString()} ${
-                            detail.commits.length === 1 ? "commit" : "commits"
-                          }`
-                    }
-                  >
-                    <GitCommitHorizontalIcon aria-hidden className="size-3" />
-                    {activityError
-                      ? "—"
-                      : activityPending
-                        ? "…"
-                        : detail.commits.length.toLocaleString()}
-                  </span>
-                </PullRequestMetaLine>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  className="h-7 px-2 text-[10px] text-muted-foreground"
-                  aria-label={
-                    timelineOrder === "newest"
-                      ? "Show oldest activity first"
-                      : "Show newest activity first"
-                  }
-                  onClick={() =>
-                    setTimelineOrder((value) => (value === "newest" ? "oldest" : "newest"))
-                  }
-                >
-                  <ArrowDownUpIcon aria-hidden className="size-3" />
-                  {timelineOrder === "newest" ? "Newest first" : "Oldest first"}
-                </Button>
-              </div>
-            ) : null}
-          </nav>
-        ) : null}
       </div>
+      {detail ? (
+        <nav
+          className="mx-3 mt-2 mb-3 flex h-11 shrink-0 items-center gap-0.5 rounded-full border bg-card pr-4 pl-1.5"
+          aria-label="Pull request tabs"
+        >
+          {visibleTabs.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              aria-pressed={tab === item.value}
+              onClick={() => setTab(item.value)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition-colors",
+                tab === item.value
+                  ? "bg-foreground/12 text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {item.label}
+            </button>
+          ))}
+          {tab === "summary" ? (
+            <span
+              className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
+              aria-label={checksSummary ? `Checks: ${checksSummary}` : "Checks"}
+            >
+              {detail && checksState !== null ? (
+                <PullRequestChecksPopover checks={detail.checks} checksState={checksState} />
+              ) : (
+                <CircleDotIcon aria-hidden className="size-3.5" />
+              )}
+              {checksSummary}
+            </span>
+          ) : tab === "timeline" ? (
+            <div className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+              <PullRequestMetaLine
+                className={cn(
+                  "whitespace-nowrap text-[11px] transition-opacity max-[440px]:hidden",
+                  (activityPending || activityError) && "opacity-35",
+                )}
+              >
+                <span
+                  className="inline-flex items-center gap-1"
+                  aria-label={
+                    activityError
+                      ? "Comments unavailable"
+                      : `${detail.commentCount.toLocaleString()} ${
+                          detail.commentCount === 1 ? "comment" : "comments"
+                        }`
+                  }
+                >
+                  <MessageSquareIcon aria-hidden className="size-3" />
+                  {activityError
+                    ? "—"
+                    : activityPending
+                      ? "…"
+                      : detail.commentCount.toLocaleString()}
+                </span>
+                <span
+                  className="inline-flex items-center gap-1"
+                  aria-label={
+                    activityError
+                      ? "Commits unavailable"
+                      : `${detail.commits.length.toLocaleString()} ${
+                          detail.commits.length === 1 ? "commit" : "commits"
+                        }`
+                  }
+                >
+                  <GitCommitHorizontalIcon aria-hidden className="size-3" />
+                  {activityError
+                    ? "—"
+                    : activityPending
+                      ? "…"
+                      : detail.commits.length.toLocaleString()}
+                </span>
+              </PullRequestMetaLine>
+              <Button
+                size="xs"
+                variant="ghost"
+                className="h-7 px-2 text-[10px] text-muted-foreground"
+                aria-label={
+                  timelineOrder === "newest"
+                    ? "Show oldest activity first"
+                    : "Show newest activity first"
+                }
+                onClick={() =>
+                  setTimelineOrder((value) => (value === "newest" ? "oldest" : "newest"))
+                }
+              >
+                <ArrowDownUpIcon aria-hidden className="size-3" />
+                {timelineOrder === "newest" ? "Newest first" : "Oldest first"}
+              </Button>
+            </div>
+          ) : null}
+        </nav>
+      ) : null}
 
       <AlertDialog
         open={confirmAction !== null}

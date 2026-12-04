@@ -4,7 +4,6 @@ import { AuthPrompt } from "./components/AuthPrompt";
 import { Celebration } from "./components/Celebration";
 import { Composer } from "./components/Composer";
 import { StandingDinosaur } from "./components/Dinosaur";
-import { Glass } from "./components/Glass";
 import { PlanPill } from "./components/PlanPill";
 import { SubagentRail } from "./components/Subagents";
 import { Timeline } from "./components/Timeline";
@@ -54,7 +53,6 @@ export function App() {
   const scroller = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
-  const dock = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const sentMessage = useRef<string | null>(null);
   const [away, setAway] = useState(false);
@@ -64,9 +62,8 @@ export function App() {
     const marker = end.current;
     if (!view || !marker || !following.current) return;
     const bottom = marker.offsetTop;
-    const visible = view.clientHeight - (dock.current?.offsetHeight ?? 0);
-    if (bottom <= view.scrollTop + visible - FOLLOW_MARGIN) return;
-    view.scrollTop = bottom - visible + FOLLOW_MARGIN;
+    if (bottom <= view.scrollTop + view.clientHeight - FOLLOW_MARGIN) return;
+    view.scrollTop = bottom - view.clientHeight + FOLLOW_MARGIN;
   }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: new content is what moves the end
@@ -86,16 +83,10 @@ export function App() {
   }, [items, permissions, running]);
 
   useEffect(() => {
-    const view = scroller.current;
-    const floating = dock.current;
-    if (!column.current || !view || !floating) return;
-    const observer = new ResizeObserver(() => {
-      view.style.setProperty("--dock", `${floating.offsetHeight}px`);
-      follow();
-    });
+    if (!column.current || !scroller.current) return;
+    const observer = new ResizeObserver(follow);
     observer.observe(column.current);
-    observer.observe(view);
-    observer.observe(floating);
+    observer.observe(scroller.current);
     return () => observer.disconnect();
   }, [follow]);
 
@@ -103,8 +94,7 @@ export function App() {
     const view = scroller.current;
     const marker = end.current;
     if (!view || !marker) return;
-    const visible = view.clientHeight - (dock.current?.offsetHeight ?? 0);
-    following.current = marker.offsetTop <= view.scrollTop + visible + FOLLOW_MARGIN;
+    following.current = marker.offsetTop <= view.scrollTop + view.clientHeight + FOLLOW_MARGIN;
     setAway(!following.current);
   }
 
@@ -131,21 +121,18 @@ export function App() {
           <div ref={end} />
         </div>
       </div>
-      <div className="dock" ref={dock}>
+      <div className="dock">
         {away && (
           <button
             type="button"
             className="chip jump"
-            title="Jump to latest"
-            aria-label="Jump to latest"
             onClick={() => {
               following.current = true;
               setAway(false);
               follow();
             }}
           >
-            <Glass />
-            <ArrowDown size={15} />
+            <ArrowDown size={13} /> Latest
           </button>
         )}
         {!zen && <PlanPill plan={plan} />}
@@ -168,7 +155,6 @@ function UpdateToast() {
   if (!version || dismissed) return null;
   return (
     <output className="update-toast">
-      <Glass />
       <RefreshCw size={14} className="update-toast-icon" />
       <span className="update-toast-label">v{version} ready</span>
       <button
