@@ -9,10 +9,11 @@
 
   --muted: color-mix(in oklab, var(--fg) 62%, var(--bg));
   --faint: color-mix(in oklab, var(--fg) 40%, var(--bg));
-  --line: color-mix(in oklab, var(--fg) 13%, var(--bg));
-  --surface: color-mix(in oklab, var(--fg) 4%, var(--bg));
-  --surface-strong: color-mix(in oklab, var(--fg) 9%, var(--bg));
-  --raised: color-mix(in oklab, var(--bg) 60%, white);
+  --line: color-mix(in oklab, var(--fg) 17%, var(--bg));
+  --hover: color-mix(in oklab, var(--fg) 9%, var(--bg));
+  --well: color-mix(in oklab, var(--fg) 5%, var(--bg));
+  --mine: color-mix(in oklab, var(--accent) 24%, var(--bg));
+  --mine-fg: var(--fg);
 
   --sans: "Inter Variable", system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, monospace;
@@ -23,7 +24,8 @@
 }
 
 :root[data-scheme="dark"] {
-  --raised: color-mix(in oklab, var(--bg) 90%, white);
+  --well: color-mix(in oklab, black 32%, var(--bg));
+  --mine-fg: color-mix(in oklab, var(--accent) 22%, white);
   color-scheme: dark;
 }
 
@@ -78,7 +80,7 @@ kbd {
   border: 1px solid var(--line);
   border-bottom-width: 2px;
   border-radius: 5px;
-  background: var(--surface);
+  background: var(--well);
 }
 
 .dim {
@@ -159,7 +161,7 @@ kbd {
 }
 
 .icon-button:hover {
-  background: var(--surface-strong);
+  background: var(--hover);
   color: var(--fg);
 }
 
@@ -179,12 +181,12 @@ kbd {
   padding: 0.3rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--raised);
+  background: var(--hover);
   font-size: 0.88rem;
 }
 
 .button:hover {
-  background: var(--surface-strong);
+  background: var(--line);
 }
 
 .button.primary {
@@ -200,42 +202,14 @@ kbd {
   padding: 0 0.6rem;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: var(--raised);
+  background: var(--well);
   font-size: 0.83rem;
   color: var(--fg);
   white-space: nowrap;
 }
 
 .chip:hover {
-  background: var(--surface-strong);
-}
-
-.chip.icon-only {
-  padding: 0 0.5rem;
-  color: var(--muted);
-}
-
-.chip.effort-chip {
-  border-color: color-mix(in oklab, var(--effort-color) 45%, var(--line));
-  background: color-mix(in oklab, var(--effort-color) 9%, var(--raised));
-  color: color-mix(in oklab, var(--effort-color) 70%, var(--fg));
-  font-weight: 550;
-}
-
-.chip.effort-chip:hover {
-  background: color-mix(in oklab, var(--effort-color) 17%, var(--raised));
-}
-
-/* Shown only while `/zen` hides tool calls, so the missing cards have a visible reason. */
-.chip.zen-chip {
-  border-color: color-mix(in oklab, var(--green) 45%, var(--line));
-  background: color-mix(in oklab, var(--green) 9%, var(--raised));
-  color: color-mix(in oklab, var(--green) 70%, var(--fg));
-  font-weight: 550;
-}
-
-.chip.zen-chip:hover {
-  background: color-mix(in oklab, var(--green) 17%, var(--raised));
+  background: var(--hover);
 }
 
 .effort-panel {
@@ -291,7 +265,7 @@ kbd {
 }
 
 .effort-dot.passed {
-  background: color-mix(in oklab, var(--raised) 80%, transparent);
+  background: color-mix(in oklab, var(--well) 80%, transparent);
 }
 
 .effort-slider input {
@@ -315,7 +289,7 @@ kbd {
   appearance: none;
   width: var(--thumb);
   height: var(--thumb);
-  border: 3px solid var(--raised);
+  border: 3px solid var(--well);
   border-radius: 50%;
   background: var(--effort-color);
   box-shadow: 0 0 0 1px var(--effort-color);
@@ -338,7 +312,7 @@ kbd {
   padding: 2px;
   gap: 2px;
   border-radius: 8px;
-  background: var(--surface-strong);
+  background: var(--bg);
 }
 
 .segmented.wrap {
@@ -353,7 +327,7 @@ kbd {
 }
 
 .segmented button.active {
-  background: var(--raised);
+  background: var(--hover);
   color: var(--fg);
   box-shadow: 0 0 0 1px var(--line);
 }
@@ -370,7 +344,8 @@ kbd {
   max-width: 82%;
   padding: 0.55rem 1rem;
   border-radius: 1.15rem;
-  background: var(--surface-strong);
+  background: var(--mine);
+  color: var(--mine-fg);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -481,22 +456,23 @@ kbd {
   color: var(--red);
 }
 
-.tool-footer {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-family: var(--mono);
-  font-size: 0.85rem;
+.run-row {
+  color: var(--muted);
 }
 
-.tool-footer::before {
-  content: "✓";
-  color: var(--green);
+.run-row .tool-detail {
+  flex-shrink: 1000;
 }
 
-.tool-footer.failed::before {
-  content: "✕";
-  color: var(--red);
+.run-row:hover {
+  color: var(--fg);
+}
+
+.run-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .nested {
@@ -511,7 +487,7 @@ kbd {
   position: relative;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--surface);
+  background: var(--well);
   overflow: hidden;
 }
 
@@ -565,7 +541,7 @@ kbd {
 
 .more:hover {
   color: var(--fg);
-  background: var(--surface-strong);
+  background: var(--hover);
 }
 
 .diff-rows {
@@ -652,7 +628,7 @@ kbd {
   margin-top: 0.5rem;
   padding: 0.35rem 0.4rem 0.35rem 0.7rem;
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--well);
   font-size: 0.8rem;
 }
 
@@ -835,7 +811,7 @@ kbd {
   padding: 0.3rem 0.75rem;
   border: 1.5px solid var(--accent);
   border-radius: 999px;
-  background: var(--raised);
+  background: var(--well);
   font-size: 0.85rem;
   font-weight: 600;
   white-space: nowrap;
@@ -849,7 +825,7 @@ kbd {
   bottom: -0.38rem;
   width: 0.6rem;
   height: 0.6rem;
-  background: var(--raised);
+  background: var(--well);
   border-right: 1.5px solid var(--accent);
   border-bottom: 1.5px solid var(--accent);
   transform: rotate(45deg) skew(8deg, 8deg);
@@ -959,7 +935,7 @@ kbd {
 .markdown :not(pre) > code {
   padding: 0.1em 0.4em;
   border-radius: 5px;
-  background: var(--surface-strong);
+  background: var(--well);
   font-size: 0.88em;
 }
 
@@ -1052,7 +1028,7 @@ kbd {
 .code-block {
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--surface);
+  background: var(--well);
   overflow: hidden;
 }
 
@@ -1162,92 +1138,24 @@ kbd {
   position: relative;
 }
 
-.composer-shelf {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin: 0 0.9rem -1px;
-  padding: 0.3rem 0.65rem 0.35rem;
-  border: 1px solid var(--line);
-  border-bottom: none;
-  border-radius: 11px 11px 0 0;
-  background: var(--surface);
-  min-width: 0;
-}
-
-.shelf-cwd {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--mono);
-  font-size: 0.77rem;
-  color: var(--muted);
-}
-
-.shelf-cwd svg {
-  flex-shrink: 0;
-  color: var(--faint);
-}
-
-.shelf-cwd-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.shelf-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  height: 1.45rem;
-  padding: 0 0.45rem;
-  border-radius: 999px;
-  font-size: 0.8rem;
-  color: var(--muted);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.shelf-button:hover {
-  background: var(--surface-strong);
-  color: var(--fg);
-}
-
-.shelf-button svg:last-child {
-  color: var(--faint);
-}
-
-.shelf-model {
-  color: var(--fg);
-  font-weight: 500;
-}
-
-.shelf-dot {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--faint);
-  opacity: 0.6;
-  flex-shrink: 0;
-}
-
 .composer {
-  position: relative;
   border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--raised);
-  box-shadow: 0 4px 18px color-mix(in oklab, black 9%, transparent);
-  padding: 0.65rem 0.7rem 0.55rem;
+  border-radius: 1.5rem;
+  background: var(--well);
+  padding: 0.4rem 0.4rem 0.4rem 1.1rem;
+}
+
+.composer-input {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.6rem;
 }
 
 .composer textarea {
-  display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   max-height: 40vh;
-  padding: 0.1rem 0.3rem 0.5rem;
+  padding: 0.25rem 0;
   border: none;
   outline: none;
   resize: none;
@@ -1261,26 +1169,6 @@ kbd {
   color: var(--faint);
 }
 
-.composer-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-  min-width: 0;
-}
-
-.composer-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-.spacer {
-  flex: 1;
-}
-
 .send {
   display: inline-flex;
   align-items: center;
@@ -1288,30 +1176,94 @@ kbd {
   width: 2rem;
   height: 2rem;
   border-radius: 50%;
-  background: var(--fg);
-  color: var(--bg);
+  background: var(--accent);
+  color: white;
   flex-shrink: 0;
 }
 
 .send:disabled {
-  background: var(--surface-strong);
-  color: var(--faint);
+  background: var(--mine);
+  color: var(--mine-fg);
 }
 
 .send.stop {
-  background: var(--accent);
-  color: white;
+  background: var(--fg);
+  color: var(--bg);
 }
 
-.chip.context-chip {
+.composer-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 0.35rem 0.65rem 0;
+  min-width: 0;
+}
+
+/* Its menus open above the composer, where the command menu does. */
+.composer-status .popover-anchor {
+  position: static;
+}
+
+.status-button {
+  display: inline-flex;
+  align-items: center;
   gap: 0.3rem;
-  padding: 0 0.55rem 0 0.45rem;
+  height: 1.5rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
   color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.status-button:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.status-button.strong {
+  color: var(--fg);
+}
+
+.status-button.effort {
+  color: color-mix(in oklab, var(--effort-color) 80%, var(--fg));
+}
+
+/* Shown only while `/zen` hides tool calls, so the missing cards have a visible reason. */
+.status-button.zen {
+  color: var(--green);
+}
+
+.status-button.context {
   font-variant-numeric: tabular-nums;
 }
 
-.chip.context-chip.icon-only {
+.status-button .agent-mark {
+  width: auto;
+  height: auto;
+  background: none;
+}
+
+.status-cwd {
+  flex: 1 1 0;
+  min-width: 0;
   padding: 0 0.45rem;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 0.76rem;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 30rem) {
+  .status-cwd {
+    visibility: hidden;
+  }
+
+  .run-row .tool-detail {
+    display: none;
+  }
 }
 
 .context-ring {
@@ -1455,7 +1407,7 @@ kbd {
   overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--raised);
+  background: var(--well);
   box-shadow: 0 8px 28px color-mix(in oklab, black 16%, transparent);
   padding: 0.3rem;
 }
@@ -1493,7 +1445,7 @@ kbd {
 
 .menu-item:hover,
 .menu-item.selected {
-  background: var(--surface-strong);
+  background: var(--hover);
 }
 
 .menu-check {
@@ -1628,7 +1580,7 @@ kbd {
   padding: 0.25rem 0.3rem 0.25rem 0.7rem;
   border: 1px solid color-mix(in oklab, var(--accent) 45%, var(--line));
   border-radius: 999px;
-  background: var(--raised);
+  background: var(--well);
   box-shadow: 0 4px 16px color-mix(in oklab, black 12%, transparent);
   font-size: 0.83rem;
 }
@@ -1648,7 +1600,7 @@ kbd {
   height: 1.55rem;
   padding: 0 0.55rem;
   border-color: color-mix(in oklab, var(--accent) 45%, var(--line));
-  background: color-mix(in oklab, var(--accent) 11%, var(--raised));
+  background: color-mix(in oklab, var(--accent) 11%, var(--well));
   color: color-mix(in oklab, var(--accent) 75%, var(--fg));
   font-family: var(--mono);
   font-size: 0.78rem;
@@ -1656,7 +1608,7 @@ kbd {
 }
 
 .chip.update-toast-action:hover {
-  background: color-mix(in oklab, var(--accent) 20%, var(--raised));
+  background: color-mix(in oklab, var(--accent) 20%, var(--well));
 }
 
 .update-toast .icon-button {
@@ -1697,7 +1649,7 @@ kbd {
   width: 1.35rem;
   height: 1.35rem;
   border-radius: 6px;
-  background: var(--surface-strong);
+  background: var(--hover);
   color: var(--fg);
   font-size: 0.72rem;
   font-weight: 650;
@@ -1712,13 +1664,13 @@ kbd {
   padding: 0.4rem 0.6rem;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--raised);
+  background: var(--well);
   font-size: 0.85rem;
   text-align: left;
 }
 
 .subagent-card:not(:disabled):hover {
-  background: var(--surface-strong);
+  background: var(--hover);
 }
 
 .subagent-card:not(:disabled):hover .subagent-open {
@@ -1783,7 +1735,7 @@ kbd {
   padding: 0.5rem 0.35rem;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: var(--raised);
+  background: var(--well);
   transform: translateY(-50%);
 }
 
@@ -1793,7 +1745,7 @@ kbd {
   place-items: center;
   border-radius: 8px;
   box-shadow:
-    0 0 0 2px var(--raised),
+    0 0 0 2px var(--well),
     0 0 0 3.5px var(--status);
 }
 
@@ -1809,7 +1761,7 @@ kbd {
   padding: 0.45rem 0.65rem;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--raised);
+  background: var(--well);
   box-shadow: 0 6px 20px color-mix(in oklab, black 18%, transparent);
   font-size: 0.8rem;
   text-align: left;
@@ -1884,7 +1836,7 @@ kbd {
 }
 
 .subagent-update-row:not(:disabled):hover {
-  background: var(--surface-strong);
+  background: var(--hover);
 }
 
 .subagent-branch {
@@ -1922,7 +1874,7 @@ kbd {
   border: 1px solid var(--line);
   border-left: 3px solid var(--blue);
   border-radius: 10px;
-  background: var(--surface);
+  background: var(--well);
 }
 
 .parent-message-label {

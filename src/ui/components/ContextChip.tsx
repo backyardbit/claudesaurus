@@ -52,7 +52,7 @@ export function ContextChip() {
       trigger={
         <button
           type="button"
-          className={percent === null ? "chip context-chip icon-only" : "chip context-chip"}
+          className="status-button context"
           style={style}
           onClick={() => setOpen(!open)}
         >

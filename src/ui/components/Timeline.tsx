@@ -1,6 +1,7 @@
-import { CircleAlert, Info, TriangleAlert } from "lucide-react";
-import { memo } from "react";
+import { ChevronRight, CircleAlert, Info, TriangleAlert } from "lucide-react";
+import { memo, useState } from "react";
 import type { Item, PermissionRequest } from "../store";
+import { foldRuns, type Run, runSummary } from "../toolRuns";
 import { Markdown } from "./Markdown";
 import { Permission } from "./Permission";
 import {
@@ -14,7 +15,7 @@ import {
   SubagentUpdate,
 } from "./Subagents";
 import { Thought } from "./Thought";
-import { showsChildren, ToolCall } from "./ToolCall";
+import { editStats, showsChildren, ToolCall, toolDetail } from "./ToolCall";
 
 function NoticeIcon({ severity }: { severity: string }) {
   if (severity === "error") return <CircleAlert size={15} />;
@@ -80,12 +81,7 @@ const ItemView = memo(function ItemView({ item, permissions, streaming }: ItemVi
           {!isSpawnCall(item.tool) && !isMessageCall(item.tool) && (
             <ToolCall
               tool={item.tool}
-              holdsPrompt={
-                showsChildren(item.tool) &&
-                permissions.some((request) =>
-                  toolCallIds(item.tool.children).has(request.toolCall.toolCallId),
-                )
-              }
+              holdsPrompt={holdsPrompt(item, permissions)}
               renderChildren={(children) => (
                 <ItemList items={children} permissions={permissions} streaming={streaming} />
               )}
@@ -127,6 +123,63 @@ function toolCallIds(items: Item[], found = new Set<string>()) {
   return found;
 }
 
+function holdsPrompt(item: Item, permissions: PermissionRequest[]) {
+  if (permissions.length === 0) return false;
+  const calls = toolCallIds([item]);
+  return permissions.some((request) => calls.has(request.toolCall.toolCallId));
+}
+
+type ToolRunProps = { items: Run; permissions: PermissionRequest[]; live: boolean };
+
+function liveDetail(item: Item | undefined) {
+  if (item?.kind === "tool") return toolDetail(item.tool);
+  return item?.kind === "thought" && item.endedAt === null ? "Thinking…" : "";
+}
+
+function sameRun(before: ToolRunProps, after: ToolRunProps) {
+  return (
+    before.live === after.live &&
+    before.permissions === after.permissions &&
+    before.items.length === after.items.length &&
+    before.items.every((item, index) => item === after.items[index])
+  );
+}
+
+const ToolRun = memo(function ToolRun({ items, permissions, live }: ToolRunProps) {
+  const [open, setOpen] = useState(false);
+  const tools = items.flatMap((item) => (item.kind === "tool" ? [item.tool] : []));
+  const [only] = tools;
+  const detail = live
+    ? liveDetail(items.at(-1))
+    : only && tools.length === 1
+      ? toolDetail(only)
+      : "";
+  const failed = tools.filter((tool) => tool.status === "failed").length;
+  const stats = live ? [] : tools.map(editStats);
+  const added = stats.reduce((total, edit) => total + edit.added, 0);
+  const removed = stats.reduce((total, edit) => total + edit.removed, 0);
+  const shown = open ? items : items.filter((item) => holdsPrompt(item, permissions));
+  return (
+    <div className="tool">
+      <button type="button" className="tool-row run-row" onClick={() => setOpen(!open)}>
+        <ChevronRight size={13} className={`chevron ${open ? "open" : ""}`} />
+        <span className="run-summary">{runSummary(tools)}</span>
+        <span className="tool-detail dim">{detail}</span>
+        <span className="tool-meta">
+          {failed > 0 && <span className="removed">{failed} failed</span>}
+          {added > 0 && <span className="added">+{added}</span>}
+          {removed > 0 && <span className="removed">−{removed}</span>}
+        </span>
+      </button>
+      {shown.length > 0 && (
+        <div className="nested">
+          <ItemList items={shown} permissions={permissions} streaming={false} />
+        </div>
+      )}
+    </div>
+  );
+}, sameRun);
+
 export function zenItems(items: Item[]) {
   return items.filter(
     (item) =>
@@ -156,7 +209,15 @@ export function Timeline({ items, permissions, running, zen }: TimelineProps) {
   const orphans = loosePermissions(shown, permissions);
   return (
     <>
-      <ItemList items={shown} permissions={permissions} streaming={streaming} />
+      {foldRuns(shown).map((run, index, runs) => {
+        const [first] = run;
+        const live = streaming && index === runs.length - 1;
+        return run.length > 1 ? (
+          <ToolRun key={first.id} items={run} permissions={permissions} live={live} />
+        ) : (
+          <ItemView key={first.id} item={first} permissions={permissions} streaming={live} />
+        );
+      })}
       {orphans.map((request) => (
         <Permission key={request.requestId} request={request} />
       ))}

@@ -28,8 +28,8 @@ function Welcome() {
       {account && <p className="dim">{account.label}</p>}
       {phase === "connecting" && detail && <p className="dim">{detail}</p>}
       <p className="dim hints">
-        <kbd>enter</kbd> send · <kbd>shift</kbd>+<kbd>enter</kbd> new line · <kbd>esc</kbd> stop ·{" "}
-        <kbd>ctrl</kbd>+<kbd>q</kbd> quit
+        <kbd>/</kbd> commands · <kbd>enter</kbd> send · <kbd>shift</kbd>+<kbd>enter</kbd> new line ·{" "}
+        <kbd>esc</kbd> stop · <kbd>ctrl</kbd>+<kbd>q</kbd> quit
       </p>
     </div>
   );

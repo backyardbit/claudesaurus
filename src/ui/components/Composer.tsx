@@ -1,5 +1,5 @@
 import type { AvailableCommand } from "@agentclientprotocol/sdk";
-import { ArrowUp, Bot, ChevronDown, CornerDownLeft, Folder, Leaf, Square, X } from "lucide-react";
+import { ArrowUp, CornerDownLeft, Square, X } from "lucide-react";
 import {
   type ClipboardEvent,
   type KeyboardEvent,
@@ -14,6 +14,7 @@ import { formatAge, shortPath } from "../format";
 import { useActions, useAppState } from "../store";
 import { ConfigChips, modelOptions, SelectChip } from "./ConfigChips";
 import { ContextChip } from "./ContextChip";
+import { AgentMark } from "./Subagents";
 
 const MAX_COMMANDS = 10;
 const MAX_SESSIONS = 10;
@@ -415,9 +416,6 @@ export function Composer() {
     setImages((current) => [...current, ...pasted]);
   }
 
-  const models = modelOptions(configOptions);
-  const showShelf = session !== null || agent !== null || models.length > 0;
-
   return (
     <div className="composer-wrap">
       {queue.length > 0 && (
@@ -466,43 +464,6 @@ export function Composer() {
           ))}
         </div>
       )}
-      {showShelf && (
-        <div className="composer-shelf">
-          {session ? (
-            <span className="shelf-cwd" title={session.cwd}>
-              <Folder size={13} />
-              <span className="shelf-cwd-text">{shortPath(session.cwd)}</span>
-            </span>
-          ) : (
-            <span className="spacer" />
-          )}
-          {agent && (
-            <button
-              type="button"
-              className="shelf-button"
-              title="Switch agent (/agent)"
-              onClick={() => {
-                setText("/agent ");
-                setMenuDismissed(false);
-                input.current?.focus();
-              }}
-            >
-              <Bot size={13} />
-              <span>{agent.name}</span>
-              <ChevronDown size={12} />
-            </button>
-          )}
-          {agent && models.length > 0 && <span className="shelf-dot" aria-hidden />}
-          {models.map((option) => (
-            <SelectChip
-              key={option.id}
-              option={option}
-              className="shelf-button shelf-model"
-              align="right"
-            />
-          ))}
-        </div>
-      )}
       <div className="composer">
         {images.length > 0 && (
           <div className="attachments">
@@ -521,63 +482,79 @@ export function Composer() {
             ))}
           </div>
         )}
-        <textarea
-          ref={input}
-          // biome-ignore lint/a11y/noAutofocus: the composer is the page's one input
-          autoFocus
-          rows={1}
-          value={text}
-          placeholder={
-            phase === "connecting"
-              ? `Starting ${agentName}…`
-              : phase === "auth"
-                ? `Sign in to ${agentName} above, or /agent to switch`
-                : `Ask ${agentName} anything — / for commands`
-          }
-          onChange={(event) => {
-            setText(event.target.value);
-            setSelected(0);
-            setMenuDismissed(false);
-          }}
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
-        />
-        <div className="composer-bar">
-          <ConfigChips options={configOptions} />
-          {zen && (
+        <div className="composer-input">
+          <textarea
+            ref={input}
+            // biome-ignore lint/a11y/noAutofocus: the composer is the page's one input
+            autoFocus
+            rows={1}
+            value={text}
+            placeholder={
+              phase === "connecting"
+                ? `Starting ${agentName}…`
+                : phase === "auth"
+                  ? `Sign in to ${agentName} above, or /agent to switch`
+                  : `Ask ${agentName} anything`
+            }
+            onChange={(event) => {
+              setText(event.target.value);
+              setSelected(0);
+              setMenuDismissed(false);
+            }}
+            onKeyDown={onKeyDown}
+            onPaste={onPaste}
+          />
+          {running && !canSend ? (
+            <button type="button" className="send stop" title="Stop (esc)" onClick={actions.cancel}>
+              <Square size={13} fill="currentColor" />
+            </button>
+          ) : (
             <button
               type="button"
-              className="chip zen-chip"
-              title="Tool calls and thoughts are hidden. Click or type /zen to show them"
-              onClick={actions.toggleZen}
+              className="send"
+              title={running ? "Queue message (ctrl+enter sends now)" : "Send"}
+              disabled={!canSend}
+              onClick={() => submit()}
             >
-              <Leaf size={13} /> Zen
+              <ArrowUp size={16} />
             </button>
           )}
-          <div className="composer-actions">
-            <ContextChip />
-            {running && !canSend ? (
-              <button
-                type="button"
-                className="send stop"
-                title="Stop (esc)"
-                onClick={actions.cancel}
-              >
-                <Square size={13} fill="currentColor" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="send"
-                title={running ? "Queue message (ctrl+enter sends now)" : "Send"}
-                disabled={!canSend}
-                onClick={() => submit()}
-              >
-                <ArrowUp size={16} />
-              </button>
-            )}
-          </div>
         </div>
+      </div>
+      <div className="composer-status">
+        {agent && (
+          <button
+            type="button"
+            className="status-button"
+            title={`${agent.name}: switch agent (/agent)`}
+            aria-label="Switch agent"
+            onClick={() => {
+              setText("/agent ");
+              setMenuDismissed(false);
+              input.current?.focus();
+            }}
+          >
+            <AgentMark agentId={agent.id} name={agent.name} kind="agent" />
+          </button>
+        )}
+        {modelOptions(configOptions).map((option) => (
+          <SelectChip key={option.id} option={option} />
+        ))}
+        <ConfigChips options={configOptions} />
+        {zen && (
+          <button
+            type="button"
+            className="status-button zen"
+            title="Tool calls and thoughts are hidden. Click or type /zen to show them"
+            onClick={actions.toggleZen}
+          >
+            Zen
+          </button>
+        )}
+        <span className="status-cwd mono" title={session?.cwd}>
+          {session && shortPath(session.cwd)}
+        </span>
+        <ContextChip />
       </div>
     </div>
   );

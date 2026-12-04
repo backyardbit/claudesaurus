@@ -79,7 +79,15 @@ const LOGOS = new Map([
   ["antigravity", "antigravity"],
 ]);
 
-function AgentMark({ agentId, name, kind }: { agentId: string | null; name: string; kind: Kind }) {
+export function AgentMark({
+  agentId,
+  name,
+  kind,
+}: {
+  agentId: string | null;
+  name: string;
+  kind: Kind;
+}) {
   if (kind === "command") {
     return (
       <span className="agent-mark">

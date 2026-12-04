@@ -93,6 +93,10 @@ function summarize(tool: ToolState): Summary {
   }
 }
 
+export function toolDetail(tool: ToolState) {
+  return summarize(tool).detail;
+}
+
 function todoProgress({ todos }: ToolInput) {
   if (!todos) return "";
   const done = todos.filter((todo) => todo.status === "completed").length;
@@ -133,7 +137,7 @@ function diffRows(response: ToolResponse | null, content: ToolState["content"]) 
   return rows;
 }
 
-function writtenPage(tool: ToolState) {
+export function writtenPage(tool: ToolState) {
   if (tool.toolName !== "Write") return null;
   const file = tool.input.file_path ?? "";
   if (!/\.(html?|svg)$/i.test(file)) return null;
@@ -183,6 +187,10 @@ function isEditCall(tool: ToolState) {
   return tool.kind === "edit" || tool.content.some((entry) => entry.type === "diff");
 }
 
+export function editStats(tool: ToolState) {
+  return diffStats(isEditCall(tool) ? diffRows(tool.response, tool.content) : []);
+}
+
 export function showsChildren(tool: ToolState) {
   return !isEditCall(tool) && tool.toolName !== "Bash" && tool.children.length > 0;
 }
@@ -194,7 +202,7 @@ export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
   const failed = tool.status === "failed";
   const isEdit = isEditCall(tool);
   const isBash = tool.toolName === "Bash";
-  const [open, setOpen] = useState<boolean | null>(null);
+  const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState(false);
   const { response, content } = tool;
   const rows = useMemo(
@@ -202,15 +210,14 @@ export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
     [isEdit, response, content],
   );
 
+  const expanded = holdsPrompt || open;
+
   let meta: ReactNode = null;
   let body: ReactNode = null;
-  let footer: ReactNode = null;
-  let openByDefault = false;
 
   if (isEdit) {
     const stats = diffStats(rows);
     const page = writtenPage(tool);
-    openByDefault = true;
     meta = (
       <>
         {page !== null && !active && (
@@ -219,10 +226,11 @@ export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
             className="link-button"
             onClick={(event) => {
               event.stopPropagation();
-              setPreview((shown) => !shown);
+              setPreview(!(preview && expanded));
+              setOpen(true);
             }}
           >
-            {preview ? "Show diff" : "Preview"}
+            {preview && expanded ? "Show diff" : "Preview"}
           </button>
         )}
         {stats.added > 0 && <span className="added">+{stats.added}</span>}
@@ -239,7 +247,6 @@ export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
   } else if (isBash) {
     const command = tool.input.command ?? "";
     const { stdout, stderr } = bashOutput(tool);
-    openByDefault = true;
     body = (
       <>
         {command && (
@@ -257,25 +264,21 @@ export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
       </>
     );
     if (!active && tool.endedAt !== null) {
-      footer = (
-        <div className={`tool-footer ${failed ? "failed" : ""}`}>
-          {failed ? "Failed" : "Done"}{" "}
-          {tool.timed && (
-            <span className="dim">{formatDuration(tool.endedAt - tool.startedAt)}</span>
-          )}
-        </div>
+      meta = (
+        <>
+          {failed && <span className="removed">Failed</span>}
+          {tool.timed && <span>{formatDuration(tool.endedAt - tool.startedAt)}</span>}
+        </>
       );
     }
   } else if (tool.children.length > 0) {
     meta = <span>{tool.children.length} steps</span>;
     body = <div className="nested">{renderChildren(tool.children)}</div>;
-    openByDefault = active;
   } else {
     meta = resultCount(tool);
     body = genericBody(tool);
   }
 
-  const expanded = holdsPrompt || (open ?? openByDefault);
   const expandable = body !== null;
 
   return (
@@ -296,7 +299,6 @@ export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
         <span className="tool-meta">{meta}</span>
       </button>
       {expanded && body}
-      {footer}
     </div>
   );
 }

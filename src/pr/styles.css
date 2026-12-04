@@ -89,7 +89,7 @@
 
   --background: var(--bg);
   --foreground: var(--fg);
-  --card: color-mix(in srgb, var(--bg) 96%, white);
+  --card: color-mix(in oklab, var(--fg) 5%, var(--bg));
   --card-foreground: var(--fg);
   --popover: color-mix(in srgb, var(--bg) 97%, white);
   --popover-foreground: var(--fg);
@@ -125,7 +125,7 @@
   color-scheme: dark;
   --glass-blur: 16px;
   --glass-saturation: 1.08;
-  --card: color-mix(in srgb, var(--bg) 97%, white);
+  --card: color-mix(in oklab, black 32%, var(--bg));
   --popover: color-mix(in srgb, var(--bg) 94%, white);
   --primary: color-mix(in oklab, var(--blue) 85%, white);
   --secondary: color-mix(in srgb, white 4%, transparent);
