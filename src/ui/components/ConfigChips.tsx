@@ -1,12 +1,5 @@
 import type { SessionConfigOption } from "@agentclientprotocol/sdk";
-import {
-  Check,
-  ChevronDown,
-  type LucideIcon,
-  Shield,
-  SlidersHorizontal,
-  Sparkle,
-} from "lucide-react";
+import { Check, SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
 import { choices } from "../configChoices";
 import { useActions } from "../store";
@@ -26,17 +19,6 @@ function currentName(option: SessionConfigOption) {
   return current?.name ?? option.currentValue;
 }
 
-function chipIcon(category: SessionConfigOption["category"]): LucideIcon | undefined {
-  switch (category) {
-    case "model":
-      return Sparkle;
-    case "mode":
-      return Shield;
-    default:
-      return undefined;
-  }
-}
-
 const BAR_CATEGORIES = ["thought_level", "mode"];
 
 export function modelOptions(options: SessionConfigOption[]) {
@@ -53,31 +35,21 @@ export function barConfigOptions(options: SessionConfigOption[]) {
   return { primary, rest };
 }
 
-type SelectChipProps = {
-  option: SessionConfigOption;
-  className?: string;
-  align?: "left" | "right";
-};
-
-export function SelectChip({ option, className = "chip", align = "left" }: SelectChipProps) {
+export function SelectChip({ option }: { option: SessionConfigOption }) {
   const actions = useActions();
   const [open, setOpen] = useState(false);
-  const Icon = chipIcon(option.category);
   return (
     <Popover
       open={open}
       onClose={() => setOpen(false)}
-      align={align}
       trigger={
         <button
           type="button"
-          className={className}
+          className={option.category === "model" ? "status-button strong" : "status-button"}
           title={option.name}
           onClick={() => setOpen(!open)}
         >
-          {Icon && <Icon size={13} />}
-          <span>{currentName(option)}</span>
-          <ChevronDown size={12} />
+          {currentName(option)}
         </button>
       }
     >
@@ -117,7 +89,7 @@ function MoreSettings({ options }: { options: SessionConfigOption[] }) {
       trigger={
         <button
           type="button"
-          className="chip icon-only"
+          className="status-button"
           title="More settings"
           onClick={() => setOpen(!open)}
         >

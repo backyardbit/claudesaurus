@@ -1,5 +1,4 @@
 import type { SessionConfigOption } from "@agentclientprotocol/sdk";
-import { Brain, ChevronDown } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { choices } from "../configChoices";
 import { useActions } from "../store";
@@ -89,14 +88,12 @@ export function EffortChip({ option }: { option: SessionConfigOption }) {
       trigger={
         <button
           type="button"
-          className="chip effort-chip"
+          className="status-button effort"
           title={option.name}
           style={style}
           onClick={() => setOpen(!open)}
         >
-          <Brain size={13} />
-          <span>{level.name}</span>
-          <ChevronDown size={12} />
+          {level.name}
         </button>
       }
     >
