@@ -485,6 +485,7 @@ function startAgent(
     agent: { id: agentId, name: agentName(agentId, null) },
     prepare: (report) => prepareLaunch(agentId, claude, report),
     startupConfig: config,
+    defaultMode: settings.mode,
     resume,
     systemPromptAppend: flags["result-file"]
       ? `${SYSTEM_PROMPT_APPEND}\n\n${SUBAGENT_PROMPT_APPEND}`

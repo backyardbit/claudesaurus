@@ -7,11 +7,12 @@ const SettingsSchema = z.object({
   drawing: z.enum(["tiles", "patches"]).catch("tiles"),
   zen: z.boolean().catch(false),
   agent: z.string().catch("claude"),
+  mode: z.enum(["default", "auto"]).catch("default"),
 });
 
 export type Settings = z.infer<typeof SettingsSchema>;
 
-const DEFAULTS: Settings = { drawing: "tiles", zen: false, agent: "claude" };
+const DEFAULTS: Settings = { drawing: "tiles", zen: false, agent: "claude", mode: "default" };
 
 function settingsFile() {
   const config = process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), ".config");
