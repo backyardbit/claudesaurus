@@ -285,7 +285,7 @@ export function createSubagents(options: {
   onChange(subagents: Subagent[]): void;
   onFinished(message: string): void;
 }) {
-  const rexSession = process.env.REX_SESSION ?? null;
+  const rexSession = process.env.REX_SESSION ?? rexBlock;
   let subagents: Subagent[] = [];
   let watcher: ReturnType<typeof spawn> | null = null;
   let disposed = false;
