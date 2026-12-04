@@ -80,15 +80,18 @@
   color-scheme: light;
   --radius: 0.9rem;
   --control-radius: 999px;
+  --glass-blur: 12px;
+  --glass-opacity: 80%;
+  --glass-saturation: 1.14;
   --app-scrollbar-width: 6px;
   --app-scrollbar-thumb: color-mix(in srgb, var(--fg) 15%, transparent);
   --app-scrollbar-thumb-hover: color-mix(in srgb, var(--fg) 25%, transparent);
 
   --background: var(--bg);
   --foreground: var(--fg);
-  --card: var(--raised);
+  --card: color-mix(in srgb, var(--bg) 96%, white);
   --card-foreground: var(--fg);
-  --popover: var(--raised);
+  --popover: color-mix(in srgb, var(--bg) 97%, white);
   --popover-foreground: var(--fg);
   --primary: color-mix(in oklab, var(--blue) 88%, black);
   --primary-foreground: white;
@@ -120,6 +123,10 @@
 
 :root[data-scheme="dark"] {
   color-scheme: dark;
+  --glass-blur: 16px;
+  --glass-saturation: 1.08;
+  --card: color-mix(in srgb, var(--bg) 97%, white);
+  --popover: color-mix(in srgb, var(--bg) 94%, white);
   --primary: color-mix(in oklab, var(--blue) 85%, white);
   --secondary: color-mix(in srgb, white 4%, transparent);
   --muted: color-mix(in srgb, white 4%, transparent);
@@ -134,35 +141,23 @@
   --warning-foreground: color-mix(in oklab, var(--yellow) 75%, white);
 }
 
-/* The chat's glass (src/ui/glass.css) without the bend at its edges, for pieces that come and go. */
 @utility surface-glass {
-  border-color: transparent;
-  background: var(--glass) padding-box;
-  backdrop-filter: blur(6px) saturate(1.7);
-
-  &::after {
-    content: "";
-    position: absolute;
-    inset: -1px;
-    padding: 1.2px;
-    border-radius: inherit;
-    background: linear-gradient(
-      155deg,
-      var(--rim),
-      var(--rim-faint) 32%,
-      var(--rim-faint) 66%,
-      var(--rim)
-    );
-    mask:
-      linear-gradient(black 0 0) content-box exclude,
-      linear-gradient(black 0 0);
-    pointer-events: none;
-  }
+  background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
 }
 
 @utility dialog-glass {
-  @apply surface-glass;
+  background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  border-color: color-mix(in srgb, var(--foreground) 10%, transparent);
   box-shadow: 0 24px 64px -24px rgb(0 0 0 / 65%);
+
+  @variant dark {
+    border-color: color-mix(in srgb, white 8%, transparent);
+    box-shadow:
+      inset 0 1px rgb(255 255 255 / 4%),
+      0 24px 72px -20px rgb(0 0 0 / 90%);
+  }
 }
 
 @utility dialog-backdrop {
@@ -171,7 +166,13 @@
 }
 
 @utility dropdown-glass {
-  @apply surface-glass;
+  background: color-mix(
+    in srgb,
+    var(--popover) 18%,
+    color-mix(in srgb, var(--popover) var(--glass-opacity), transparent)
+  );
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
 }
 
 @layer base {
