@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import "../glass.css";
 
 const RIM_WIDTH = 22;
 const BEND = 56;

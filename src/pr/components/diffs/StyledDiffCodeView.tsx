@@ -258,6 +258,8 @@ const DIFF_VIEW_UNSAFE_CSS = `${DIFF_SURFACE_THEME_UNSAFE_CSS}
 }
 `;
 
+const DOCK_CLEARANCE = 72;
+
 export type StyledDiffCodeViewOptions<LAnnotation> = Omit<
   NonNullable<CodeViewProps<LAnnotation>["options"]>,
   "unsafeCSS" | "itemMetrics" | "layout"
@@ -300,7 +302,7 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
           paddingTop: 0,
           paddingBottom: 8,
         },
-        layout: { paddingTop: 0, paddingBottom: 0, gap: 0 },
+        layout: { paddingTop: 0, paddingBottom: DOCK_CLEARANCE, gap: 0 },
       }}
     />
   );
