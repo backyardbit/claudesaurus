@@ -1,0 +1,14 @@
+/* The surfaces the chat and the pull request viewer share, mixed from the terminal's theme. */
+:root {
+  --claude: #d97757;
+  --line: color-mix(in oklab, var(--fg) 17%, var(--bg));
+  --hover: color-mix(in oklab, var(--fg) 9%, var(--bg));
+  --well: color-mix(in oklab, var(--fg) 5%, var(--bg));
+  --mine: color-mix(in oklab, var(--claude) 24%, var(--bg));
+  --mine-fg: var(--fg);
+}
+
+:root[data-scheme="dark"] {
+  --well: color-mix(in oklab, black 32%, var(--bg));
+  --mine-fg: color-mix(in oklab, var(--claude) 22%, white);
+}

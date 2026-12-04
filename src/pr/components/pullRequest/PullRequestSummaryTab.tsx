@@ -136,7 +136,7 @@ function CollapsedComment({
   const [open, setOpen] = useState(false);
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
-      <article className="group rounded-lg border border-border/60 [contain-intrinsic-block-size:44px] [content-visibility:auto]">
+      <article className="group rounded-lg border border-border/60 bg-card [contain-intrinsic-block-size:44px] [content-visibility:auto]">
         <CollapsibleTrigger
           className={cn(
             "flex w-full items-center gap-2 p-3 text-left transition-opacity hover:opacity-100",
@@ -302,7 +302,6 @@ function CommentComposer({
       <div className="flex justify-end">
         <Button
           size="xs"
-          variant="outline"
           disabled={body.trim().length === 0 || posting}
           onClick={() => void submit()}
         >
@@ -655,7 +654,7 @@ export function PullRequestSummaryTab({
                   return (
                     <article
                       key={comment.id}
-                      className="group rounded-lg border border-border/60 p-3 [contain-intrinsic-block-size:120px] [content-visibility:auto]"
+                      className="group rounded-lg border border-border/60 bg-card p-3 [contain-intrinsic-block-size:120px] [content-visibility:auto]"
                     >
                       <div className="flex items-start gap-2">
                         <span className="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground">

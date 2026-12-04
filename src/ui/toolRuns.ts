@@ -1,5 +1,5 @@
 import { isMessageCall, isSpawnCall } from "./components/Subagents";
-import { writtenPage } from "./components/ToolCall";
+import { toolFile, writtenPage } from "./components/ToolCall";
 import type { Item, ToolState } from "./store";
 
 export type Run = [Item, ...Item[]];
@@ -55,7 +55,7 @@ export function runSummary(tools: ToolState[]) {
   const work = new Map<string, { kind: ReturnType<typeof workKind>; targets: Set<string> }>();
   for (const tool of tools) {
     const kind = workKind(tool);
-    const file = tool.input.file_path ?? tool.locations[0]?.path;
+    const file = toolFile(tool);
     const target = FILE_KINDS.has(kind) && file ? file : tool.toolCallId;
     const phrase = describe(kind, 1);
     const entry = work.get(phrase) ?? { kind, targets: new Set() };

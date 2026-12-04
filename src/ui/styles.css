@@ -1,3 +1,5 @@
+@import "./surfaces.css";
+
 :root {
   --bg: #fafafa;
   --fg: #1f2328;
@@ -5,15 +7,10 @@
   --green: #1a7f37;
   --yellow: #9a6700;
   --blue: #0969da;
-  --accent: #d97757;
+  --accent: var(--claude);
 
   --muted: color-mix(in oklab, var(--fg) 62%, var(--bg));
   --faint: color-mix(in oklab, var(--fg) 40%, var(--bg));
-  --line: color-mix(in oklab, var(--fg) 17%, var(--bg));
-  --hover: color-mix(in oklab, var(--fg) 9%, var(--bg));
-  --well: color-mix(in oklab, var(--fg) 5%, var(--bg));
-  --mine: color-mix(in oklab, var(--accent) 24%, var(--bg));
-  --mine-fg: var(--fg);
 
   --sans: "Inter Variable", system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, monospace;
@@ -24,8 +21,6 @@
 }
 
 :root[data-scheme="dark"] {
-  --well: color-mix(in oklab, black 32%, var(--bg));
-  --mine-fg: color-mix(in oklab, var(--accent) 22%, white);
   color-scheme: dark;
 }
 
