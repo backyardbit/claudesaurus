@@ -265,17 +265,33 @@ export function Composer() {
     return () => element.removeEventListener("beforeinput", dropConsumed);
   }, []);
 
+  const menuOpen = entries.length > 0 || menuTitle !== null;
+
   useEffect(() => {
-    const focusInput = (event: globalThis.KeyboardEvent) => {
+    const onWindowKey = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       const target = event.target;
       if (target instanceof HTMLTextAreaElement) return;
       if (target instanceof HTMLInputElement && target.type !== "range") return;
+      if (event.key === "Escape" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        if (menuOpen) setMenuDismissed(true);
+        else actions.cancel();
+        return;
+      }
+      if (event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === "c") {
+        const selection = window.getSelection()?.toString() ?? "";
+        event.preventDefault();
+        if (selection) actions.copy(selection);
+        else actions.cancel();
+        return;
+      }
       if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
       input.current?.focus();
     };
-    window.addEventListener("keydown", focusInput);
-    return () => window.removeEventListener("keydown", focusInput);
-  }, []);
+    window.addEventListener("keydown", onWindowKey);
+    return () => window.removeEventListener("keydown", onWindowKey);
+  }, [actions, menuOpen]);
 
   function submit(now = false, value = text) {
     const command = value.trim();

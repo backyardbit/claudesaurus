@@ -19,6 +19,7 @@ export function Popover({ open, onClose, trigger, children, align = "left" }: Po
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      event.preventDefault();
       event.stopPropagation();
       onClose();
     };

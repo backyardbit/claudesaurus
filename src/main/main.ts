@@ -430,7 +430,7 @@ function emit(original: MainMessage) {
   }
   if (message.type === "turnEnded") {
     turnRunning = false;
-    deliverUpdates();
+    if (message.stopReason !== "cancelled") deliverUpdates();
     if (!turnRunning) autoClose?.turnEnded(message.stopReason);
   }
   if (message.type === "historyLoaded") {
