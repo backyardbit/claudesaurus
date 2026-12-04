@@ -27,6 +27,7 @@ import type {
 } from "../shared/protocol";
 import {
   ClaudeCodeMetaSchema,
+  TerminalMetaSchema,
   type ToolInput,
   ToolInputSchema,
   ToolOutputSchema,
@@ -210,7 +211,9 @@ function isSettled(status: ToolCallStatus) {
 
 function mergeTool(tool: ToolState, update: ToolCallUpdate, now: number): ToolState {
   const meta = ClaudeCodeMetaSchema.parse(update._meta);
-  const status = update.status ?? tool.status;
+  const terminal = TerminalMetaSchema.parse(update._meta);
+  const printed = terminal.terminal_output_delta?.data;
+  const status = terminal.terminal_exit?.exit_code ? "failed" : (update.status ?? tool.status);
   const rawInput = update.rawInput ?? tool.rawInput;
   return {
     ...tool,
@@ -222,7 +225,12 @@ function mergeTool(tool: ToolState, update: ToolCallUpdate, now: number): ToolSt
     locations: update.locations ?? tool.locations,
     rawInput,
     input: ToolInputSchema.parse(rawInput),
-    output: update.rawOutput == null ? tool.output : ToolOutputSchema.parse(update.rawOutput),
+    output:
+      update.rawOutput == null
+        ? printed === undefined
+          ? tool.output
+          : (tool.output ?? "") + printed
+        : ToolOutputSchema.parse(update.rawOutput),
     response: meta.toolResponse ?? tool.response,
     endedAt: tool.endedAt ?? (isSettled(status) ? now : null),
   };

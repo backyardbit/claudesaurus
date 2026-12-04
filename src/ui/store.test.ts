@@ -281,3 +281,32 @@ test("keeps the subagent list main sends, and a new session starts with none", (
   expect(state.subagents).toEqual([subagent]);
   expect(play([session(false)], state).subagents).toEqual([]);
 });
+
+test("a command's output and exit code can arrive as terminal metadata", () => {
+  const { items } = play([
+    update({
+      sessionUpdate: "tool_call",
+      toolCallId: "run",
+      title: "make",
+      kind: "execute",
+      rawInput: { CommandLine: "make" },
+    }),
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "run",
+      _meta: { terminal_output_delta: { data: "one\n" } },
+    }),
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "run",
+      status: "completed",
+      _meta: { terminal_output_delta: { data: "two\n" }, terminal_exit: { exit_code: 2 } },
+    }),
+  ]);
+  const [item] = items;
+  expect(item?.kind === "tool" && item.tool).toMatchObject({
+    output: "one\ntwo\n",
+    status: "failed",
+    input: { command: "make" },
+  });
+});
