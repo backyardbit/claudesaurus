@@ -68,7 +68,9 @@ export function createReplayAgent(file: string, emit: (message: MainMessage) => 
       stopStreaming();
     },
     resolvePermission() {},
-    async setConfig() {},
+    async setConfig() {
+      return null;
+    },
     async newSession() {},
     async listSessions() {
       emit({ type: "sessions", sessions: [] });

@@ -28,7 +28,8 @@ import type {
   PromptImage,
 } from "../shared/protocol";
 import { agentFeatures, pickStartupConfig } from "./capabilities";
-import { modeWithin } from "./modes";
+import { autoMode, modeWithin } from "./modes";
+import type { Settings } from "./settings";
 
 export type LaunchCommand = { command: string; args: string[]; env: Map<string, string> };
 
@@ -38,6 +39,7 @@ export type AgentOptions = {
   agent: AgentIdentity;
   prepare(report: (detail: string) => void): Promise<{ name: string; launch: LaunchCommand }>;
   startupConfig: ReadonlyMap<string, string>;
+  defaultMode: Settings["mode"];
   resume: ResumeTarget | null;
   systemPromptAppend: string;
   mcpServers: McpServer[];
@@ -216,10 +218,16 @@ export function createAgent(options: AgentOptions) {
   }
 
   async function applyStartupConfig(configOptions: SessionConfigOption[]) {
-    const { applied, skipped } = pickStartupConfig(options.startupConfig, configOptions);
-    for (const { configId, value } of applied) await setConfig(configId, value);
-    const capped =
-      options.modeCeiling === null ? null : modeWithin(configOptions, options.modeCeiling);
+    let current = configOptions;
+    const { applied, skipped } = pickStartupConfig(options.startupConfig, current);
+    for (const { configId, value } of applied) {
+      current = (await setConfig(configId, value)) ?? current;
+    }
+    if (!options.startupConfig.has("mode") && options.defaultMode === "auto") {
+      const picked = autoMode(current, options.modeCeiling);
+      if (picked) current = (await setConfig(picked.configId, picked.value)) ?? current;
+    }
+    const capped = options.modeCeiling === null ? null : modeWithin(current, options.modeCeiling);
     if (capped) await setConfig(capped.configId, capped.value);
     if (skipped.length === 0) return;
     const flags = skipped.map((name) => `--${name}`).join(", ");
@@ -472,7 +480,7 @@ export function createAgent(options: AgentOptions) {
   }
 
   async function setConfig(configId: string, value: string | boolean) {
-    if (!connection || !sessionId) return;
+    if (!connection || !sessionId) return null;
     try {
       const response = await connection.agent.request(
         methods.agent.session.setConfigOption,
@@ -481,12 +489,14 @@ export function createAgent(options: AgentOptions) {
           : { sessionId, configId, value },
       );
       emit({ type: "configOptions", configOptions: response.configOptions });
+      return response.configOptions;
     } catch (error) {
       emit({
         type: "error",
         fatal: false,
         message: `Could not change ${configId}: ${ErrorMessageSchema.parse(error)}`,
       });
+      return null;
     }
   }
 
