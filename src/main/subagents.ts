@@ -38,7 +38,6 @@ export const StoredSubagentSchema = z.object({
   resultFile: z.string(),
   seenWork: z.boolean(),
   worktree: WorktreeSchema.nullable().default(null),
-  kind: z.enum(["agent", "command"]).default("agent"),
   question: z.string().nullable().default(null),
   pane: z.string().nullable().default(null),
   cwd: z.string().nullable().default(null),
@@ -86,18 +85,6 @@ export function applyPaneStatus(
   }
 }
 
-export function applyExit(
-  subagent: Subagent,
-  code: number,
-  lastLine: string | null,
-  now: number,
-): Subagent {
-  if (!isLive(subagent)) return subagent;
-  if (code === 0)
-    return { ...ended(subagent, "done", now), activity: lastLine ?? subagent.activity };
-  return { ...ended(subagent, "failed", now), activity: `exit code ${code}` };
-}
-
 export function applyPaneClosed(subagent: Subagent, now: number): Subagent {
   return isLive(subagent) ? ended(subagent, "closed", now) : subagent;
 }
@@ -113,7 +100,6 @@ export function info(subagent: Subagent): SubagentInfo {
     startedAt: subagent.startedAt,
     endedAt: subagent.endedAt,
     branch: subagent.worktree?.branch ?? null,
-    kind: subagent.kind,
   };
 }
 
@@ -126,12 +112,6 @@ const StatusRecordSchema = z.object({ state: z.string(), msg: z.string().optiona
 
 const ProgramStatusSchema = z.object({ records: z.array(StatusRecordSchema) });
 
-const ProcessSchema = z.object({
-  last_exit: z.object({ exit_code: z.number() }).nullable().optional(),
-});
-
-const OUTPUT_LINES = 40;
-
 const RexEventSchema = z.object({
   payload: z.object({
     event: z.discriminatedUnion("type", [
@@ -140,9 +120,7 @@ const RexEventSchema = z.object({
         payload: z.object({
           block_id: z.string(),
           name: z.string(),
-          payload: z
-            .object({ record: StatusRecordSchema.optional(), exit_code: z.number().optional() })
-            .catch({}),
+          payload: z.object({ record: StatusRecordSchema.optional() }).catch({}),
         }),
       }),
       z.object({ type: z.literal("block_closed"), payload: z.object({ block_id: z.string() }) }),
@@ -221,14 +199,10 @@ function worktreeNote(subagent: Subagent) {
 export type Update = { subagent: Subagent; reply: string };
 
 function updatePart({ subagent, reply }: Update) {
-  const noun = subagent.kind === "command" ? "Command" : "Subagent";
   if (subagent.question !== null) {
-    return `${noun} "${subagent.title}" (${subagent.agentName}, ${subagent.id}) asks:\n\n${subagent.question}\n\nAnswer it with message_subagent and its id when the answer follows from the task, this conversation or what you know; otherwise ask the user and pass their answer on.`;
+    return `Subagent "${subagent.title}" (${subagent.agentName}, ${subagent.id}) asks:\n\n${subagent.question}\n\nAnswer it with message_subagent and its id when the answer follows from the task, this conversation or what you know; otherwise ask the user and pass their answer on.`;
   }
-  const head = `${noun} "${subagent.title}" (${subagent.agentName}, ${subagent.id}) ${outcome(subagent)}.`;
-  if (subagent.kind === "command") {
-    return reply ? `${head} The end of its output:\n\n${reply}` : `${head} It printed nothing.`;
-  }
+  const head = `Subagent "${subagent.title}" (${subagent.agentName}, ${subagent.id}) ${outcome(subagent)}.`;
   if (subagent.status === "blocked") {
     const question = subagent.activity ? ` It asks: ${subagent.activity}.` : "";
     return `${head}${question} Only the user can answer it, in the subagent's pane, so tell them that "${subagent.title}" needs them; the chat shows them where, so do not give its id.`;
@@ -276,6 +250,17 @@ async function createWorktree(cwd: string, title: string) {
 
 const StoredListSchema = z.array(StoredSubagentSchema);
 
+const WatchedCommandSchema = z.object({ kind: z.literal("command") });
+
+const WINDOW_TITLE_LENGTH = 40;
+
+export function windowName(chatTitle: string | null, cwd: string) {
+  const title = chatTitle?.replace(/\s+/g, " ").trim() || path.basename(cwd);
+  const short =
+    title.length > WINDOW_TITLE_LENGTH ? `${title.slice(0, WINDOW_TITLE_LENGTH - 1)}…` : title;
+  return `Subagents · ${short}`;
+}
+
 function storeFolder() {
   const state = process.env.XDG_STATE_HOME ?? path.join(os.homedir(), ".local", "state");
   return path.join(state, "claudesaurus", "subagents");
@@ -287,7 +272,12 @@ function storeFile(sessionId: string) {
 
 export function loadSubagents(sessionId: string): Subagent[] {
   try {
-    return StoredListSchema.parse(JSON.parse(fs.readFileSync(storeFile(sessionId), "utf8")));
+    const stored = z
+      .array(z.unknown())
+      .parse(JSON.parse(fs.readFileSync(storeFile(sessionId), "utf8")));
+    return StoredListSchema.parse(
+      stored.filter((entry) => !WatchedCommandSchema.safeParse(entry).success),
+    );
   } catch {
     return [];
   }
@@ -306,12 +296,14 @@ export function createSubagents(options: {
   defaultAgent(): string;
   currentModel(): string | null;
   modeCeiling(): number | null;
+  chatTitle(): string | null;
   onChange(subagents: Subagent[]): void;
   onFinished(message: string): void;
 }) {
   const rexSession = process.env.REX_SESSION ?? rexBlock;
   let subagents: Subagent[] = [];
   let watcher: ReturnType<typeof spawn> | null = null;
+  let windowId: string | null = null;
   let disposed = false;
   const gone = new Set<string>();
   let noticed: string[] = [];
@@ -354,9 +346,7 @@ export function createSubagents(options: {
   }
 
   function withReply(before: Subagent, after: Subagent) {
-    if (after.kind === "command" || after.status !== "done" || before.status === "done") {
-      return after;
-    }
+    if (after.status !== "done" || before.status === "done") return after;
     const [line] = lastReply(after.resultFile).split("\n");
     return line ? { ...after, activity: line.slice(0, SUMMARY_LENGTH) } : after;
   }
@@ -384,11 +374,6 @@ export function createSubagents(options: {
       update(id, (current) => applyPaneClosed(current, now));
       return;
     }
-    if (subagent.kind === "command") {
-      const code = event.payload.payload.exit_code;
-      if (event.payload.name === "child_exited" && code !== undefined) void finishCommand(id, code);
-      return;
-    }
     const { record } = event.payload.payload;
     if (event.payload.name !== "program_status_changed" || !record) return;
     if (stopping.has(id)) {
@@ -412,43 +397,7 @@ export function createSubagents(options: {
     });
   }
 
-  async function finishCommand(id: string, code: number, tellAgent = true) {
-    const subagent = subagents.find((candidate) => candidate.id === id);
-    if (!subagent) return;
-    if (isLive(subagent)) await recordOutput(subagent, code, tellAgent);
-    await run("rex", ["block", "close", id]).catch(() => {});
-  }
-
-  async function recordOutput(subagent: Subagent, code: number, tellAgent: boolean) {
-    const { id } = subagent;
-    let output = "";
-    try {
-      output = (await run("rex", ["capture", "-b", id, "--trim", "--unwrap"])).stdout;
-    } catch {}
-    const lines = output.trimEnd().split("\n").slice(-OUTPUT_LINES);
-    try {
-      fs.writeFileSync(subagent.resultFile, lines.join("\n"));
-    } catch {}
-    const lastLine =
-      lines
-        .findLast((line) => line.trim())
-        ?.trim()
-        .slice(0, SUMMARY_LENGTH) ?? null;
-    update(id, (current) => applyExit(current, code, lastLine, Date.now()), tellAgent);
-  }
-
-  async function checkCommand(subagent: Subagent, tellAgent: boolean) {
-    try {
-      const { stdout } = await run("rex", ["block", "call", "-b", subagent.id, "process"]);
-      const exit = ProcessSchema.parse(JSON.parse(stdout)).last_exit;
-      if (exit) await finishCommand(subagent.id, exit.exit_code, tellAgent);
-    } catch {
-      update(subagent.id, (current) => applyPaneClosed(current, Date.now()), tellAgent);
-    }
-  }
-
   async function check(subagent: Subagent) {
-    if (subagent.kind === "command") return checkCommand(subagent, false);
     const now = Date.now();
     try {
       const { stdout } = await run("rex", [
@@ -490,7 +439,7 @@ export function createSubagents(options: {
     return open;
   }
 
-  async function openPane(title: string, cwd: string, args: string[], flags: string[] = []) {
+  async function openPane(title: string, cwd: string, args: string[]) {
     if (!rexBlock || !rexSession) throw new Error("Subagents need Claudesaurus running in Rex.");
     const open = await openPanes();
     const beside = open.at(-1);
@@ -504,7 +453,6 @@ export function createSubagents(options: {
       ...placement,
       "--focus=false",
       "--json",
-      ...flags,
       "--label",
       title,
       "--cwd",
@@ -516,9 +464,16 @@ export function createSubagents(options: {
     const block = result.block_ids[0];
     if (!block) throw new Error("Rex opened no pane for the subagent.");
     if (result.window_id) {
-      await run("rex", ["window", "rename", result.window_id, "Subagents"]).catch(() => {});
+      windowId = result.window_id;
+      await nameWindow();
     }
     return block;
+  }
+
+  async function nameWindow() {
+    if (!windowId) return;
+    const name = windowName(options.chatTitle(), options.cwd);
+    await run("rex", ["window", "rename", windowId, name]).catch(() => {});
   }
 
   function subagentCommand(agentId: string, resultFile: string) {
@@ -531,7 +486,7 @@ export function createSubagents(options: {
 
   async function reopen(subagent: Subagent, prompt: string | null) {
     const session = savedSession(subagent);
-    if (subagent.kind === "command" || !session) {
+    if (!session) {
       throw new Error(`"${subagent.title}" is no longer running and cannot be reopened.`);
     }
     if (reopening.has(subagent.id)) throw new Error(`"${subagent.title}" is already reopening.`);
@@ -584,7 +539,6 @@ export function createSubagents(options: {
         resultFile,
         seenWork: false,
         worktree: isolated?.worktree ?? null,
-        kind: "agent",
         question: null,
         pane: id,
         cwd,
@@ -594,38 +548,6 @@ export function createSubagents(options: {
       ? ` It works in the git worktree ${isolated.worktree.path} on branch ${isolated.worktree.branch}, made from HEAD, so uncommitted changes are not there.`
       : "";
     return `Started subagent ${id}: ${name} is working on "${request.title}" in its own Rex pane.${where} When it finishes, the chat sends you its reply in a ${UPDATE_TAG} message. Do not wait for it, sleep or poll list_subagents: carry on with other work, and end your turn when none is left.`;
-  }
-
-  async function watchCommand(request: { title: string; command: string }) {
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "claudesaurus-watch-"));
-    watch();
-    const id = await openPane(
-      request.title,
-      options.cwd,
-      ["/bin/sh", "-c", request.command],
-      ["--keep-open"],
-    );
-    thisTurn.add(id);
-    const record: Subagent = {
-      id,
-      agentId: "shell",
-      agentName: "Shell",
-      title: request.title,
-      status: "working",
-      activity: request.command,
-      startedAt: Date.now(),
-      endedAt: null,
-      resultFile: path.join(folder, "output.txt"),
-      seenWork: true,
-      worktree: null,
-      kind: "command",
-      question: null,
-      pane: id,
-      cwd: options.cwd,
-    };
-    change([...subagents, record]);
-    void checkCommand(record, true);
-    return `Started watching ${id}: "${request.title}" runs in its own Rex pane, and the user sees it in the chat. When it exits, the chat sends you its exit code and the end of its output in a ${UPDATE_TAG} message. Do not wait for it, sleep or poll: carry on with other work, and end your turn when none is left.`;
   }
 
   function receiveQuestion(from: string, question: string) {
@@ -649,7 +571,6 @@ export function createSubagents(options: {
   async function message(id: string, text: string) {
     const subagent = subagents.find((candidate) => candidate.id === id);
     if (!subagent) throw new Error(`This chat started no subagent ${id}.`);
-    if (subagent.kind === "command") throw new Error(`"${subagent.title}" is a watched command.`);
     const socket = socketOf(paneOf(subagent));
     if (subagent.status === "closed") {
       throw new Error(`"${subagent.title}" is no longer running, so it cannot get messages.`);
@@ -691,9 +612,8 @@ export function createSubagents(options: {
       if (!subagent || !isLive(subagent)) continue;
       stopped.push(subagent);
       update(id, (current) => ended(current, "cancelled", now), false);
-      const key = subagent.kind === "command" ? "ctrl+c" : "escape";
-      if (subagent.kind === "agent") stopping.add(id);
-      void run("rex", ["send-key", "-b", paneOf(subagent), key]).catch(() => {});
+      stopping.add(id);
+      void run("rex", ["send-key", "-b", paneOf(subagent), "escape"]).catch(() => {});
     }
     return stopped;
   }
@@ -704,14 +624,11 @@ export function createSubagents(options: {
     if (cancel([id]).length === 0) {
       return `Subagent "${subagent.title}" is ${subagent.status}, so there was nothing to stop.`;
     }
-    const later =
-      subagent.kind === "agent" ? " message_subagent starts it again where it left off." : "";
-    return `Stopped "${subagent.title}". Its pane closes by itself.${later}`;
+    return `Stopped "${subagent.title}". Its pane closes by itself. message_subagent starts it again where it left off.`;
   }
 
   return {
     spawn: spawnSubagent,
-    watchCommand,
     receiveQuestion,
     message,
     cancel: cancelOne,
@@ -722,11 +639,15 @@ export function createSubagents(options: {
       cancel([...thisTurn]);
     },
     describe,
+    retitle() {
+      void nameWindow();
+    },
     focus(id: string) {
       const subagent = subagents.find((candidate) => candidate.id === id);
       if (subagent) void show(subagent).catch(() => {});
     },
     restore(stored: Subagent[]) {
+      windowId = null;
       noticed = [];
       thisTurn = new Set();
       change(stored);

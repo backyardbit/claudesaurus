@@ -68,7 +68,6 @@ export type SubagentInfo = {
   startedAt: number;
   endedAt: number | null;
   branch: string | null;
-  kind: "agent" | "command";
 };
 
 export type UiMessage =

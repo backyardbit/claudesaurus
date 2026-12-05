@@ -115,8 +115,6 @@ const chatSocket = createChatSocket((message) => {
       return subagents.describe();
     case "cancelSubagent":
       return subagents.cancel(message.id);
-    case "watchCommand":
-      return subagents.watchCommand(message);
     case "askParent":
       return askParent(message.question);
     case "subagentQuestion":
@@ -161,6 +159,7 @@ const subagents = createSubagents({
   defaultAgent: () => currentAgentId,
   currentModel: () => currentModel,
   modeCeiling: () => (currentMode === null ? null : modeRank(currentMode)),
+  chatTitle: () => (sessionId ? (sessionStore.get(sessionId)?.title ?? null) : null),
   onChange(list) {
     subagentList = list;
     if (sessionId) saveSubagents(sessionId, list);
@@ -337,6 +336,7 @@ function rememberSession(text: string | null) {
   sessionStore.update(sessionId, { agent: currentAgentId });
   if (text && !sessionStore.get(sessionId)?.title) {
     sessionStore.update(sessionId, { title: promptTitle(text) });
+    subagents.retitle();
   }
 }
 
@@ -400,6 +400,7 @@ function emit(original: MainMessage) {
     if (message.update.sessionUpdate === "session_info_update" && message.update.title) {
       root.setTitle(`Claudesaurus · ${message.update.title}`);
       if (sessionId) sessionStore.update(sessionId, { title: message.update.title });
+      subagents.retitle();
     }
     if (message.update.sessionUpdate === "usage_update" && sessionId) {
       sessionStore.update(sessionId, { used: message.update.used, size: message.update.size });

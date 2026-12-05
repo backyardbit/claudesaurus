@@ -49,6 +49,8 @@ export type ToolState = {
   startedAt: number;
   endedAt: number | null;
   timed: boolean;
+  terminal: { endedAt: number | null } | null;
+  background: boolean;
   children: Item[];
 };
 
@@ -209,12 +211,59 @@ function isSettled(status: ToolCallStatus) {
   return status === "completed" || status === "failed";
 }
 
+export function runsInBackground(tool: ToolState) {
+  return tool.background && tool.terminal?.endedAt === null;
+}
+
+export function backgroundCommands(items: Item[], root: string | null = null) {
+  const found: { tool: ToolState; root: string }[] = [];
+  for (const item of items) {
+    if (item.kind !== "tool") continue;
+    const top = root ?? item.tool.toolCallId;
+    if (runsInBackground(item.tool)) found.push({ tool: item.tool, root: top });
+    found.push(...backgroundCommands(item.tool.children, top));
+  }
+  return found;
+}
+
+function endTerminals(items: Item[], now: number): Item[] {
+  return items.map((item) => {
+    if (item.kind !== "tool") return item;
+    const { tool } = item;
+    const terminal = tool.terminal?.endedAt === null ? { endedAt: now } : tool.terminal;
+    return { ...item, tool: { ...tool, terminal, children: endTerminals(tool.children, now) } };
+  });
+}
+
+function mergeTerminal(
+  terminal: ToolState["terminal"],
+  meta: ReturnType<typeof TerminalMetaSchema.parse>,
+  now: number,
+) {
+  if (meta.terminal_exit) return { endedAt: terminal?.endedAt ?? now };
+  if (terminal || (!meta.terminal_info && !meta.terminal_output && !meta.terminal_output_delta)) {
+    return terminal;
+  }
+  return { endedAt: null };
+}
+
+function mergeOutput(
+  tool: ToolState,
+  update: ToolCallUpdate,
+  meta: ReturnType<typeof TerminalMetaSchema.parse>,
+) {
+  if (update.rawOutput != null) return ToolOutputSchema.parse(update.rawOutput);
+  if (meta.terminal_output) return meta.terminal_output.data;
+  const printed = meta.terminal_output_delta?.data;
+  return printed === undefined ? tool.output : (tool.output ?? "") + printed;
+}
+
 function mergeTool(tool: ToolState, update: ToolCallUpdate, now: number): ToolState {
   const meta = ClaudeCodeMetaSchema.parse(update._meta);
-  const terminal = TerminalMetaSchema.parse(update._meta);
-  const printed = terminal.terminal_output_delta?.data;
-  const status = terminal.terminal_exit?.exit_code ? "failed" : (update.status ?? tool.status);
+  const terminalMeta = TerminalMetaSchema.parse(update._meta);
+  const status = terminalMeta.terminal_exit?.exit_code ? "failed" : (update.status ?? tool.status);
   const rawInput = update.rawInput ?? tool.rawInput;
+  const terminal = mergeTerminal(tool.terminal, terminalMeta, now);
   return {
     ...tool,
     title: update.title ?? tool.title,
@@ -225,14 +274,11 @@ function mergeTool(tool: ToolState, update: ToolCallUpdate, now: number): ToolSt
     locations: update.locations ?? tool.locations,
     rawInput,
     input: ToolInputSchema.parse(rawInput),
-    output:
-      update.rawOutput == null
-        ? printed === undefined
-          ? tool.output
-          : (tool.output ?? "") + printed
-        : ToolOutputSchema.parse(update.rawOutput),
+    output: mergeOutput(tool, update, terminalMeta),
     response: meta.toolResponse ?? tool.response,
     endedAt: tool.endedAt ?? (isSettled(status) ? now : null),
+    terminal,
+    background: tool.background || (status === "completed" && terminal?.endedAt === null),
   };
 }
 
@@ -252,6 +298,8 @@ function newTool(update: ToolCallUpdate, { now, timed }: Moment): ToolState {
     startedAt: now,
     endedAt: null,
     timed,
+    terminal: null,
+    background: false,
     children: [],
   };
   return mergeTool(blank, update, now);
@@ -488,6 +536,7 @@ export function reduce(state: State, message: MainMessage, now: number): State {
           running: false,
           turnStartedAt: null,
           switching: false,
+          items: endTerminals(state.items, now),
         };
       }
       return {

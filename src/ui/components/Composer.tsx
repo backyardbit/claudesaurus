@@ -550,7 +550,7 @@ export function Composer() {
               input.current?.focus();
             }}
           >
-            <AgentMark agentId={agent.id} name={agent.name} kind="agent" />
+            <AgentMark agentId={agent.id} name={agent.name} />
           </button>
         )}
         {modelOptions(configOptions).map((option) => (

@@ -101,11 +101,13 @@ along the composer in a party hat and roars while confetti cannons fire from the
 corners. A chat cannot tell from outside when the work in a thread is done; the agent can. The
 tool needs no permission, and a reopened session does not play the party again.
 
-Its other tools run subagents and watch commands (`src/main/subagents.ts`), much as T3 Code's orchestrator does.
+Its other tools run subagents (`src/main/subagents.ts`), much as T3 Code's orchestrator does.
 
 - `spawn_subagent` starts another Claudesaurus with any agent (`--agent codex`, `grok`, …) in a
   Rex pane, with the task as its first prompt. A session's subagents share one Rex tab named
-  Subagents. Left without an agent, a subagent runs the parent's agent and model.
+  after the chat that started them, "Subagents · " and its title (or its folder until it has
+  one), renamed when the title changes. Left without an agent, a subagent runs the parent's agent
+  and model.
 - The agent picks `isolation` for each: `shared` works in the chat's folder, and `worktree` runs
   the subagent in a new git worktree and `claudesaurus/…` branch made from HEAD, under
   `~/.local/state/claudesaurus/worktrees/`, so it can edit code beside the parent or other
@@ -122,18 +124,11 @@ Its other tools run subagents and watch commands (`src/main/subagents.ts`), much
   that cannot be steered). The chat draws it as a "Reply from" or "Needs you" row.
 - A subagent closes its own pane four seconds after it finishes (`src/main/autoClose.ts`), and the
   Subagents tab goes with the last one. It stays while the user is looking at it, once they have
-  written in it, after a failed turn, and while it waits for an answer, its own subagents or a
-  watched command. Its conversation is kept: clicking its card, or `message_subagent`, reopens it
+  written in it, after a failed turn, and while it waits for an answer or its own subagents. Its
+  conversation is kept: clicking its card, or `message_subagent`, reopens it
   in a new pane where it left off.
 - `cancel_subagent` stops a subagent's turn by pressing Esc in its pane, which then closes. Esc in
   the parent does the same for every subagent started in the turn it stops.
-- `watch_command` runs something the agent would otherwise wait on, such as
-  `gh pr checks 39 --watch`, a deploy or a long test run, in a pane of the same tab, which closes
-  when it exits. It shows as a card and on the rail like a subagent, and when it exits the agent
-  gets its exit code and the last 40 lines of its output in a `<subagent-update>`, so the chat
-  shows what the agent is waiting on and the agent acts when it is done. The prompt tells the
-  agent to use it instead of sleeping, polling or background shells, and whenever it says it will
-  do something once a thing finishes.
 - `message_subagent` sends a subagent an answer, a correction or follow-up work: it is steered into
   the subagent's turn, or starts a new one if it finished. A subagent gets `ask_parent`, which sends
   the agent that started it a question and returns at once; the question wakes that agent in a
@@ -157,6 +152,15 @@ its status; a rail on the right edge holds one mark for each subagent still work
 a permission prompt, and drops it once it finishes. Clicking either runs `rex focus` on the
 subagent's pane. The list is kept per session in `~/.local/state/claudesaurus/subagents/`, so a
 resumed session gets its subagents back.
+
+The agent's own background commands show in the chat too, from what it reports over ACP. The chat
+declares the `terminal_output` extension, so the Claude adapter keeps a command's terminal open
+when it goes to the background (Bash with `run_in_background`) and closes it when the command
+exits. Such a command's card stays out of the folded runs of tool calls, its row says "In the
+background" until it exits and "Ran in the background" after, and the rail holds a terminal mark
+for it while it runs; clicking the mark scrolls to the card. Claude Code wakes the agent itself
+when the command exits. The note tells the agent to wait for CI, a deploy or a long run this way
+when its shell can, and never to sleep or poll.
 
 A Markdown image of a video file, `![demo](/abs/path/demo.mp4)`, is shown as a player, so Claude
 can show you a recording it made. It plays MP4 and MOV (H.264, HEVC, AV1) and WebM (VP8, VP9,

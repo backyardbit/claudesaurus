@@ -342,6 +342,7 @@ export function createAgent(options: AgentOptions) {
           fs: { readTextFile: false, writeTextFile: false },
           terminal: false,
           auth: { terminal: true },
+          _meta: { terminal_output: true },
         },
       });
       agentVersion = initialized.agentInfo?.version ?? "";
