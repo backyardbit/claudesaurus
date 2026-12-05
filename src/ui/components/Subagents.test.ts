@@ -16,7 +16,6 @@ function subagent(id: string, title: string, status: Subagent["status"]): Subage
     resultFile: "/nowhere",
     seenWork: true,
     worktree: null,
-    kind: "agent",
     question: null,
     pane: null,
     cwd: null,
@@ -33,34 +32,24 @@ test("the chat reads back the update it sends the agent", () => {
       subagent: { ...subagent("block:f-6", "Neon worker", "asking"), question: "Tabs or spaces?" },
       reply: "",
     },
-    {
-      subagent: {
-        ...subagent("block:e-5", "CI for #39", "done"),
-        kind: "command",
-        agentName: "Shell",
-      },
-      reply: "All checks were successful",
-    },
   ]);
   expect(isSubagentUpdate(text)).toBe(true);
   expect(text).toContain("All green.");
-  const row = (kind: "agent" | "command", title: string, agentName: string, id: string) => ({
-    kind,
+  const row = (title: string, agentName: string, id: string) => ({
     title,
     agentName,
     id,
   });
   expect(updateRows(text)).toEqual([
-    { ...row("agent", 'Fix "the" tests', "Codex", "block:a-1"), status: "done", question: null },
-    { ...row("agent", "Audit", "Codex", "block:b-2"), status: "failed", question: null },
-    { ...row("agent", "Docs", "Codex", "block:c-3"), status: "closed", question: null },
-    { ...row("agent", "Tests", "Codex", "block:d-4"), status: "blocked", question: null },
+    { ...row('Fix "the" tests', "Codex", "block:a-1"), status: "done", question: null },
+    { ...row("Audit", "Codex", "block:b-2"), status: "failed", question: null },
+    { ...row("Docs", "Codex", "block:c-3"), status: "closed", question: null },
+    { ...row("Tests", "Codex", "block:d-4"), status: "blocked", question: null },
     {
-      ...row("agent", "Neon worker", "Codex", "block:f-6"),
+      ...row("Neon worker", "Codex", "block:f-6"),
       status: "asking",
       question: "Tabs or spaces?",
     },
-    { ...row("command", "CI for #39", "Shell", "block:e-5"), status: "done", question: null },
   ]);
 });
 
@@ -81,6 +70,8 @@ test("knows the spawn call by every agent's name for it", () => {
       startedAt: 0,
       endedAt: null,
       timed: false,
+      terminal: null,
+      background: false,
       children: [],
     };
     return isSpawnCall(tool);

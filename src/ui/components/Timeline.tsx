@@ -75,7 +75,7 @@ const ItemView = memo(function ItemView({ item, permissions, streaming }: ItemVi
       );
     case "tool":
       return (
-        <div>
+        <div data-tool={item.tool.toolCallId}>
           {isSpawnCall(item.tool) && <SubagentCard tool={item.tool} />}
           {isMessageCall(item.tool) && <MessageCall tool={item.tool} />}
           {!isSpawnCall(item.tool) && !isMessageCall(item.tool) && (
@@ -186,7 +186,7 @@ export function zenItems(items: Item[]) {
       item.kind === "user" ||
       item.kind === "assistant" ||
       item.kind === "error" ||
-      (item.kind === "tool" && isSpawnCall(item.tool)),
+      (item.kind === "tool" && (isSpawnCall(item.tool) || item.tool.background)),
   );
 }
 

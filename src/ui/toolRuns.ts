@@ -8,7 +8,9 @@ function folds(item: Item) {
   if (item.kind === "thought") return true;
   if (item.kind !== "tool") return false;
   const { tool } = item;
-  return !isSpawnCall(tool) && !isMessageCall(tool) && writtenPage(tool) === null;
+  return (
+    !isSpawnCall(tool) && !isMessageCall(tool) && !tool.background && writtenPage(tool) === null
+  );
 }
 
 export function foldRuns(items: Item[]) {

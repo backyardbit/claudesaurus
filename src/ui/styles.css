@@ -411,6 +411,10 @@ kbd {
   color: var(--accent);
 }
 
+.background-state {
+  color: var(--accent);
+}
+
 .tool.failed .tool-icon {
   color: var(--red);
 }

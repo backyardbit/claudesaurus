@@ -1,7 +1,7 @@
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { expect, test } from "vitest";
 import type { MainMessage } from "../shared/protocol";
-import { initialState, reduce, type State } from "./store";
+import { backgroundCommands, initialState, reduce, type State } from "./store";
 
 function play(messages: MainMessage[], from: State = initialState) {
   return messages.reduce((state, message, index) => reduce(state, message, 1000 + index), from);
@@ -275,7 +275,6 @@ test("keeps the subagent list main sends, and a new session starts with none", (
     startedAt: 1,
     endedAt: null,
     branch: null,
-    kind: "agent" as const,
   };
   const state = play([session(false), { type: "subagents", subagents: [subagent] }]);
   expect(state.subagents).toEqual([subagent]);
@@ -309,4 +308,94 @@ test("a command's output and exit code can arrive as terminal metadata", () => {
     status: "failed",
     input: { command: "make" },
   });
+});
+
+type BashInput = { command: string; run_in_background?: boolean };
+
+function bash(id: string, rawInput: BashInput) {
+  return [
+    update({
+      sessionUpdate: "tool_call",
+      toolCallId: id,
+      title: "Terminal",
+      kind: "execute",
+      status: "pending",
+      content: [{ type: "terminal", terminalId: id }],
+      _meta: { claudeCode: { toolName: "Bash" }, terminal_info: { terminal_id: id } },
+    }),
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: id,
+      rawInput,
+      _meta: { claudeCode: { toolName: "Bash" } },
+    }),
+  ];
+}
+
+test("a command that went to the background runs until its terminal exits", () => {
+  const started = play([
+    ...bash("ci", { command: "gh pr checks 39 --watch", run_in_background: true }),
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "ci",
+      _meta: { claudeCode: { toolName: "Bash", toolResponse: { stdout: "", stderr: "" } } },
+    }),
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "ci",
+      _meta: { terminal_output: { terminal_id: "ci", data: "Command running in background" } },
+    }),
+    update({ sessionUpdate: "tool_call_update", toolCallId: "ci", status: "completed" }),
+  ]);
+  expect(backgroundCommands(started.items).map(({ tool }) => tool.toolCallId)).toEqual(["ci"]);
+  const ended = play(
+    [
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "ci",
+        _meta: { terminal_exit: { terminal_id: "ci", exit_code: null, signal: null } },
+      }),
+    ],
+    started,
+  );
+  expect(backgroundCommands(ended.items)).toEqual([]);
+  const [item] = ended.items;
+  expect(item?.kind === "tool" && item.tool).toMatchObject({
+    background: true,
+    status: "completed",
+  });
+});
+
+test("a foreground command is not in the background, and a failed one keeps its output", () => {
+  const { items } = play([
+    ...bash("ls", { command: "ls /nowhere" }),
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "ls",
+      _meta: { terminal_output: { terminal_id: "ls", data: "Exit code 1\nls: /nowhere" } },
+    }),
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "ls",
+      status: "failed",
+      _meta: { terminal_exit: { terminal_id: "ls", exit_code: 1, signal: null } },
+    }),
+  ]);
+  expect(backgroundCommands(items)).toEqual([]);
+  const [item] = items;
+  expect(item?.kind === "tool" && item.tool).toMatchObject({
+    background: false,
+    status: "failed",
+    output: "Exit code 1\nls: /nowhere",
+  });
+});
+
+test("a background command stops counting as running when the agent stops", () => {
+  const started = play([
+    ...bash("dev", { command: "pnpm dev", run_in_background: true }),
+    update({ sessionUpdate: "tool_call_update", toolCallId: "dev", status: "completed" }),
+  ]);
+  expect(backgroundCommands(started.items)).toHaveLength(1);
+  const stopped = play([{ type: "error", fatal: true, message: "Claude exited" }], started);
+  expect(backgroundCommands(stopped.items)).toEqual([]);
 });

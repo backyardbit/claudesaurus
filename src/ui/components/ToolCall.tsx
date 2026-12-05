@@ -15,7 +15,7 @@ import {
 import { type ReactNode, useMemo, useState } from "react";
 import { basename, formatDuration } from "../format";
 import type { ToolInput, ToolResponse } from "../meta";
-import type { Item, ToolState } from "../store";
+import { type Item, runsInBackground, type ToolState } from "../store";
 import { CopyButton } from "./CodeBlock";
 import {
   type DiffRow,
@@ -158,6 +158,13 @@ function bashOutput(tool: ToolState) {
   return tool.status === "failed" ? { stdout: "", stderr: text } : { stdout: text, stderr: "" };
 }
 
+function backgroundMeta(tool: ToolState) {
+  const endedAt = tool.terminal?.endedAt ?? null;
+  if (endedAt === null) return <span className="background-state">In the background</span>;
+  const took = tool.timed ? ` · ${formatDuration(endedAt - tool.startedAt)}` : "";
+  return <span>Ran in the background{took}</span>;
+}
+
 function diffRows(response: ToolResponse | null, content: ToolState["content"]) {
   const hunks = patchHunks(response);
   if (hunks) return rowsFromHunks(hunks);
@@ -296,7 +303,8 @@ export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
         {stderr && <Output text={stderr} tone="error" />}
       </>
     );
-    if (!active && tool.endedAt !== null) {
+    if (tool.background) meta = backgroundMeta(tool);
+    else if (!active && tool.endedAt !== null) {
       meta = (
         <>
           {failed && <span className="removed">Failed</span>}
@@ -324,7 +332,7 @@ export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
         disabled={!expandable}
         onClick={() => setOpen(!expanded)}
       >
-        <span className={`tool-icon ${active ? "active" : ""}`}>
+        <span className={`tool-icon ${active || runsInBackground(tool) ? "active" : ""}`}>
           <Icon size={15} />
         </span>
         <span className="tool-label">{summary.label}</span>
