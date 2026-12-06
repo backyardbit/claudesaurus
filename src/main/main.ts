@@ -34,7 +34,7 @@ import {
   resumeCommand,
   takeResumeToken,
 } from "./resume";
-import { openPullRequestPane, rexBlock, takeDraftFile } from "./rexPanes";
+import { openInRexClient, openPullRequestPane, rexBlock, takeDraftFile } from "./rexPanes";
 import { createSessionStore } from "./sessionStore";
 import { loadSettings, saveSettings } from "./settings";
 import { createStatusReporter } from "./status";
@@ -494,6 +494,7 @@ function startAgent(
     firstPrompt: prompt,
     modeCeiling: flags["mode-ceiling"] ?? null,
     openTerminal: (command, label) => openRexPane(command, cwd, label),
+    openInBrowser: (url) => void openInBrowser(url),
     emit,
   });
   void started.start();
@@ -595,6 +596,19 @@ async function openLink(url: string) {
   }
   root.setClipboard(url);
   toast("Link copied");
+}
+
+async function openInBrowser(url: string) {
+  if (rexBlock) {
+    try {
+      await openInRexClient(url);
+      return;
+    } catch (error) {
+      debug?.note("openInRexClient", String(error));
+    }
+  }
+  root.setClipboard(url);
+  toast("Link copied: open it in your browser");
 }
 
 view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {

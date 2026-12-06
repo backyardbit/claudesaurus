@@ -141,6 +141,7 @@ export function Composer() {
   const canResume = session?.features.resume ?? false;
   const agentName = agent?.name ?? "the agent";
   const draft = useAppState((state) => state.draft);
+  const suggestion = useAppState((state) => (state.running ? null : state.suggestion));
 
   const [text, setText] = useState("");
   const [images, setImages] = useState<PromptImage[]>([]);
@@ -364,6 +365,11 @@ export function Composer() {
         return;
       }
     }
+    if (suggestion && text === "" && event.key === "Tab" && !event.shiftKey) {
+      event.preventDefault();
+      setText(suggestion);
+      return;
+    }
     if (entries.length > 0 || menuTitle !== null) {
       if ((event.key === "ArrowDown" || event.key === "ArrowUp") && entries.length > 0) {
         event.preventDefault();
@@ -510,7 +516,9 @@ export function Composer() {
                 ? `Starting ${agentName}…`
                 : phase === "auth"
                   ? `Sign in to ${agentName} above, or /agent to switch`
-                  : `Ask ${agentName} anything`
+                  : suggestion
+                    ? `${suggestion}   (Tab to use)`
+                    : `Ask ${agentName} anything`
             }
             onChange={(event) => {
               setText(event.target.value);

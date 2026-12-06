@@ -18,10 +18,12 @@ import {
   type SystemPrompt,
   type ToolCallUpdate,
 } from "@agentclientprotocol/sdk";
+import type { ClientCapabilities } from "@agentclientprotocol/sdk/unstable";
 import { z } from "zod";
 import type {
   AgentFeatures,
   AgentIdentity,
+  Ask,
   AuthChoice,
   AuthRequest,
   MainMessage,
@@ -30,7 +32,6 @@ import type {
   QuestionAnswer,
 } from "../shared/protocol";
 import {
-  type Ask,
   CURSOR_QUESTION_METHOD,
   CursorQuestionSchema,
   cursorAsk,
@@ -59,6 +60,7 @@ export type AgentOptions = {
   firstPrompt: string | null;
   modeCeiling: number | null;
   openTerminal(command: LaunchCommand, label: string): Promise<boolean> | null;
+  openInBrowser(url: string): void;
   emit(message: MainMessage): void;
 };
 
@@ -119,7 +121,11 @@ export function createAgent(options: AgentOptions) {
   let stderrTail = "";
   let disposed = false;
   const pendingPermissions = new Map<string, (response: RequestPermissionResponse) => void>();
-  const pendingQuestions = new Map<string, (answer: QuestionAnswer) => void>();
+  const pendingQuestions = new Map<
+    string,
+    { asked: Ask; resolve: (answer: QuestionAnswer) => void }
+  >();
+  const openedLinkRequests = new Map<string, string>();
   let turns = Promise.resolve();
   let firstPrompt = options.firstPrompt;
 
@@ -129,17 +135,20 @@ export function createAgent(options: AgentOptions) {
       emit({ type: "permissionClosed", requestId });
     }
     pendingPermissions.clear();
-    for (const [requestId, resolve] of pendingQuestions) {
+    for (const [requestId, { resolve }] of pendingQuestions) {
       resolve({ action: "cancel" });
       emit({ type: "questionClosed", requestId });
     }
     pendingQuestions.clear();
+    for (const requestId of openedLinkRequests.values())
+      emit({ type: "questionClosed", requestId });
+    openedLinkRequests.clear();
   }
 
   function askUser(asked: Ask, signal: AbortSignal) {
     const requestId = randomUUID();
     return new Promise<QuestionAnswer>((resolve) => {
-      pendingQuestions.set(requestId, resolve);
+      pendingQuestions.set(requestId, { asked, resolve });
       signal.addEventListener("abort", () => {
         if (!pendingQuestions.delete(requestId)) return;
         resolve({ action: "cancel" });
@@ -205,12 +214,22 @@ export function createAgent(options: AgentOptions) {
         });
       })
       .onRequest(methods.client.elicitation.create, ({ params, signal }) => {
-        if (!isFormRequest(params)) return { action: "cancel" };
-        const toolCallId = ("toolCallId" in params && params.toolCallId) || null;
-        return askUser(
-          { toolCallId, message: params.message, form: params.requestedSchema },
-          signal,
-        );
+        if (isFormRequest(params)) {
+          const { message, requestedSchema: form } = params;
+          return askUser({ kind: "form", toolCallId: toolCallOf(params), message, form }, signal);
+        }
+        if (isUrlRequest(params) && isWebUrl(params.url)) {
+          const { message, url, elicitationId } = params;
+          const toolCallId = toolCallOf(params);
+          return askUser({ kind: "link", toolCallId, message, url, elicitationId }, signal);
+        }
+        return { action: "cancel" };
+      })
+      .onNotification(methods.client.elicitation.complete, ({ params }) => {
+        const requestId = openedLinkRequests.get(params.elicitationId);
+        if (requestId === undefined) return;
+        openedLinkRequests.delete(params.elicitationId);
+        emit({ type: "questionClosed", requestId });
       })
       .onRequest(GROK_QUESTION_METHOD, GrokQuestionSchema, async ({ params, signal }) =>
         grokReply(params, await askUser(grokAsk(params), signal)),
@@ -384,12 +403,7 @@ export function createAgent(options: AgentOptions) {
       const initialized = await active.agent.request(methods.agent.initialize, {
         protocolVersion: 1,
         clientInfo: { name: "claudesaurus", title: "Claudesaurus", version: "0.1.0" },
-        clientCapabilities: {
-          fs: { readTextFile: false, writeTextFile: false },
-          terminal: false,
-          auth: { terminal: true },
-          elicitation: { form: {} },
-        },
+        clientCapabilities: CLIENT_CAPABILITIES,
       });
       agentVersion = initialized.agentInfo?.version ?? "";
       features = agentFeatures(initialized);
@@ -527,9 +541,23 @@ export function createAgent(options: AgentOptions) {
   }
 
   function answerQuestion(requestId: string, answer: QuestionAnswer) {
-    const resolve = pendingQuestions.get(requestId);
-    if (!resolve) return;
+    const pending = pendingQuestions.get(requestId);
+    if (!pending) {
+      for (const [elicitationId, opened] of openedLinkRequests) {
+        if (opened !== requestId) continue;
+        openedLinkRequests.delete(elicitationId);
+        emit({ type: "questionClosed", requestId });
+      }
+      return;
+    }
     pendingQuestions.delete(requestId);
+    const { asked, resolve } = pending;
+    if (asked.kind === "link" && answer.action === "accept") {
+      options.openInBrowser(asked.url);
+      openedLinkRequests.set(asked.elicitationId, requestId);
+      resolve(answer);
+      return;
+    }
     resolve(answer);
     emit({ type: "questionClosed", requestId });
   }
@@ -658,9 +686,31 @@ export function isAutoAllowed(toolCall: ToolCallUpdate) {
 
 type FormRequest = Extract<CreateElicitationRequest, { mode: "form" }>;
 
+type UrlRequest = Extract<CreateElicitationRequest, { mode: "url" }>;
+
 function isFormRequest(request: CreateElicitationRequest): request is FormRequest {
   return request.mode === "form" && "requestedSchema" in request;
 }
+
+function isUrlRequest(request: CreateElicitationRequest): request is UrlRequest {
+  return request.mode === "url" && "url" in request && "elicitationId" in request;
+}
+
+function toolCallOf(request: FormRequest | UrlRequest) {
+  return ("toolCallId" in request && request.toolCallId) || null;
+}
+
+function isWebUrl(url: string) {
+  return URL.canParse(url) && ["http:", "https:"].includes(new URL(url).protocol);
+}
+
+const CLIENT_CAPABILITIES: ClientCapabilities = {
+  fs: { readTextFile: false, writeTextFile: false },
+  terminal: false,
+  auth: { terminal: true },
+  elicitation: { form: {}, url: {} },
+  session: { notices: {}, compaction: {}, promptSuggestions: {} },
+};
 
 function allowOption(permissionOptions: PermissionOption[]) {
   return permissionOptions.find((option) => option.kind === "allow_once") ?? null;

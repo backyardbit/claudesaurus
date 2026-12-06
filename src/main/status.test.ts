@@ -142,6 +142,7 @@ test("a question blocks until it is answered", () => {
   status.observe({
     type: "question",
     question: {
+      kind: "form",
       requestId: "q",
       toolCallId: null,
       message: "Which database?",

@@ -3,10 +3,10 @@ import type {
   CreateElicitationResponse,
   PermissionOption,
   SessionConfigOption,
-  SessionUpdate,
   StopReason,
   ToolCallUpdate,
 } from "@agentclientprotocol/sdk";
+import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 
 export type Drawing = "tiles" | "patches";
 
@@ -29,12 +29,12 @@ export type AgentChoice = AgentIdentity & { version: string; description: string
 
 export type QuestionForm = Extract<CreateElicitationRequest, { mode: "form" }>["requestedSchema"];
 
-export type Question = {
-  requestId: string;
-  toolCallId: string | null;
-  message: string;
-  form: QuestionForm;
-};
+export type Ask = { toolCallId: string | null; message: string } & (
+  | { kind: "form"; form: QuestionForm }
+  | { kind: "link"; url: string; elicitationId: string }
+);
+
+export type Question = Ask & { requestId: string };
 
 export type QuestionAnswer = Extract<
   CreateElicitationResponse,

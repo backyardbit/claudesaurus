@@ -293,8 +293,83 @@ function script(): [delay: number, message: MainMessage][] {
   ];
 }
 
+function mockLink(): Question {
+  return {
+    kind: "link",
+    requestId: `l${Date.now()}`,
+    toolCallId: null,
+    message: "Authenticate with MCP server linear",
+    url: "https://mcp.linear.app/authorize?client_id=claudesaurus&state=mock",
+    elicitationId: "mock-login",
+  };
+}
+
+const MOCK_PLAN =
+  "## Plan: add GREETING.md\n\n- Create `GREETING.md` at the repo root with a short greeting.\n- Run `pnpm check`.\n- Leave the file uncommitted.";
+
+function mockPlanApproval(): [number, MainMessage][] {
+  const toolCall = {
+    toolCallId: `plan${Date.now()}`,
+    title: "Approve Plan",
+    kind: "switch_mode" as const,
+    status: "pending" as const,
+    content: [{ type: "content" as const, content: { type: "text" as const, text: MOCK_PLAN } }],
+  };
+  return [
+    [0, { type: "update", update: { sessionUpdate: "tool_call", ...toolCall } }],
+    [
+      0,
+      {
+        type: "permissionRequest",
+        requestId: `p${Date.now()}`,
+        toolCall,
+        options: [
+          {
+            optionId: "exit-plan-default",
+            name: "Yes, manually approve edits",
+            kind: "allow_once",
+          },
+          { optionId: "exit-plan-auto", name: "Yes, and use auto mode", kind: "allow_always" },
+          { optionId: "reject", name: "No, keep planning", kind: "reject_once" },
+        ],
+      },
+    ],
+  ];
+}
+
+function mockCompaction(): [number, MainMessage][] {
+  const compactionId = `c${Date.now()}`;
+  return [
+    [
+      0,
+      {
+        type: "update",
+        update: { sessionUpdate: "compaction_update", compactionId, status: "in_progress" },
+      },
+    ],
+    [
+      800,
+      {
+        type: "update",
+        update: {
+          sessionUpdate: "compaction_update",
+          compactionId,
+          status: "completed",
+          summary: [
+            {
+              type: "text",
+              text: "1. **Request:** add a greeting file.\n2. **State:** the plan was approved.",
+            },
+          ],
+        },
+      },
+    ],
+  ];
+}
+
 function mockQuestion(): Question {
   return {
+    kind: "form",
     requestId: `q${Date.now()}`,
     toolCallId: null,
     message: "Which store should the cache use?",
@@ -398,6 +473,21 @@ export function createMockBridge(): Bridge {
           ...(/\bask\b/i.test(message.text)
             ? [[0, { type: "question", question: mockQuestion() }] satisfies [number, MainMessage]]
             : []),
+          ...(/sign in/i.test(message.text)
+            ? [[0, { type: "question", question: mockLink() }] satisfies [number, MainMessage]]
+            : []),
+          ...(/\bplan\b/i.test(message.text) ? mockPlanApproval() : []),
+          ...(/compact/i.test(message.text) ? mockCompaction() : []),
+          [
+            300,
+            {
+              type: "update",
+              update: {
+                sessionUpdate: "prompt_suggestions_update",
+                suggestions: [{ prompt: [{ type: "text", text: "Run the tests" }] }],
+              },
+            },
+          ],
         ]);
         break;
       case "steer":
@@ -433,6 +523,7 @@ export function createMockBridge(): Bridge {
         emit({ type: "permissionClosed", requestId: message.requestId });
         break;
       case "answer":
+        if (message.requestId.startsWith("l") && message.answer.action === "accept") break;
         emit({ type: "questionClosed", requestId: message.requestId });
         break;
       default:

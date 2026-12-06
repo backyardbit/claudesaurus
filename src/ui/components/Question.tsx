@@ -1,5 +1,12 @@
 import type { ElicitationContentValue } from "@agentclientprotocol/sdk";
-import { Circle, CircleDot, MessageCircleQuestionMark, Square, SquareCheck } from "lucide-react";
+import {
+  Circle,
+  CircleDot,
+  ExternalLink,
+  MessageCircleQuestionMark,
+  Square,
+  SquareCheck,
+} from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 import type { QuestionForm, Question as QuestionRequest } from "../../shared/protocol";
@@ -229,7 +236,70 @@ function FieldView(props: FieldProps & { submit(): void }) {
   }
 }
 
+type FormRequest = Extract<QuestionRequest, { kind: "form" }>;
+
+type LinkRequest = Extract<QuestionRequest, { kind: "link" }>;
+
 export function Question({ question }: { question: QuestionRequest }) {
+  return question.kind === "form" ? (
+    <FormQuestion question={question} />
+  ) : (
+    <LinkQuestion question={question} />
+  );
+}
+
+function LinkQuestion({ question }: { question: LinkRequest }) {
+  const actions = useActions();
+  const agentName = useAppState((state) => state.agent?.name ?? "The agent");
+  const [opened, setOpened] = useState(false);
+  return (
+    <div className="permission question">
+      <div className="permission-title">
+        <ExternalLink size={15} />
+        <span>{question.message || `${agentName} asks you to open a link`}</span>
+      </div>
+      <div className="question-link">{question.url}</div>
+      {opened && (
+        <div className="dim">
+          Finish in your browser. This closes once {agentName} sees you're done.
+        </div>
+      )}
+      <div className="permission-options">
+        {opened ? (
+          <button
+            type="button"
+            className="button"
+            onClick={() => actions.answerQuestion(question.requestId, { action: "cancel" })}
+          >
+            Dismiss
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => {
+                setOpened(true);
+                actions.answerQuestion(question.requestId, { action: "accept" });
+              }}
+            >
+              Open in browser
+            </button>
+            <button
+              type="button"
+              className="button"
+              onClick={() => actions.answerQuestion(question.requestId, { action: "decline" })}
+            >
+              Not now
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FormQuestion({ question }: { question: FormRequest }) {
   const actions = useActions();
   const agentName = useAppState((state) => state.agent?.name ?? "The agent");
   const fields = formFields(question.form);
