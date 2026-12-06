@@ -168,8 +168,9 @@ function canDeliver() {
 
 function waitFor(ids: string[], waiting: boolean) {
   const { matched, unmatched } = background.mark(ids, waiting);
-  const running = background.list().filter((command) => command.endedAt === null);
-  const known = running.map((command) => `- ${command.taskId ?? command.id}: ${label(command)}`);
+  const known = background
+    .candidates()
+    .map((command) => `- ${command.taskId ?? command.id}: ${command.command ?? label(command)}`);
   const ended = matched.filter((command) => command.endedAt !== null);
   const parts: string[] = [];
   const waited = matched.filter((command) => command.endedAt === null);
@@ -183,7 +184,9 @@ function waitFor(ids: string[], waiting: boolean) {
   }
   if (unmatched.length > 0) {
     parts.push(
-      `No background command matches ${unmatched.join(", ")}.${known.length > 0 ? ` Running now:\n${known.join("\n")}` : " None is running."}`,
+      known.length > 0
+        ? `No running command matches ${unmatched.join(", ")}. Call this again with the command line exactly as you ran it, or with one of these ids:\n${known.join("\n")}`
+        : `No running command matches ${unmatched.join(", ")}, and none is running.`,
     );
   }
   return parts.join("\n\n");

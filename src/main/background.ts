@@ -158,6 +158,11 @@ export function createBackgroundTracker() {
 
   return {
     list,
+    candidates() {
+      return [...calls.values()].filter(
+        (call) => (isTracked(call) && call.endedAt === null) || isRunningCommand(call),
+      );
+    },
     observe(update: SessionUpdate, now: number) {
       if (update.sessionUpdate !== "tool_call" && update.sessionUpdate !== "tool_call_update") {
         return null;
@@ -420,6 +425,7 @@ export function createBackgroundWork(options: {
       return result;
     },
     list: tracker.list,
+    candidates: tracker.candidates,
     held() {
       const waiting = tracker
         .list()

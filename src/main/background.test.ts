@@ -268,3 +268,21 @@ test("history replay starts no self-started turn", () => {
   );
   expect(work.inSelfTurn()).toBe(false);
 });
+
+test("an id the chat cannot see matches nothing, and the command still running in the turn is offered", () => {
+  const { work, play } = harness();
+  play(
+    ...prompt(),
+    update({
+      sessionUpdate: "tool_call",
+      toolCallId: "exec-2",
+      title: "bash /tmp/ticks.sh",
+      kind: "execute",
+      status: "in_progress",
+      rawInput: { command: "bash /tmp/ticks.sh" },
+    }),
+  );
+  expect(work.mark(["80434"], true)).toMatchObject({ matched: [], unmatched: ["80434"] });
+  expect(work.candidates().map((command) => command.command)).toEqual(["bash /tmp/ticks.sh"]);
+  expect(work.mark(["bash /tmp/ticks.sh"], true).matched).toHaveLength(1);
+});

@@ -234,11 +234,18 @@ export function createAgent(options: AgentOptions) {
     return features.systemPrompt ? { systemPrompt } : {};
   }
 
+  const sessionMeta = {
+    claudeCode: {
+      options: { allowedTools: [...AUTO_ALLOWED].map((tool) => `${CLAUDE_PREFIX}${tool}`) },
+    },
+  };
+
   async function openSession(active: ClientConnection) {
     const session = await active.agent.request(methods.agent.session.new, {
       cwd: options.cwd,
       mcpServers: options.mcpServers,
       ...promptFields(),
+      _meta: sessionMeta,
     });
     announce(session.sessionId, session.configOptions ?? [], false);
     await applyStartupConfig(session.configOptions ?? []);
@@ -260,6 +267,7 @@ export function createAgent(options: AgentOptions) {
       cwd: options.cwd,
       mcpServers: options.mcpServers,
       ...promptFields(),
+      _meta: sessionMeta,
     });
     emit({ type: "historyLoaded" });
     emit({ type: "configOptions", configOptions: session.configOptions ?? [] });

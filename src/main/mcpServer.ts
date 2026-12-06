@@ -102,6 +102,7 @@ const MESSAGE_SUBAGENT = {
 const WAIT_FOR_BACKGROUND = {
   name: "wait_for_background",
   title: "Wait for background commands",
+  _meta: { "anthropic/alwaysLoad": true },
   description:
     "Marks commands you ran in the background as ones you wait on, by the id your shell gave each. The chat then shows you as waiting on them, keeps you (and, for a subagent, your pane) running, and wakes you with a <background-update> when each one exits, unless your agent wakes you itself. Call it right after starting such a command, then carry on or end your turn; never sleep or poll. Do not mark commands you leave running, such as dev servers. waiting: false unmarks them. Returns at once.",
   inputSchema: {
