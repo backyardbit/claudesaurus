@@ -7,26 +7,41 @@ export const REGISTRY_URL = "https://cdn.agentclientprotocol.com/registry/v1/lat
 
 export const CLAUDE_ID = "claude-acp";
 
-const ALIASES = new Map([
-  ["claude", CLAUDE_ID],
-  ["codex", "codex-acp"],
-  ["grok", "grok-build"],
-  ["antigravity", "antigravity-acp"],
-]);
+const SUPPORTED = [
+  { id: CLAUDE_ID, alias: "claude", name: "Claude" },
+  { id: "codex-acp", alias: "codex", name: "Codex" },
+  { id: "grok-build", alias: "grok", name: "Grok" },
+  { id: "cursor", alias: "cursor", name: "Cursor" },
+  { id: "antigravity-acp", alias: "antigravity", name: "Antigravity" },
+  { id: "opencode", alias: "opencode", name: "OpenCode" },
+  { id: "kiro", alias: "kiro", name: "Kiro" },
+  { id: "muse-code", alias: "muse", name: "Muse Code" },
+  { id: "pi-acp", alias: "pi", name: "Pi" },
+];
 
-const FEATURED = [...ALIASES.values()];
+const SUPPORTED_IDS = SUPPORTED.map((agent) => agent.id);
 
-const KNOWN_IDS = new Map([...ALIASES, ...FEATURED.map((id): [string, string] => [id, id])]);
+const KNOWN_IDS = new Map(
+  SUPPORTED.flatMap(({ id, alias }): [string, string][] => [
+    [alias, id],
+    [id, id],
+  ]),
+);
 
-const FEATURED_NAMES = new Map([
-  [CLAUDE_ID, "Claude"],
-  ["codex-acp", "Codex"],
-  ["grok-build", "Grok"],
-  ["antigravity-acp", "Antigravity"],
-]);
+const NAMES = new Map(SUPPORTED.map(({ id, name }) => [id, name]));
+
+export const SUPPORTED_ALIASES = SUPPORTED.map((agent) => agent.alias);
+
+export function isSupported(agentId: string) {
+  return SUPPORTED_IDS.includes(agentId);
+}
+
+export function unsupportedAgent(agentId: string) {
+  return `Claudesaurus does not run ${agentId}. Use one of ${SUPPORTED_ALIASES.join(", ")}.`;
+}
 
 export function agentName(agentId: string, entry: RegistryAgent | null) {
-  return FEATURED_NAMES.get(agentId) ?? entry?.name ?? agentId;
+  return NAMES.get(agentId) ?? entry?.name ?? agentId;
 }
 
 const FETCH_TIMEOUT_MS = 8000;
@@ -125,12 +140,10 @@ export function resolveAgentId(name: string) {
 }
 
 export function pickerOrder(agents: RegistryAgent[], target: string | null) {
-  const usable = agents.filter((agent) => pickDistribution(agent, target) !== null);
-  const rank = (agent: RegistryAgent) => {
-    const featured = FEATURED.indexOf(agent.id);
-    return featured === -1 ? FEATURED.length : featured;
-  };
-  return usable.toSorted((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  return SUPPORTED_IDS.flatMap((id) => {
+    const agent = agents.find((candidate) => candidate.id === id);
+    return agent && pickDistribution(agent, target) ? [agent] : [];
+  });
 }
 
 export function cacheHome() {

@@ -27,8 +27,8 @@ this folder's repository, owner/repo#N, or the pull request's URL. Without PR it
 request of the branch checked out here. It reads and writes GitHub through the gh CLI.
 
 options:
-  --agent NAME       chat with another agent from the ACP registry for this run: codex, grok,
-                     antigravity, or a registry id. /agent in the chat switches for good
+  --agent NAME       chat with another agent for this run: codex, grok, cursor, antigravity,
+                     opencode, kiro, muse or pi. /agent in the chat switches for good
   --model NAME       start with this model, such as opus, sonnet or haiku
   --effort LEVEL     start with this effort: low, medium, high, xhigh or max
   --mode MODE        start in this permission mode: default, acceptEdits, plan, auto or

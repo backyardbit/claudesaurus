@@ -28,7 +28,7 @@ const SPAWN_SUBAGENT = {
       agent: {
         type: "string",
         description:
-          "Which agent to run: claude, codex, grok, antigravity, or an id from the ACP registry. Leave it out to run the same agent as you. Gemini models such as gemini-4-neon run through antigravity.",
+          "Which agent to run: claude, codex, grok, cursor, antigravity, opencode, kiro, muse or pi. Leave it out to run the same agent as you. Gemini models such as gemini-4-neon run through antigravity.",
       },
       title: {
         type: "string",

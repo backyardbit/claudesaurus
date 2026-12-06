@@ -1478,6 +1478,64 @@ kbd {
   flex-shrink: 0;
 }
 
+.command-menu:has(.agent-tiles) {
+  max-height: min(30rem, 70vh);
+}
+
+.agent-tiles {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.2rem;
+}
+
+.agent-tile {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+  min-width: 0;
+  padding: 0.55rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  text-align: left;
+}
+
+.agent-tile:hover,
+.agent-tile.selected {
+  background: var(--hover);
+}
+
+.agent-tile.selected {
+  border-color: var(--muted);
+}
+
+.agent-tile .agent-mark {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.agent-tile .agent-logo {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.agent-tile-name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.agent-tile-current {
+  color: var(--faint);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
 .settings {
   display: flex;
   flex-direction: column;
@@ -1900,7 +1958,34 @@ kbd {
   background-image: url("./agents/antigravity.svg");
 }
 
-.agent-logo[data-logo="grok"] {
+.agent-logo[data-logo="kiro"] {
+  background-image: url("./agents/kiro.svg");
+}
+
+.agent-logo[data-logo="muse"] {
+  background-image: url("./agents/muse.svg");
+}
+
+.agent-logo[data-logo="grok"],
+.agent-logo[data-logo="cursor"],
+.agent-logo[data-logo="opencode"],
+.agent-logo[data-logo="pi"] {
   background: var(--fg);
-  mask: url("./agents/grok.svg") center / contain no-repeat;
+  mask: center / contain no-repeat;
+}
+
+.agent-logo[data-logo="grok"] {
+  mask-image: url("./agents/grok.svg");
+}
+
+.agent-logo[data-logo="cursor"] {
+  mask-image: url("./agents/cursor.svg");
+}
+
+.agent-logo[data-logo="opencode"] {
+  mask-image: url("./agents/opencode.svg");
+}
+
+.agent-logo[data-logo="pi"] {
+  mask-image: url("./agents/pi.svg");
 }

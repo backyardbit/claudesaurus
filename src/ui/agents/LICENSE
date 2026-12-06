@@ -19,5 +19,5 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FO
 OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-The logos are trademarks of their owners (Anthropic, OpenAI, xAI and Google) and are used only to
-show which agent runs a subagent.
+The logos are trademarks of the companies and projects behind each agent and are used only to show
+which agent runs a chat or a subagent.

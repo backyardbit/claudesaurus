@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { SubagentInfo, SubagentStatus } from "../shared/protocol";
 import { isLive, parentMessage, UPDATE_TAG } from "../shared/subagents";
 import { sendToChat, socketOf } from "./chatSocket";
-import { agentName, resolveAgentId } from "./registry";
+import { agentName, isSupported, resolveAgentId, unsupportedAgent } from "./registry";
 import { claudesaurusCommand, focusPane, rexBlock } from "./rexPanes";
 
 const run = promisify(execFile);
@@ -557,6 +557,7 @@ export function createSubagents(options: {
 
   async function spawnSubagent(request: SpawnRequest) {
     const agentId = request.agent ? resolveAgentId(request.agent) : options.defaultAgent();
+    if (!isSupported(agentId)) throw new Error(unsupportedAgent(agentId));
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), "claudesaurus-subagent-"));
     const resultFile = path.join(folder, "reply.md");
     const args = subagentCommand(agentId, resultFile);

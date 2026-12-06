@@ -15,9 +15,13 @@ namespace Invariants.Registry
 
 abbrev Str := List Char
 
+/-- `SUPPORTED`: each agent's short name and registry id, in picker order. -/
 def aliases : List (Str × Str) :=
   [("claude".toList, "claude-acp".toList), ("codex".toList, "codex-acp".toList),
-   ("grok".toList, "grok-build".toList), ("antigravity".toList, "antigravity-acp".toList)]
+   ("grok".toList, "grok-build".toList), ("cursor".toList, "cursor".toList),
+   ("antigravity".toList, "antigravity-acp".toList), ("opencode".toList, "opencode".toList),
+   ("kiro".toList, "kiro".toList), ("muse".toList, "muse-code".toList),
+   ("pi".toList, "pi-acp".toList)]
 
 def claudeId : Str := "claude-acp".toList
 
@@ -31,11 +35,11 @@ theorem mem_of_lookup {l : List (Str × Str)} {k v : Str} (h : l.lookup k = some
     · simp [List.lookup, show (k == a) = false by simpa using hk] at h
       exact List.mem_cons_of_mem _ (ih h)
 
-/-- The featured ids, which resolve to themselves in any case. -/
-def featured : List Str := aliases.map Prod.snd
+/-- The supported ids, which resolve to themselves in any case. -/
+def supported : List Str := aliases.map Prod.snd
 
-/-- `KNOWN_IDS`: the aliases, and each featured id for itself. -/
-def known : List (Str × Str) := aliases ++ featured.map fun id => (id, id)
+/-- `KNOWN_IDS`: the aliases, and each supported id for itself. -/
+def known : List (Str × Str) := aliases ++ supported.map fun id => (id, id)
 
 /-- `resolveAgentId`: a known name in any case becomes its id; anything else is kept, trimmed. -/
 def resolve (trim lower : Str → Str) (name : Str) : Str :=
@@ -102,7 +106,7 @@ theorem registryId_trimmed (s : Str) (h : registryId s = true) : asciiTrim s = s
     simp
 
 /-- **Holds.** An id the registry accepts resolves to itself, capitals and all, unless it is a
-featured id or alias in another case (`CODEX-ACP` starts Codex). `/agent` saves the picked id
+supported id or alias in another case (`CODEX-ACP` starts Codex). `/agent` saves the picked id
 as it is, and the next run resolves it to the same agent. -/
 theorem registry_id_resolves_to_itself (id : Str) (h : registryId id = true)
     (hk : known.lookup (asciiLower id) = none) : resolve asciiTrim asciiLower id = id := by
@@ -125,10 +129,10 @@ theorem firstOfEach_nodup (l : List Str) : (firstOfEach l).Nodup := by
     simp only [firstOfEach, List.nodup_cons]
     exact ⟨fun hm => by simpa using (List.mem_filter.mp hm).2, ih.filter _⟩
 
-/-- `agentChoices`, by id: Claude first, then the registry's agents in picker order, without
-Claude. -/
+/-- `agentChoices`, by id: Claude first, then the registry's supported agents in picker order,
+without Claude. -/
 def choices (registry : List Str) : List Str :=
-  claudeId :: (firstOfEach registry).filter (· != claudeId)
+  claudeId :: (firstOfEach registry).filter (fun id => id != claudeId && supported.contains id)
 
 /-- **Holds.** Claude is listed first and once, whatever the registry lists. -/
 theorem claude_first_and_once (registry : List Str) :
@@ -137,12 +141,28 @@ theorem claude_first_and_once (registry : List Str) :
   simp only [choices, List.count_cons, beq_self_eq_true, ite_true]
   rw [List.count_eq_zero.mpr]
   intro h
-  simpa using (List.mem_filter.mp h).2
+  have := (List.mem_filter.mp h).2
+  simp at this
 
 /-- **Holds.** The list's ids, its React keys, are unique, even when the index repeats one. -/
 theorem choices_nodup (registry : List Str) : (choices registry).Nodup := by
   simp only [choices, List.nodup_cons]
-  exact ⟨fun hm => by simpa using (List.mem_filter.mp hm).2, (firstOfEach_nodup registry).filter _⟩
+  refine ⟨fun hm => ?_, (firstOfEach_nodup registry).filter _⟩
+  have := (List.mem_filter.mp hm).2
+  simp at this
+
+/-- **Holds.** `/agent` offers only supported agents, whatever the registry lists. -/
+theorem choices_supported (registry : List Str) : ∀ id ∈ choices registry, id ∈ supported := by
+  intro id h
+  simp only [choices, List.mem_cons] at h
+  rcases h with rfl | h
+  · decide
+  · have := (List.mem_filter.mp h).2
+    simp only [Bool.and_eq_true, List.contains_iff_mem] at this
+    exact this.2
+
+example : choices ["goose".toList, "codex-acp".toList] = [claudeId, "codex-acp".toList] := by
+  decide
 
 example : choices ["codex-acp".toList, "codex-acp".toList] = [claudeId, "codex-acp".toList] := by
   decide

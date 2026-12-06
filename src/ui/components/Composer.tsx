@@ -19,12 +19,14 @@ import { AgentMark } from "./Subagents";
 const MAX_COMMANDS = 10;
 const MAX_SESSIONS = 10;
 
+const AGENT_COLUMNS = 3;
+
 const LOCAL_COMMANDS: AvailableCommand[] = [
   { name: "new", description: "Start a new chat" },
   { name: "clear", description: "Start a new chat, as /new does" },
   { name: "resume", description: "Open a past chat from this folder" },
   { name: "restart", description: "Restart Claudesaurus and resume this chat" },
-  { name: "agent", description: "Switch to another agent, such as Codex, Grok or Antigravity" },
+  { name: "agent", description: "Switch to another agent, such as Codex, Grok or Cursor" },
   { name: "patches", description: "Draw only the areas that change: much less data to send" },
   { name: "tiles", description: "Draw in tiles, PixelGUI's usual way in Rex" },
   { name: "zen", description: "Hide tool calls and thoughts, or show them again" },
@@ -96,12 +98,23 @@ export function matchSessions(sessions: PastSession[], query: string, currentId:
 
 export function matchAgents(agents: AgentChoice[], query: string) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return agents
-    .filter((agent) => {
-      const haystack = `${agent.name} ${agent.id} ${agent.description ?? ""}`.toLowerCase();
-      return words.every((word) => haystack.includes(word));
-    })
-    .slice(0, MAX_SESSIONS);
+  return agents.filter((agent) => {
+    const haystack = `${agent.name} ${agent.id} ${agent.description ?? ""}`.toLowerCase();
+    return words.every((word) => haystack.includes(word));
+  });
+}
+
+export function moveInGrid(selected: number, key: string, count: number, columns: number) {
+  const steps = new Map([
+    ["ArrowLeft", -1],
+    ["ArrowRight", 1],
+    ["ArrowUp", -columns],
+    ["ArrowDown", columns],
+  ]);
+  const step = steps.get(key) ?? 0;
+  if (Math.abs(step) === 1) return (selected + step + count) % count;
+  const next = selected + step;
+  return next < 0 || next >= count ? selected : next;
 }
 
 function readImage(file: File) {
@@ -365,6 +378,11 @@ export function Composer() {
       }
     }
     if (entries.length > 0 || menuTitle !== null) {
+      if (choosingAgent && event.key.startsWith("Arrow") && entries.length > 0) {
+        event.preventDefault();
+        setSelected(moveInGrid(selected, event.key, entries.length, AGENT_COLUMNS));
+        return;
+      }
       if ((event.key === "ArrowDown" || event.key === "ArrowUp") && entries.length > 0) {
         event.preventDefault();
         const step = event.key === "ArrowDown" ? 1 : -1;
@@ -464,20 +482,45 @@ export function Composer() {
       {(entries.length > 0 || menuTitle !== null) && (
         <div className={`command-menu ${picking ? "sessions" : ""}`}>
           {menuTitle !== null && <div className="menu-title">{menuTitle}</div>}
-          {entries.map((entry) => (
-            <button
-              type="button"
-              key={entry.key}
-              className={`menu-item ${entry === active ? "selected" : ""}`}
-              onClick={() => {
-                entry.pick();
-                input.current?.focus();
-              }}
+          {choosingAgent ? (
+            <div
+              className="agent-tiles"
+              style={{ gridTemplateColumns: `repeat(${AGENT_COLUMNS}, minmax(0, 1fr))` }}
             >
-              <span className={`menu-name ${entry.mono ? "mono" : ""}`}>{entry.name}</span>
-              <span className="menu-description">{entry.detail}</span>
-            </button>
-          ))}
+              {agentMatches.map((choice, index) => (
+                <button
+                  type="button"
+                  key={choice.id}
+                  className={`agent-tile ${entries[index] === active ? "selected" : ""}`}
+                  onClick={() => {
+                    switchAgent(choice.id);
+                    input.current?.focus();
+                  }}
+                >
+                  <AgentMark agentId={choice.id} name={choice.name} kind="agent" />
+                  <span className="agent-tile-name">
+                    {choice.name}
+                    {choice.id === agent?.id && <span className="agent-tile-current">Current</span>}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            entries.map((entry) => (
+              <button
+                type="button"
+                key={entry.key}
+                className={`menu-item ${entry === active ? "selected" : ""}`}
+                onClick={() => {
+                  entry.pick();
+                  input.current?.focus();
+                }}
+              >
+                <span className={`menu-name ${entry.mono ? "mono" : ""}`}>{entry.name}</span>
+                <span className="menu-description">{entry.detail}</span>
+              </button>
+            ))
+          )}
         </div>
       )}
       <div className="composer">
