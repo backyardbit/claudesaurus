@@ -1,6 +1,6 @@
 import { diffLines } from "diff";
 import { useMemo, useState } from "react";
-import type { PatchHunk, ToolResponse } from "../meta";
+import type { PatchHunk, ToolResponse } from "../../shared/meta";
 
 export type DiffRow = {
   type: "add" | "remove" | "context";

@@ -67,6 +67,8 @@ export const ToolOutputSchema = z
 
 export const TerminalMetaSchema = z
   .object({
+    terminal_info: z.object({}).optional().catch(undefined),
+    terminal_output: z.object({ data: z.string() }).optional().catch(undefined),
     terminal_output_delta: z.object({ data: z.string() }).optional().catch(undefined),
     terminal_exit: z.object({ exit_code: z.number().nullish() }).optional().catch(undefined),
   })

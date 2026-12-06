@@ -13,9 +13,10 @@ import {
   Wrench,
 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import type { ToolInput, ToolResponse } from "../../shared/meta";
+import type { BackgroundCommand } from "../../shared/protocol";
 import { basename, formatDuration } from "../format";
-import type { ToolInput, ToolResponse } from "../meta";
-import type { Item, ToolState } from "../store";
+import { type Item, type ToolState, useAppState } from "../store";
 import { CopyButton } from "./CodeBlock";
 import {
   type DiffRow,
@@ -159,6 +160,15 @@ function bashOutput(tool: ToolState) {
   return tool.status === "failed" ? { stdout: "", stderr: text } : { stdout: text, stderr: "" };
 }
 
+function backgroundMeta({ awaited, endedAt, startedAt }: BackgroundCommand) {
+  if (endedAt === null) {
+    return (
+      <span className="background-state">{awaited ? "Waiting on it" : "In the background"}</span>
+    );
+  }
+  return <span>Ran in the background · {formatDuration(endedAt - startedAt)}</span>;
+}
+
 function diffRows(response: ToolResponse | null, content: ToolState["content"]) {
   const hunks = patchHunks(response);
   if (hunks) return rowsFromHunks(hunks);
@@ -236,6 +246,9 @@ export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
   const failed = tool.status === "failed";
   const isEdit = isEditCall(tool);
   const isBash = isCommand(tool);
+  const background = useAppState(
+    (state) => state.background.find((command) => command.id === tool.toolCallId) ?? null,
+  );
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState(false);
   const { response, content } = tool;
@@ -298,7 +311,8 @@ export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
         {stderr && <Output text={stderr} tone="error" />}
       </>
     );
-    if (!active && tool.endedAt !== null) {
+    if (background) meta = backgroundMeta(background);
+    else if (!active && tool.endedAt !== null) {
       meta = (
         <>
           {failed && <span className="removed">Failed</span>}
@@ -332,7 +346,7 @@ export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
         disabled={!expandable}
         onClick={() => setOpen(!expanded)}
       >
-        <span className={`tool-icon ${active ? "active" : ""}`}>
+        <span className={`tool-icon ${active || background?.endedAt === null ? "active" : ""}`}>
           <Icon size={15} />
         </span>
         <span className="tool-label">{summary.label}</span>

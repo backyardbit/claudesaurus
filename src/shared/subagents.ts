@@ -6,6 +6,8 @@ export const UPDATE_TAG = "<subagent-update>";
 
 export const PARENT_TAG = "<parent-message>";
 
+export const BACKGROUND_TAG = "<background-update>";
+
 export function parentMessage(text: string) {
   return `${PARENT_TAG}\n${text}\n</parent-message>`;
 }

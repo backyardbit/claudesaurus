@@ -60,7 +60,7 @@ const LIST_SUBAGENTS = {
   name: "list_subagents",
   title: "List subagents",
   description:
-    "Lists the subagents and watched commands this chat started, with their status (working, blocked on a permission prompt, done, failed, cancelled, or closed) and, for each that finished a turn, its last reply. Use it when the user asks about them. You do not need it to learn when one finishes: the chat tells you.",
+    "Lists the subagents this chat started, with their status (working, blocked on a permission prompt, done, failed, cancelled, or closed) and, for each that finished a turn, its last reply. Use it when the user asks about them. You do not need it to learn when one finishes: the chat tells you.",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   annotations: { readOnlyHint: true, openWorldHint: false },
 };
@@ -69,7 +69,7 @@ const CANCEL_SUBAGENT = {
   name: "cancel_subagent",
   title: "Cancel subagent",
   description:
-    "Stops a running subagent's turn, or a watched command, by the id spawn_subagent or watch_command returned. Its pane closes by itself. Use it when the user asks to stop one, or to run fewer: then cancel the extras and start no replacements.",
+    "Stops a running subagent's turn, by the id spawn_subagent returned. Its pane closes by itself. Use it when the user asks to stop one, or to run fewer: then cancel the extras and start no replacements.",
   inputSchema: {
     type: "object",
     properties: { id: { type: "string", description: "The subagent's id, block:…" } },
@@ -77,29 +77,6 @@ const CANCEL_SUBAGENT = {
     additionalProperties: false,
   },
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-};
-
-const WATCH_COMMAND = {
-  name: "watch_command",
-  title: "Watch command",
-  description:
-    "Runs a shell command that finishes later in its own Rex pane, such as `gh pr checks 39 --watch`, a deploy, or a long build or test run, and returns at once. The user sees it in the chat while it runs. When it exits, the chat sends you its exit code and the end of its output in a <subagent-update> message. Use it instead of sleeping, polling, a background shell, or a blocking command whenever you would wait for something outside the chat. The command must exit by itself.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      title: {
-        type: "string",
-        description: "What you are waiting for, in a few words, shown to the user: CI for #39.",
-      },
-      command: {
-        type: "string",
-        description: "The shell command, run with sh -c in the chat's folder.",
-      },
-    },
-    required: ["title", "command"],
-    additionalProperties: false,
-  },
-  annotations: { readOnlyHint: false, openWorldHint: true },
 };
 
 const MESSAGE_SUBAGENT = {
@@ -120,6 +97,32 @@ const MESSAGE_SUBAGENT = {
     additionalProperties: false,
   },
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+};
+
+const WAIT_FOR_BACKGROUND = {
+  name: "wait_for_background",
+  title: "Wait for background commands",
+  _meta: { "anthropic/alwaysLoad": true },
+  description:
+    "Marks commands you ran in the background as ones you wait on, by the id your shell gave each. The chat then shows you as waiting on them, keeps you (and, for a subagent, your pane) running, and wakes you with a <background-update> when each one exits, unless your agent wakes you itself. Call it right after starting such a command, then carry on or end your turn; never sleep or poll. Do not mark commands you leave running, such as dev servers. waiting: false unmarks them. Returns at once.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      ids: {
+        type: "array",
+        items: { type: "string" },
+        description:
+          "Each background command's id as your shell reported it (for Claude Code, the ID in 'Command running in background with ID: …'), or, when your shell gave none, the command line exactly as you ran it.",
+      },
+      waiting: {
+        type: "boolean",
+        description: "true (the default) to wait on them, false to stop waiting.",
+      },
+    },
+    required: ["ids"],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: true, openWorldHint: false },
 };
 
 const ASK_PARENT = {
@@ -147,8 +150,8 @@ const TOOLS = [
   SPAWN_SUBAGENT,
   LIST_SUBAGENTS,
   CANCEL_SUBAGENT,
-  WATCH_COMMAND,
   MESSAGE_SUBAGENT,
+  WAIT_FOR_BACKGROUND,
   ...(process.env.CLAUDESAURUS_SUBAGENT === "1" ? [ASK_PARENT] : []),
 ];
 
@@ -187,7 +190,10 @@ const MessageInputSchema = z.object({ id: z.string().min(1), text: z.string().mi
 
 const AskInputSchema = z.object({ question: z.string().min(1) });
 
-const WatchInputSchema = z.object({ title: z.string().min(1), command: z.string().min(1) });
+const WaitInputSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1),
+  waiting: z.boolean().optional(),
+});
 
 type Request = z.infer<typeof RequestSchema>;
 type Call = Extract<Request, { method: "tools/call" }>["params"];
@@ -237,15 +243,21 @@ function chatMessage({ name, arguments: input }: Call): Parsed {
       if (!parsed.success) return { refusal: "ask_parent needs a question." };
       return { message: { type: "askParent", question: parsed.data.question } };
     }
-    case WATCH_COMMAND.name: {
-      const parsed = WatchInputSchema.safeParse(input);
-      if (!parsed.success) return { refusal: "watch_command needs a title and a command." };
-      return { message: { type: "watchCommand", ...parsed.data } };
-    }
     case CANCEL_SUBAGENT.name: {
       const parsed = CancelInputSchema.safeParse(input);
       if (!parsed.success) return { refusal: "cancel_subagent needs the subagent's id." };
       return { message: { type: "cancelSubagent", id: parsed.data.id } };
+    }
+    case WAIT_FOR_BACKGROUND.name: {
+      const parsed = WaitInputSchema.safeParse(input);
+      if (!parsed.success) return { refusal: "wait_for_background needs the commands' ids." };
+      return {
+        message: {
+          type: "waitForBackground",
+          ids: parsed.data.ids,
+          waiting: parsed.data.waiting ?? true,
+        },
+      };
     }
     case LIST_SUBAGENTS.name:
       return { message: { type: "listSubagents" } };

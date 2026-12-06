@@ -41,6 +41,7 @@ import {
   grokAsk,
   grokReply,
 } from "./agentQuestions";
+import { GrokNotificationSchema, grokMessage } from "./background";
 import { agentFeatures, pickStartupConfig } from "./capabilities";
 import { autoMode, modeWithin } from "./modes";
 import type { Settings } from "./settings";
@@ -238,6 +239,9 @@ export function createAgent(options: AgentOptions) {
         cursorReply(params, await askUser(cursorAsk(params), signal)),
       )
       .onNotification("*", ({ method, params }) => {
+        const grok = GrokNotificationSchema.safeParse({ method, params });
+        const task = grok.success ? grokMessage(grok.data, sessionId) : null;
+        if (task) emit(task);
         if (method !== "auth/status_update") return;
         const status = AuthStatusSchema.safeParse(params);
         const accounts = (status.success && status.data.accounts) || [];
@@ -303,11 +307,18 @@ export function createAgent(options: AgentOptions) {
     return features.systemPrompt ? { systemPrompt } : {};
   }
 
+  const sessionMeta = {
+    claudeCode: {
+      options: { allowedTools: [...AUTO_ALLOWED].map((tool) => `${CLAUDE_PREFIX}${tool}`) },
+    },
+  };
+
   async function openSession(active: ClientConnection) {
     const session = await active.agent.request(methods.agent.session.new, {
       cwd: options.cwd,
       mcpServers: options.mcpServers,
       ...promptFields(),
+      _meta: sessionMeta,
     });
     announce(session.sessionId, session.configOptions ?? [], false);
     await applyStartupConfig(session.configOptions ?? []);
@@ -329,6 +340,7 @@ export function createAgent(options: AgentOptions) {
       cwd: options.cwd,
       mcpServers: options.mcpServers,
       ...promptFields(),
+      _meta: sessionMeta,
     });
     emit({ type: "historyLoaded" });
     emit({ type: "configOptions", configOptions: session.configOptions ?? [] });
@@ -661,6 +673,7 @@ const AUTO_ALLOWED = new Set([
   "list_subagents",
   "cancel_subagent",
   "message_subagent",
+  "wait_for_background",
   "ask_parent",
 ]);
 
@@ -710,6 +723,7 @@ const CLIENT_CAPABILITIES: ClientCapabilities = {
   auth: { terminal: true },
   elicitation: { form: {}, url: {} },
   session: { notices: {}, compaction: {}, promptSuggestions: {} },
+  _meta: { terminal_output: true },
 };
 
 function allowOption(permissionOptions: PermissionOption[]) {

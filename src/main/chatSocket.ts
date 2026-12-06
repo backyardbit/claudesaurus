@@ -16,8 +16,12 @@ const ChatMessageSchema = z.discriminatedUnion("type", [
     isolation: z.enum(["shared", "worktree"]),
   }),
   z.object({ type: z.literal("listSubagents") }),
+  z.object({
+    type: z.literal("waitForBackground"),
+    ids: z.array(z.string()),
+    waiting: z.boolean(),
+  }),
   z.object({ type: z.literal("cancelSubagent"), id: z.string() }),
-  z.object({ type: z.literal("watchCommand"), title: z.string(), command: z.string() }),
   z.object({ type: z.literal("askParent"), question: z.string() }),
   z.object({ type: z.literal("subagentQuestion"), from: z.string(), question: z.string() }),
   z.object({ type: z.literal("messageSubagent"), id: z.string(), text: z.string() }),

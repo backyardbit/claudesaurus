@@ -101,11 +101,13 @@ along the composer in a party hat and roars while confetti cannons fire from the
 corners. A chat cannot tell from outside when the work in a thread is done; the agent can. The
 tool needs no permission, and a reopened session does not play the party again.
 
-Its other tools run subagents and watch commands (`src/main/subagents.ts`), much as T3 Code's orchestrator does.
+Its other tools run subagents (`src/main/subagents.ts`), much as T3 Code's orchestrator does.
 
 - `spawn_subagent` starts another Claudesaurus with any supported agent (`--agent codex`, `grok`, …) in a
-  Rex pane, with the task as its first prompt. A session's subagents share one Rex tab named
-  Subagents. Left without an agent, a subagent runs the parent's agent and model.
+  Rex pane, with the task as its first prompt. A chat's subagents open in a Rex session of their
+  own, named "Subagents · " and the chat's title (or its folder until it has one) and renamed with
+  it, one tab per subagent named after its task. The session is removed once every subagent is
+  done and its pane has closed. Left without an agent, a subagent runs the parent's agent and model.
 - The agent picks `isolation` for each: `shared` works in the chat's folder, and `worktree` runs
   the subagent in a new git worktree and `claudesaurus/…` branch made from HEAD, under
   `~/.local/state/claudesaurus/worktrees/`, so it can edit code beside the parent or other
@@ -120,20 +122,15 @@ Its other tools run subagents and watch commands (`src/main/subagents.ts`), much
   one's turn) or the question waiting for the user. The message starts a turn if the agent is
   idle and is steered into its turn if it is working (or waits for the turn to end, for an agent
   that cannot be steered). The chat draws it as a "Reply from" or "Needs you" row.
-- A subagent closes its own pane four seconds after it finishes (`src/main/autoClose.ts`), and the
-  Subagents tab goes with the last one. It stays while the user is looking at it, once they have
-  written in it, after a failed turn, and while it waits for an answer, its own subagents or a
-  watched command. Its conversation is kept: clicking its card, or `message_subagent`, reopens it
-  in a new pane where it left off.
+- A subagent closes its own pane four seconds after it finishes (`src/main/autoClose.ts`). It
+  stays for a minute after the user's last click, scroll, key or mouse move in it, or until they
+  leave it; focus alone does not count, since Rex focuses a pane in a session no one is viewing
+  when its neighbour closes. It also stays once they have written in it, after a failed turn, and
+  while it waits for an answer, its own subagents, or background commands it waits on. Its
+  conversation is kept: clicking its card, or `message_subagent`, reopens it in a new pane where it
+  left off.
 - `cancel_subagent` stops a subagent's turn by pressing Esc in its pane, which then closes. Esc in
   the parent does the same for every subagent started in the turn it stops.
-- `watch_command` runs something the agent would otherwise wait on, such as
-  `gh pr checks 39 --watch`, a deploy or a long test run, in a pane of the same tab, which closes
-  when it exits. It shows as a card and on the rail like a subagent, and when it exits the agent
-  gets its exit code and the last 40 lines of its output in a `<subagent-update>`, so the chat
-  shows what the agent is waiting on and the agent acts when it is done. The prompt tells the
-  agent to use it instead of sleeping, polling or background shells, and whenever it says it will
-  do something once a thing finishes.
 - `message_subagent` sends a subagent an answer, a correction or follow-up work: it is steered into
   the subagent's turn, or starts a new one if it finished. A subagent gets `ask_parent`, which sends
   the agent that started it a question and returns at once; the question wakes that agent in a
@@ -157,6 +154,31 @@ its status; a rail on the right edge holds one mark for each subagent still work
 a permission prompt, and drops it once it finishes. Clicking either runs `rex focus` on the
 subagent's pane. The list is kept per session in `~/.local/state/claudesaurus/subagents/`, so a
 resumed session gets its subagents back.
+
+The agent's own background commands show in the chat too, from what each agent reports over ACP
+(`src/main/background.ts`), much as T3 Code does it. The chat declares the `terminal_output`
+extension, and reads each agent's way of saying a command outlived its tool call:
+
+| Agent       | A background command is…                                | When it exits                      |
+| ----------- | ------------------------------------------------------- | ---------------------------------- |
+| Claude      | a Bash call that completes with its terminal still open | Claude Code wakes the agent itself |
+| Codex       | a command still running when the turn ends              | the chat wakes it                  |
+| Grok        | one Grok announces with `_x.ai/task_backgrounded`       | Grok wakes itself                  |
+| Antigravity | none: it holds its prompt open until its commands exit  | —                                  |
+
+Such a command's card stays out of the folded runs of tool calls, its row reads "In the
+background", and the rail holds a terminal mark for it that scrolls to the card. The agent marks
+the ones it will act on with the MCP tool `wait_for_background`, by the id its shell gave each (or
+the command line, which is all Codex sees): the row and rail then read "Waiting on it", the pane's
+Rex status stays "Waiting on …" after the turn, and a subagent's pane stays open. When a waited
+command exits, an agent that does not wake itself gets a `<background-update>` with the exit code
+and the last 40 lines of output, drawn as a "Finished:" row; one that does is woken by its agent,
+and the chat sends the update only if no turn has started 10 seconds later. A turn the agent
+starts on its own counts as a turn: the chat shows it working, queues what you send, and records a
+subagent's reply when it ends (Claude's ends with a `usage_update` that carries a cost, Grok's
+with its `turn_completed`). Commands the agent leaves running unmarked, such as dev servers, wake
+no one. The note tells the agent to wait this way, never to sleep or poll, and to run a command in
+the foreground only when its shell cannot run it in the background.
 
 A Markdown image of a video file, `![demo](/abs/path/demo.mp4)`, is shown as a player, so Claude
 can show you a recording it made. It plays MP4 and MOV (H.264, HEVC, AV1) and WebM (VP8, VP9,

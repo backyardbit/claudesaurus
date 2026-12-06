@@ -43,7 +43,7 @@ const state = turn.reduce(
 );
 
 test("zen keeps what was said and errors, and drops tool calls and thoughts", () => {
-  expect(zenItems(state.items).map((item) => item.kind)).toEqual([
+  expect(zenItems(state.items, new Set()).map((item) => item.kind)).toEqual([
     "user",
     "assistant",
     "assistant",
@@ -53,5 +53,7 @@ test("zen keeps what was said and errors, and drops tool calls and thoughts", ()
 
 test("a prompt sits under its tool card, or after the conversation when zen hides the card", () => {
   expect(loosePermissions(state.items, state.permissions)).toEqual([]);
-  expect(loosePermissions(zenItems(state.items), state.permissions)).toEqual(state.permissions);
+  expect(loosePermissions(zenItems(state.items, new Set()), state.permissions)).toEqual(
+    state.permissions,
+  );
 });

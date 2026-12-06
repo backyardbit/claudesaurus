@@ -40,8 +40,8 @@ const items = turn.reduce(
 ).items;
 
 test("calls and thoughts in a row share one run, and what was said stands between them", () => {
-  expect(foldRuns(items).map((run) => run.length)).toEqual([1, 6, 1, 1]);
-  expect(foldRuns(items).flat()).toEqual(items);
+  expect(foldRuns(items, new Set()).map((run) => run.length)).toEqual([1, 6, 1, 1]);
+  expect(foldRuns(items, new Set()).flat()).toEqual(items);
 });
 
 test("a run's summary counts each file once and each command", () => {

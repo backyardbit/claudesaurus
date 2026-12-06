@@ -27,24 +27,33 @@ test("a subagent's pane closes after its turn ends, unless another turn starts f
   expect(close).toHaveBeenCalledTimes(1);
 });
 
-test("a pane the user is looking at closes once they leave it", () => {
+test("a pane the user is using stays open for a minute after their last input, or until they leave", () => {
   const { close, auto } = pane();
-  auto.focus(true);
   auto.turnEnded("end_turn");
-  vi.runAllTimers();
+  auto.looked();
+  vi.advanceTimersByTime(50_000);
+  auto.looked();
+  vi.advanceTimersByTime(50_000);
   expect(close).not.toHaveBeenCalled();
   auto.focus(false);
-  vi.runAllTimers();
+  vi.advanceTimersByTime(4000);
   expect(close).toHaveBeenCalledTimes(1);
 });
 
-test("a pane reopened to read closes only after the user leaves it", () => {
+test("focus alone does not count as looking, since Rex focuses a pane in a session no one views", () => {
+  const { close, auto } = pane();
+  auto.focus(true);
+  auto.turnEnded("end_turn");
+  vi.advanceTimersByTime(4000);
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
+test("a pane reopened to read stays a minute, then closes", () => {
   const { close, auto } = pane();
   auto.historyLoaded();
-  vi.runAllTimers();
+  vi.advanceTimersByTime(30_000);
   expect(close).not.toHaveBeenCalled();
-  auto.focus(false);
-  vi.runAllTimers();
+  vi.advanceTimersByTime(30_000);
   expect(close).toHaveBeenCalledTimes(1);
 });
 

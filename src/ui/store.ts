@@ -12,11 +12,20 @@ import type {
 } from "@agentclientprotocol/sdk";
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import { useSyncExternalStore } from "react";
+import {
+  ClaudeCodeMetaSchema,
+  TerminalMetaSchema,
+  type ToolInput,
+  ToolInputSchema,
+  ToolOutputSchema,
+  type ToolResponse,
+} from "../shared/meta";
 import type {
   AccountInfo,
   AgentChoice,
   AgentIdentity,
   AuthRequest,
+  BackgroundCommand,
   Bridge,
   Drawing,
   MainMessage,
@@ -27,14 +36,6 @@ import type {
   SessionInfo,
   SubagentInfo,
 } from "../shared/protocol";
-import {
-  ClaudeCodeMetaSchema,
-  TerminalMetaSchema,
-  type ToolInput,
-  ToolInputSchema,
-  ToolOutputSchema,
-  type ToolResponse,
-} from "./meta";
 
 export type ToolState = {
   toolCallId: string;
@@ -112,6 +113,7 @@ export type State = {
   toast: string | null;
   celebration: Celebration | null;
   subagents: SubagentInfo[];
+  background: BackgroundCommand[];
 };
 
 export type Celebration = { id: number; pr: number | null };
@@ -146,6 +148,7 @@ export const initialState: State = {
   toast: null,
   celebration: null,
   subagents: [],
+  background: [],
 };
 
 let nextId = 0;
@@ -216,11 +219,30 @@ function isSettled(status: ToolCallStatus) {
   return status === "completed" || status === "failed";
 }
 
+export function rootOf(items: Item[], toolCallId: string): string | null {
+  for (const item of items) {
+    if (item.kind !== "tool") continue;
+    if (item.tool.toolCallId === toolCallId) return toolCallId;
+    if (rootOf(item.tool.children, toolCallId)) return item.tool.toolCallId;
+  }
+  return null;
+}
+
+function mergeOutput(
+  tool: ToolState,
+  update: ToolCallUpdate,
+  meta: ReturnType<typeof TerminalMetaSchema.parse>,
+) {
+  const raw = update.rawOutput == null ? null : ToolOutputSchema.parse(update.rawOutput);
+  if (raw !== null) return raw;
+  const printed = meta.terminal_output?.data ?? meta.terminal_output_delta?.data;
+  return printed === undefined ? tool.output : (tool.output ?? "") + printed;
+}
+
 function mergeTool(tool: ToolState, update: ToolCallUpdate, now: number): ToolState {
   const meta = ClaudeCodeMetaSchema.parse(update._meta);
-  const terminal = TerminalMetaSchema.parse(update._meta);
-  const printed = terminal.terminal_output_delta?.data;
-  const status = terminal.terminal_exit?.exit_code ? "failed" : (update.status ?? tool.status);
+  const terminalMeta = TerminalMetaSchema.parse(update._meta);
+  const status = terminalMeta.terminal_exit?.exit_code ? "failed" : (update.status ?? tool.status);
   const rawInput = update.rawInput ?? tool.rawInput;
   return {
     ...tool,
@@ -232,12 +254,7 @@ function mergeTool(tool: ToolState, update: ToolCallUpdate, now: number): ToolSt
     locations: update.locations ?? tool.locations,
     rawInput,
     input: ToolInputSchema.parse(rawInput),
-    output:
-      update.rawOutput == null
-        ? printed === undefined
-          ? tool.output
-          : (tool.output ?? "") + printed
-        : ToolOutputSchema.parse(update.rawOutput),
+    output: mergeOutput(tool, update, terminalMeta),
     response: meta.toolResponse ?? tool.response,
     endedAt: tool.endedAt ?? (isSettled(status) ? now : null),
   };
@@ -378,13 +395,15 @@ function applyItems(items: Item[], update: SessionUpdate, moment: Moment): Item[
   return applyToList(items, update, moment);
 }
 
-function settleTools(items: Item[], now: number): Item[] {
+function settleTools(items: Item[], now: number, background: ReadonlySet<string>): Item[] {
   return items.map((item) => {
     if (item.kind === "thought" && item.endedAt === null) return { ...item, endedAt: now };
     if (item.kind !== "tool") return item;
     const { tool } = item;
-    const children = settleTools(tool.children, now);
-    if (isSettled(tool.status)) return { ...item, tool: { ...tool, children } };
+    const children = settleTools(tool.children, now, background);
+    if (isSettled(tool.status) || background.has(tool.toolCallId)) {
+      return { ...item, tool: { ...tool, children } };
+    }
     return { ...item, tool: { ...tool, children, status: "failed", endedAt: now } };
   });
 }
@@ -476,6 +495,12 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       return { ...state, celebration: { id: now, pr: message.pr } };
     case "subagents":
       return { ...state, subagents: message.subagents };
+    case "background":
+      return { ...state, background: message.commands };
+    case "backgroundTask":
+    case "backgroundTaskEnded":
+    case "selfTurnEnded":
+      return state;
     case "sessions":
       return { ...state, pastSessions: message.sessions };
     case "account":
@@ -539,7 +564,11 @@ export function reduce(state: State, message: MainMessage, now: number): State {
         ...state,
         running: false,
         turnStartedAt: null,
-        items: settleTools(state.items, now),
+        items: settleTools(
+          state.items,
+          now,
+          new Set(state.background.map((command) => command.id)),
+        ),
       };
     case "error":
       if (message.fatal) {
