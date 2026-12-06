@@ -377,3 +377,16 @@ test("Session.no_send_on_cancel: stopping a turn leaves queued drafts in the que
   expect(sentDrafts(sent.slice(beforeCancel))).toEqual(["queued"]);
   expect(store.getState().queue).toEqual([]);
 });
+
+test("Session: feedback on a rejected plan is sent once the stopped turn ends, ahead of the queue", () => {
+  const { store, sent, deliver } = withStore(false);
+  deliver(turnStarted);
+  store.actions.send({ text: "queued", images: [] });
+  const before = sent.length;
+  store.actions.answerPermission("r1", "reject", "  Use SQLite instead  ");
+  expect(sent.at(-1)).toEqual({ type: "permission", requestId: "r1", optionId: "reject" });
+  deliver({ type: "turnEnded", sessionId: "s", stopReason: "cancelled" });
+  vi.useRealTimers();
+  expect(sentDrafts(sent.slice(before))).toEqual(["Use SQLite instead"]);
+  expect(store.getState().queue.map((draft) => draft.text)).toEqual(["queued"]);
+});

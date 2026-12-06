@@ -26,6 +26,7 @@ import {
   rowsFromTexts,
 } from "./DiffView";
 import { HtmlPreview } from "./HtmlPreview";
+import { Markdown } from "./Markdown";
 import { Output } from "./Output";
 
 type Summary = {
@@ -243,7 +244,8 @@ export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
     [isEdit, response, content],
   );
 
-  const expanded = holdsPrompt || open;
+  const proposal = tool.kind === "switch_mode" ? contentText(tool).trim() : "";
+  const expanded = (holdsPrompt && proposal === "") || open;
 
   let meta: ReactNode = null;
   let body: ReactNode = null;
@@ -306,6 +308,12 @@ export function ToolCall({ tool, holdsPrompt, renderChildren }: ToolCallProps) {
         </>
       );
     }
+  } else if (proposal) {
+    body = (
+      <div className="permission-plan">
+        <Markdown text={proposal} streaming={false} />
+      </div>
+    );
   } else if (tool.children.length > 0) {
     meta = <span>{tool.children.length} steps</span>;
     body = <div className="nested">{renderChildren(tool.children)}</div>;

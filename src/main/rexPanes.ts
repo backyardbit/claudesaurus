@@ -56,6 +56,10 @@ const BlockPlaceSchema = z.object({
   block: z.object({ window_id: z.string() }),
 });
 
+export async function openInRexClient(url: string) {
+  await run("rex", ["open", url]);
+}
+
 export async function focusPane(block: string) {
   await run("rex", ["focus", block]).catch(() => {});
   try {

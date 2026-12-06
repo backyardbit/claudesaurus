@@ -1,4 +1,4 @@
-import type { SessionUpdate } from "@agentclientprotocol/sdk";
+import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import { expect, test } from "vitest";
 import type { MainMessage } from "../shared/protocol";
 import { initialState, reduce, type State } from "./store";
@@ -199,6 +199,7 @@ test("tracks pending questions", () => {
     {
       type: "question",
       question: {
+        kind: "form",
         requestId: "q",
         toolCallId: "t",
         message: "Which one?",
@@ -326,4 +327,65 @@ test("a command's output and exit code can arrive as terminal metadata", () => {
     status: "failed",
     input: { command: "make" },
   });
+});
+
+test("a compaction is one mark that its later updates and summary chunks fill in", () => {
+  const state = play([
+    text("agent_message_chunk", "Before"),
+    update({ sessionUpdate: "compaction_update", compactionId: "c", status: "in_progress" }),
+    update({
+      sessionUpdate: "compaction_summary_chunk",
+      compactionId: "c",
+      content: { type: "text", text: "We fixed " },
+    }),
+    update({
+      sessionUpdate: "compaction_summary_chunk",
+      compactionId: "c",
+      content: { type: "text", text: "the bug." },
+    }),
+    update({ sessionUpdate: "compaction_update", compactionId: "c", status: "completed" }),
+    update({
+      sessionUpdate: "compaction_update",
+      compactionId: "d",
+      status: "failed",
+      error: "Too long",
+    }),
+  ]);
+  expect(state.items).toMatchObject([
+    { kind: "assistant", text: "Before" },
+    { kind: "compaction", id: "c", status: "completed", summary: "We fixed the bug.", error: null },
+    { kind: "compaction", id: "d", status: "failed", summary: "", error: "Too long" },
+  ]);
+});
+
+test("a compaction's full summary replaces the streamed one", () => {
+  const state = play([
+    update({
+      sessionUpdate: "compaction_summary_chunk",
+      compactionId: "c",
+      content: { type: "text", text: "raw" },
+    }),
+    update({
+      sessionUpdate: "compaction_update",
+      compactionId: "c",
+      status: "completed",
+      summary: [{ type: "text", text: "clean" }],
+    }),
+  ]);
+  expect(state.items).toMatchObject([
+    { kind: "compaction", status: "completed", summary: "clean" },
+  ]);
+});
+
+test("keeps the agent's next-prompt suggestion until a turn starts or it is withdrawn", () => {
+  const suggest = (value: string | null) =>
+    update({
+      sessionUpdate: "prompt_suggestions_update",
+      suggestions: value === null ? [] : [{ prompt: [{ type: "text", text: value }] }],
+    });
+  const suggested = play([session(false), suggest("  run the tests ")]);
+  expect(suggested.suggestion).toBe("run the tests");
+  expect(play([suggest(null)], suggested).suggestion).toBeNull();
+  expect(play([suggest("   ")], suggested).suggestion).toBeNull();
+  expect(play([{ type: "turnStarted", sessionId: "s" }], suggested).suggestion).toBeNull();
 });

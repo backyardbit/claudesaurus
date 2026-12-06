@@ -155,6 +155,7 @@ test("answers Cursor with the chosen option ids", () => {
 const FAKE_AGENT = path.join(import.meta.dirname, "../../test/fixtures/questionAgent.mjs");
 
 function answerFor(question: Question): QuestionAnswer {
+  if (question.kind === "link") return { action: "accept" };
   const keys = Object.keys(question.form.properties ?? {});
   if (keys.includes("color")) return { action: "accept", content: { color: "Blue" } };
   if (keys.includes("question_0_custom")) {
@@ -166,6 +167,7 @@ function answerFor(question: Question): QuestionAnswer {
 test("every agent's way of asking reaches the chat and gets its answer back", async () => {
   const messages: MainMessage[] = [];
   const asked: Question[] = [];
+  const opened: string[] = [];
   const agent = createAgent({
     cwd: fs.mkdtempSync(path.join(os.tmpdir(), "questions-")),
     env: process.env,
@@ -182,6 +184,7 @@ test("every agent's way of asking reaches the chat and gets its answer back", as
     firstPrompt: null,
     modeCeiling: null,
     openTerminal: () => null,
+    openInBrowser: (url) => opened.push(url),
     emit(message) {
       messages.push(message);
       if (message.type !== "question") return;
@@ -200,9 +203,11 @@ test("every agent's way of asking reaches the chat and gets its answer back", as
     [null, "Which color?"],
     ["g", "Which color?"],
     ["c", "Which color?"],
+    [null, "Sign in to Linear"],
   ]);
+  expect(opened).toEqual(["https://example.com/login"]);
   const closed = messages.filter((message) => message.type === "questionClosed");
-  expect(closed).toHaveLength(3);
+  expect(closed).toHaveLength(4);
   const reply = messages.flatMap((message) =>
     message.type === "update" &&
     message.update.sessionUpdate === "agent_message_chunk" &&
@@ -210,7 +215,12 @@ test("every agent's way of asking reaches the chat and gets its answer back", as
       ? [message.update.content.text]
       : [],
   );
-  expect(JSON.parse(reply.join(""))).toEqual([
+  const { replies, capabilities } = JSON.parse(reply.join(""));
+  expect(capabilities).toMatchObject({
+    elicitation: { form: {}, url: {} },
+    session: { notices: {}, compaction: {}, promptSuggestions: {} },
+  });
+  expect(replies).toEqual([
     { action: "accept", content: { color: "Blue" } },
     {
       outcome: "accepted",
@@ -218,5 +228,7 @@ test("every agent's way of asking reaches the chat and gets its answer back", as
       annotations: { "Which color?": { notes: "dark" } },
     },
     { outcome: { outcome: "answered", answers: [{ questionId: "q", selectedOptionIds: ["b"] }] } },
+    { action: "cancel" },
+    { action: "accept" },
   ]);
 });

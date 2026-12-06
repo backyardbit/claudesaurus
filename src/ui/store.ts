@@ -4,13 +4,13 @@ import type {
   PermissionOption,
   PlanEntry,
   SessionConfigOption,
-  SessionUpdate,
   ToolCallContent,
   ToolCallLocation,
   ToolCallStatus,
   ToolCallUpdate,
   ToolKind,
 } from "@agentclientprotocol/sdk";
+import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import { useSyncExternalStore } from "react";
 import type {
   AccountInfo,
@@ -69,6 +69,7 @@ export type Item =
     }
   | { kind: "tool"; id: string; tool: ToolState }
   | { kind: "notice"; id: string; severity: string; title: string; description: string | null }
+  | { kind: "compaction"; id: string; status: string; summary: string; error: string | null }
   | { kind: "error"; id: string; message: string };
 
 export type PermissionRequest = {
@@ -98,6 +99,7 @@ export type State = {
   plan: PlanEntry[];
   permissions: PermissionRequest[];
   questions: Question[];
+  suggestion: string | null;
   usage: Usage | null;
   commands: AvailableCommand[];
   pastSessions: PastSession[] | null;
@@ -131,6 +133,7 @@ export const initialState: State = {
   plan: [],
   permissions: [],
   questions: [],
+  suggestion: null,
   usage: null,
   commands: [],
   pastSessions: null,
@@ -314,9 +317,49 @@ function applyToList(items: Item[], update: SessionUpdate, moment: Moment): Item
           description: update.description ?? null,
         },
       ];
+    case "compaction_update":
+      return upsertCompaction(items, update.compactionId, now, (compaction) => ({
+        ...compaction,
+        status: update.status,
+        summary: update.summary ? update.summary.map(blockText).join("") : compaction.summary,
+        error: update.error ?? compaction.error,
+      }));
+    case "compaction_summary_chunk":
+      return upsertCompaction(items, update.compactionId, now, (compaction) => ({
+        ...compaction,
+        summary: compaction.summary + blockText(update.content),
+      }));
     default:
       return items;
   }
+}
+
+type Compaction = Extract<Item, { kind: "compaction" }>;
+
+function upsertCompaction(
+  items: Item[],
+  id: string,
+  now: number,
+  change: (compaction: Compaction) => Compaction,
+): Item[] {
+  const index = items.findIndex((item) => item.kind === "compaction" && item.id === id);
+  const found = items[index];
+  if (found?.kind === "compaction") return items.with(index, change(found));
+  const started: Compaction = {
+    kind: "compaction",
+    id,
+    status: "in_progress",
+    summary: "",
+    error: null,
+  };
+  return [...closeThoughts(items, now), change(started)];
+}
+
+function suggestionText(
+  update: Extract<SessionUpdate, { sessionUpdate: "prompt_suggestions_update" }>,
+) {
+  const text = (update.suggestions[0]?.prompt ?? []).map(blockText).join("").trim();
+  return text === "" ? null : text;
 }
 
 function applyItems(items: Item[], update: SessionUpdate, moment: Moment): Item[] {
@@ -367,6 +410,8 @@ function applyUpdate(state: State, update: SessionUpdate, now: number): State {
             : option,
         ),
       };
+    case "prompt_suggestions_update":
+      return { ...state, suggestion: suggestionText(update) };
     case "usage_update":
       return {
         ...state,
@@ -482,7 +527,12 @@ export function reduce(state: State, message: MainMessage, now: number): State {
     }
     case "turnStarted":
       if (message.sessionId !== state.session?.sessionId) return state;
-      return { ...state, running: true, turnStartedAt: state.running ? state.turnStartedAt : now };
+      return {
+        ...state,
+        running: true,
+        turnStartedAt: state.running ? state.turnStartedAt : now,
+        suggestion: null,
+      };
     case "turnEnded":
       if (message.sessionId !== state.session?.sessionId) return state;
       return {
@@ -520,6 +570,7 @@ export function createStore(bridge: Bridge) {
   let notifyTimer: number | null = null;
   let toastTimer: number | null = null;
   const listeners = new Set<() => void>();
+  let afterTurn: Draft | null = null;
 
   function notify() {
     notifyTimer = null;
@@ -543,6 +594,13 @@ export function createStore(bridge: Bridge) {
     }
     const before = state;
     set(reduce(state, message, Date.now()));
+    if (message.type === "session") afterTurn = null;
+    if (message.type === "turnEnded" && before.running && !state.running && afterTurn) {
+      const draft = afterTurn;
+      afterTurn = null;
+      if (!state.switching) sendDraft(draft);
+      return;
+    }
     if (
       message.type !== "turnEnded" ||
       message.stopReason === "cancelled" ||
@@ -608,7 +666,8 @@ export function createStore(bridge: Bridge) {
     cancel() {
       if (state.running) bridge.send({ type: "cancel" });
     },
-    answerPermission(requestId: string, optionId: string | null) {
+    answerPermission(requestId: string, optionId: string | null, feedback = "") {
+      if (feedback.trim() !== "") afterTurn = { text: feedback.trim(), images: [] };
       bridge.send({ type: "permission", requestId, optionId });
     },
     answerQuestion(requestId: string, answer: QuestionAnswer) {

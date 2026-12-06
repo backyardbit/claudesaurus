@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { Question, QuestionAnswer } from "../shared/protocol";
+import type { Ask, QuestionAnswer } from "../shared/protocol";
 
-export type Ask = Omit<Question, "requestId">;
+type FormAsk = Extract<Ask, { kind: "form" }>;
 
 type Choice = { value: string; label: string; description: string | null; preview: string | null };
 
@@ -32,7 +32,7 @@ function choiceSchema(choice: Choice) {
   };
 }
 
-function ask(prompts: Prompt[], toolCallId: string | null, title: string | null): Ask {
+function ask(prompts: Prompt[], toolCallId: string | null, title: string | null): FormAsk {
   const single = prompts.length === 1;
   const properties = Object.fromEntries(
     prompts.flatMap((prompt, index) => {
@@ -52,7 +52,7 @@ function ask(prompts: Prompt[], toolCallId: string | null, title: string | null)
     }),
   );
   const message = title ?? (single ? (prompts[0]?.text ?? "") : "Please answer these questions.");
-  return { toolCallId, message, form: { type: "object", properties } };
+  return { kind: "form", toolCallId, message, form: { type: "object", properties } };
 }
 
 const ValuesSchema = z
@@ -94,7 +94,7 @@ export const GrokQuestionSchema = z.object({
 
 export type GrokQuestion = z.infer<typeof GrokQuestionSchema>;
 
-export function grokAsk(params: GrokQuestion): Ask {
+export function grokAsk(params: GrokQuestion): FormAsk {
   const prompts = params.questions.map((question) => ({
     text: question.question,
     header: question.header ?? null,
@@ -153,7 +153,7 @@ export const CursorQuestionSchema = z.object({
 
 export type CursorQuestion = z.infer<typeof CursorQuestionSchema>;
 
-export function cursorAsk(params: CursorQuestion): Ask {
+export function cursorAsk(params: CursorQuestion): FormAsk {
   const prompts = params.questions.map((question) => ({
     text: question.prompt,
     header: null,

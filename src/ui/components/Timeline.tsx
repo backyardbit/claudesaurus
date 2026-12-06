@@ -104,6 +104,8 @@ const ItemView = memo(function ItemView({ item, permissions, streaming }: ItemVi
           </div>
         </div>
       );
+    case "compaction":
+      return <CompactionMark status={item.status} summary={item.summary} error={item.error} />;
     default:
       return (
         <div className="notice error">
@@ -113,6 +115,38 @@ const ItemView = memo(function ItemView({ item, permissions, streaming }: ItemVi
       );
   }
 });
+
+function compactionLabel(status: string) {
+  if (status === "in_progress") return "Compacting the conversation…";
+  if (status === "failed") return "Compaction failed";
+  if (status === "cancelled") return "Compaction cancelled";
+  return "Conversation compacted";
+}
+
+function CompactionMark({
+  status,
+  summary,
+  error,
+}: {
+  status: string;
+  summary: string;
+  error: string | null;
+}) {
+  return (
+    <div className={status === "failed" ? "compaction failed" : "compaction"}>
+      <div className="compaction-line">{compactionLabel(status)}</div>
+      {error && <div className="compaction-line">{error}</div>}
+      {summary.trim() !== "" && (
+        <details>
+          <summary>Summary</summary>
+          <div className="compaction-summary">
+            <Markdown text={summary} streaming={status === "in_progress"} />
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
 
 function toolCallIds(items: Item[], found = new Set<string>()) {
   for (const item of items) {
@@ -186,6 +220,7 @@ export function zenItems(items: Item[]) {
       item.kind === "user" ||
       item.kind === "assistant" ||
       item.kind === "error" ||
+      item.kind === "compaction" ||
       (item.kind === "tool" && isSpawnCall(item.tool)),
   );
 }

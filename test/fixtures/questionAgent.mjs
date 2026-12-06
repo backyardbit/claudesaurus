@@ -29,7 +29,29 @@ const asks = [
       questions: [{ id: "q", prompt: "Which color?", options: [{ id: "b", label: "Blue" }] }],
     },
   ],
+  [
+    "elicitation/create",
+    {
+      sessionId: "s",
+      mode: "url",
+      message: "Sign in to Linear",
+      url: "javascript:alert(1)",
+      elicitationId: "unsafe",
+    },
+  ],
+  [
+    "elicitation/create",
+    {
+      sessionId: "s",
+      mode: "url",
+      message: "Sign in to Linear",
+      url: "https://example.com/login",
+      elicitationId: "login",
+    },
+  ],
 ];
+
+let capabilities = null;
 
 let next = 1;
 const waiting = new Map();
@@ -45,13 +67,14 @@ const request = (method, params) =>
 async function prompt(id) {
   const replies = [];
   for (const [method, params] of asks) replies.push(await request(method, params));
+  send({ method: "elicitation/complete", params: { elicitationId: "login" } });
   send({
     method: "session/update",
     params: {
       sessionId: "s",
       update: {
         sessionUpdate: "agent_message_chunk",
-        content: { type: "text", text: JSON.stringify(replies) },
+        content: { type: "text", text: JSON.stringify({ replies, capabilities }) },
       },
     },
   });
@@ -64,6 +87,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     waiting.get(message.id)?.(message.result ?? message.error);
     waiting.delete(message.id);
   } else if (message.method === "initialize") {
+    capabilities = message.params.clientCapabilities;
     send({
       id: message.id,
       result: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] },
