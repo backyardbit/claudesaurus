@@ -135,6 +135,27 @@ test("a permission prompt blocks until it is answered", () => {
   ]);
 });
 
+test("a question blocks until it is answered", () => {
+  const { status, states } = reporter();
+  status.focus(true);
+  status.observe(prompt);
+  status.observe({
+    type: "question",
+    question: {
+      requestId: "q",
+      toolCallId: null,
+      message: "Which database?",
+      form: { type: "object", properties: {} },
+    },
+  });
+  status.observe({ type: "questionClosed", requestId: "q" });
+  expect(states()).toMatchObject([
+    { state: "working" },
+    { state: "blocked", msg: "Which database?" },
+    { state: "working" },
+  ]);
+});
+
 test("stopping a turn is idle, and a failed one is an error", () => {
   const { status, states } = reporter();
   status.focus(true);

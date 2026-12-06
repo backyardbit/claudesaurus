@@ -636,6 +636,9 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
     case "permission":
       agent.resolvePermission(message.requestId, message.optionId);
       break;
+    case "answer":
+      agent.answerQuestion(message.requestId, message.answer);
+      break;
     case "setConfig":
       void agent.setConfig(message.configId, message.value);
       break;

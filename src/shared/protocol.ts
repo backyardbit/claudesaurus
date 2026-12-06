@@ -1,4 +1,6 @@
 import type {
+  CreateElicitationRequest,
+  CreateElicitationResponse,
   PermissionOption,
   SessionConfigOption,
   SessionUpdate,
@@ -24,6 +26,20 @@ export type AgentFeatures = {
 export type AgentIdentity = { id: string; name: string };
 
 export type AgentChoice = AgentIdentity & { version: string; description: string | null };
+
+export type QuestionForm = Extract<CreateElicitationRequest, { mode: "form" }>["requestedSchema"];
+
+export type Question = {
+  requestId: string;
+  toolCallId: string | null;
+  message: string;
+  form: QuestionForm;
+};
+
+export type QuestionAnswer = Extract<
+  CreateElicitationResponse,
+  { action: "accept" | "decline" | "cancel" }
+>;
 
 export type AuthChoice = {
   id: string;
@@ -77,6 +93,7 @@ export type UiMessage =
   | { type: "steer"; text: string; images: PromptImage[] }
   | { type: "cancel" }
   | { type: "permission"; requestId: string; optionId: string | null }
+  | { type: "answer"; requestId: string; answer: QuestionAnswer }
   | { type: "setConfig"; configId: string; value: string | boolean }
   | { type: "newSession" }
   | { type: "listSessions" }
@@ -117,6 +134,8 @@ export type MainMessage =
       options: PermissionOption[];
     }
   | { type: "permissionClosed"; requestId: string }
+  | { type: "question"; question: Question }
+  | { type: "questionClosed"; requestId: string }
   | { type: "turnStarted"; sessionId: string }
   | { type: "turnEnded"; sessionId: string; stopReason: StopReason | "error" }
   | { type: "error"; message: string; fatal: boolean };

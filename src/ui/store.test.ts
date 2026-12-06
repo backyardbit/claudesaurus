@@ -194,6 +194,23 @@ test("tracks pending permission requests", () => {
   expect(play([{ type: "permissionClosed", requestId: "p" }], asked).permissions).toHaveLength(0);
 });
 
+test("tracks pending questions", () => {
+  const asked = play([
+    {
+      type: "question",
+      question: {
+        requestId: "q",
+        toolCallId: "t",
+        message: "Which one?",
+        form: { type: "object", properties: {} },
+      },
+    },
+  ]);
+  expect(asked.questions).toHaveLength(1);
+  expect(play([{ type: "questionClosed", requestId: "other" }], asked)).toBe(asked);
+  expect(play([{ type: "questionClosed", requestId: "q" }], asked).questions).toHaveLength(0);
+});
+
 test("zen mode outlasts a new session", () => {
   const state = play([{ type: "zen", zen: true }, session(false)]);
   expect(state.zen).toBe(true);

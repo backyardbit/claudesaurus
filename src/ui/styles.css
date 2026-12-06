@@ -611,6 +611,110 @@ kbd {
   margin-top: 0.6rem;
 }
 
+.question-field {
+  margin-top: 0.6rem;
+}
+
+.question-label {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0.35rem;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.question-header {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 550;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.question-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.question-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  text-align: left;
+  font-size: 0.9rem;
+}
+
+.question-choice svg {
+  flex-shrink: 0;
+  margin-top: 0.22rem;
+  color: var(--faint);
+}
+
+.question-choice > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.question-choice:hover {
+  background: var(--hover);
+}
+
+.question-choice.on {
+  border-color: color-mix(in oklab, var(--accent) 60%, var(--bg));
+}
+
+.question-choice.on svg {
+  color: var(--accent);
+}
+
+.question-choice-title {
+  font-weight: 550;
+}
+
+.question-choice .dim {
+  font-size: 0.84rem;
+}
+
+.question-preview {
+  margin-top: 0.4rem;
+  padding: 0.1rem 0.75rem;
+  border-radius: 8px;
+  background: var(--well);
+  font-size: 0.88rem;
+}
+
+.question-input {
+  width: 100%;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  outline: none;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.question-input:focus {
+  border-color: color-mix(in oklab, var(--accent) 60%, var(--bg));
+}
+
+.question-input::placeholder {
+  color: var(--faint);
+}
+
+.button:disabled {
+  opacity: 0.5;
+}
+
 .auth-status {
   margin-top: 0.35rem;
   font-size: 0.88rem;

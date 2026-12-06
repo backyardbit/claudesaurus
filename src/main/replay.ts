@@ -68,6 +68,7 @@ export function createReplayAgent(file: string, emit: (message: MainMessage) => 
       stopStreaming();
     },
     resolvePermission() {},
+    answerQuestion() {},
     async setConfig() {
       return null;
     },

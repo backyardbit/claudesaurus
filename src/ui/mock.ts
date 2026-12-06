@@ -1,5 +1,5 @@
 import type { SessionConfigOption, SessionUpdate } from "@agentclientprotocol/sdk";
-import type { Bridge, MainMessage, UiMessage } from "../shared/protocol";
+import type { Bridge, MainMessage, Question, UiMessage } from "../shared/protocol";
 
 let configOptions: SessionConfigOption[] = [
   {
@@ -293,6 +293,40 @@ function script(): [delay: number, message: MainMessage][] {
   ];
 }
 
+function mockQuestion(): Question {
+  return {
+    requestId: `q${Date.now()}`,
+    toolCallId: null,
+    message: "Which store should the cache use?",
+    form: {
+      type: "object",
+      properties: {
+        question_0: {
+          type: "string",
+          title: "Cache",
+          oneOf: [
+            { const: "Redis", title: "Redis", description: "Shared across instances" },
+            {
+              const: "In memory",
+              title: "In memory",
+              description: "Per process, gone on restart",
+              _meta: {
+                "_claude/askUserQuestionOption": { preview: "```go\ncache := lru.New(1024)\n```" },
+              },
+            },
+          ],
+        },
+        question_0_custom: {
+          type: "string",
+          title: "Other",
+          description:
+            "Type your own answer, or add a note to the option you chose above (optional).",
+        },
+      },
+    },
+  };
+}
+
 export function createMockBridge(): Bridge {
   const listeners = new Set<(message: MainMessage) => void>();
   const instant = new URLSearchParams(location.search).has("static");
@@ -361,6 +395,9 @@ export function createMockBridge(): Bridge {
           ...(/merge/i.test(message.text)
             ? [[0, { type: "celebrate", pr: 28 }] satisfies [number, MainMessage]]
             : []),
+          ...(/\bask\b/i.test(message.text)
+            ? [[0, { type: "question", question: mockQuestion() }] satisfies [number, MainMessage]]
+            : []),
         ]);
         break;
       case "steer":
@@ -394,6 +431,9 @@ export function createMockBridge(): Bridge {
         break;
       case "permission":
         emit({ type: "permissionClosed", requestId: message.requestId });
+        break;
+      case "answer":
+        emit({ type: "questionClosed", requestId: message.requestId });
         break;
       default:
         break;

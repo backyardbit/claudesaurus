@@ -22,6 +22,8 @@ import type {
   MainMessage,
   PastSession,
   PromptImage,
+  Question,
+  QuestionAnswer,
   SessionInfo,
   SubagentInfo,
 } from "../shared/protocol";
@@ -95,6 +97,7 @@ export type State = {
   switching: boolean;
   plan: PlanEntry[];
   permissions: PermissionRequest[];
+  questions: Question[];
   usage: Usage | null;
   commands: AvailableCommand[];
   pastSessions: PastSession[] | null;
@@ -127,6 +130,7 @@ export const initialState: State = {
   switching: false,
   plan: [],
   permissions: [],
+  questions: [],
   usage: null,
   commands: [],
   pastSessions: null,
@@ -468,6 +472,14 @@ export function reduce(state: State, message: MainMessage, now: number): State {
         ),
       };
     }
+    case "question":
+      return { ...state, questions: [...state.questions, message.question] };
+    case "questionClosed": {
+      const questions = state.questions.filter(
+        (question) => question.requestId !== message.requestId,
+      );
+      return questions.length === state.questions.length ? state : { ...state, questions };
+    }
     case "turnStarted":
       if (message.sessionId !== state.session?.sessionId) return state;
       return { ...state, running: true, turnStartedAt: state.running ? state.turnStartedAt : now };
@@ -598,6 +610,9 @@ export function createStore(bridge: Bridge) {
     },
     answerPermission(requestId: string, optionId: string | null) {
       bridge.send({ type: "permission", requestId, optionId });
+    },
+    answerQuestion(requestId: string, answer: QuestionAnswer) {
+      bridge.send({ type: "answer", requestId, answer });
     },
     setConfig(configId: string, value: string | boolean) {
       bridge.send({ type: "setConfig", configId, value });

@@ -5,6 +5,8 @@ import {
   type AuthMethod,
   type ClientConnection,
   type ContentBlock,
+  type CreateElicitationRequest,
+  type CreateElicitationResponse,
   client,
   type ListSessionsResponse,
   type McpServer,
@@ -26,6 +28,7 @@ import type {
   MainMessage,
   PastSession,
   PromptImage,
+  QuestionAnswer,
 } from "../shared/protocol";
 import { agentFeatures, pickStartupConfig } from "./capabilities";
 import { autoMode, modeWithin } from "./modes";
@@ -106,15 +109,21 @@ export function createAgent(options: AgentOptions) {
   let stderrTail = "";
   let disposed = false;
   const pendingPermissions = new Map<string, (response: RequestPermissionResponse) => void>();
+  const pendingQuestions = new Map<string, (response: CreateElicitationResponse) => void>();
   let turns = Promise.resolve();
   let firstPrompt = options.firstPrompt;
 
-  function cancelPendingPermissions() {
+  function cancelPendingPrompts() {
     for (const [requestId, resolve] of pendingPermissions) {
       resolve({ outcome: { outcome: "cancelled" } });
       emit({ type: "permissionClosed", requestId });
     }
     pendingPermissions.clear();
+    for (const [requestId, resolve] of pendingQuestions) {
+      resolve({ action: "cancel" });
+      emit({ type: "questionClosed", requestId });
+    }
+    pendingQuestions.clear();
   }
 
   function connect(command: LaunchCommand) {
@@ -138,7 +147,7 @@ export function createAgent(options: AgentOptions) {
     });
     spawned.on("exit", (code, signal) => {
       if (disposed) return;
-      cancelPendingPermissions();
+      cancelPendingPrompts();
       const reason = signal ? `signal ${signal}` : `code ${code}`;
       const detail = stderrTail.trim().split("\n").slice(-6).join("\n");
       emit({
@@ -169,6 +178,29 @@ export function createAgent(options: AgentOptions) {
             requestId,
             toolCall: params.toolCall,
             options: params.options,
+          });
+        });
+      })
+      .onRequest(methods.client.elicitation.create, ({ params, signal }) => {
+        if (!isFormRequest(params) || !("sessionId" in params) || params.sessionId !== sessionId) {
+          return { action: "cancel" };
+        }
+        const requestId = randomUUID();
+        return new Promise<CreateElicitationResponse>((resolve) => {
+          pendingQuestions.set(requestId, resolve);
+          signal.addEventListener("abort", () => {
+            if (!pendingQuestions.delete(requestId)) return;
+            resolve({ action: "cancel" });
+            emit({ type: "questionClosed", requestId });
+          });
+          emit({
+            type: "question",
+            question: {
+              requestId,
+              toolCallId: params.toolCallId ?? null,
+              message: params.message,
+              form: params.requestedSchema,
+            },
           });
         });
       })
@@ -342,6 +374,7 @@ export function createAgent(options: AgentOptions) {
           fs: { readTextFile: false, writeTextFile: false },
           terminal: false,
           auth: { terminal: true },
+          elicitation: { form: {} },
         },
       });
       agentVersion = initialized.agentInfo?.version ?? "";
@@ -465,7 +498,7 @@ export function createAgent(options: AgentOptions) {
 
   async function cancel() {
     if (!connection || !sessionId) return;
-    cancelPendingPermissions();
+    cancelPendingPrompts();
     await connection.agent.notify(methods.agent.session.cancel, { sessionId });
   }
 
@@ -477,6 +510,14 @@ export function createAgent(options: AgentOptions) {
       outcome: optionId === null ? { outcome: "cancelled" } : { outcome: "selected", optionId },
     });
     emit({ type: "permissionClosed", requestId });
+  }
+
+  function answerQuestion(requestId: string, answer: QuestionAnswer) {
+    const resolve = pendingQuestions.get(requestId);
+    if (!resolve) return;
+    pendingQuestions.delete(requestId);
+    resolve(answer);
+    emit({ type: "questionClosed", requestId });
   }
 
   async function setConfig(configId: string, value: string | boolean) {
@@ -502,7 +543,7 @@ export function createAgent(options: AgentOptions) {
 
   async function newSession() {
     if (!connection) return;
-    cancelPendingPermissions();
+    cancelPendingPrompts();
     try {
       await openSession(connection);
     } catch (error) {
@@ -530,7 +571,7 @@ export function createAgent(options: AgentOptions) {
 
   async function resume(id: string) {
     if (!connection) return;
-    cancelPendingPermissions();
+    cancelPendingPrompts();
     try {
       await loadSession(connection, id);
     } catch (error) {
@@ -544,7 +585,7 @@ export function createAgent(options: AgentOptions) {
 
   function dispose() {
     disposed = true;
-    cancelPendingPermissions();
+    cancelPendingPrompts();
     connection?.close();
     child?.kill();
   }
@@ -557,6 +598,7 @@ export function createAgent(options: AgentOptions) {
     steer,
     cancel,
     resolvePermission,
+    answerQuestion,
     setConfig,
     newSession,
     listSessions,
@@ -598,6 +640,12 @@ function claudesaurusTool(toolCall: ToolCallUpdate) {
 export function isAutoAllowed(toolCall: ToolCallUpdate) {
   const tool = claudesaurusTool(toolCall);
   return tool !== null && AUTO_ALLOWED.has(tool);
+}
+
+type FormRequest = Extract<CreateElicitationRequest, { mode: "form" }>;
+
+function isFormRequest(request: CreateElicitationRequest): request is FormRequest {
+  return request.mode === "form" && "requestedSchema" in request;
 }
 
 function allowOption(permissionOptions: PermissionOption[]) {
