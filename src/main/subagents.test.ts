@@ -1,10 +1,14 @@
-import { expect, test } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { expect, test, vi } from "vitest";
 import { isLive } from "../shared/subagents";
 import {
-  applyExit,
   applyPaneClosed,
   applyPaneStatus,
+  loadSubagents,
   type Subagent,
+  sessionName,
   updateMessage,
 } from "./subagents";
 
@@ -20,7 +24,6 @@ const started: Subagent = {
   resultFile: "/tmp/reply.md",
   seenWork: false,
   worktree: null,
-  kind: "agent",
   question: null,
   pane: null,
   cwd: null,
@@ -110,25 +113,25 @@ test("the update says who waits on a prompt, and where a worktree subagent's cha
   expect(text).toContain("Fixed.");
 });
 
-test("a watched command ends with its exit code, and the update carries its output", () => {
-  const command: Subagent = {
-    ...started,
-    kind: "command",
-    agentName: "Shell",
-    title: "CI for #39",
-    status: "working",
-    seenWork: true,
-  };
-  expect(applyExit(command, 0, "All checks passed", 5)).toMatchObject({
-    status: "done",
-    activity: "All checks passed",
-  });
-  const failed = applyExit(command, 1, "build failed", 5);
-  expect(failed).toMatchObject({ status: "failed", activity: "exit code 1" });
-  expect(applyExit(failed, 0, null, 6)).toBe(failed);
-  expect(updateMessage([{ subagent: failed, reply: "X build" }])).toContain(
-    'Command "CI for #39" (Shell, block:1) failed (exit code 1). The end of its output:\n\nX build',
+test("the subagents' Rex tab is named after the chat that started them", () => {
+  expect(sessionName("Fix the flaky login test", "/w/app")).toBe(
+    "Subagents · Fix the flaky login test",
   );
+  expect(sessionName(null, "/w/app")).toBe("Subagents · app");
+  expect(sessionName("  ", "/w/app")).toBe("Subagents · app");
+  const long = sessionName("Move every subagent of a session into a tab named after it", "/w");
+  expect(long).toBe("Subagents · Move every subagent of a session into a…");
+});
+
+test("a saved list drops the commands that watch_command used to run", () => {
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), "claudesaurus-state-"));
+  vi.stubEnv("XDG_STATE_HOME", state);
+  const folder = path.join(state, "claudesaurus", "subagents");
+  fs.mkdirSync(folder, { recursive: true });
+  const command = { ...started, id: "block:2", kind: "command", agentId: "shell" };
+  fs.writeFileSync(path.join(folder, "s1.json"), JSON.stringify([started, command]));
+  expect(loadSubagents("s1")).toEqual([started]);
+  vi.unstubAllEnvs();
 });
 
 test("a subagent that asked and then went idle is asking, not done, until it gets an answer", () => {

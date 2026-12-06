@@ -503,7 +503,7 @@ export function Composer() {
                     input.current?.focus();
                   }}
                 >
-                  <AgentMark agentId={choice.id} name={choice.name} kind="agent" />
+                  <AgentMark agentId={choice.id} name={choice.name} />
                   <span className="agent-tile-name">
                     {choice.name}
                     {choice.id === agent?.id && <span className="agent-tile-current">Current</span>}
@@ -601,7 +601,7 @@ export function Composer() {
               input.current?.focus();
             }}
           >
-            <AgentMark agentId={agent.id} name={agent.name} kind="agent" />
+            <AgentMark agentId={agent.id} name={agent.name} />
           </button>
         )}
         {modelOptions(configOptions).map((option) => (

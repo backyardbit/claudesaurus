@@ -61,9 +61,9 @@ export async function openInRexClient(url: string) {
 }
 
 export async function focusPane(block: string) {
-  await run("rex", ["focus", block]).catch(() => {});
+  await run("rex", ["focus", "-s", block, block]).catch(() => {});
   try {
-    const { stdout } = await run("rex", ["block", "inspect", block, "--json"]);
+    const { stdout } = await run("rex", ["block", "inspect", "-s", block, block, "--json"]);
     const place = BlockPlaceSchema.parse(JSON.parse(stdout));
     await run("rex", [
       "do",

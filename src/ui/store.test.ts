@@ -293,7 +293,6 @@ test("keeps the subagent list main sends, and a new session starts with none", (
     startedAt: 1,
     endedAt: null,
     branch: null,
-    kind: "agent" as const,
   };
   const state = play([session(false), { type: "subagents", subagents: [subagent] }]);
   expect(state.subagents).toEqual([subagent]);
@@ -388,4 +387,48 @@ test("keeps the agent's next-prompt suggestion until a turn starts or it is with
   expect(play([suggest(null)], suggested).suggestion).toBeNull();
   expect(play([suggest("   ")], suggested).suggestion).toBeNull();
   expect(play([{ type: "turnStarted", sessionId: "s" }], suggested).suggestion).toBeNull();
+});
+
+type BashInput = { command: string; run_in_background?: boolean };
+
+function bash(id: string, rawInput: BashInput) {
+  return [
+    update({
+      sessionUpdate: "tool_call",
+      toolCallId: id,
+      title: "Terminal",
+      kind: "execute",
+      status: "pending",
+      content: [{ type: "terminal", terminalId: id }],
+      _meta: { claudeCode: { toolName: "Bash" }, terminal_info: { terminal_id: id } },
+    }),
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: id,
+      rawInput,
+      _meta: { claudeCode: { toolName: "Bash" } },
+    }),
+  ];
+}
+
+test("a failed command keeps the output that came as terminal metadata", () => {
+  const { items } = play([
+    ...bash("ls", { command: "ls /nowhere" }),
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "ls",
+      _meta: { terminal_output: { terminal_id: "ls", data: "Exit code 1\nls: /nowhere" } },
+    }),
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "ls",
+      status: "failed",
+      _meta: { terminal_exit: { terminal_id: "ls", exit_code: 1, signal: null } },
+    }),
+  ]);
+  const [item] = items;
+  expect(item?.kind === "tool" && item.tool).toMatchObject({
+    status: "failed",
+    output: "Exit code 1\nls: /nowhere",
+  });
 });
