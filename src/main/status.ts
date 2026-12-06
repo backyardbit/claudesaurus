@@ -151,7 +151,15 @@ export function createStatusReporter(write: (sequence: string) => void, now: Clo
           notify(`Needs permission: ${question}`);
           break;
         }
+        case "question": {
+          const { question } = message;
+          waiting.set(question.requestId, question.message);
+          reportProgress();
+          notify(`Asks: ${question.message}`);
+          break;
+        }
         case "permissionClosed":
+        case "questionClosed":
           if (waiting.delete(message.requestId)) reportProgress();
           break;
         case "turnEnded":

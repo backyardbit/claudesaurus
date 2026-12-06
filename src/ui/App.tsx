@@ -5,6 +5,7 @@ import { Celebration } from "./components/Celebration";
 import { Composer } from "./components/Composer";
 import { StandingDinosaur } from "./components/Dinosaur";
 import { PlanPill } from "./components/PlanPill";
+import { Question } from "./components/Question";
 import { SubagentRail } from "./components/Subagents";
 import { Timeline } from "./components/Timeline";
 import { Working } from "./components/Working";
@@ -40,6 +41,7 @@ export function App() {
   const failure = useAppState((state) => state.failure);
   const items = useAppState((state) => state.items);
   const permissions = useAppState((state) => state.permissions);
+  const questions = useAppState((state) => state.questions);
   const running = useAppState((state) => state.running);
   const turnStartedAt = useAppState((state) => state.turnStartedAt);
   const plan = useAppState((state) => state.plan);
@@ -80,7 +82,7 @@ export function App() {
       return;
     }
     follow();
-  }, [items, permissions, running]);
+  }, [items, permissions, questions, running]);
 
   useEffect(() => {
     if (!column.current || !scroller.current) return;
@@ -104,6 +106,9 @@ export function App() {
         <div className={running && items.length > 0 ? "column reserve" : "column"} ref={column}>
           {items.length === 0 && phase !== "failed" && <Welcome />}
           <Timeline items={items} permissions={permissions} running={running} zen={zen} />
+          {questions.map((question) => (
+            <Question key={question.requestId} question={question} />
+          ))}
           {running && turnStartedAt !== null && <Working since={turnStartedAt} />}
           {auth && <AuthPrompt agentName={agentName} auth={auth} />}
           {phase === "failed" && (
