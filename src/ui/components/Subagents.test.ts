@@ -70,8 +70,6 @@ test("knows the spawn call by every agent's name for it", () => {
       startedAt: 0,
       endedAt: null,
       timed: false,
-      terminal: null,
-      background: false,
       children: [],
     };
     return isSpawnCall(tool);

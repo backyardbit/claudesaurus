@@ -13,6 +13,7 @@ import {
 import { isLive, parentMessage } from "../shared/subagents";
 import { type Agent, createAgent, type ResumeTarget } from "./agent";
 import { createAutoClose } from "./autoClose";
+import { backgroundInfo, createBackgroundWork, label } from "./background";
 import {
   createChatSocket,
   publishSocket,
@@ -113,6 +114,8 @@ const chatSocket = createChatSocket((message) => {
       return subagents.spawn(message);
     case "listSubagents":
       return subagents.describe();
+    case "waitForBackground":
+      return waitFor(message.ids, message.waiting);
     case "cancelSubagent":
       return subagents.cancel(message.id);
     case "askParent":
@@ -124,7 +127,7 @@ const chatSocket = createChatSocket((message) => {
     case "parentMessage":
       autoClose?.answered();
       updates.push(parentMessage(message.text));
-      if (!turnRunning || canSteer) deliverUpdates();
+      if (canDeliver()) deliverUpdates();
       return "Delivered.";
     case "draft":
       if (pageReady) view.webContents.send(MAIN_CHANNEL, message satisfies MainMessage);
@@ -147,9 +150,52 @@ if (rexBlock) publishSocket(rexBlock, chatSocket.path());
 
 let subagentList: Subagent[] = [];
 
+const background = createBackgroundWork({
+  emit: (message) => emit(message),
+  wake(text) {
+    updates.push(text);
+    if (canDeliver()) deliverUpdates();
+  },
+  holdChanged() {
+    status.hold(background.held());
+    autoClose?.consider();
+  },
+});
+
+function canDeliver() {
+  return !turnRunning || (canSteer && !background.inSelfTurn());
+}
+
+function waitFor(ids: string[], waiting: boolean) {
+  const { matched, unmatched } = background.mark(ids, waiting);
+  const running = background.list().filter((command) => command.endedAt === null);
+  const known = running.map((command) => `- ${command.taskId ?? command.id}: ${label(command)}`);
+  const ended = matched.filter((command) => command.endedAt !== null);
+  const parts: string[] = [];
+  const waited = matched.filter((command) => command.endedAt === null);
+  if (waited.length > 0) {
+    parts.push(
+      `${waiting ? "Waiting on" : "No longer waiting on"} ${waited.map(label).join(", ")}. ${waiting ? "You will be woken when each exits; do not sleep or poll." : ""}`.trim(),
+    );
+  }
+  if (ended.length > 0) {
+    parts.push(`Already finished: ${ended.map(label).join(", ")}. Read their output now.`);
+  }
+  if (unmatched.length > 0) {
+    parts.push(
+      `No background command matches ${unmatched.join(", ")}.${known.length > 0 ? ` Running now:\n${known.join("\n")}` : " None is running."}`,
+    );
+  }
+  return parts.join("\n\n");
+}
+
 const autoClose = flags["result-file"]
   ? createAutoClose({
-      busy: () => !canResumeSession || updates.length > 0 || subagentList.some(isLive),
+      busy: () =>
+        !canResumeSession ||
+        updates.length > 0 ||
+        subagentList.some(isLive) ||
+        background.held() !== null,
       close: () => quit(),
     })
   : null;
@@ -168,7 +214,7 @@ const subagents = createSubagents({
   },
   onFinished(message) {
     updates.push(message);
-    if (!turnRunning || canSteer) deliverUpdates();
+    if (canDeliver()) deliverUpdates();
   },
 });
 
@@ -191,7 +237,10 @@ function deliverUpdates() {
   updates = [];
   emit({ type: "userMessage", text, images: [] });
   if (turnRunning) void agent.steer(text, []);
-  else void agent.prompt(text, []);
+  else {
+    background.promptStarting();
+    void agent.prompt(text, []);
+  }
 }
 
 let reply = "";
@@ -406,9 +455,20 @@ function emit(original: MainMessage) {
       sessionStore.update(sessionId, { used: message.update.used, size: message.update.size });
     }
   }
-  if (!["sessions", "agents", "celebrate", "subagents"].includes(message.type)) {
+  const transient = [
+    "sessions",
+    "agents",
+    "celebrate",
+    "subagents",
+    "background",
+    "backgroundTask",
+    "backgroundTaskEnded",
+    "selfTurnEnded",
+  ];
+  if (!transient.includes(message.type)) {
     history.push(message);
   }
+  background.observe(message);
   if (pageReady) view.webContents.send(MAIN_CHANNEL, message);
   if (message.type === "session") {
     canSteer = message.session.features.steer;
@@ -618,19 +678,28 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
         type: "subagents",
         subagents: subagentList.map(info),
       } satisfies MainMessage);
+      view.webContents.send(MAIN_CHANNEL, {
+        type: "background",
+        commands: background.list().map(backgroundInfo),
+      } satisfies MainMessage);
       break;
     case "prompt":
       autoClose?.userWrote();
       emit({ type: "userMessage", text: message.text, images: message.images });
+      background.promptStarting();
       void agent.prompt(message.text, message.images);
       break;
     case "steer":
       autoClose?.userWrote();
       emit({ type: "userMessage", text: message.text, images: message.images });
-      void agent.steer(message.text, message.images);
+      if (background.inSelfTurn()) {
+        background.promptStarting();
+        void agent.prompt(message.text, message.images);
+      } else void agent.steer(message.text, message.images);
       break;
     case "cancel":
       subagents.stopThisTurn();
+      background.cancel();
       void agent.cancel();
       break;
     case "permission":
@@ -677,6 +746,9 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       break;
     case "focusSubagent":
       subagents.focus(message.id);
+      break;
+    case "looked":
+      autoClose?.looked();
       break;
     case "restart":
       restart();

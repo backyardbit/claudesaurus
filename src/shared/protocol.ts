@@ -70,6 +70,16 @@ export type SubagentInfo = {
   branch: string | null;
 };
 
+export type BackgroundCommand = {
+  id: string;
+  command: string | null;
+  description: string | null;
+  startedAt: number;
+  endedAt: number | null;
+  exitCode: number | null;
+  awaited: boolean;
+};
+
 export type UiMessage =
   | { type: "ready" }
   | { type: "prompt"; text: string; images: PromptImage[] }
@@ -89,6 +99,7 @@ export type UiMessage =
   | { type: "copy"; text: string }
   | { type: "openLink"; url: string }
   | { type: "focusSubagent"; id: string }
+  | { type: "looked" }
   | { type: "restart" }
   | { type: "quit" };
 
@@ -105,6 +116,10 @@ export type MainMessage =
   | { type: "toast"; text: string }
   | { type: "celebrate"; pr: number | null }
   | { type: "subagents"; subagents: SubagentInfo[] }
+  | { type: "background"; commands: BackgroundCommand[] }
+  | { type: "backgroundTask"; toolCallId: string; taskId: string; command: string | null }
+  | { type: "backgroundTaskEnded"; taskId: string; exitCode: number | null; output: string | null }
+  | { type: "selfTurnEnded" }
   | { type: "sessions"; sessions: PastSession[] }
   | { type: "configOptions"; configOptions: SessionConfigOption[] }
   | { type: "userMessage"; text: string; images: PromptImage[] }

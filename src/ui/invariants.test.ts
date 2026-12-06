@@ -194,7 +194,7 @@ test("Items.ids_stay_unique: a subagent's call that comes before its parent keep
 
 test("Items.zen_draws_each_prompt_once: in zen mode every prompt is drawn at the bottom", () => {
   for (const trace of traces()) {
-    const items = zenItems(play(trace).items);
+    const items = zenItems(play(trace).items, new Set());
     for (const id of ["t0", "t1", "t2", "t3", "t9"]) {
       expect(promptDrawn(items, permission(id))).toBe(1);
     }

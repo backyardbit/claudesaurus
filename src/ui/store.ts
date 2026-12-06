@@ -12,11 +12,20 @@ import type {
   ToolKind,
 } from "@agentclientprotocol/sdk";
 import { useSyncExternalStore } from "react";
+import {
+  ClaudeCodeMetaSchema,
+  TerminalMetaSchema,
+  type ToolInput,
+  ToolInputSchema,
+  ToolOutputSchema,
+  type ToolResponse,
+} from "../shared/meta";
 import type {
   AccountInfo,
   AgentChoice,
   AgentIdentity,
   AuthRequest,
+  BackgroundCommand,
   Bridge,
   Drawing,
   MainMessage,
@@ -25,14 +34,6 @@ import type {
   SessionInfo,
   SubagentInfo,
 } from "../shared/protocol";
-import {
-  ClaudeCodeMetaSchema,
-  TerminalMetaSchema,
-  type ToolInput,
-  ToolInputSchema,
-  ToolOutputSchema,
-  type ToolResponse,
-} from "./meta";
 
 export type ToolState = {
   toolCallId: string;
@@ -49,8 +50,6 @@ export type ToolState = {
   startedAt: number;
   endedAt: number | null;
   timed: boolean;
-  terminal: { endedAt: number | null } | null;
-  background: boolean;
   children: Item[];
 };
 
@@ -109,6 +108,7 @@ export type State = {
   toast: string | null;
   celebration: Celebration | null;
   subagents: SubagentInfo[];
+  background: BackgroundCommand[];
 };
 
 export type Celebration = { id: number; pr: number | null };
@@ -141,6 +141,7 @@ export const initialState: State = {
   toast: null,
   celebration: null,
   subagents: [],
+  background: [],
 };
 
 let nextId = 0;
@@ -211,40 +212,13 @@ function isSettled(status: ToolCallStatus) {
   return status === "completed" || status === "failed";
 }
 
-export function runsInBackground(tool: ToolState) {
-  return tool.background && tool.terminal?.endedAt === null;
-}
-
-export function backgroundCommands(items: Item[], root: string | null = null) {
-  const found: { tool: ToolState; root: string }[] = [];
+export function rootOf(items: Item[], toolCallId: string): string | null {
   for (const item of items) {
     if (item.kind !== "tool") continue;
-    const top = root ?? item.tool.toolCallId;
-    if (runsInBackground(item.tool)) found.push({ tool: item.tool, root: top });
-    found.push(...backgroundCommands(item.tool.children, top));
+    if (item.tool.toolCallId === toolCallId) return toolCallId;
+    if (rootOf(item.tool.children, toolCallId)) return item.tool.toolCallId;
   }
-  return found;
-}
-
-function endTerminals(items: Item[], now: number): Item[] {
-  return items.map((item) => {
-    if (item.kind !== "tool") return item;
-    const { tool } = item;
-    const terminal = tool.terminal?.endedAt === null ? { endedAt: now } : tool.terminal;
-    return { ...item, tool: { ...tool, terminal, children: endTerminals(tool.children, now) } };
-  });
-}
-
-function mergeTerminal(
-  terminal: ToolState["terminal"],
-  meta: ReturnType<typeof TerminalMetaSchema.parse>,
-  now: number,
-) {
-  if (meta.terminal_exit) return { endedAt: terminal?.endedAt ?? now };
-  if (terminal || (!meta.terminal_info && !meta.terminal_output && !meta.terminal_output_delta)) {
-    return terminal;
-  }
-  return { endedAt: null };
+  return null;
 }
 
 function mergeOutput(
@@ -252,9 +226,9 @@ function mergeOutput(
   update: ToolCallUpdate,
   meta: ReturnType<typeof TerminalMetaSchema.parse>,
 ) {
-  if (update.rawOutput != null) return ToolOutputSchema.parse(update.rawOutput);
-  if (meta.terminal_output) return meta.terminal_output.data;
-  const printed = meta.terminal_output_delta?.data;
+  const raw = update.rawOutput == null ? null : ToolOutputSchema.parse(update.rawOutput);
+  if (raw !== null) return raw;
+  const printed = meta.terminal_output?.data ?? meta.terminal_output_delta?.data;
   return printed === undefined ? tool.output : (tool.output ?? "") + printed;
 }
 
@@ -263,7 +237,6 @@ function mergeTool(tool: ToolState, update: ToolCallUpdate, now: number): ToolSt
   const terminalMeta = TerminalMetaSchema.parse(update._meta);
   const status = terminalMeta.terminal_exit?.exit_code ? "failed" : (update.status ?? tool.status);
   const rawInput = update.rawInput ?? tool.rawInput;
-  const terminal = mergeTerminal(tool.terminal, terminalMeta, now);
   return {
     ...tool,
     title: update.title ?? tool.title,
@@ -277,8 +250,6 @@ function mergeTool(tool: ToolState, update: ToolCallUpdate, now: number): ToolSt
     output: mergeOutput(tool, update, terminalMeta),
     response: meta.toolResponse ?? tool.response,
     endedAt: tool.endedAt ?? (isSettled(status) ? now : null),
-    terminal,
-    background: tool.background || (status === "completed" && terminal?.endedAt === null),
   };
 }
 
@@ -298,8 +269,6 @@ function newTool(update: ToolCallUpdate, { now, timed }: Moment): ToolState {
     startedAt: now,
     endedAt: null,
     timed,
-    terminal: null,
-    background: false,
     children: [],
   };
   return mergeTool(blank, update, now);
@@ -379,13 +348,15 @@ function applyItems(items: Item[], update: SessionUpdate, moment: Moment): Item[
   return applyToList(items, update, moment);
 }
 
-function settleTools(items: Item[], now: number): Item[] {
+function settleTools(items: Item[], now: number, background: ReadonlySet<string>): Item[] {
   return items.map((item) => {
     if (item.kind === "thought" && item.endedAt === null) return { ...item, endedAt: now };
     if (item.kind !== "tool") return item;
     const { tool } = item;
-    const children = settleTools(tool.children, now);
-    if (isSettled(tool.status)) return { ...item, tool: { ...tool, children } };
+    const children = settleTools(tool.children, now, background);
+    if (isSettled(tool.status) || background.has(tool.toolCallId)) {
+      return { ...item, tool: { ...tool, children } };
+    }
     return { ...item, tool: { ...tool, children, status: "failed", endedAt: now } };
   });
 }
@@ -475,6 +446,12 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       return { ...state, celebration: { id: now, pr: message.pr } };
     case "subagents":
       return { ...state, subagents: message.subagents };
+    case "background":
+      return { ...state, background: message.commands };
+    case "backgroundTask":
+    case "backgroundTaskEnded":
+    case "selfTurnEnded":
+      return state;
     case "sessions":
       return { ...state, pastSessions: message.sessions };
     case "account":
@@ -525,7 +502,11 @@ export function reduce(state: State, message: MainMessage, now: number): State {
         ...state,
         running: false,
         turnStartedAt: null,
-        items: settleTools(state.items, now),
+        items: settleTools(
+          state.items,
+          now,
+          new Set(state.background.map((command) => command.id)),
+        ),
       };
     case "error":
       if (message.fatal) {
@@ -536,7 +517,6 @@ export function reduce(state: State, message: MainMessage, now: number): State {
           running: false,
           turnStartedAt: null,
           switching: false,
-          items: endTerminals(state.items, now),
         };
       }
       return {

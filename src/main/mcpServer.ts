@@ -99,6 +99,31 @@ const MESSAGE_SUBAGENT = {
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 };
 
+const WAIT_FOR_BACKGROUND = {
+  name: "wait_for_background",
+  title: "Wait for background commands",
+  description:
+    "Marks commands you ran in the background as ones you wait on, by the id your shell gave each. The chat then shows you as waiting on them, keeps you (and, for a subagent, your pane) running, and wakes you with a <background-update> when each one exits, unless your agent wakes you itself. Call it right after starting such a command, then carry on or end your turn; never sleep or poll. Do not mark commands you leave running, such as dev servers. waiting: false unmarks them. Returns at once.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      ids: {
+        type: "array",
+        items: { type: "string" },
+        description:
+          "Each background command's id as your shell reported it (for Claude Code, the ID in 'Command running in background with ID: …'), or, when your shell gave none, the command line exactly as you ran it.",
+      },
+      waiting: {
+        type: "boolean",
+        description: "true (the default) to wait on them, false to stop waiting.",
+      },
+    },
+    required: ["ids"],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: true, openWorldHint: false },
+};
+
 const ASK_PARENT = {
   name: "ask_parent",
   title: "Ask the agent that started you",
@@ -125,6 +150,7 @@ const TOOLS = [
   LIST_SUBAGENTS,
   CANCEL_SUBAGENT,
   MESSAGE_SUBAGENT,
+  WAIT_FOR_BACKGROUND,
   ...(process.env.CLAUDESAURUS_SUBAGENT === "1" ? [ASK_PARENT] : []),
 ];
 
@@ -162,6 +188,11 @@ const CancelInputSchema = z.object({ id: z.string().min(1) });
 const MessageInputSchema = z.object({ id: z.string().min(1), text: z.string().min(1) });
 
 const AskInputSchema = z.object({ question: z.string().min(1) });
+
+const WaitInputSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1),
+  waiting: z.boolean().optional(),
+});
 
 type Request = z.infer<typeof RequestSchema>;
 type Call = Extract<Request, { method: "tools/call" }>["params"];
@@ -215,6 +246,17 @@ function chatMessage({ name, arguments: input }: Call): Parsed {
       const parsed = CancelInputSchema.safeParse(input);
       if (!parsed.success) return { refusal: "cancel_subagent needs the subagent's id." };
       return { message: { type: "cancelSubagent", id: parsed.data.id } };
+    }
+    case WAIT_FOR_BACKGROUND.name: {
+      const parsed = WaitInputSchema.safeParse(input);
+      if (!parsed.success) return { refusal: "wait_for_background needs the commands' ids." };
+      return {
+        message: {
+          type: "waitForBackground",
+          ids: parsed.data.ids,
+          waiting: parsed.data.waiting ?? true,
+        },
+      };
     }
     case LIST_SUBAGENTS.name:
       return { message: { type: "listSubagents" } };

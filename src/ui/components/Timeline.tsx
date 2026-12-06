@@ -1,10 +1,12 @@
 import { ChevronRight, CircleAlert, Info, TriangleAlert } from "lucide-react";
-import { memo, useState } from "react";
-import type { Item, PermissionRequest } from "../store";
+import { memo, useMemo, useState } from "react";
+import { type Item, type PermissionRequest, useAppState } from "../store";
 import { foldRuns, type Run, runSummary } from "../toolRuns";
 import { Markdown } from "./Markdown";
 import { Permission } from "./Permission";
 import {
+  BackgroundUpdate,
+  isBackgroundUpdate,
   isMessageCall,
   isParentMessage,
   isSpawnCall,
@@ -46,6 +48,7 @@ const ItemView = memo(function ItemView({ item, permissions, streaming }: ItemVi
   switch (item.kind) {
     case "user":
       if (isSubagentUpdate(item.text)) return <SubagentUpdate text={item.text} />;
+      if (isBackgroundUpdate(item.text)) return <BackgroundUpdate text={item.text} />;
       if (isParentMessage(item.text)) return <ParentMessage text={item.text} />;
       return (
         <div className="user">
@@ -180,13 +183,13 @@ const ToolRun = memo(function ToolRun({ items, permissions, live }: ToolRunProps
   );
 }, sameRun);
 
-export function zenItems(items: Item[]) {
+export function zenItems(items: Item[], background: ReadonlySet<string>) {
   return items.filter(
     (item) =>
       item.kind === "user" ||
       item.kind === "assistant" ||
       item.kind === "error" ||
-      (item.kind === "tool" && (isSpawnCall(item.tool) || item.tool.background)),
+      (item.kind === "tool" && (isSpawnCall(item.tool) || background.has(item.tool.toolCallId))),
   );
 }
 
@@ -204,12 +207,14 @@ type TimelineProps = {
 };
 
 export function Timeline({ items, permissions, running, zen }: TimelineProps) {
-  const shown = zen ? zenItems(items) : items;
+  const commands = useAppState((state) => state.background);
+  const background = useMemo(() => new Set(commands.map((command) => command.id)), [commands]);
+  const shown = zen ? zenItems(items, background) : items;
   const streaming = running && shown.at(-1) === items.at(-1);
   const orphans = loosePermissions(shown, permissions);
   return (
     <>
-      {foldRuns(shown).map((run, index, runs) => {
+      {foldRuns(shown, background).map((run, index, runs) => {
         const [first] = run;
         const live = streaming && index === runs.length - 1;
         return run.length > 1 ? (

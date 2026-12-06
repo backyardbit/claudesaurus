@@ -14,8 +14,20 @@ followTerminalTheme();
 const container = document.getElementById("root");
 if (!container) throw new Error("The page has no #root element.");
 
+const LOOK_INTERVAL_MS = 5000;
+
 const bridge = await connectBridge();
 installStore(createStore(bridge));
+
+let lookedAt = 0;
+function looked() {
+  if (Date.now() - lookedAt < LOOK_INTERVAL_MS) return;
+  lookedAt = Date.now();
+  bridge.send({ type: "looked" });
+}
+for (const event of ["pointerdown", "pointermove", "wheel", "keydown"]) {
+  window.addEventListener(event, looked, { passive: true });
+}
 createRoot(container).render(
   <StrictMode>
     <App />

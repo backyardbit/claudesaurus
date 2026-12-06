@@ -71,6 +71,7 @@ export function createStatusReporter(write: (sequence: string) => void, now: Clo
   let lastState: StatusReport["state"] | null = null;
   let sessionId: string | null = null;
   const waiting = new Map<string, string>();
+  let held: string | null = null;
 
   function report(status: StatusReport) {
     const sequence = encodeStatus(status, app);
@@ -94,7 +95,9 @@ export function createStatusReporter(write: (sequence: string) => void, now: Clo
   function finish(stopReason: string) {
     running = false;
     waiting.clear();
-    if (stopReason === "cancelled") {
+    if (held !== null && stopReason !== "error") {
+      report({ state: "working", message: held });
+    } else if (stopReason === "cancelled") {
       report({ state: "idle" });
     } else if (stopReason === "error") {
       report({ state: "error", message: "The turn failed" });
@@ -171,6 +174,13 @@ export function createStatusReporter(write: (sequence: string) => void, now: Clo
         default:
           break;
       }
+    },
+    hold(label: string | null) {
+      const before = held;
+      held = label;
+      if (running || label === before) return;
+      if (label !== null) report({ state: "working", message: label });
+      else finish("end_turn");
     },
     focus(isFocused: boolean) {
       focused = isFocused;

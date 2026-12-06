@@ -108,6 +108,15 @@ const RunResultSchema = z.object({
   block_ids: z.array(z.string()),
 });
 
+const NewSessionSchema = z.object({
+  session_id: z.string(),
+  initial_windows: z.array(z.object({ block_ids: z.array(z.string()) })),
+});
+
+const SessionSchema = z.object({ windows: z.array(z.unknown()).default([]) });
+
+const BlockSessionSchema = z.object({ session_id: z.string() });
+
 const StatusRecordSchema = z.object({ state: z.string(), msg: z.string().optional() });
 
 const ProgramStatusSchema = z.object({ records: z.array(StatusRecordSchema) });
@@ -174,6 +183,8 @@ function writePrompt(folder: string, text: string) {
 const RESTART_DELAY_MS = 2000;
 
 const WAKE_DELAY_MS = 1500;
+
+const TIDY_DELAY_MS = 1000;
 
 const TURN_OVER = new Set(["idle", "done", "error"]);
 
@@ -254,7 +265,7 @@ const WatchedCommandSchema = z.object({ kind: z.literal("command") });
 
 const WINDOW_TITLE_LENGTH = 40;
 
-export function windowName(chatTitle: string | null, cwd: string) {
+export function sessionName(chatTitle: string | null, cwd: string) {
   const title = chatTitle?.replace(/\s+/g, " ").trim() || path.basename(cwd);
   const short =
     title.length > WINDOW_TITLE_LENGTH ? `${title.slice(0, WINDOW_TITLE_LENGTH - 1)}…` : title;
@@ -300,10 +311,10 @@ export function createSubagents(options: {
   onChange(subagents: Subagent[]): void;
   onFinished(message: string): void;
 }) {
-  const rexSession = process.env.REX_SESSION ?? rexBlock;
   let subagents: Subagent[] = [];
   let watcher: ReturnType<typeof spawn> | null = null;
-  let windowId: string | null = null;
+  let rexSession: string | null = null;
+  let opening = 0;
   let disposed = false;
   const gone = new Set<string>();
   let noticed: string[] = [];
@@ -372,6 +383,7 @@ export function createSubagents(options: {
     const { id } = subagent;
     if (event.type === "block_closed") {
       update(id, (current) => applyPaneClosed(current, now));
+      setTimeout(() => void tidy(), TIDY_DELAY_MS).unref();
       return;
     }
     const { record } = event.payload.payload;
@@ -384,8 +396,8 @@ export function createSubagents(options: {
   }
 
   function watch() {
-    if (watcher || disposed || !rexSession) return;
-    const events = spawn("rex", ["events", "-s", rexSession, "--json"], {
+    if (watcher || disposed) return;
+    const events = spawn("rex", ["events", "--all", "--json"], {
       stdio: ["ignore", "pipe", "ignore"],
     });
     watcher = events;
@@ -403,6 +415,8 @@ export function createSubagents(options: {
       const { stdout } = await run("rex", [
         "block",
         "call",
+        "-s",
+        paneOf(subagent),
         "-b",
         paneOf(subagent),
         "program_status",
@@ -423,7 +437,7 @@ export function createSubagents(options: {
   async function paneExists(id: string) {
     if (gone.has(id)) return false;
     try {
-      await run("rex", ["block", "inspect", id]);
+      await run("rex", ["block", "inspect", "-s", id, id]);
       return true;
     } catch {
       gone.add(id);
@@ -431,26 +445,42 @@ export function createSubagents(options: {
     }
   }
 
-  async function openPanes() {
-    const open: Subagent[] = [];
-    for (const subagent of subagents) {
-      if (subagent.status !== "closed" && (await paneExists(paneOf(subagent)))) open.push(subagent);
+  async function sessionWindows(session: string) {
+    try {
+      const { stdout } = await run("rex", ["session", "inspect", session, "--json"]);
+      return SessionSchema.parse(JSON.parse(stdout)).windows.length;
+    } catch {
+      return null;
     }
-    return open;
   }
 
-  async function openPane(title: string, cwd: string, args: string[]) {
-    if (!rexBlock || !rexSession) throw new Error("Subagents need Claudesaurus running in Rex.");
-    const open = await openPanes();
-    const beside = open.at(-1);
-    const placement = beside
-      ? ["-b", paneOf(beside), `--split=${open.length % 2 ? "right" : "below"}`]
-      : [];
+  function label() {
+    return sessionName(options.chatTitle(), options.cwd);
+  }
+
+  async function openInNewSession(title: string, cwd: string, args: string[]) {
+    const { stdout } = await run("rex", [
+      "session",
+      "new",
+      label(),
+      "--window",
+      title,
+      "--cwd",
+      cwd,
+      "--json",
+      "--",
+      ...args,
+    ]);
+    const created = NewSessionSchema.parse(JSON.parse(stdout));
+    rexSession = created.session_id;
+    return created.initial_windows[0]?.block_ids[0];
+  }
+
+  async function openInSession(session: string, title: string, cwd: string, args: string[]) {
     const { stdout } = await run("rex", [
       "run",
       "-s",
-      rexSession,
-      ...placement,
+      session,
       "--focus=false",
       "--json",
       "--label",
@@ -461,19 +491,58 @@ export function createSubagents(options: {
       ...args,
     ]);
     const result = RunResultSchema.parse(JSON.parse(stdout));
-    const block = result.block_ids[0];
-    if (!block) throw new Error("Rex opened no pane for the subagent.");
     if (result.window_id) {
-      windowId = result.window_id;
-      await nameWindow();
+      await run("rex", ["window", "rename", "-s", session, result.window_id, title]).catch(
+        () => {},
+      );
     }
-    return block;
+    return result.block_ids[0];
   }
 
-  async function nameWindow() {
-    if (!windowId) return;
-    const name = windowName(options.chatTitle(), options.cwd);
-    await run("rex", ["window", "rename", windowId, name]).catch(() => {});
+  async function openPane(title: string, cwd: string, args: string[]) {
+    if (!rexBlock) throw new Error("Subagents need Claudesaurus running in Rex.");
+    opening += 1;
+    try {
+      const session = rexSession && (await sessionWindows(rexSession)) !== null ? rexSession : null;
+      const block = session
+        ? await openInSession(session, title, cwd, args)
+        : await openInNewSession(title, cwd, args);
+      if (!block) throw new Error("Rex opened no pane for the subagent.");
+      return block;
+    } finally {
+      opening -= 1;
+    }
+  }
+
+  async function tidy() {
+    const session = rexSession;
+    if (!session || subagents.some(isLive) || opening > 0) return;
+    const windows = await sessionWindows(session);
+    if (windows !== null && windows > 0) return;
+    if (session !== rexSession) return;
+    rexSession = null;
+    if (windows === 0) await run("rex", ["session", "kill", session]).catch(() => {});
+  }
+
+  async function sessionOf(block: string) {
+    try {
+      const { stdout } = await run("rex", ["block", "inspect", "-s", block, block, "--json"]);
+      return BlockSessionSchema.parse(JSON.parse(stdout)).session_id;
+    } catch {
+      return null;
+    }
+  }
+
+  async function findSession(stored: Subagent[]) {
+    const own = rexBlock ? await sessionOf(rexBlock) : null;
+    for (const subagent of stored) {
+      if (subagent.status === "closed" || !(await paneExists(paneOf(subagent)))) continue;
+      const session = await sessionOf(paneOf(subagent));
+      if (session && session !== own) {
+        rexSession = session;
+        return;
+      }
+    }
   }
 
   function subagentCommand(agentId: string, resultFile: string) {
@@ -613,7 +682,8 @@ export function createSubagents(options: {
       stopped.push(subagent);
       update(id, (current) => ended(current, "cancelled", now), false);
       stopping.add(id);
-      void run("rex", ["send-key", "-b", paneOf(subagent), "escape"]).catch(() => {});
+      const pane = paneOf(subagent);
+      void run("rex", ["send-key", "-s", pane, "-b", pane, "escape"]).catch(() => {});
     }
     return stopped;
   }
@@ -640,19 +710,22 @@ export function createSubagents(options: {
     },
     describe,
     retitle() {
-      void nameWindow();
+      if (rexSession) void run("rex", ["session", "rename", rexSession, label()]).catch(() => {});
     },
     focus(id: string) {
       const subagent = subagents.find((candidate) => candidate.id === id);
       if (subagent) void show(subagent).catch(() => {});
     },
     restore(stored: Subagent[]) {
-      windowId = null;
+      rexSession = null;
       noticed = [];
       thisTurn = new Set();
       change(stored);
       for (const subagent of stored.filter(isLive)) void check(subagent);
-      if (stored.length > 0) watch();
+      if (stored.length > 0) {
+        watch();
+        void findSession(stored);
+      }
     },
     dispose() {
       disposed = true;

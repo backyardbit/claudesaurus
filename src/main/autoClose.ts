@@ -2,26 +2,40 @@ import type { StopReason } from "@agentclientprotocol/sdk";
 
 const CLOSE_DELAY_MS = 4000;
 
+const LOOKING_MS = 60_000;
+
 export function createAutoClose(options: { busy(): boolean; close(): void }) {
   let over = false;
-  let focused = false;
+  let lookedAt = Number.NEGATIVE_INFINITY;
   let userWrote = false;
   let awaitingAnswer = false;
   let timer: NodeJS.Timeout | null = null;
 
   function finished() {
-    return over && !focused && !userWrote && !awaitingAnswer && !options.busy();
+    return over && !userWrote && !awaitingAnswer && !options.busy();
   }
 
   function consider() {
     if (timer) clearTimeout(timer);
-    timer = finished() ? setTimeout(() => finished() && options.close(), CLOSE_DELAY_MS) : null;
+    timer = null;
+    if (!finished()) return;
+    const looking = lookedAt + LOOKING_MS - Date.now();
+    timer = setTimeout(
+      () => {
+        if (!finished()) return;
+        if (Date.now() - lookedAt < LOOKING_MS) consider();
+        else options.close();
+      },
+      Math.max(CLOSE_DELAY_MS, looking),
+    );
   }
 
   return {
     consider,
     historyLoaded() {
       over = true;
+      lookedAt = Date.now();
+      consider();
     },
     turnStarted() {
       over = false;
@@ -31,8 +45,13 @@ export function createAutoClose(options: { busy(): boolean; close(): void }) {
       over = stopReason !== "error";
       consider();
     },
+    looked() {
+      lookedAt = Date.now();
+      consider();
+    },
     focus(isFocused: boolean) {
-      focused = isFocused;
+      if (isFocused) return;
+      lookedAt = Number.NEGATIVE_INFINITY;
       consider();
     },
     userWrote() {

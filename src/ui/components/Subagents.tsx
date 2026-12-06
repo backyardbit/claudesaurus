@@ -10,11 +10,10 @@ import {
 import { useMemo } from "react";
 import { z } from "zod";
 import type { SubagentInfo, SubagentStatus } from "../../shared/protocol";
-import { isLive, PARENT_TAG, UPDATE_TAG } from "../../shared/subagents";
+import { BACKGROUND_TAG, isLive, PARENT_TAG, UPDATE_TAG } from "../../shared/subagents";
 import { formatDuration } from "../format";
-import { backgroundCommands, type ToolState, useActions, useAppState } from "../store";
+import { rootOf, type ToolState, useActions, useAppState } from "../store";
 import { Markdown } from "./Markdown";
-import { toolDetail } from "./ToolCall";
 
 const SPAWN_NAME = /claudesaurus(?:__|: |_|\.)spawn_subagent$/;
 
@@ -145,10 +144,14 @@ function reveal(toolCallId: string) {
 
 export function BackgroundRail() {
   const subagents = useAppState((state) => state.subagents);
+  const background = useAppState((state) => state.background);
   const items = useAppState((state) => state.items);
   const actions = useActions();
   const live = subagents.filter(isLive);
-  const commands = useMemo(() => backgroundCommands(items), [items]);
+  const commands = useMemo(
+    () => background.filter((command) => command.endedAt === null),
+    [background],
+  );
   if (live.length === 0 && commands.length === 0) return null;
   return (
     <nav className="subagent-rail" aria-label="Background work">
@@ -171,27 +174,31 @@ export function BackgroundRail() {
           </span>
         </button>
       ))}
-      {commands.map(({ tool, root }) => (
-        <button
-          key={tool.toolCallId}
-          type="button"
-          className="rail-item"
-          data-status="working"
-          aria-label={`${toolDetail(tool)}, running in the background`}
-          onClick={() => reveal(root)}
-        >
-          <span className="agent-mark">
-            <SquareTerminal size={13} />
-          </span>
-          <span className="rail-flyout">
-            <strong>{toolDetail(tool)}</strong>
-            <span className="dim">Running in the background</span>
-            {tool.input.description && tool.input.command && (
-              <span className="mono dim">{tool.input.command.split("\n")[0]}</span>
-            )}
-          </span>
-        </button>
-      ))}
+      {commands.map((command) => {
+        const name = command.description ?? command.command?.split("\n")[0] ?? "Command";
+        const state = command.awaited ? "Waiting on it" : "Running in the background";
+        return (
+          <button
+            key={command.id}
+            type="button"
+            className="rail-item"
+            data-status="working"
+            aria-label={`${name}, ${state.toLowerCase()}`}
+            onClick={() => reveal(rootOf(items, command.id) ?? command.id)}
+          >
+            <span className="agent-mark">
+              <SquareTerminal size={13} />
+            </span>
+            <span className="rail-flyout">
+              <strong>{name}</strong>
+              <span className="dim">{state}</span>
+              {command.description && command.command && (
+                <span className="mono dim">{command.command.split("\n")[0]}</span>
+              )}
+            </span>
+          </button>
+        );
+      })}
     </nav>
   );
 }
@@ -277,6 +284,45 @@ export function SubagentUpdate({ text }: { text: string }) {
               </span>
             )}
           </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const BACKGROUND_LINE = /^Command "(.*)" \((.+?)\) (?:exited with code (-?\d+)|finished)\./gm;
+
+export function isBackgroundUpdate(text: string) {
+  return text.startsWith(BACKGROUND_TAG);
+}
+
+export function backgroundRows(text: string) {
+  return Array.from(text.matchAll(BACKGROUND_LINE), (match) => ({
+    label: match[1] ?? "",
+    id: match[2] ?? "",
+    exitCode: match[3] === undefined ? null : Number(match[3]),
+  }));
+}
+
+export function BackgroundUpdate({ text }: { text: string }) {
+  const rows = backgroundRows(text);
+  if (rows.length === 0) return null;
+  return (
+    <div className="subagent-update">
+      {rows.map((row) => {
+        const failed = row.exitCode !== null && row.exitCode !== 0;
+        return (
+          <div
+            key={row.id}
+            className="subagent-update-row"
+            data-status={failed ? "failed" : "done"}
+          >
+            <SquareTerminal size={13} />
+            <span>
+              Finished: <strong>{row.label}</strong>
+            </span>
+            {row.exitCode !== null && <span className="dim">exit {row.exitCode}</span>}
+          </div>
         );
       })}
     </div>

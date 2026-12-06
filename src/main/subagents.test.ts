@@ -8,8 +8,8 @@ import {
   applyPaneStatus,
   loadSubagents,
   type Subagent,
+  sessionName,
   updateMessage,
-  windowName,
 } from "./subagents";
 
 const started: Subagent = {
@@ -114,12 +114,12 @@ test("the update says who waits on a prompt, and where a worktree subagent's cha
 });
 
 test("the subagents' Rex tab is named after the chat that started them", () => {
-  expect(windowName("Fix the flaky login test", "/w/app")).toBe(
+  expect(sessionName("Fix the flaky login test", "/w/app")).toBe(
     "Subagents · Fix the flaky login test",
   );
-  expect(windowName(null, "/w/app")).toBe("Subagents · app");
-  expect(windowName("  ", "/w/app")).toBe("Subagents · app");
-  const long = windowName("Move every subagent of a session into a tab named after it", "/w");
+  expect(sessionName(null, "/w/app")).toBe("Subagents · app");
+  expect(sessionName("  ", "/w/app")).toBe("Subagents · app");
+  const long = sessionName("Move every subagent of a session into a tab named after it", "/w");
   expect(long).toBe("Subagents · Move every subagent of a session into a…");
 });
 

@@ -27,6 +27,7 @@ import type {
   PastSession,
   PromptImage,
 } from "../shared/protocol";
+import { GrokNotificationSchema, grokMessage } from "./background";
 import { agentFeatures, pickStartupConfig } from "./capabilities";
 import { modeWithin } from "./modes";
 
@@ -171,6 +172,9 @@ export function createAgent(options: AgentOptions) {
         });
       })
       .onNotification("*", ({ method, params }) => {
+        const grok = GrokNotificationSchema.safeParse({ method, params });
+        const task = grok.success ? grokMessage(grok.data, sessionId) : null;
+        if (task) emit(task);
         if (method !== "auth/status_update") return;
         const status = AuthStatusSchema.safeParse(params);
         const accounts = (status.success && status.data.accounts) || [];
@@ -568,6 +572,7 @@ const AUTO_ALLOWED = new Set([
   "list_subagents",
   "cancel_subagent",
   "message_subagent",
+  "wait_for_background",
   "ask_parent",
 ]);
 
