@@ -12,7 +12,7 @@ type Label = { key: string; title: string | null; description: string | null };
 
 export type Field = Label & { initial: string[] } & (
     | { kind: "choice"; choices: Choice[]; multiple: boolean }
-    | { kind: "text" }
+    | { kind: "text"; secret: boolean }
     | { kind: "number"; integer: boolean }
     | { kind: "boolean" }
   );
@@ -49,6 +49,7 @@ const PropertySchema = z.object({
     .object({ enum: z.array(z.string()).nullish(), anyOf: z.array(OptionSchema).nullish() })
     .nullish(),
   default: DefaultSchema,
+  _meta: z.object({ codex: z.object({ isSecret: z.boolean().optional() }).optional() }).nullish(),
 });
 
 type Property = z.infer<typeof PropertySchema>;
@@ -81,7 +82,7 @@ function field(key: string, property: Property): Field | null {
         const options = choices(property.oneOf, property.enum);
         return { ...label, kind: "choice", choices: options, multiple: false };
       }
-      return { ...label, kind: "text" };
+      return { ...label, kind: "text", secret: property._meta?.codex?.isSecret === true };
     case "array": {
       const options = choices(property.items?.anyOf, property.items?.enum);
       return { ...label, kind: "choice", choices: options, multiple: true };
@@ -215,9 +216,9 @@ function FieldView(props: FieldProps & { submit(): void }) {
       return (
         <input
           className="question-input"
-          type={entry.kind === "number" ? "number" : "text"}
+          type={entry.kind === "number" ? "number" : entry.secret ? "password" : "text"}
           step={entry.kind === "number" && entry.integer ? 1 : undefined}
-          placeholder={[entry.title, entry.description].filter(Boolean).join(": ")}
+          placeholder={entry.description ?? ""}
           value={value[0] ?? ""}
           onChange={(event) => set([event.target.value])}
           onKeyDown={(event) => {
@@ -249,10 +250,12 @@ export function Question({ question }: { question: QuestionRequest }) {
       </div>
       {fields.map((entry) => (
         <div className="question-field" key={entry.key}>
-          {entry.kind === "choice" && (entry.title || entry.description) && (
+          {entry.kind !== "boolean" && (entry.title || entry.description) && (
             <div className="question-label">
               {entry.title && <span className="question-header">{entry.title}</span>}
-              {entry.description && <span>{entry.description}</span>}
+              {entry.kind === "choice" && entry.description && (
+                <span className="dim">{entry.description}</span>
+              )}
             </div>
           )}
           <FieldView

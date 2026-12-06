@@ -6,7 +6,6 @@ import {
   type ClientConnection,
   type ContentBlock,
   type CreateElicitationRequest,
-  type CreateElicitationResponse,
   client,
   type ListSessionsResponse,
   type McpServer,
@@ -30,6 +29,17 @@ import type {
   PromptImage,
   QuestionAnswer,
 } from "../shared/protocol";
+import {
+  type Ask,
+  CURSOR_QUESTION_METHOD,
+  CursorQuestionSchema,
+  cursorAsk,
+  cursorReply,
+  GROK_QUESTION_METHOD,
+  GrokQuestionSchema,
+  grokAsk,
+  grokReply,
+} from "./agentQuestions";
 import { agentFeatures, pickStartupConfig } from "./capabilities";
 import { autoMode, modeWithin } from "./modes";
 import type { Settings } from "./settings";
@@ -109,7 +119,7 @@ export function createAgent(options: AgentOptions) {
   let stderrTail = "";
   let disposed = false;
   const pendingPermissions = new Map<string, (response: RequestPermissionResponse) => void>();
-  const pendingQuestions = new Map<string, (response: CreateElicitationResponse) => void>();
+  const pendingQuestions = new Map<string, (answer: QuestionAnswer) => void>();
   let turns = Promise.resolve();
   let firstPrompt = options.firstPrompt;
 
@@ -124,6 +134,19 @@ export function createAgent(options: AgentOptions) {
       emit({ type: "questionClosed", requestId });
     }
     pendingQuestions.clear();
+  }
+
+  function askUser(asked: Ask, signal: AbortSignal) {
+    const requestId = randomUUID();
+    return new Promise<QuestionAnswer>((resolve) => {
+      pendingQuestions.set(requestId, resolve);
+      signal.addEventListener("abort", () => {
+        if (!pendingQuestions.delete(requestId)) return;
+        resolve({ action: "cancel" });
+        emit({ type: "questionClosed", requestId });
+      });
+      emit({ type: "question", question: { requestId, ...asked } });
+    });
   }
 
   function connect(command: LaunchCommand) {
@@ -182,28 +205,19 @@ export function createAgent(options: AgentOptions) {
         });
       })
       .onRequest(methods.client.elicitation.create, ({ params, signal }) => {
-        if (!isFormRequest(params) || !("sessionId" in params) || params.sessionId !== sessionId) {
-          return { action: "cancel" };
-        }
-        const requestId = randomUUID();
-        return new Promise<CreateElicitationResponse>((resolve) => {
-          pendingQuestions.set(requestId, resolve);
-          signal.addEventListener("abort", () => {
-            if (!pendingQuestions.delete(requestId)) return;
-            resolve({ action: "cancel" });
-            emit({ type: "questionClosed", requestId });
-          });
-          emit({
-            type: "question",
-            question: {
-              requestId,
-              toolCallId: params.toolCallId ?? null,
-              message: params.message,
-              form: params.requestedSchema,
-            },
-          });
-        });
+        if (!isFormRequest(params)) return { action: "cancel" };
+        const toolCallId = ("toolCallId" in params && params.toolCallId) || null;
+        return askUser(
+          { toolCallId, message: params.message, form: params.requestedSchema },
+          signal,
+        );
       })
+      .onRequest(GROK_QUESTION_METHOD, GrokQuestionSchema, async ({ params, signal }) =>
+        grokReply(params, await askUser(grokAsk(params), signal)),
+      )
+      .onRequest(CURSOR_QUESTION_METHOD, CursorQuestionSchema, async ({ params, signal }) =>
+        cursorReply(params, await askUser(cursorAsk(params), signal)),
+      )
       .onNotification("*", ({ method, params }) => {
         if (method !== "auth/status_update") return;
         const status = AuthStatusSchema.safeParse(params);
