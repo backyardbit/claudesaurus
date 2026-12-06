@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { AgentChoice, PastSession } from "../../shared/protocol";
 import { formatAge } from "../format";
-import { matchAgents, matchCommands, matchSessions } from "./Composer";
+import { matchAgents, matchCommands, matchSessions, moveInGrid } from "./Composer";
 
 const sessions: PastSession[] = [
   { sessionId: "aaaa-1", title: "Fix the scroll jump", updatedAt: "2026-11-23T10:00:00Z" },
@@ -45,6 +45,16 @@ test("finds agents by name, id or description", () => {
   expect(names("GROK")).toEqual(["grok-build"]);
   expect(names("openai")).toEqual(["codex-acp"]);
   expect(names("acp")).toEqual(["claude-acp", "codex-acp"]);
+});
+
+test("moves through the agent tiles by row and column", () => {
+  expect(moveInGrid(0, "ArrowRight", 9, 3)).toBe(1);
+  expect(moveInGrid(0, "ArrowLeft", 9, 3)).toBe(8);
+  expect(moveInGrid(1, "ArrowDown", 9, 3)).toBe(4);
+  expect(moveInGrid(7, "ArrowDown", 9, 3)).toBe(7);
+  expect(moveInGrid(4, "ArrowUp", 9, 3)).toBe(1);
+  expect(moveInGrid(1, "ArrowUp", 9, 3)).toBe(1);
+  expect(moveInGrid(4, "ArrowDown", 5, 3)).toBe(4);
 });
 
 test("offers /resume only to an agent that can reopen sessions", () => {

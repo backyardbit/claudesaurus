@@ -77,6 +77,13 @@ const LOGOS = new Map([
   ["grok", "grok"],
   ["antigravity-acp", "antigravity"],
   ["antigravity", "antigravity"],
+  ["cursor", "cursor"],
+  ["opencode", "opencode"],
+  ["kiro", "kiro"],
+  ["muse-code", "muse"],
+  ["muse", "muse"],
+  ["pi-acp", "pi"],
+  ["pi", "pi"],
 ]);
 
 export function AgentMark({

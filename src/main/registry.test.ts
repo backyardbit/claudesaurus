@@ -1,12 +1,15 @@
 import { expect, test } from "vitest";
 import {
   agentName,
+  isSupported,
   parseRegistry,
   pickDistribution,
   pickerOrder,
   platformTarget,
   type RegistryAgent,
   resolveAgentId,
+  SUPPORTED_ALIASES,
+  unsupportedAgent,
 } from "./registry";
 
 const antigravity = {
@@ -127,21 +130,31 @@ test("resolves short names to registry ids and passes ids through", () => {
   expect(resolveAgentId("Codex")).toBe("codex-acp");
   expect(resolveAgentId("grok")).toBe("grok-build");
   expect(resolveAgentId(" antigravity ")).toBe("antigravity-acp");
+  expect(resolveAgentId("muse")).toBe("muse-code");
+  expect(resolveAgentId("pi")).toBe("pi-acp");
   expect(resolveAgentId("grok-build")).toBe("grok-build");
   expect(resolveAgentId("goose")).toBe("goose");
 });
 
-test("offers the featured agents first and only what runs here", () => {
-  const order = pickerOrder(parseRegistry(index), "linux-aarch64").map((entry) => entry.id);
-  expect(order).toEqual(["grok-build", "kilo"]);
-  const mac = pickerOrder(parseRegistry(index), "darwin-aarch64").map((entry) => entry.id);
-  expect(mac).toEqual(["grok-build", "antigravity-acp", "kilo"]);
+test("supports only the listed agents", () => {
+  for (const name of SUPPORTED_ALIASES) expect(isSupported(resolveAgentId(name))).toBe(true);
+  expect(isSupported("goose")).toBe(false);
+  expect(isSupported("kilo")).toBe(false);
+  expect(unsupportedAgent("goose")).toContain("claude, codex, grok, cursor");
 });
 
-test("featured agents get short names, and others the registry's", () => {
+test("offers only supported agents, in their order, and only what runs here", () => {
+  const order = pickerOrder(parseRegistry(index), "linux-aarch64").map((entry) => entry.id);
+  expect(order).toEqual(["grok-build"]);
+  const mac = pickerOrder(parseRegistry(index), "darwin-aarch64").map((entry) => entry.id);
+  expect(mac).toEqual(["grok-build", "antigravity-acp"]);
+});
+
+test("supported agents get short names, and others the registry's", () => {
   expect(agentName("claude-acp", null)).toBe("Claude");
   expect(agentName("grok-build", agent("grok-build"))).toBe("Grok");
   expect(agentName("antigravity-acp", null)).toBe("Antigravity");
+  expect(agentName("muse-code", null)).toBe("Muse Code");
   expect(agentName("kilo", agent("kilo"))).toBe("Kilo");
   expect(agentName("unknown-agent", null)).toBe("unknown-agent");
 });

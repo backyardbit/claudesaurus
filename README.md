@@ -7,9 +7,9 @@ bubbles, tool cards, diffs, permission prompts, and a composer with model, effor
 mode chips. Markdown, LaTeX and HTML (scripts included) render for real, because the chat is a web
 page drawn into the terminal.
 
-Claude is the default. `/agent` switches the chat to another agent from the
-[ACP registry](https://agentclientprotocol.com/registry), such as OpenAI Codex, xAI Grok or Google
-Antigravity (see [Other agents](#other-agents)).
+Claude is the default. `/agent` switches the chat to another big-name agent from the
+[ACP registry](https://agentclientprotocol.com/registry), such as OpenAI Codex, xAI Grok or Cursor
+(see [Other agents](#other-agents)).
 
 ## How it works
 
@@ -103,7 +103,7 @@ tool needs no permission, and a reopened session does not play the party again.
 
 Its other tools run subagents and watch commands (`src/main/subagents.ts`), much as T3 Code's orchestrator does.
 
-- `spawn_subagent` starts another Claudesaurus with any agent (`--agent codex`, `grok`, …) in a
+- `spawn_subagent` starts another Claudesaurus with any supported agent (`--agent codex`, `grok`, …) in a
   Rex pane, with the task as its first prompt. A session's subagents share one Rex tab named
   Subagents. Left without an agent, a subagent runs the parent's agent and model.
 - The agent picks `isolation` for each: `shared` works in the chat's folder, and `worktree` runs
@@ -150,8 +150,8 @@ The parent's note tells it to use these tools rather than its own subagent tool,
 subagent fully, when to choose a worktree, and never to sleep or poll.
 
 The chat follows the panes through `rex events`: each pane's Claudesaurus already reports its
-status to Rex, and a pane that closes is gone. Where the agent spawned one, the chat shows a card, marked with the agent's logo (Claude, Codex,
-Grok and Antigravity, from LobeHub's MIT-licensed icons in `src/ui/agents/`),
+status to Rex, and a pane that closes is gone. Where the agent spawned one, the chat shows a card, marked with the agent's logo (from LobeHub's MIT-licensed
+icons in `src/ui/agents/`),
 with its title, its branch if it has one, its latest activity or the first line of its reply, and
 its status; a rail on the right edge holds one mark for each subagent still working or waiting on
 a permission prompt, and drops it once it finishes. Clicking either runs `rex focus` on the
@@ -220,11 +220,15 @@ reading and writing GitHub through the `gh` CLI and its login:
 
 ## Other agents
 
-`/agent` lists Claude and every agent in the [ACP registry](https://agentclientprotocol.com/registry)
-that runs on this computer, Codex, Grok and Antigravity first. Picking one starts a new chat with
-it, and later runs start with it too; `--agent NAME` picks one for a single run. `NAME` is
-`claude`, `codex`, `grok`, `antigravity` or a registry id. The composer shows the agent in a chip,
-which opens the list.
+`/agent` shows a tile for each agent Claudesaurus supports that runs on this computer: the
+big-name agents [T3 Code](https://github.com/pingdotgg/t3code) runs over ACP, which behave
+predictably. They are Claude, Codex, Grok, Cursor, Antigravity, OpenCode, Kiro, Muse Code and Pi;
+other agents in the [ACP registry](https://agentclientprotocol.com/registry) are not offered and do
+not start. Type to filter the tiles, and pick one with the arrow keys and enter or a click. Picking
+one starts a new chat with it, and later runs start with it too; `--agent NAME` picks one for a
+single run. `NAME` is `claude`, `codex`, `grok`, `cursor`, `antigravity`, `opencode`, `kiro`,
+`muse`, `pi` or the agent's registry id. The composer shows the agent in a chip, which opens the
+tiles.
 
 Claude runs from the adapter that ships with Claudesaurus and needs no network. For any other
 agent, Claudesaurus reads the registry's index, which it keeps in `~/.cache/claudesaurus/` for

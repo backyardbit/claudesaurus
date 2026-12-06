@@ -9,10 +9,12 @@ import {
   CLAUDE_ID,
   cacheHome,
   currentTarget,
+  isSupported,
   loadRegistry,
   pickDistribution,
   pickerOrder,
   type RegistryAgent,
+  unsupportedAgent,
 } from "./registry";
 
 export type BundledClaude = { nodePath: string; adapterEntry: string };
@@ -33,12 +35,11 @@ export async function prepareLaunch(
       launch: { command: claude.nodePath, args: [claude.adapterEntry], env: new Map() },
     };
   }
+  if (!isSupported(agentId)) throw new Error(unsupportedAgent(agentId));
   report("Reading the ACP registry…");
   const entry = (await loadRegistry()).find((candidate) => candidate.id === agentId);
   if (!entry) {
-    throw new Error(
-      `The ACP registry has no agent ${agentId}. Use claude, codex, grok, antigravity, or an id from https://agentclientprotocol.com/registry.`,
-    );
+    throw new Error(`The ACP registry no longer lists ${agentName(agentId, null)}.`);
   }
   const name = agentName(agentId, entry);
   const distribution = pickDistribution(entry, currentTarget());
