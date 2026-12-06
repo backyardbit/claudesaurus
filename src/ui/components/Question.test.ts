@@ -72,6 +72,20 @@ test("answers with the picks and typed text, leaving blanks out", () => {
   expect(content).toEqual({ question_0: "SQLite", question_0_custom: "in memory" });
 });
 
+test("reads Codex's secret answers as hidden text", () => {
+  const form: QuestionForm = {
+    type: "object",
+    properties: {
+      token: { type: "string", title: "API token", _meta: { codex: { isSecret: true } } },
+      name: { type: "string", title: "Name" },
+    },
+  };
+  expect(formFields(form).map((field) => field.kind === "text" && field.secret)).toEqual([
+    true,
+    false,
+  ]);
+});
+
 test("reads plain enums, numbers and booleans, with their defaults", () => {
   const form: QuestionForm = {
     type: "object",
