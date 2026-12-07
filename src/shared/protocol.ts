@@ -112,7 +112,6 @@ export type UiMessage =
   | { type: "authenticate"; methodId: string }
   | { type: "retryAuth" }
   | { type: "setDrawing"; drawing: Drawing }
-  | { type: "setZen"; zen: boolean }
   | { type: "copy"; text: string }
   | { type: "openLink"; url: string }
   | { type: "focusSubagent"; id: string }
@@ -127,7 +126,6 @@ export type MainMessage =
   | { type: "session"; session: SessionInfo }
   | { type: "account"; account: AccountInfo }
   | { type: "historyLoaded" }
-  | { type: "zen"; zen: boolean }
   | { type: "updateReady"; version: string }
   | { type: "draft"; text: string }
   | { type: "toast"; text: string }

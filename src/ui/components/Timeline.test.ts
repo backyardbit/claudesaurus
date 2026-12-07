@@ -2,7 +2,7 @@ import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { expect, test } from "vitest";
 import type { MainMessage } from "../../shared/protocol";
 import { initialState, reduce } from "../store";
-import { loosePermissions, zenItems } from "./Timeline";
+import { foldedItems, loosePermissions, splitTurns, workedLabel } from "./Timeline";
 
 function update(sessionUpdate: SessionUpdate): MainMessage {
   return { type: "update", update: sessionUpdate };
@@ -42,18 +42,40 @@ const state = turn.reduce(
   initialState,
 );
 
-test("zen keeps what was said and errors, and drops tool calls and thoughts", () => {
-  expect(zenItems(state.items, new Set()).map((item) => item.kind)).toEqual([
-    "user",
-    "assistant",
-    "assistant",
-    "error",
-  ]);
+function kinds(ids: Set<string>) {
+  return state.items.filter((item) => ids.has(item.id)).map((item) => item.kind);
+}
+
+test("a finished turn folds its thoughts, calls and narration, and keeps its prompt, answer and errors", () => {
+  expect(kinds(foldedItems(state.items, [], new Set()))).toEqual(["thought", "assistant", "tool"]);
 });
 
-test("a prompt sits under its tool card, or after the conversation when zen hides the card", () => {
-  expect(loosePermissions(state.items, state.permissions)).toEqual([]);
-  expect(loosePermissions(zenItems(state.items, new Set()), state.permissions)).toEqual(
-    state.permissions,
+test("a call holding a prompt or running in the background stays out of the fold", () => {
+  expect(kinds(foldedItems(state.items, state.permissions, new Set()))).toEqual([
+    "thought",
+    "assistant",
+  ]);
+  expect(kinds(foldedItems(state.items, [], new Set(["agent"])))).toEqual(["thought", "assistant"]);
+});
+
+test("each prompt starts a turn", () => {
+  const twice = [...turn, ...turn].reduce(
+    (earlier, message, index) => reduce(earlier, message, index),
+    initialState,
   );
+  const turns = splitTurns(twice.items);
+  expect(turns.map(([first]) => first.kind)).toEqual(["user", "user"]);
+  expect(turns.flat()).toEqual(twice.items);
+});
+
+test("the fold row says how long the turn took, and whether it was stopped", () => {
+  expect(workedLabel(undefined)).toBe("Worked");
+  expect(workedLabel({ startedAt: 0, endedAt: 72_000, stopped: false })).toBe("Worked for 1m 12s");
+  expect(workedLabel({ startedAt: 0, endedAt: 38_000, stopped: true })).toBe(
+    "You stopped after 38.0s",
+  );
+});
+
+test("a prompt sits under its tool card", () => {
+  expect(loosePermissions(state.items, state.permissions)).toEqual([]);
 });

@@ -272,32 +272,12 @@ def drawnList (shows : Id → List Item → Bool) (t : Id) : List Item → Nat
   | it :: rest => drawnItem shows t it + drawnList shows t rest
 end
 
-def Item.inZen : Item → Bool
-  | .user _ | .assistant _ | .error => true
-  | _ => false
-
-/-- `zenItems` -/
-def zenItems (items : List Item) : List Item := items.filter Item.inZen
-
-/-- How many times `Timeline` draws a pending prompt for call `t`: under its call, and at the
-bottom when `loosePermissions` finds no drawn call with its id. -/
-def promptDrawn (zen : Bool) (renders : Id → Bool) (shows : Id → List Item → Bool)
-    (items : List Item) (t : Id) : Nat :=
-  let shown := if zen then zenItems items else items
-  drawnList shows t shown + (if t ∈ knownList renders shown then 0 else 1)
-
-theorem zen_no_tools (renders : Id → Bool) (items : List Item) :
-    knownList renders (zenItems items) = [] ∧ ∀ shows t, drawnList shows t (zenItems items) = 0 := by
-  induction items with
-  | nil => exact ⟨rfl, fun _ _ => rfl⟩
-  | cons it rest ih =>
-    cases it <;> simp_all [zenItems, List.filter, Item.inZen, knownList, knownItem, drawnList,
-      drawnItem]
-
-/-- **Holds.** In zen mode every pending prompt is drawn exactly once, at the bottom. -/
-theorem zen_draws_each_prompt_once (renders : Id → Bool) (shows : Id → List Item → Bool)
-    (items : List Item) (t : Id) : promptDrawn true renders shows items t = 1 := by
-  simp [promptDrawn, (zen_no_tools renders items).1, (zen_no_tools renders items).2]
+/-- How many times `Timeline` draws a pending prompt for call `t`: under its call among the
+`shown` items, and at the bottom when `loosePermissions` finds no drawn call with its id among
+all the `items`. -/
+def promptDrawn (renders : Id → Bool) (shows : Id → List Item → Bool)
+    (shown items : List Item) (t : Id) : Nat :=
+  drawnList shows t shown + (if t ∈ knownList renders items then 0 else 1)
 
 theorem known_sublist (renders : Id → Bool) (l : List Item) :
     (knownList renders l).Sublist (toolIdsList l) := go l
@@ -345,13 +325,38 @@ theorem each_prompt_drawn_once (renders : Id → Bool) (shows : Id → List Item
     (h1 : ∀ id ch, shows id ch = true → renders id = true)
     (h2 : ∀ id ch, renders id = true → t ∈ knownList renders ch → shows id ch = true)
     (items : List Item) (h : (toolIdsList items).Nodup) :
-    promptDrawn false renders shows items t = 1 := by
-  simp only [promptDrawn, Bool.false_eq_true, ite_false, drawn_eq_known renders shows t h1 h2]
+    promptDrawn renders shows items items t = 1 := by
+  simp only [promptDrawn, drawn_eq_known renders shows t h1 h2]
   have hk : (knownList renders items).Nodup := (known_sublist renders items).nodup h
   by_cases hm : t ∈ knownList renders items
   · have := List.nodup_iff_count.mp hk t
     have := List.count_pos_iff.mpr hm
     simp [hm]; omega
   · simp [hm, List.count_eq_zero.mpr hm]
+
+theorem known_count_filter (renders : Id → Bool) (t : Id) (keep : Item → Bool)
+    (hk : ∀ it, t ∈ knownItem renders it → keep it = true) (l : List Item) :
+    (knownList renders (l.filter keep)).count t = (knownList renders l).count t := by
+  induction l with
+  | nil => rfl
+  | cons it rest ih =>
+    by_cases hkeep : keep it = true
+    · simp [List.filter, hkeep, knownList, List.count_append, ih]
+    · have hm : t ∉ knownItem renders it := fun hm => hkeep (hk it hm)
+      simp [List.filter, hkeep, knownList, List.count_append, List.count_eq_zero.mpr hm, ih]
+
+/-- **Holds.** Folding a finished turn, or the earlier calls of a run, hides only items that hold
+no pending prompt (`foldedItems` and `ToolRun` keep each one where `holdsPrompt`), so each
+prompt is still drawn exactly once. -/
+theorem fold_keeps_prompts (renders : Id → Bool) (shows : Id → List Item → Bool) (t : Id)
+    (h1 : ∀ id ch, shows id ch = true → renders id = true)
+    (h2 : ∀ id ch, renders id = true → t ∈ knownList renders ch → shows id ch = true)
+    (keep : Item → Bool) (hk : ∀ it, t ∈ knownItem renders it → keep it = true)
+    (items : List Item) (h : (toolIdsList items).Nodup) :
+    promptDrawn renders shows (items.filter keep) items t = 1 := by
+  have hall := each_prompt_drawn_once renders shows t h1 h2 items h
+  simp only [promptDrawn, drawn_eq_known renders shows t h1 h2] at hall ⊢
+  rw [known_count_filter renders t keep hk]
+  exact hall
 
 end Invariants.Items

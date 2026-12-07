@@ -19,7 +19,6 @@ afterEach(() => {
 test("returns defaults when the file is missing or malformed", () => {
   expect(loadSettings(tempFile())).toEqual({
     drawing: "tiles",
-    zen: false,
     agent: "claude",
     mode: "default",
   });
@@ -30,17 +29,15 @@ test("returns defaults when the file is missing or malformed", () => {
 
 test("keeps valid settings and falls back on unknown mode values", () => {
   const file = tempFile();
-  saveSettings({ drawing: "patches", zen: true, agent: "antigravity-acp", mode: "auto" }, file);
+  saveSettings({ drawing: "patches", agent: "antigravity-acp", mode: "auto" }, file);
   expect(loadSettings(file)).toEqual({
     drawing: "patches",
-    zen: true,
     agent: "antigravity-acp",
     mode: "auto",
   });
   fs.writeFileSync(file, JSON.stringify({ agent: "codex-acp", mode: "bogus" }));
   expect(loadSettings(file)).toEqual({
     drawing: "tiles",
-    zen: false,
     agent: "codex-acp",
     mode: "default",
   });

@@ -200,9 +200,6 @@ drawn again in the terminal.
 | `/agent`                 | Switch to another agent, starting a new chat; type to      |
 |                          | filter. Kept for later runs                                |
 | `/patches`, `/tiles`     | Choose how frames are drawn (see Drawing)                  |
-| `/zen`                   | Show only the conversation: hide tool calls, thoughts,     |
-|                          | notices and the plan; again shows them. Kept for later     |
-|                          | runs. Errors and permission prompts still show             |
 | 1–9                      | Answer a permission prompt (with an empty input)           |
 | Ctrl+C                   | Copy the selection, else stop Claude, else clear the input |
 | Ctrl+= / Ctrl+- / Ctrl+0 | Zoom                                                       |

@@ -455,23 +455,61 @@ kbd {
   color: var(--red);
 }
 
-.run-row {
+.run {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.run-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  align-self: flex-start;
+  font-size: 0.82rem;
   color: var(--muted);
 }
 
-.run-row .tool-detail {
-  flex-shrink: 1000;
-}
-
-.run-row:hover {
+.run-more:hover {
   color: var(--fg);
 }
 
-.run-summary {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.chevron.flipped {
+  transform: rotate(180deg);
+}
+
+/* A finished turn's work folds behind this row; its last message stays below it. */
+.turn-fold {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.4rem;
+}
+
+.turn-fold button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.turn-fold button:hover {
+  color: var(--fg);
+}
+
+.turn-edits {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: -0.4rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.turn-edits .added,
+.turn-edits .removed {
+  font-family: var(--mono);
+  font-size: 0.78rem;
 }
 
 .nested {
@@ -1402,11 +1440,6 @@ kbd {
   color: color-mix(in oklab, var(--effort-color) 80%, var(--fg));
 }
 
-/* Shown only while `/zen` hides tool calls, so the missing cards have a visible reason. */
-.status-button.zen {
-  color: var(--green);
-}
-
 .status-button.context {
   font-variant-numeric: tabular-nums;
 }
@@ -1432,10 +1465,6 @@ kbd {
 @media (max-width: 30rem) {
   .status-cwd {
     visibility: hidden;
-  }
-
-  .run-row .tool-detail {
-    display: none;
   }
 }
 
