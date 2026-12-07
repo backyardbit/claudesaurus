@@ -73,6 +73,8 @@ export type Item =
   | { kind: "compaction"; id: string; status: string; summary: string; error: string | null }
   | { kind: "error"; id: string; message: string };
 
+export type TurnTime = { startedAt: number; endedAt: number | null; stopped: boolean };
+
 export type PermissionRequest = {
   requestId: string;
   toolCall: ToolCallUpdate;
@@ -93,6 +95,7 @@ export type State = {
   account: AccountInfo | null;
   configOptions: SessionConfigOption[];
   items: Item[];
+  turns: Record<string, TurnTime>;
   running: boolean;
   turnStartedAt: number | null;
   queue: Draft[];
@@ -106,7 +109,6 @@ export type State = {
   pastSessions: PastSession[] | null;
   agents: AgentChoice[] | null;
   replaying: boolean;
-  zen: boolean;
   updateVersion: string | null;
   updateDismissed: boolean;
   draft: string | null;
@@ -128,6 +130,7 @@ export const initialState: State = {
   account: null,
   configOptions: [],
   items: [],
+  turns: {},
   running: false,
   turnStartedAt: null,
   queue: [],
@@ -141,7 +144,6 @@ export const initialState: State = {
   pastSessions: null,
   agents: null,
   replaying: false,
-  zen: false,
   updateVersion: null,
   updateDismissed: false,
   draft: null,
@@ -443,6 +445,13 @@ function applyUpdate(state: State, update: SessionUpdate, now: number): State {
   }
 }
 
+function endTurn(state: State, now: number, stopped: boolean) {
+  const prompt = state.items.findLast((item) => item.kind === "user");
+  const turn = prompt && state.turns[prompt.id];
+  if (!prompt || !turn || turn.endedAt !== null) return state.turns;
+  return { ...state.turns, [prompt.id]: { ...turn, endedAt: now, stopped } };
+}
+
 export function reduce(state: State, message: MainMessage, now: number): State {
   switch (message.type) {
     case "connecting":
@@ -456,7 +465,6 @@ export function reduce(state: State, message: MainMessage, now: number): State {
         queue: state.queue,
         switching: false,
         toast: state.toast,
-        zen: state.zen,
         updateVersion: state.updateVersion,
         updateDismissed: state.updateDismissed,
       };
@@ -473,7 +481,6 @@ export function reduce(state: State, message: MainMessage, now: number): State {
         session: message.session,
         configOptions: message.session.configOptions,
         commands: state.commands,
-        zen: state.zen,
         updateVersion: state.updateVersion,
         updateDismissed: state.updateDismissed,
         draft: state.draft,
@@ -482,8 +489,6 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       };
     case "historyLoaded":
       return { ...state, replaying: false };
-    case "zen":
-      return { ...state, zen: message.zen };
     case "updateReady":
       if (message.version === state.updateVersion) return state;
       return { ...state, updateVersion: message.version, updateDismissed: false };
@@ -507,20 +512,20 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       return { ...state, account: message.account };
     case "configOptions":
       return { ...state, configOptions: message.configOptions };
-    case "userMessage":
+    case "userMessage": {
+      const id = localId("user");
       return {
         ...state,
+        turns: {
+          ...endTurn(state, now, false),
+          [id]: { startedAt: now, endedAt: null, stopped: false },
+        },
         items: [
           ...closeThoughts(state.items, now),
-          {
-            kind: "user",
-            id: localId("user"),
-            messageId: null,
-            text: message.text,
-            images: message.images,
-          },
+          { kind: "user", id, messageId: null, text: message.text, images: message.images },
         ],
       };
+    }
     case "update":
       return applyUpdate(state, message.update, now);
     case "permissionRequest":
@@ -564,6 +569,7 @@ export function reduce(state: State, message: MainMessage, now: number): State {
         ...state,
         running: false,
         turnStartedAt: null,
+        turns: endTurn(state, now, message.stopReason === "cancelled"),
         items: settleTools(
           state.items,
           now,
@@ -708,12 +714,6 @@ export function createStore(bridge: Bridge) {
     setDrawing(drawing: Drawing) {
       bridge.send({ type: "setDrawing", drawing });
       showToast(drawing === "patches" ? "Drawing changed areas only" : "Drawing in tiles");
-    },
-    toggleZen() {
-      const zen = !state.zen;
-      set({ ...state, zen });
-      bridge.send({ type: "setZen", zen });
-      showToast(zen ? "Zen: only the conversation" : "Zen off");
     },
     newSession() {
       switchAway();

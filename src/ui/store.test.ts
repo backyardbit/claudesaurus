@@ -212,9 +212,19 @@ test("tracks pending questions", () => {
   expect(play([{ type: "questionClosed", requestId: "q" }], asked).questions).toHaveLength(0);
 });
 
-test("zen mode outlasts a new session", () => {
-  const state = play([{ type: "zen", zen: true }, session(false)]);
-  expect(state.zen).toBe(true);
+test("a turn is timed from its prompt to its end, and a prompt sent into it ends the part before", () => {
+  const prompt = (value: string): MainMessage => ({ type: "userMessage", text: value, images: [] });
+  const state = play([
+    session(false),
+    prompt("Fix it"),
+    { type: "turnStarted", sessionId: "s" },
+    prompt("Also the tests"),
+    text("agent_message_chunk", "Done"),
+    { type: "turnEnded", sessionId: "s", stopReason: "cancelled" },
+  ]);
+  const [first, second] = state.items.filter((item) => item.kind === "user");
+  expect(state.turns[first?.id ?? ""]).toEqual({ startedAt: 1001, endedAt: 1003, stopped: false });
+  expect(state.turns[second?.id ?? ""]).toEqual({ startedAt: 1003, endedAt: 1005, stopped: true });
 });
 
 test("another agent starting clears everything, and its progress only updates the detail", () => {

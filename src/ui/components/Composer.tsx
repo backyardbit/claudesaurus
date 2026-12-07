@@ -29,7 +29,6 @@ const LOCAL_COMMANDS: AvailableCommand[] = [
   { name: "agent", description: "Switch to another agent, such as Codex, Grok or Cursor" },
   { name: "patches", description: "Draw only the areas that change: much less data to send" },
   { name: "tiles", description: "Draw in tiles, PixelGUI's usual way in Rex" },
-  { name: "zen", description: "Hide tool calls and thoughts, or show them again" },
   { name: "quit", description: "Close Claudesaurus" },
 ];
 
@@ -146,7 +145,6 @@ export function Composer() {
   const queue = useAppState((state) => state.queue);
   const pastSessions = useAppState((state) => state.pastSessions);
   const pendingPermission = useAppState((state) => state.permissions[0] ?? null);
-  const zen = useAppState((state) => state.zen);
   const updateVersion = useAppState((state) => state.updateVersion);
   const agent = useAppState((state) => state.agent);
   const agents = useAppState((state) => state.agents);
@@ -338,7 +336,6 @@ export function Composer() {
     if (command === "/new" || command === "/clear") actions.newSession();
     else if (command === "/patches") actions.setDrawing("patches");
     else if (command === "/tiles") actions.setDrawing("tiles");
-    else if (command === "/zen") actions.toggleZen();
     else actions.send({ text: command, images }, { now });
     setText("");
     setImages([]);
@@ -608,16 +605,6 @@ export function Composer() {
           <SelectChip key={option.id} option={option} />
         ))}
         <ConfigChips options={configOptions} />
-        {zen && (
-          <button
-            type="button"
-            className="status-button zen"
-            title="Tool calls and thoughts are hidden. Click or type /zen to show them"
-            onClick={actions.toggleZen}
-          >
-            Zen
-          </button>
-        )}
         <span className="status-cwd mono" title={session?.cwd}>
           {session && shortPath(session.cwd)}
         </span>

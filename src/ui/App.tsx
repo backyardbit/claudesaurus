@@ -46,7 +46,6 @@ export function App() {
   const turnStartedAt = useAppState((state) => state.turnStartedAt);
   const plan = useAppState((state) => state.plan);
   const toast = useAppState((state) => state.toast);
-  const zen = useAppState((state) => state.zen);
   const agentName = useAppState((state) => state.agent?.name ?? "The agent");
   const auth = useAppState((state) => (state.phase === "auth" ? state.auth : null));
   const celebration = useAppState((state) => state.celebration);
@@ -105,7 +104,7 @@ export function App() {
       <div className="scroller" ref={scroller} onScroll={onScroll}>
         <div className={running && items.length > 0 ? "column reserve" : "column"} ref={column}>
           {items.length === 0 && phase !== "failed" && <Welcome />}
-          <Timeline items={items} permissions={permissions} running={running} zen={zen} />
+          <Timeline items={items} permissions={permissions} running={running} />
           {questions.map((question) => (
             <Question key={question.requestId} question={question} />
           ))}
@@ -140,7 +139,7 @@ export function App() {
             <ArrowDown size={13} /> Latest
           </button>
         )}
-        {!zen && <PlanPill plan={plan} />}
+        <PlanPill plan={plan} />
         <Composer />
       </div>
       <BackgroundRail />

@@ -260,9 +260,8 @@ function updateIcon(status: SubagentStatus) {
 
 export function SubagentUpdate({ text }: { text: string }) {
   const subagents = useAppState((state) => state.subagents);
-  const zen = useAppState((state) => state.zen);
   const actions = useActions();
-  const rows = updateRows(text).filter((row) => !zen || row.status !== "asking");
+  const rows = updateRows(text);
   if (rows.length === 0) return null;
   return (
     <div className="subagent-update">

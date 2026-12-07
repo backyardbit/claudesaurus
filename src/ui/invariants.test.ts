@@ -1,7 +1,7 @@
 import type { SessionUpdate, ToolCallStatus } from "@agentclientprotocol/sdk";
 import { expect, test, vi } from "vitest";
 import type { Bridge, MainMessage, PromptImage, UiMessage } from "../shared/protocol";
-import { loosePermissions, zenItems } from "./components/Timeline";
+import { foldedItems, loosePermissions, splitTurns } from "./components/Timeline";
 import {
   createStore,
   type Item,
@@ -192,11 +192,17 @@ test("Items.ids_stay_unique: a subagent's call that comes before its parent keep
   expect(ids.toSorted()).toEqual(["t7", "t8"]);
 });
 
-test("Items.zen_draws_each_prompt_once: in zen mode every prompt is drawn at the bottom", () => {
+test("Items.fold_keeps_prompts: folding finished turns still draws every prompt once", () => {
   for (const trace of traces()) {
-    const items = zenItems(play(trace).items, new Set());
+    const items = play(trace).items;
     for (const id of ["t0", "t1", "t2", "t3", "t9"]) {
-      expect(promptDrawn(items, permission(id))).toBe(1);
+      const request = permission(id);
+      const shown = splitTurns(items).flatMap((turn) => {
+        const folded = foldedItems(turn, [request], new Set());
+        return turn.filter((item) => !folded.has(item.id));
+      });
+      const under = toolIds(shown).filter((shownId) => shownId === id).length;
+      expect(under + loosePermissions(items, [request]).length).toBe(1);
     }
   }
 });
