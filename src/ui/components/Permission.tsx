@@ -9,8 +9,8 @@ const REJECT_KINDS = new Set(["reject_once", "reject_always"]);
 export function proposalText(request: PermissionRequest) {
   if (request.toolCall.kind !== "switch_mode") return "";
   return (request.toolCall.content ?? [])
-    .flatMap((entry: ToolCallContent) =>
-      entry.type === "content" && entry.content.type === "text" ? [entry.content.text] : [],
+    .flatMap((e: ToolCallContent) =>
+      e.type === "content" && e.content.type === "text" ? [e.content.text] : [],
     )
     .join("\n\n")
     .trim();
@@ -18,10 +18,10 @@ export function proposalText(request: PermissionRequest) {
 
 export function Permission({ request }: { request: PermissionRequest }) {
   const actions = useActions();
-  const agentName = useAppState((state) => state.agent?.name ?? "The agent");
+  const agentName = useAppState((s) => s.agent?.name ?? "The agent");
   const [feedback, setFeedback] = useState("");
   const proposal = proposalText(request);
-  const reject = request.options.find((option) => REJECT_KINDS.has(option.kind));
+  const reject = request.options.find((o) => REJECT_KINDS.has(o.kind));
   return (
     <div className="permission">
       <div className="permission-title">
@@ -38,29 +38,25 @@ export function Permission({ request }: { request: PermissionRequest }) {
           className="question-input permission-feedback"
           value={feedback}
           placeholder={`Or tell ${agentName} what to change, and press Enter`}
-          onChange={(event) => setFeedback(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-            if (feedback.trim() === "") return;
-            actions.answerPermission(request.requestId, reject.optionId, feedback);
+          onChange={(e) => setFeedback(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing && feedback.trim()) {
+              actions.answerPermission(request.requestId, reject.optionId, feedback);
+            }
           }}
         />
       )}
       <div className="permission-options">
-        {request.options.map((option, index) => (
+        {request.options.map((o, i) => (
           <button
             type="button"
-            key={option.optionId}
-            className={REJECT_KINDS.has(option.kind) ? "button" : "button primary"}
+            key={o.optionId}
+            className={REJECT_KINDS.has(o.kind) ? "button" : "button primary"}
             onClick={() =>
-              actions.answerPermission(
-                request.requestId,
-                option.optionId,
-                option === reject ? feedback : "",
-              )
+              actions.answerPermission(request.requestId, o.optionId, o === reject ? feedback : "")
             }
           >
-            <kbd>{index + 1}</kbd> {option.name}
+            <kbd>{i + 1}</kbd> {o.name}
           </button>
         ))}
       </div>

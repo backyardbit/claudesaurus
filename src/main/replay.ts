@@ -2,12 +2,8 @@ import fs from "node:fs";
 import type { MainMessage } from "../shared/protocol";
 import type { Agent } from "./agent";
 
-const CHUNK_INTERVAL_MS = 30;
-const CHUNKS_PER_REPLY = 240;
-
 const PARAGRAPH =
   "This is replayed text, streamed in small pieces the way a real answer arrives, with `inline code`, **bold words** and enough length to wrap across several lines of the conversation. ";
-
 const RECORDED_AGENT = { id: "claude-acp", name: "Claude" };
 const RECORDED_FEATURES = { resume: true, steer: true, systemPrompt: true, embeddedContext: true };
 
@@ -22,12 +18,11 @@ function upgrade(message: MainMessage, sessionId: string): MainMessage {
 export function createReplayAgent(file: string, emit: (message: MainMessage) => void): Agent {
   let timer: NodeJS.Timeout | null = null;
   let sessionId = "";
-
-  function stopStreaming() {
+  const stopTimer = () => {
     if (timer !== null) clearInterval(timer);
     timer = null;
-    emit({ type: "turnEnded", sessionId, stopReason: "cancelled" });
-  }
+  };
+  const noop = async () => {};
 
   return {
     async start() {
@@ -47,40 +42,32 @@ export function createReplayAgent(file: string, emit: (message: MainMessage) => 
       let sent = 0;
       timer = setInterval(() => {
         const word = words[sent % words.length] ?? "";
-        const text = sent > 0 && sent % 60 === 0 ? `\n\n${word}` : word;
         emit({
           type: "update",
           update: {
             sessionUpdate: "agent_message_chunk",
-            content: { type: "text", text },
+            content: { type: "text", text: sent > 0 && sent % 60 === 0 ? `\n\n${word}` : word },
             messageId,
           },
         });
-        sent += 1;
-        if (sent < CHUNKS_PER_REPLY) return;
-        if (timer !== null) clearInterval(timer);
-        timer = null;
+        if (++sent < 240) return;
+        stopTimer();
         emit({ type: "turnEnded", sessionId, stopReason: "end_turn" });
-      }, CHUNK_INTERVAL_MS);
+      }, 30);
     },
-    async steer() {},
+    steer: noop,
     async cancel() {
-      stopStreaming();
+      stopTimer();
+      emit({ type: "turnEnded", sessionId, stopReason: "cancelled" });
     },
     resolvePermission() {},
     answerQuestion() {},
-    async setConfig() {
-      return null;
-    },
-    async newSession() {},
-    async listSessions() {
-      emit({ type: "sessions", sessions: [] });
-    },
-    async resume() {},
-    async authenticate() {},
-    async retryAuth() {},
-    dispose() {
-      if (timer !== null) clearInterval(timer);
-    },
+    setConfig: async () => null,
+    newSession: noop,
+    listSessions: async () => emit({ type: "sessions", sessions: [] }),
+    resume: noop,
+    authenticate: noop,
+    retryAuth: noop,
+    dispose: stopTimer,
   };
 }

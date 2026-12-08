@@ -1,10 +1,21 @@
-import { ArrowDown, RefreshCw, X } from "lucide-react";
+import type { PlanEntry } from "@agentclientprotocol/sdk";
+import {
+  ArrowDown,
+  Circle,
+  CircleCheck,
+  CircleDashed,
+  KeyRound,
+  RefreshCw,
+  RotateCw,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AuthPrompt } from "./components/AuthPrompt";
+import type { AuthRequest } from "../shared/protocol";
 import { Celebration } from "./components/Celebration";
+import { CopyButton } from "./components/CodeBlock";
 import { Composer } from "./components/Composer";
 import { StandingDinosaur } from "./components/Dinosaur";
-import { PlanPill } from "./components/PlanPill";
+import { Popover } from "./components/Popover";
 import { Question } from "./components/Question";
 import { BackgroundRail } from "./components/Subagents";
 import { Timeline } from "./components/Timeline";
@@ -13,42 +24,107 @@ import { shortPath } from "./format";
 import { useActions, useAppState } from "./store";
 
 const FOLLOW_MARGIN = 24;
-
 const SENT_MARGIN = 16;
 
-function Welcome() {
-  const session = useAppState((state) => state.session);
-  const account = useAppState((state) => state.account);
-  const phase = useAppState((state) => state.phase);
-  const detail = useAppState((state) => state.connectingDetail);
+function AuthPrompt({ agentName, auth }: { agentName: string; auth: AuthRequest }) {
+  const actions = useActions();
   return (
-    <div className="welcome">
-      <StandingDinosaur />
-      <h1>Claudesaurus</h1>
-      {session && <p className="mono dim">{shortPath(session.cwd)}</p>}
-      {account && <p className="dim">{account.label}</p>}
-      {phase === "connecting" && detail && <p className="dim">{detail}</p>}
-      <p className="dim hints">
-        <kbd>/</kbd> commands · <kbd>enter</kbd> send · <kbd>shift</kbd>+<kbd>enter</kbd> new line ·{" "}
-        <kbd>esc</kbd> stop · <kbd>ctrl</kbd>+<kbd>q</kbd> quit
-      </p>
+    <div className="permission auth">
+      <div className="permission-title">
+        <KeyRound size={15} />
+        <span>Sign in to {agentName}</span>
+      </div>
+      <div className="dim auth-status">
+        {auth.status ?? `${agentName} needs you to sign in before it can start. Pick how:`}
+      </div>
+      {auth.command && (
+        <div className="auth-command">
+          <code>{auth.command}</code>
+          <CopyButton text={auth.command} label="Command copied" />
+        </div>
+      )}
+      <div className="permission-options">
+        {auth.methods.map((m, i) => (
+          <button
+            type="button"
+            key={m.id}
+            className={i === 0 ? "button primary" : "button"}
+            title={m.description ?? undefined}
+            onClick={() => actions.authenticate(m.id)}
+          >
+            <kbd>{i + 1}</kbd> {m.name}
+          </button>
+        ))}
+        <button type="button" className="button" onClick={actions.retryAuth}>
+          <RotateCw size={13} /> Try again
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const planIcon = (status: PlanEntry["status"]) =>
+  status === "completed" ? (
+    <CircleCheck size={14} className="plan-done" />
+  ) : status === "in_progress" ? (
+    <CircleDashed size={14} className="plan-active" />
+  ) : (
+    <Circle size={14} className="dim" />
+  );
+
+function PlanPill({ plan }: { plan: PlanEntry[] }) {
+  const done = plan.filter((e) => e.status === "completed").length;
+  if (done === plan.length) return null;
+  const current =
+    plan.find((e) => e.status === "in_progress") ??
+    plan.find((e) => e.status === "pending") ??
+    plan.at(-1);
+  if (!current) return null;
+  return (
+    <div className="plan-pill">
+      <Popover
+        align="right"
+        trigger={(toggle) => (
+          <button type="button" className="chip plan" onClick={toggle}>
+            {planIcon(current.status)}
+            <span className="plan-current">{current.content}</span>
+            <span className="dim">
+              {done}/{plan.length}
+            </span>
+          </button>
+        )}
+      >
+        <div className="menu-title">Todo</div>
+        <div className="plan-list">
+          {plan.map((e) => (
+            <div key={e.content} className={`plan-entry ${e.status}`}>
+              {planIcon(e.status)}
+              <span>{e.content}</span>
+            </div>
+          ))}
+        </div>
+      </Popover>
     </div>
   );
 }
 
 export function App() {
-  const phase = useAppState((state) => state.phase);
-  const failure = useAppState((state) => state.failure);
-  const items = useAppState((state) => state.items);
-  const permissions = useAppState((state) => state.permissions);
-  const questions = useAppState((state) => state.questions);
-  const running = useAppState((state) => state.running);
-  const turnStartedAt = useAppState((state) => state.turnStartedAt);
-  const plan = useAppState((state) => state.plan);
-  const toast = useAppState((state) => state.toast);
-  const agentName = useAppState((state) => state.agent?.name ?? "The agent");
-  const auth = useAppState((state) => (state.phase === "auth" ? state.auth : null));
-  const celebration = useAppState((state) => state.celebration);
+  const phase = useAppState((s) => s.phase);
+  const failure = useAppState((s) => s.failure);
+  const items = useAppState((s) => s.items);
+  const permissions = useAppState((s) => s.permissions);
+  const questions = useAppState((s) => s.questions);
+  const running = useAppState((s) => s.running);
+  const turnStartedAt = useAppState((s) => s.turnStartedAt);
+  const plan = useAppState((s) => s.plan);
+  const toast = useAppState((s) => s.toast);
+  const session = useAppState((s) => s.session);
+  const account = useAppState((s) => s.account);
+  const connectingDetail = useAppState((s) => s.connectingDetail);
+  const agentName = useAppState((s) => s.agent?.name ?? "The agent");
+  const auth = useAppState((s) => (s.phase === "auth" ? s.auth : null));
+  const celebration = useAppState((s) => s.celebration);
+  const updateVersion = useAppState((s) => (s.updateDismissed ? null : s.updateVersion));
   const actions = useActions();
 
   const scroller = useRef<HTMLDivElement>(null);
@@ -62,9 +138,8 @@ export function App() {
     const view = scroller.current;
     const marker = end.current;
     if (!view || !marker || !following.current) return;
-    const bottom = marker.offsetTop;
-    if (bottom <= view.scrollTop + view.clientHeight - FOLLOW_MARGIN) return;
-    view.scrollTop = bottom - view.clientHeight + FOLLOW_MARGIN;
+    if (marker.offsetTop <= view.scrollTop + view.clientHeight - FOLLOW_MARGIN) return;
+    view.scrollTop = marker.offsetTop - view.clientHeight + FOLLOW_MARGIN;
   }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: new content is what moves the end
@@ -74,8 +149,8 @@ export function App() {
     const justSent = running && last?.kind === "user" && last.id !== sentMessage.current;
     if (last?.kind === "user") sentMessage.current = last.id;
     if (justSent && view) {
-      const bubbles = view.querySelectorAll<HTMLElement>(".user");
-      const sent = bubbles[bubbles.length - 1];
+      const users = view.querySelectorAll<HTMLElement>(".user");
+      const sent = users.item(users.length - 1);
       following.current = true;
       if (sent) view.scrollTop = sent.offsetTop - SENT_MARGIN;
       return;
@@ -103,10 +178,24 @@ export function App() {
     <div className="app">
       <div className="scroller" ref={scroller} onScroll={onScroll}>
         <div className={running && items.length > 0 ? "column reserve" : "column"} ref={column}>
-          {items.length === 0 && phase !== "failed" && <Welcome />}
+          {items.length === 0 && phase !== "failed" && (
+            <div className="welcome">
+              <StandingDinosaur />
+              <h1>Claudesaurus</h1>
+              {session && <p className="mono dim">{shortPath(session.cwd)}</p>}
+              {account && <p className="dim">{account.label}</p>}
+              {phase === "connecting" && connectingDetail && (
+                <p className="dim">{connectingDetail}</p>
+              )}
+              <p className="dim hints">
+                <kbd>/</kbd> commands · <kbd>enter</kbd> send · <kbd>shift</kbd>+<kbd>enter</kbd>{" "}
+                new line · <kbd>esc</kbd> stop · <kbd>ctrl</kbd>+<kbd>q</kbd> quit
+              </p>
+            </div>
+          )}
           <Timeline items={items} permissions={permissions} running={running} />
-          {questions.map((question) => (
-            <Question key={question.requestId} question={question} />
+          {questions.map((q) => (
+            <Question key={q.requestId} question={q} />
           ))}
           {running && turnStartedAt !== null && <Working since={turnStartedAt} />}
           {auth && <AuthPrompt agentName={agentName} auth={auth} />}
@@ -144,40 +233,32 @@ export function App() {
       </div>
       <BackgroundRail />
       {toast && <div className="toast">{toast}</div>}
-      <UpdateToast />
+      {updateVersion && (
+        <output className="update-toast">
+          <RefreshCw size={14} className="update-toast-icon" />
+          <span className="update-toast-label">v{updateVersion} ready</span>
+          <button
+            type="button"
+            className="chip update-toast-action"
+            title="Restart Claudesaurus to apply update and resume this chat (/restart)"
+            onClick={actions.restart}
+          >
+            /restart
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            title="Dismiss"
+            aria-label="Dismiss update notification"
+            onClick={actions.dismissUpdate}
+          >
+            <X size={13} />
+          </button>
+        </output>
+      )}
       {celebration && (
         <Celebration key={celebration.id} pr={celebration.pr} onEnd={actions.endCelebration} />
       )}
     </div>
-  );
-}
-
-function UpdateToast() {
-  const version = useAppState((state) => state.updateVersion);
-  const dismissed = useAppState((state) => state.updateDismissed);
-  const actions = useActions();
-  if (!version || dismissed) return null;
-  return (
-    <output className="update-toast">
-      <RefreshCw size={14} className="update-toast-icon" />
-      <span className="update-toast-label">v{version} ready</span>
-      <button
-        type="button"
-        className="chip update-toast-action"
-        title="Restart Claudesaurus to apply update and resume this chat (/restart)"
-        onClick={actions.restart}
-      >
-        /restart
-      </button>
-      <button
-        type="button"
-        className="icon-button"
-        title="Dismiss"
-        aria-label="Dismiss update notification"
-        onClick={actions.dismissUpdate}
-      >
-        <X size={13} />
-      </button>
-    </output>
   );
 }

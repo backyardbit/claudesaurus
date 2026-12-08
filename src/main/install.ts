@@ -7,12 +7,8 @@ import { promisify } from "node:util";
 import type { BinaryTarget } from "./registry";
 
 const run = promisify(execFile);
-
 const INSTALLED_MARKER = ".claudesaurus-installed";
-
 const PROGRESS_STEP = 0.05;
-
-export type InstallProgress = (status: string) => void;
 
 export async function sha256Of(file: string) {
   const hash = createHash("sha256");
@@ -37,15 +33,10 @@ export function archiveKind(url: string) {
 
 export async function extractArchive(archive: string, kind: string, destination: string) {
   fs.mkdirSync(destination, { recursive: true });
-  if (kind === "zip") {
-    await run("unzip", ["-q", "-o", archive, "-d", destination]);
-  } else if (kind === "tar.gz") {
-    await run("tar", ["-xzf", archive, "-C", destination]);
-  } else if (kind === "tar.bz2") {
-    await run("tar", ["-xjf", archive, "-C", destination]);
-  } else {
-    throw new Error(`Unknown archive kind: ${kind}`);
-  }
+  if (kind === "zip") await run("unzip", ["-q", "-o", archive, "-d", destination]);
+  else if (kind === "tar.gz") await run("tar", ["-xzf", archive, "-C", destination]);
+  else if (kind === "tar.bz2") await run("tar", ["-xjf", archive, "-C", destination]);
+  else throw new Error(`Unknown archive kind: ${kind}`);
 }
 
 export function commandPath(folder: string, cmd: string) {
@@ -57,27 +48,11 @@ export function commandPath(folder: string, cmd: string) {
   return resolved;
 }
 
-async function download(url: string, file: string, progress: (fraction: number) => void) {
-  const response = await fetch(url);
-  const { body } = response;
-  if (!response.ok || !body) throw new Error(`HTTP ${response.status} from ${url}`);
-  const total = Number(response.headers.get("content-length")) || 0;
-  async function* counted() {
-    let received = 0;
-    for await (const chunk of body ?? []) {
-      received += chunk.length;
-      if (total) progress(received / total);
-      yield chunk;
-    }
-  }
-  await pipeline(counted(), fs.createWriteStream(file));
-}
-
 export async function installBinary(
   home: string,
   agent: { id: string; name: string; version: string },
   target: BinaryTarget,
-  report: InstallProgress,
+  report: (status: string) => void,
 ) {
   const parent = path.join(home, "agents", agent.id);
   const folder = path.join(parent, agent.version);
@@ -90,12 +65,25 @@ export async function installBinary(
   try {
     const label = `Downloading ${agent.name} ${agent.version}`;
     report(`${label}…`);
+    const response = await fetch(target.archive);
+    if (!response.ok || !response.body) {
+      throw new Error(`HTTP ${response.status} from ${target.archive}`);
+    }
+    const total = Number(response.headers.get("content-length")) || 0;
     let shown = 0;
-    await download(target.archive, archive, (fraction) => {
-      if (fraction - shown < PROGRESS_STEP && (fraction < 1 || shown === 1)) return;
-      shown = fraction;
-      report(`${label}… ${Math.round(fraction * 100)}%`);
-    });
+    async function* counted() {
+      let received = 0;
+      for await (const chunk of response.body ?? []) {
+        received += chunk.length;
+        const fraction = total ? received / total : 0;
+        if (total && (fraction - shown >= PROGRESS_STEP || (fraction >= 1 && shown !== 1))) {
+          shown = fraction;
+          report(`${label}… ${Math.round(fraction * 100)}%`);
+        }
+        yield chunk;
+      }
+    }
+    await pipeline(counted(), fs.createWriteStream(archive));
     if (target.sha256) {
       report(`Checking ${agent.name}…`);
       await verifySha256(archive, target.sha256);

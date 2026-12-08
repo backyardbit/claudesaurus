@@ -7,11 +7,8 @@ import path from "node:path";
 export const PNPM = "pnpm@9.15.4";
 
 const APP_FILES = ["package.json", "pnpm-lock.yaml", "patches", "bin", "dist", "rex"];
-
 const STALE_SETUP_MS = 60 * 60 * 1000;
-
-const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
-
+const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const KEEP_VERSIONS = 2;
 
 export function runtimeHome() {
@@ -19,12 +16,21 @@ export function runtimeHome() {
   return path.join(data, "claudesaurus");
 }
 
+export function isSemver(value) {
+  return SEMVER_RE.test(value);
+}
+
+function compareNumerals(a, b) {
+  if (a.length !== b.length) return a.length - b.length;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 export function compareVersions(a, b) {
   const left = SEMVER_RE.exec(a);
   const right = SEMVER_RE.exec(b);
   if (!left || !right) return 0;
-  for (let index = 1; index <= 3; index += 1) {
-    const diff = Number(left[index]) - Number(right[index]);
+  for (let i = 1; i <= 3; i += 1) {
+    const diff = compareNumerals(left[i] ?? "", right[i] ?? "");
     if (diff !== 0) return diff;
   }
   return 0;
@@ -51,15 +57,15 @@ export function electronIntact(root) {
   }
 }
 
-export function isRuntimeReady(root) {
+export function isRuntimeReady(root, checkElectron = electronIntact) {
   return (
     fs.existsSync(path.join(root, "package.json")) &&
     fs.existsSync(path.join(root, "dist", "main.cjs")) &&
-    electronIntact(root)
+    checkElectron(root)
   );
 }
 
-export function latestInstalledVersion(home, afterVersion) {
+export function latestInstalledVersion(home, afterVersion, checkElectron = electronIntact) {
   if (!fs.existsSync(home)) return null;
   let best = null;
   for (const name of fs.readdirSync(home)) {
@@ -67,45 +73,44 @@ export function latestInstalledVersion(home, afterVersion) {
     if (afterVersion && compareVersions(name, afterVersion) <= 0) continue;
     if (best && compareVersions(name, best.version) <= 0) continue;
     const root = path.join(home, name);
-    if (!isRuntimeReady(root)) continue;
-    best = { version: name, root };
+    if (isRuntimeReady(root, checkElectron)) best = { version: name, root };
   }
   return best;
 }
 
-function removeOtherVersions(home, version) {
-  const entries = fs.readdirSync(home);
-  const installed = entries
-    .filter((name) => SEMVER_RE.test(name))
-    .sort((left, right) => compareVersions(right, left));
-  const keep = new Set([version, ...installed.slice(0, KEEP_VERSIONS)]);
-  for (const name of entries) {
-    if (keep.has(name)) continue;
-    const entry = path.join(home, name);
-    const unfinished = name.includes(".setup-") || name.endsWith(".lock");
-    if (unfinished && Date.now() - fs.statSync(entry).mtimeMs < STALE_SETUP_MS) continue;
-    fs.rmSync(entry, { recursive: true, force: true });
-  }
+export function pruneOldVersions(home, version, now = Date.now(), staleMs = STALE_SETUP_MS) {
+  try {
+    const entries = fs.readdirSync(home);
+    const installed = entries
+      .filter((name) => SEMVER_RE.test(name))
+      .toSorted((left, right) => compareVersions(right, left));
+    const keep = new Set([version, ...installed.slice(0, KEEP_VERSIONS)]);
+    for (const name of entries) {
+      if (keep.has(name)) continue;
+      const entry = path.join(home, name);
+      const unfinished = name.includes(".setup-") || name.endsWith(".lock");
+      if (unfinished && now - fs.statSync(entry).mtimeMs < staleMs) continue;
+      fs.rmSync(entry, { recursive: true, force: true });
+    }
+  } catch {}
 }
 
 export function restartArgs(previousArgs, request) {
-  const stripWithValue = new Set(["--resume", "--agent"]);
-  const stripFlags = new Set(["--continue"]);
-  if (request.sessionId) {
-    stripWithValue.add("--model");
-    stripWithValue.add("--effort");
-    stripWithValue.add("--mode");
-  }
+  const stripWithValue = new Set([
+    "--resume",
+    "--agent",
+    ...(request.sessionId ? ["--model", "--effort", "--mode"] : []),
+  ]);
   const kept = [];
-  for (let index = 0; index < previousArgs.length; index += 1) {
-    const arg = previousArgs[index];
-    if (stripFlags.has(arg)) continue;
+  for (let i = 0; i < previousArgs.length; i += 1) {
+    const arg = previousArgs[i];
+    if (arg === "--continue") continue;
     if (stripWithValue.has(arg)) {
-      index += 1;
+      i += 1;
       continue;
     }
-    const equals = arg.indexOf("=");
-    if (equals !== -1 && stripWithValue.has(arg.slice(0, equals))) continue;
+    const eq = arg.indexOf("=");
+    if (eq !== -1 && stripWithValue.has(arg.slice(0, eq))) continue;
     kept.push(arg);
   }
   if (request.agentId) kept.push("--agent", request.agentId);
@@ -118,25 +123,20 @@ export function envWithoutResumeToken(env = process.env) {
   return clean;
 }
 
-function nonEmptyString(value) {
-  return String(value ?? "").length > 0 && value === String(value);
-}
+const nonEmpty = (value) => String(value ?? "").length > 0 && value === String(value);
 
 export function resolveResumeFileArgs(args) {
   let file = null;
   const remaining = [];
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
     if (arg === "--resume-file") {
-      file = args[index + 1] ?? null;
-      index += 1;
-      continue;
-    }
-    if (arg.startsWith("--resume-file=")) {
+      file = args[++i] ?? null;
+    } else if (arg.startsWith("--resume-file=")) {
       file = arg.slice("--resume-file=".length);
-      continue;
+    } else {
+      remaining.push(arg);
     }
-    remaining.push(arg);
   }
   if (!file) return args;
 
@@ -149,17 +149,17 @@ export function resolveResumeFileArgs(args) {
     return remaining;
   }
   if (parsed?.version !== 1) return remaining;
-  if (parsed.kind === "pr" && nonEmptyString(parsed.target)) {
+  if (parsed.kind === "pr" && nonEmpty(parsed.target)) {
     return ["pr", parsed.target, ...remaining];
   }
-  if (parsed.kind === "chat" && nonEmptyString(parsed.agentId)) {
+  if (parsed.kind === "chat" && nonEmpty(parsed.agentId)) {
     const resolved = ["--agent", parsed.agentId];
-    if (nonEmptyString(parsed.sessionId)) {
+    if (nonEmpty(parsed.sessionId)) {
       resolved.push("--resume", parsed.sessionId);
     } else {
-      if (nonEmptyString(parsed.model)) resolved.push("--model", parsed.model);
-      if (nonEmptyString(parsed.effort)) resolved.push("--effort", parsed.effort);
-      if (nonEmptyString(parsed.mode)) resolved.push("--mode", parsed.mode);
+      for (const key of ["model", "effort", "mode"]) {
+        if (nonEmpty(parsed[key])) resolved.push(`--${key}`, parsed[key]);
+      }
     }
     return [...resolved, ...remaining];
   }
@@ -202,15 +202,13 @@ export function prepareRuntime(appRoot, version) {
       },
     },
   );
-  if (installed.status !== 0) {
+  if (installed.status !== 0 || !electronIntact(staging)) {
     fs.rmSync(staging, { recursive: true, force: true });
-    const reason = installed.error?.message ?? `pnpm exited with status ${installed.status}`;
-    console.error(`claudesaurus: setup failed (${reason}). Check the network and run it again.`);
-    process.exit(1);
-  }
-  if (!electronIntact(staging)) {
-    fs.rmSync(staging, { recursive: true, force: true });
-    console.error("claudesaurus: setup failed: Electron was installed without its symlinks.");
+    const reason =
+      installed.status !== 0
+        ? `(${installed.error?.message ?? `pnpm exited with status ${installed.status}`}). Check the network and run it again.`
+        : ": Electron was installed without its symlinks.";
+    console.error(`claudesaurus: setup failed${reason.startsWith(":") ? "" : " "}${reason}`);
     process.exit(1);
   }
   fs.rmSync(temporary, { recursive: true, force: true });
@@ -226,6 +224,6 @@ export function prepareRuntime(appRoot, version) {
     fs.rmSync(staging, { recursive: true, force: true });
     if (!fs.existsSync(ready)) throw error;
   }
-  removeOtherVersions(home, version);
+  pruneOldVersions(home, version);
   return ready;
 }

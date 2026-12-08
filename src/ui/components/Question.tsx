@@ -14,7 +14,6 @@ import { useActions, useAppState } from "../store";
 import { Markdown } from "./Markdown";
 
 type Choice = { value: string; title: string; description: string | null; preview: string | null };
-
 type Label = { key: string; title: string | null; description: string | null };
 
 export type Field = Label & { initial: string[] } & (
@@ -37,15 +36,6 @@ const OptionSchema = z.object({
     .nullish(),
 });
 
-const DefaultSchema = z
-  .union([
-    z.string().transform((value) => [value]),
-    z.number().transform((value) => [String(value)]),
-    z.boolean().transform((value) => (value ? [ON] : [])),
-    z.array(z.string()),
-  ])
-  .catch([]);
-
 const PropertySchema = z.object({
   type: z.string(),
   title: z.string().nullish(),
@@ -55,50 +45,55 @@ const PropertySchema = z.object({
   items: z
     .object({ enum: z.array(z.string()).nullish(), anyOf: z.array(OptionSchema).nullish() })
     .nullish(),
-  default: DefaultSchema,
+  default: z
+    .union([
+      z.string().transform((v) => [v]),
+      z.number().transform((v) => [String(v)]),
+      z.boolean().transform((v) => (v ? [ON] : [])),
+      z.array(z.string()),
+    ])
+    .catch([]),
   _meta: z.object({ codex: z.object({ isSecret: z.boolean().optional() }).optional() }).nullish(),
 });
-
-type Property = z.infer<typeof PropertySchema>;
 
 function choices(
   titled: z.infer<typeof OptionSchema>[] | null | undefined,
   plain?: string[] | null,
-) {
-  if (titled) {
-    return titled.map((option) => ({
-      value: option.const,
-      title: option.title ?? option.const,
-      description: option.description ?? null,
-      preview: option._meta?.["_claude/askUserQuestionOption"]?.preview ?? null,
-    }));
-  }
-  return (plain ?? []).map((value) => ({ value, title: value, description: null, preview: null }));
+): Choice[] {
+  return titled
+    ? titled.map((o) => ({
+        value: o.const,
+        title: o.title ?? o.const,
+        description: o.description ?? null,
+        preview: o._meta?.["_claude/askUserQuestionOption"]?.preview ?? null,
+      }))
+    : (plain ?? []).map((value) => ({ value, title: value, description: null, preview: null }));
 }
 
-function field(key: string, property: Property): Field | null {
-  const label = {
+function field(key: string, p: z.infer<typeof PropertySchema>): Field | null {
+  const base = {
     key,
-    title: property.title ?? null,
-    description: property.description ?? null,
-    initial: property.default,
+    title: p.title ?? null,
+    description: p.description ?? null,
+    initial: p.default,
   };
-  switch (property.type) {
+  switch (p.type) {
     case "string":
-      if (property.oneOf || property.enum) {
-        const options = choices(property.oneOf, property.enum);
-        return { ...label, kind: "choice", choices: options, multiple: false };
-      }
-      return { ...label, kind: "text", secret: property._meta?.codex?.isSecret === true };
-    case "array": {
-      const options = choices(property.items?.anyOf, property.items?.enum);
-      return { ...label, kind: "choice", choices: options, multiple: true };
-    }
+      return p.oneOf || p.enum
+        ? { ...base, kind: "choice", choices: choices(p.oneOf, p.enum), multiple: false }
+        : { ...base, kind: "text", secret: p._meta?.codex?.isSecret === true };
+    case "array":
+      return {
+        ...base,
+        kind: "choice",
+        choices: choices(p.items?.anyOf, p.items?.enum),
+        multiple: true,
+      };
     case "number":
     case "integer":
-      return { ...label, kind: "number", integer: property.type === "integer" };
+      return { ...base, kind: "number", integer: p.type === "integer" };
     case "boolean":
-      return { ...label, kind: "boolean" };
+      return { ...base, kind: "boolean" };
     default:
       return null;
   }
@@ -106,15 +101,14 @@ function field(key: string, property: Property): Field | null {
 
 export function formFields(form: QuestionForm): Field[] {
   return Object.entries(form.properties ?? {}).flatMap(([key, raw]) => {
-    const property = PropertySchema.safeParse(raw);
-    const parsed = property.success ? field(key, property.data) : null;
-    return parsed ? [parsed] : [];
+    const parsed = PropertySchema.safeParse(raw);
+    const entry = parsed.success ? field(key, parsed.data) : null;
+    return entry ? [entry] : [];
   });
 }
 
-export function initialValues(fields: Field[]) {
-  return Object.fromEntries(fields.map((entry) => [entry.key, entry.initial]));
-}
+export const initialValues = (fields: Field[]) =>
+  Object.fromEntries(fields.map((f) => [f.key, f.initial]));
 
 function contentValue(entry: Field, value: string[]): ElicitationContentValue | null {
   const text = value.join("").trim();
@@ -122,194 +116,192 @@ function contentValue(entry: Field, value: string[]): ElicitationContentValue | 
     case "boolean":
       return value.length > 0;
     case "choice":
-      if (value.length === 0) return null;
-      return entry.multiple ? value : (value[0] ?? null);
+      return value.length === 0 ? null : entry.multiple ? value : (value[0] ?? null);
     case "text":
       return text === "" ? null : text;
     case "number": {
-      const number = Number(text);
-      if (text === "" || !Number.isFinite(number)) return null;
-      return entry.integer ? Math.trunc(number) : number;
+      const num = Number(text);
+      return text === "" || !Number.isFinite(num) ? null : entry.integer ? Math.trunc(num) : num;
     }
-    default:
-      return null;
   }
 }
 
 export function answerContent(fields: Field[], values: Values) {
   return Object.fromEntries(
-    fields.flatMap((entry) => {
-      const answer = contentValue(entry, values[entry.key] ?? []);
-      return answer === null ? [] : [[entry.key, answer]];
+    fields.flatMap((f) => {
+      const answer = contentValue(f, values[f.key] ?? []);
+      return answer === null ? [] : [[f.key, answer]];
     }),
   );
 }
 
 export function missingRequired(form: QuestionForm, fields: Field[], values: Values) {
   return fields.some(
-    (entry) =>
-      form.required?.includes(entry.key) && contentValue(entry, values[entry.key] ?? []) === null,
+    (f) => form.required?.includes(f.key) && contentValue(f, values[f.key] ?? []) === null,
   );
 }
 
-type FieldProps = {
+function ToggleChoice({
+  on,
+  multiple,
+  title,
+  description,
+  onClick,
+}: {
+  on: boolean;
+  multiple: boolean;
+  title: string;
+  description?: string | null;
+  onClick(): void;
+}) {
+  const Icon = multiple ? (on ? SquareCheck : Square) : on ? CircleDot : Circle;
+  return (
+    <button
+      type="button"
+      className={on ? "question-choice on" : "question-choice"}
+      aria-pressed={on}
+      onClick={onClick}
+    >
+      <Icon size={15} />
+      {description !== undefined ? (
+        <span>
+          <span className="question-choice-title">{title}</span>
+          {description && <span className="dim">{description}</span>}
+        </span>
+      ) : (
+        <span className="question-choice-title">{title}</span>
+      )}
+    </button>
+  );
+}
+
+function FieldView({
+  field: entry,
+  value,
+  set,
+  submit,
+}: {
   field: Field;
   value: string[];
   set(value: string[]): void;
-};
-
-function ChoiceField({ field: entry, value, set }: FieldProps) {
-  if (entry.kind !== "choice") return null;
-  const preview = entry.choices.find((choice) => value.includes(choice.value))?.preview ?? null;
-  function toggle(choice: string) {
-    if (entry.kind !== "choice") return;
-    const on = value.includes(choice);
-    if (entry.multiple) set(on ? value.filter((item) => item !== choice) : [...value, choice]);
-    else set(on ? [] : [choice]);
-  }
-  const On = entry.multiple ? SquareCheck : CircleDot;
-  const Off = entry.multiple ? Square : Circle;
-  return (
-    <>
-      <div className="question-choices">
-        {entry.choices.map((choice) => {
-          const on = value.includes(choice.value);
-          return (
-            <button
-              type="button"
-              key={choice.value}
-              className={on ? "question-choice on" : "question-choice"}
-              aria-pressed={on}
-              onClick={() => toggle(choice.value)}
-            >
-              {on ? <On size={15} /> : <Off size={15} />}
-              <span>
-                <span className="question-choice-title">{choice.title}</span>
-                {choice.description && <span className="dim">{choice.description}</span>}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      {preview && (
-        <div className="question-preview">
-          <Markdown text={preview} />
+  submit(): void;
+}) {
+  if (entry.kind === "choice") {
+    const preview = entry.choices.find((c) => value.includes(c.value))?.preview ?? null;
+    const toggle = (v: string) => {
+      const on = value.includes(v);
+      set(entry.multiple ? (on ? value.filter((x) => x !== v) : [...value, v]) : on ? [] : [v]);
+    };
+    return (
+      <>
+        <div className="question-choices">
+          {entry.choices.map((c) => (
+            <ToggleChoice
+              key={c.value}
+              on={value.includes(c.value)}
+              multiple={entry.multiple}
+              title={c.title}
+              description={c.description}
+              onClick={() => toggle(c.value)}
+            />
+          ))}
         </div>
-      )}
-    </>
+        {preview && (
+          <div className="question-preview">
+            <Markdown text={preview} />
+          </div>
+        )}
+      </>
+    );
+  }
+  if (entry.kind === "boolean") {
+    const on = value.length > 0;
+    return (
+      <ToggleChoice
+        on={on}
+        multiple
+        title={entry.title ?? entry.key}
+        onClick={() => set(on ? [] : [ON])}
+      />
+    );
+  }
+  return (
+    <input
+      className="question-input"
+      type={entry.kind === "number" ? "number" : entry.secret ? "password" : "text"}
+      step={entry.kind === "number" && entry.integer ? 1 : undefined}
+      placeholder={entry.description ?? ""}
+      value={value[0] ?? ""}
+      onChange={(e) => set([e.target.value])}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.nativeEvent.isComposing) submit();
+      }}
+    />
   );
 }
-
-function FieldView(props: FieldProps & { submit(): void }) {
-  const { field: entry, value, set, submit } = props;
-  switch (entry.kind) {
-    case "choice":
-      return <ChoiceField {...props} />;
-    case "boolean": {
-      const on = value.length > 0;
-      return (
-        <button
-          type="button"
-          className={on ? "question-choice on" : "question-choice"}
-          aria-pressed={on}
-          onClick={() => set(on ? [] : [ON])}
-        >
-          {on ? <SquareCheck size={15} /> : <Square size={15} />}
-          <span className="question-choice-title">{entry.title ?? entry.key}</span>
-        </button>
-      );
-    }
-    default:
-      return (
-        <input
-          className="question-input"
-          type={entry.kind === "number" ? "number" : entry.secret ? "password" : "text"}
-          step={entry.kind === "number" && entry.integer ? 1 : undefined}
-          placeholder={entry.description ?? ""}
-          value={value[0] ?? ""}
-          onChange={(event) => set([event.target.value])}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) submit();
-          }}
-        />
-      );
-  }
-}
-
-type FormRequest = Extract<QuestionRequest, { kind: "form" }>;
-
-type LinkRequest = Extract<QuestionRequest, { kind: "link" }>;
 
 export function Question({ question }: { question: QuestionRequest }) {
-  return question.kind === "form" ? (
-    <FormQuestion question={question} />
-  ) : (
-    <LinkQuestion question={question} />
-  );
-}
-
-function LinkQuestion({ question }: { question: LinkRequest }) {
   const actions = useActions();
-  const agentName = useAppState((state) => state.agent?.name ?? "The agent");
+  const agentName = useAppState((s) => s.agent?.name ?? "The agent");
+  const fields = question.kind === "form" ? formFields(question.form) : [];
+  const [values, setValues] = useState<Values>(() => initialValues(fields));
   const [opened, setOpened] = useState(false);
-  return (
-    <div className="permission question">
-      <div className="permission-title">
-        <ExternalLink size={15} />
-        <span>{question.message || `${agentName} asks you to open a link`}</span>
-      </div>
-      <div className="question-link">{question.url}</div>
-      {opened && (
-        <div className="dim">
-          Finish in your browser. This closes once {agentName} sees you're done.
+
+  if (question.kind === "link") {
+    return (
+      <div className="permission question">
+        <div className="permission-title">
+          <ExternalLink size={15} />
+          <span>{question.message || `${agentName} asks you to open a link`}</span>
         </div>
-      )}
-      <div className="permission-options">
-        {opened ? (
-          <button
-            type="button"
-            className="button"
-            onClick={() => actions.answerQuestion(question.requestId, { action: "cancel" })}
-          >
-            Dismiss
-          </button>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="button primary"
-              onClick={() => {
-                setOpened(true);
-                actions.answerQuestion(question.requestId, { action: "accept" });
-              }}
-            >
-              Open in browser
-            </button>
+        <div className="question-link">{question.url}</div>
+        {opened && (
+          <div className="dim">
+            Finish in your browser. This closes once {agentName} sees you're done.
+          </div>
+        )}
+        <div className="permission-options">
+          {opened ? (
             <button
               type="button"
               className="button"
-              onClick={() => actions.answerQuestion(question.requestId, { action: "decline" })}
+              onClick={() => actions.answerQuestion(question.requestId, { action: "cancel" })}
             >
-              Not now
+              Dismiss
             </button>
-          </>
-        )}
+          ) : (
+            <>
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => {
+                  setOpened(true);
+                  actions.answerQuestion(question.requestId, { action: "accept" });
+                }}
+              >
+                Open in browser
+              </button>
+              <button
+                type="button"
+                className="button"
+                onClick={() => actions.answerQuestion(question.requestId, { action: "decline" })}
+              >
+                Not now
+              </button>
+            </>
+          )}
+        </div>
       </div>
-    </div>
-  );
-}
+    );
+  }
 
-function FormQuestion({ question }: { question: FormRequest }) {
-  const actions = useActions();
-  const agentName = useAppState((state) => state.agent?.name ?? "The agent");
-  const fields = formFields(question.form);
-  const [values, setValues] = useState<Values>(() => initialValues(fields));
   const blocked = missingRequired(question.form, fields, values);
-
   function submit() {
     if (blocked) return;
-    const content = answerContent(fields, values);
-    actions.answerQuestion(question.requestId, { action: "accept", content });
+    actions.answerQuestion(question.requestId, {
+      action: "accept",
+      content: answerContent(fields, values),
+    });
   }
 
   return (
@@ -331,7 +323,7 @@ function FormQuestion({ question }: { question: FormRequest }) {
           <FieldView
             field={entry}
             value={values[entry.key] ?? []}
-            set={(value) => setValues((current) => ({ ...current, [entry.key]: value }))}
+            set={(v) => setValues((c) => ({ ...c, [entry.key]: v }))}
             submit={submit}
           />
         </div>

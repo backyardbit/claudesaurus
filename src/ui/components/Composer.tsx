@@ -12,14 +12,16 @@ import {
 import type { AgentChoice, PastSession, PromptImage } from "../../shared/protocol";
 import { formatAge, shortPath } from "../format";
 import { useActions, useAppState } from "../store";
-import { ConfigChips, modelOptions, SelectChip } from "./ConfigChips";
-import { ContextChip } from "./ContextChip";
+import { ConfigChips, ContextChip, modelOptions, SelectChip } from "./ConfigChips";
 import { AgentMark } from "./Subagents";
 
-const MAX_COMMANDS = 10;
-const MAX_SESSIONS = 10;
-
+const MAX_ITEMS = 10;
 const AGENT_COLUMNS = 3;
+const CONSUMED_KEY_WINDOW_MS = 100;
+const TYPED_INPUT = new Set(["insertText", "insertLineBreak", "insertParagraph"]);
+const RESUME_PATTERN = /^\/resume\s+(.*)$/s;
+const AGENT_PATTERN = /^\/agent\s+(.*)$/s;
+const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const LOCAL_COMMANDS: AvailableCommand[] = [
   { name: "new", description: "Start a new chat" },
@@ -31,14 +33,7 @@ const LOCAL_COMMANDS: AvailableCommand[] = [
   { name: "tiles", description: "Draw in tiles, PixelGUI's usual way in Rex" },
   { name: "quit", description: "Close Claudesaurus" },
 ];
-
-const LOCAL_NAMES = new Set(LOCAL_COMMANDS.map((command) => command.name));
-
-const RESUME_PATTERN = /^\/resume\s+(.*)$/s;
-
-const AGENT_PATTERN = /^\/agent\s+(.*)$/s;
-
-const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LOCAL_NAMES = new Set(LOCAL_COMMANDS.map((c) => c.name));
 
 type MenuEntry = {
   key: string;
@@ -50,9 +45,14 @@ type MenuEntry = {
   fill(): void;
 };
 
-const TYPED_INPUT = new Set(["insertText", "insertLineBreak", "insertParagraph"]);
-
-const CONSUMED_KEY_WINDOW_MS = 100;
+function matchesWords(haystack: string, query: string) {
+  const lower = haystack.toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((w) => lower.includes(w));
+}
 
 export function matchCommands(
   commands: AvailableCommand[],
@@ -63,55 +63,40 @@ export function matchCommands(
   const match = /^\/(\S*)$/.exec(text);
   if (!match) return [];
   const query = (match[1] ?? "").toLowerCase();
-  const local = LOCAL_COMMANDS.filter((command) => canResume || command.name !== "resume").map(
-    (command) =>
-      command.name === "restart" && updateVersion
-        ? { ...command, description: `Apply update v${updateVersion} and resume this chat` }
-        : command,
+  const local = LOCAL_COMMANDS.filter((c) => canResume || c.name !== "resume").map((c) =>
+    c.name === "restart" && updateVersion
+      ? { ...c, description: `Apply update v${updateVersion} and resume this chat` }
+      : c,
   );
-  const orderedLocal = updateVersion
-    ? [
-        ...local.filter((command) => command.name === "restart"),
-        ...local.filter((command) => command.name !== "restart"),
-      ]
+  const ordered = updateVersion
+    ? [...local.filter((c) => c.name === "restart"), ...local.filter((c) => c.name !== "restart")]
     : local;
-  const all = [...orderedLocal, ...commands.filter((command) => !LOCAL_NAMES.has(command.name))];
-  const starts = all.filter((command) => command.name.toLowerCase().startsWith(query));
-  const contains = all.filter(
-    (command) =>
-      !command.name.toLowerCase().startsWith(query) && command.name.toLowerCase().includes(query),
-  );
-  return [...starts, ...contains].slice(0, MAX_COMMANDS);
+  const all = [...ordered, ...commands.filter((c) => !LOCAL_NAMES.has(c.name))];
+  return [
+    ...all.filter((c) => c.name.toLowerCase().startsWith(query)),
+    ...all.filter(
+      (c) => !c.name.toLowerCase().startsWith(query) && c.name.toLowerCase().includes(query),
+    ),
+  ].slice(0, MAX_ITEMS);
 }
 
 export function matchSessions(sessions: PastSession[], query: string, currentId: string | null) {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return sessions
-    .filter((past) => past.sessionId !== currentId)
-    .filter((past) => {
-      const haystack = `${past.title ?? ""} ${past.sessionId}`.toLowerCase();
-      return words.every((word) => haystack.includes(word));
-    })
-    .slice(0, MAX_SESSIONS);
+    .filter(
+      (p) => p.sessionId !== currentId && matchesWords(`${p.title ?? ""} ${p.sessionId}`, query),
+    )
+    .slice(0, MAX_ITEMS);
 }
 
 export function matchAgents(agents: AgentChoice[], query: string) {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return agents.filter((agent) => {
-    const haystack = `${agent.name} ${agent.id} ${agent.description ?? ""}`.toLowerCase();
-    return words.every((word) => haystack.includes(word));
-  });
+  return agents.filter((a) => matchesWords(`${a.name} ${a.id} ${a.description ?? ""}`, query));
 }
 
 export function moveInGrid(selected: number, key: string, count: number, columns: number) {
-  const steps = new Map([
-    ["ArrowLeft", -1],
-    ["ArrowRight", 1],
-    ["ArrowUp", -columns],
-    ["ArrowDown", columns],
-  ]);
-  const step = steps.get(key) ?? 0;
-  if (Math.abs(step) === 1) return (selected + step + count) % count;
+  if (key === "ArrowLeft" || key === "ArrowRight") {
+    return (selected + (key === "ArrowRight" ? 1 : -1) + count) % count;
+  }
+  const step = key === "ArrowUp" ? -columns : key === "ArrowDown" ? columns : 0;
   const next = selected + step;
   return next < 0 || next >= count ? selected : next;
 }
@@ -128,37 +113,39 @@ function readImage(file: File) {
   });
 }
 
-function fitInput(element: HTMLTextAreaElement | null) {
-  if (!element) return;
-  element.style.height = "auto";
-  element.style.height = `${element.scrollHeight}px`;
-  element.style.overflowY = element.scrollHeight > element.clientHeight + 1 ? "auto" : "hidden";
+function fitInput(el: HTMLTextAreaElement | null) {
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
+  el.style.overflowY = el.scrollHeight > el.clientHeight + 1 ? "auto" : "hidden";
 }
 
 export function Composer() {
   const actions = useActions();
-  const phase = useAppState((state) => state.phase);
-  const running = useAppState((state) => state.running);
-  const session = useAppState((state) => state.session);
-  const configOptions = useAppState((state) => state.configOptions);
-  const commands = useAppState((state) => state.commands);
-  const queue = useAppState((state) => state.queue);
-  const pastSessions = useAppState((state) => state.pastSessions);
-  const pendingPermission = useAppState((state) => state.permissions[0] ?? null);
-  const updateVersion = useAppState((state) => state.updateVersion);
-  const agent = useAppState((state) => state.agent);
-  const agents = useAppState((state) => state.agents);
-  const auth = useAppState((state) => (state.phase === "auth" ? state.auth : null));
+  const phase = useAppState((s) => s.phase);
+  const running = useAppState((s) => s.running);
+  const session = useAppState((s) => s.session);
+  const configOptions = useAppState((s) => s.configOptions);
+  const commands = useAppState((s) => s.commands);
+  const queue = useAppState((s) => s.queue);
+  const pastSessions = useAppState((s) => s.pastSessions);
+  const pendingPermission = useAppState((s) => s.permissions[0] ?? null);
+  const updateVersion = useAppState((s) => s.updateVersion);
+  const agent = useAppState((s) => s.agent);
+  const agents = useAppState((s) => s.agents);
+  const auth = useAppState((s) => (s.phase === "auth" ? s.auth : null));
+  const draft = useAppState((s) => s.draft);
+  const suggestion = useAppState((s) => (s.running ? null : s.suggestion));
   const canResume = session?.features.resume ?? false;
   const agentName = agent?.name ?? "the agent";
-  const draft = useAppState((state) => state.draft);
-  const suggestion = useAppState((state) => (state.running ? null : state.suggestion));
 
   const [text, setText] = useState("");
   const [images, setImages] = useState<PromptImage[]>([]);
   const [selected, setSelected] = useState(0);
   const [menuDismissed, setMenuDismissed] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const consumedKeyAt = useRef(Number.NEGATIVE_INFINITY);
+
   useEffect(() => {
     if (draft === null) return;
     const taken = actions.takeDraft();
@@ -166,13 +153,13 @@ export function Composer() {
     setText((typed) => (typed.trim() === "" ? taken : `${typed.trimEnd()}\n\n${taken}`));
     input.current?.focus();
   }, [draft, actions]);
-  const consumedKeyAt = useRef(Number.NEGATIVE_INFINITY);
 
   const resumeQuery = canResume ? (RESUME_PATTERN.exec(text)?.[1] ?? null) : null;
   const resuming = resumeQuery !== null;
   const agentQuery = AGENT_PATTERN.exec(text)?.[1] ?? null;
   const choosingAgent = agentQuery !== null;
   const picking = resuming || choosingAgent;
+
   const matches = useMemo(
     () => (menuDismissed || picking ? [] : matchCommands(commands, text, canResume, updateVersion)),
     [commands, text, menuDismissed, picking, canResume, updateVersion],
@@ -188,72 +175,84 @@ export function Composer() {
         : matchSessions(pastSessions ?? [], resumeQuery, session?.sessionId ?? null),
     [pastSessions, resumeQuery, menuDismissed, session],
   );
-  const agentEntries: MenuEntry[] = agentMatches.map((choice) => ({
-    key: choice.id,
-    name: choice.name,
-    detail: choice.id === agent?.id ? "Current" : (choice.description ?? ""),
-    mono: false,
-    typed: true,
-    pick: () => switchAgent(choice.id),
-    fill: () => switchAgent(choice.id),
-  }));
+
   const entries: MenuEntry[] = choosingAgent
-    ? agentEntries
+    ? agentMatches.map((c) => ({
+        key: c.id,
+        name: c.name,
+        detail: "",
+        mono: false,
+        typed: true,
+        pick: () => pickWith(() => actions.switchAgent(c.id)),
+        fill: () => pickWith(() => actions.switchAgent(c.id)),
+      }))
     : resuming
-      ? sessionMatches.map((past) => ({
-          key: past.sessionId,
-          name: past.title ?? "Untitled chat",
-          detail: past.updatedAt ? formatAge(past.updatedAt, Date.now()) : "",
+      ? sessionMatches.map((p) => ({
+          key: p.sessionId,
+          name: p.title ?? "Untitled chat",
+          detail: p.updatedAt ? formatAge(p.updatedAt, Date.now()) : "",
           mono: false,
           typed: true,
-          pick: () => resume(past.sessionId),
-          fill: () => resume(past.sessionId),
+          pick: () => pickWith(() => actions.resume(p.sessionId)),
+          fill: () => pickWith(() => actions.resume(p.sessionId)),
         }))
-      : matches.map((command) => ({
-          key: command.name,
-          name: `/${command.name}`,
-          detail: command.description ?? "",
+      : matches.map((c) => ({
+          key: c.name,
+          name: `/${c.name}`,
+          detail: c.description ?? "",
           mono: true,
-          typed: `/${command.name}`.toLowerCase().startsWith(text.toLowerCase()),
-          pick: () => (command.input ? complete(command) : submit(false, `/${command.name}`)),
-          fill: () => complete(command),
+          typed: `/${c.name}`.toLowerCase().startsWith(text.toLowerCase()),
+          pick: () => (c.input ? complete(c) : submit(false, `/${c.name}`)),
+          fill: () => complete(c),
         }));
+
   const active = entries[Math.min(selected, entries.length - 1)];
-  const resumeTitle =
-    !resuming || menuDismissed
-      ? null
-      : pastSessions === null
+  const menuTitle = menuDismissed
+    ? null
+    : resuming
+      ? pastSessions === null
         ? "Listing chats…"
         : entries.length > 0
           ? "Resume a chat"
           : resumeQuery.trim()
             ? "No chats match"
-            : "No other chats in this folder";
-  const agentTitle =
-    !choosingAgent || menuDismissed
-      ? null
-      : agents === null
-        ? "Listing agents…"
-        : entries.length > 0
-          ? "Switch agent: a new chat starts on the one you pick"
-          : "No agents match";
-  const menuTitle = resumeTitle ?? agentTitle;
+            : "No other chats in this folder"
+      : choosingAgent
+        ? agents === null
+          ? "Listing agents…"
+          : entries.length > 0
+            ? "Switch agent: a new chat starts on the one you pick"
+            : "No agents match"
+        : null;
+  const menuOpen = entries.length > 0 || menuTitle !== null;
   const canSend = phase === "ready" && (text.trim() !== "" || images.length > 0);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the height depends on the text
   useLayoutEffect(() => fitInput(input.current), [text]);
 
   useEffect(() => {
-    const element = input.current;
-    if (!element) return;
-    let width = element.clientWidth;
+    const el = input.current;
+    if (!el) return;
+    let width = el.clientWidth;
     const observer = new ResizeObserver(() => {
-      if (element.clientWidth === width) return;
-      width = element.clientWidth;
-      fitInput(element);
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fitInput(el);
     });
-    observer.observe(element);
-    return () => observer.disconnect();
+    const dropConsumed = (e: InputEvent) => {
+      if (
+        TYPED_INPUT.has(e.inputType) &&
+        performance.now() - consumedKeyAt.current < CONSUMED_KEY_WINDOW_MS
+      ) {
+        e.preventDefault();
+      }
+    };
+    observer.observe(el);
+    el.addEventListener("beforeinput", dropConsumed);
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("beforeinput", dropConsumed);
+    };
   }, []);
 
   useEffect(() => {
@@ -265,72 +264,56 @@ export function Composer() {
   }, [choosingAgent, actions]);
 
   useEffect(() => {
-    const element = input.current;
-    if (!element) return;
-    const dropConsumed = (event: InputEvent) => {
-      const typed = TYPED_INPUT.has(event.inputType);
-      if (typed && performance.now() - consumedKeyAt.current < CONSUMED_KEY_WINDOW_MS) {
-        event.preventDefault();
-      }
-    };
-    element.addEventListener("beforeinput", dropConsumed);
-    return () => element.removeEventListener("beforeinput", dropConsumed);
-  }, []);
-
-  const menuOpen = entries.length > 0 || menuTitle !== null;
-
-  useEffect(() => {
-    const onWindowKey = (event: globalThis.KeyboardEvent) => {
-      if (event.defaultPrevented) return;
-      const target = event.target;
-      if (target instanceof HTMLTextAreaElement) return;
-      if (target instanceof HTMLInputElement && target.type !== "range") return;
-      if (event.key === "Escape" && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        event.preventDefault();
+    const onWindowKey = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (e.target instanceof HTMLTextAreaElement) return;
+      if (e.target instanceof HTMLInputElement && e.target.type !== "range") return;
+      if (e.key === "Escape" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
         if (menuOpen) setMenuDismissed(true);
         else actions.cancel();
         return;
       }
-      if (event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === "c") {
+      if (e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "c") {
+        e.preventDefault();
         const selection = window.getSelection()?.toString() ?? "";
-        event.preventDefault();
         if (selection) actions.copy(selection);
         else actions.cancel();
         return;
       }
-      if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
-      input.current?.focus();
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) input.current?.focus();
     };
     window.addEventListener("keydown", onWindowKey);
     return () => window.removeEventListener("keydown", onWindowKey);
   }, [actions, menuOpen]);
 
+  function pickWith(fn: () => void) {
+    fn();
+    setText("");
+    setSelected(0);
+  }
+
+  function complete(command: AvailableCommand) {
+    setText(`/${command.name} `);
+    setSelected(0);
+  }
+
+  function openMenu(prefix: string) {
+    setText(prefix);
+    setMenuDismissed(false);
+  }
+
   function submit(now = false, value = text) {
     const command = value.trim();
-    if (command === "/agent") {
-      setText("/agent ");
-      setMenuDismissed(false);
-      return;
-    }
+    if (command === "/agent") return openMenu("/agent ");
     if (choosingAgent) return;
-    if (command === "/restart") {
-      actions.restart();
-      setText("");
-      return;
-    }
-    if (command === "/quit" || command === "/exit") {
-      actions.quit();
-      return;
-    }
-    if (phase !== "ready" || (value.trim() === "" && images.length === 0)) return;
-    if (command === "/resume" && canResume) {
-      setText("/resume ");
-      setMenuDismissed(false);
-      return;
-    }
+    if (command === "/restart") return pickWith(actions.restart);
+    if (command === "/quit" || command === "/exit") return actions.quit();
+    if (phase !== "ready" || (command === "" && images.length === 0)) return;
+    if (command === "/resume" && canResume) return openMenu("/resume ");
     if (resuming) {
       const id = resumeQuery.trim();
-      if (SESSION_ID_PATTERN.test(id)) resume(id);
+      if (SESSION_ID_PATTERN.test(id)) pickWith(() => actions.resume(id));
       return;
     }
     if (command === "/new" || command === "/clear") actions.newSession();
@@ -341,114 +324,85 @@ export function Composer() {
     setImages([]);
   }
 
-  function complete(command: AvailableCommand) {
-    setText(`/${command.name} `);
-    setSelected(0);
-  }
-
-  function switchAgent(agentId: string) {
-    actions.switchAgent(agentId);
-    setText("");
-    setSelected(0);
-  }
-
-  function resume(sessionId: string) {
-    actions.resume(sessionId);
-    setText("");
-    setSelected(0);
-  }
-
-  function handleKey(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (auth && text === "" && /^[1-9]$/.test(event.key)) {
-      const method = auth.methods[Number(event.key) - 1];
+  function handleKey(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (text === "" && /^[1-9]$/.test(e.key)) {
+      const idx = Number(e.key) - 1;
+      const method = auth?.methods[idx];
       if (method) {
-        event.preventDefault();
-        actions.authenticate(method.id);
-        return;
+        e.preventDefault();
+        return actions.authenticate(method.id);
+      }
+      const option = pendingPermission?.options[idx];
+      if (option && pendingPermission) {
+        e.preventDefault();
+        return actions.answerPermission(pendingPermission.requestId, option.optionId);
       }
     }
-    if (pendingPermission && text === "" && /^[1-9]$/.test(event.key)) {
-      const option = pendingPermission.options[Number(event.key) - 1];
-      if (option) {
-        event.preventDefault();
-        actions.answerPermission(pendingPermission.requestId, option.optionId);
-        return;
+    if (suggestion && text === "" && e.key === "Tab" && !e.shiftKey) {
+      e.preventDefault();
+      return setText(suggestion);
+    }
+    if (menuOpen) {
+      if (choosingAgent && e.key.startsWith("Arrow") && entries.length > 0) {
+        e.preventDefault();
+        return setSelected(moveInGrid(selected, e.key, entries.length, AGENT_COLUMNS));
+      }
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && entries.length > 0) {
+        e.preventDefault();
+        return setSelected(
+          (selected + (e.key === "ArrowDown" ? 1 : -1) + entries.length) % entries.length,
+        );
+      }
+      if (e.key === "Tab" && active) {
+        e.preventDefault();
+        return active.fill();
+      }
+      if (e.key === "Enter" && !e.shiftKey && active && (active.typed || selected > 0)) {
+        e.preventDefault();
+        return active.pick();
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        return setMenuDismissed(true);
       }
     }
-    if (suggestion && text === "" && event.key === "Tab" && !event.shiftKey) {
-      event.preventDefault();
-      setText(suggestion);
-      return;
-    }
-    if (entries.length > 0 || menuTitle !== null) {
-      if (choosingAgent && event.key.startsWith("Arrow") && entries.length > 0) {
-        event.preventDefault();
-        setSelected(moveInGrid(selected, event.key, entries.length, AGENT_COLUMNS));
+    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+      if (e.ctrlKey) {
+        e.preventDefault();
+        if (canSend) submit(true);
+        else if (queue.length > 0) actions.sendQueuedNow(0);
         return;
       }
-      if ((event.key === "ArrowDown" || event.key === "ArrowUp") && entries.length > 0) {
-        event.preventDefault();
-        const step = event.key === "ArrowDown" ? 1 : -1;
-        setSelected((selected + step + entries.length) % entries.length);
-        return;
-      }
-      if (event.key === "Tab" && active) {
-        event.preventDefault();
-        active.fill();
-        return;
-      }
-      if (event.key === "Enter" && !event.shiftKey && active && (active.typed || selected > 0)) {
-        event.preventDefault();
-        active.pick();
-        return;
-      }
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setMenuDismissed(true);
-        return;
+      if (!e.shiftKey) {
+        e.preventDefault();
+        return submit();
       }
     }
-    if (event.key === "Enter" && event.ctrlKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      if (canSend) submit(true);
-      else if (queue.length > 0) actions.sendQueuedNow(0);
-      return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      return actions.cancel();
     }
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      submit();
-      return;
-    }
-    if (event.key === "Escape") {
-      event.preventDefault();
-      actions.cancel();
-      return;
-    }
-    if (event.ctrlKey && event.key === "c") {
-      const selection = window.getSelection()?.toString() ?? "";
-      const element = event.currentTarget;
-      const inputSelection = element.value.slice(element.selectionStart, element.selectionEnd);
-      event.preventDefault();
-      if (inputSelection || selection) actions.copy(inputSelection || selection);
+    if (e.ctrlKey && e.key === "c") {
+      const el = e.currentTarget;
+      const picked =
+        el.value.slice(el.selectionStart, el.selectionEnd) ||
+        (window.getSelection()?.toString() ?? "");
+      e.preventDefault();
+      if (picked) actions.copy(picked);
       else if (running) actions.cancel();
       else setText("");
       return;
     }
-    if (event.ctrlKey && event.key === "d" && text === "") {
-      event.preventDefault();
+    if (e.ctrlKey && e.key === "d" && text === "") {
+      e.preventDefault();
       actions.quit();
     }
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    handleKey(event);
-    if (event.isDefaultPrevented()) consumedKeyAt.current = performance.now();
-  }
-
-  async function onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    const files = [...event.clipboardData.files].filter((file) => file.type.startsWith("image/"));
+  async function onPaste(e: ClipboardEvent<HTMLTextAreaElement>) {
+    const files = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
     if (files.length === 0) return;
-    event.preventDefault();
+    e.preventDefault();
     const pasted = await Promise.all(files.map(readImage));
     setImages((current) => [...current, ...pasted]);
   }
@@ -457,11 +411,11 @@ export function Composer() {
     <div className="composer-wrap">
       {queue.length > 0 && (
         <div className="queue">
-          {queue.map((draft, index) => (
+          {queue.map((item, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: queued drafts have no identity but their position
             <div key={index} className="queued">
               <span className="dim">Queued</span>
-              <span className="queued-text">{draft.text || "Image"}</span>
+              <span className="queued-text">{item.text || "Image"}</span>
               <button
                 type="button"
                 className="icon-button"
@@ -482,7 +436,7 @@ export function Composer() {
           ))}
         </div>
       )}
-      {(entries.length > 0 || menuTitle !== null) && (
+      {menuOpen && (
         <div className={`command-menu ${picking ? "sessions" : ""}`}>
           {menuTitle !== null && <div className="menu-title">{menuTitle}</div>}
           {choosingAgent ? (
@@ -496,7 +450,7 @@ export function Composer() {
                   key={choice.id}
                   className={`agent-tile ${entries[index] === active ? "selected" : ""}`}
                   onClick={() => {
-                    switchAgent(choice.id);
+                    pickWith(() => actions.switchAgent(choice.id));
                     input.current?.focus();
                   }}
                 >
@@ -536,7 +490,7 @@ export function Composer() {
                 <button
                   type="button"
                   className="icon-button"
-                  onClick={() => setImages(images.filter((_, position) => position !== index))}
+                  onClick={() => setImages(images.filter((_, i) => i !== index))}
                 >
                   <X size={12} />
                 </button>
@@ -560,12 +514,15 @@ export function Composer() {
                     ? `${suggestion}   (Tab to use)`
                     : `Ask ${agentName} anything`
             }
-            onChange={(event) => {
-              setText(event.target.value);
+            onChange={(e) => {
+              setText(e.target.value);
               setSelected(0);
               setMenuDismissed(false);
             }}
-            onKeyDown={onKeyDown}
+            onKeyDown={(e) => {
+              handleKey(e);
+              if (e.isDefaultPrevented()) consumedKeyAt.current = performance.now();
+            }}
             onPaste={onPaste}
           />
           {running && !canSend ? (
@@ -593,8 +550,7 @@ export function Composer() {
             title={`${agent.name}: switch agent (/agent)`}
             aria-label="Switch agent"
             onClick={() => {
-              setText("/agent ");
-              setMenuDismissed(false);
+              openMenu("/agent ");
               input.current?.focus();
             }}
           >

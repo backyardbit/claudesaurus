@@ -1,25 +1,10 @@
 import { CheckIcon, UserPlusIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { PullRequestRef, PullRequestReviewerCandidate } from "~/contracts";
-import { prQuery, usePrCommand, usePrQuery } from "~/lib/prApi";
-
-import { Button } from "../ui/button";
-import { Input } from "../ui/input";
-import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
-import { toastManager } from "../ui/toast";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { PullRequestPeopleGhost } from "./PullRequestGhosts";
+import { callPr, usePrQuery } from "~/lib/prApi";
+import { Button, Input, Menu, MenuPopup, MenuTrigger, Tip, toastManager } from "../ui";
 import { readableFailure } from "./pullRequestDetail.logic";
-import { PullRequestActorLabel } from "./pullRequestPresentation";
-
-function matches(candidate: PullRequestReviewerCandidate, query: string): boolean {
-  if (query.length === 0) return true;
-  const needle = query.toLowerCase();
-  return (
-    candidate.login.toLowerCase().includes(needle) ||
-    (candidate.name ?? "").toLowerCase().includes(needle)
-  );
-}
+import { Ghost, PullRequestActorLabel } from "./pullRequestPresentation";
 
 export function PullRequestReviewerPicker({
   reference,
@@ -33,36 +18,32 @@ export function PullRequestReviewerPicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [pending, setPending] = useState<string | null>(null);
-
-  const candidatesQuery = usePrQuery(
-    open ? prQuery("reviewerCandidates", { input: reference }) : null,
-  );
-  const requestReviewers = usePrCommand("requestReviewers");
-
-  const candidates = useMemo(
-    () => (candidatesQuery.data?.candidates ?? []).filter((entry) => matches(entry, query)),
-    [candidatesQuery.data, query],
+  const candidatesQuery = usePrQuery("reviewerCandidates", open ? reference : null);
+  const needle = query.toLowerCase();
+  const candidates = (candidatesQuery.data?.candidates ?? []).filter(
+    (e) =>
+      !needle ||
+      e.login.toLowerCase().includes(needle) ||
+      (e.name ?? "").toLowerCase().includes(needle),
   );
 
-  const toggle = async (candidate: PullRequestReviewerCandidate) => {
+  const toggle = async (c: PullRequestReviewerCandidate) => {
     if (pending !== null) return;
-    setPending(candidate.id);
-    const result = await requestReviewers({
-      input: {
-        ...reference,
-        reviewers: [{ id: candidate.id, kind: candidate.kind }],
-        requested: !candidate.isRequested,
-      },
+    setPending(c.id);
+    const res = await callPr("requestReviewers", {
+      ...reference,
+      reviewers: [{ id: c.id, kind: c.kind }],
+      requested: !c.isRequested,
     });
     setPending(null);
-    if (result._tag === "Failure") {
+    if (res._tag === "Failure") {
       toastManager.add({
         type: "error",
-        title: candidate.isRequested
-          ? `Could not take back the review request to ${candidate.login}`
-          : `Could not ask ${candidate.login} for a review`,
+        title: c.isRequested
+          ? `Could not take back the review request to ${c.login}`
+          : `Could not ask ${c.login} for a review`,
         description: readableFailure(
-          result.error,
+          res.error,
           "The host refused it. Check that you have write access on this repository, and that they still have access to it.",
         ),
       });
@@ -70,46 +51,37 @@ export function PullRequestReviewerPicker({
     }
     toastManager.add({
       type: "success",
-      title: candidate.isRequested
-        ? `Review request to ${candidate.login} taken back`
-        : `Review requested from ${candidate.login}`,
+      title: c.isRequested
+        ? `Review request to ${c.login} taken back`
+        : `Review requested from ${c.login}`,
     });
     onRequested();
     candidatesQuery.refresh();
   };
 
+  const trigger = (
+    <Button size="icon-xs" variant="ghost" disabled={!allowed} aria-label="Request a review">
+      <UserPlusIcon className="size-3.5" />
+    </Button>
+  );
+
   if (!allowed) {
     return (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button size="icon-xs" variant="ghost" disabled aria-label="Request a review">
-              <UserPlusIcon className="size-3.5" />
-            </Button>
-          }
-        />
-        <TooltipPopup side="bottom">
-          Asking someone to review needs write access on this repository
-        </TooltipPopup>
-      </Tooltip>
+      <Tip side="bottom" label="Asking someone to review needs write access on this repository">
+        {trigger}
+      </Tip>
     );
   }
 
   return (
     <Menu open={open} onOpenChange={setOpen}>
-      <MenuTrigger
-        render={
-          <Button size="icon-xs" variant="ghost" aria-label="Request a review">
-            <UserPlusIcon className="size-3.5" />
-          </Button>
-        }
-      />
+      <MenuTrigger render={trigger} />
       <MenuPopup align="start" side="bottom" className="w-72 p-0">
         <div className="border-b border-border/60 p-2">
           <Input
             autoFocus
             value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
+            onChange={(e) => setQuery(e.currentTarget.value)}
             placeholder="Search people with access"
             aria-label="Search people with access"
             size="compact"
@@ -117,31 +89,31 @@ export function PullRequestReviewerPicker({
         </div>
         <div className="max-h-72 overflow-y-auto p-1">
           {candidatesQuery.isPending ? (
-            <PullRequestPeopleGhost rows={4} />
+            <Ghost kind="people" rows={4} />
           ) : candidatesQuery.error !== null ? (
             <p className="p-2 text-xs text-muted-foreground">
               The people with access could not be read. {candidatesQuery.error}
             </p>
           ) : candidates.length === 0 ? (
             <p className="p-2 text-xs text-muted-foreground">
-              {query.length > 0
+              {query
                 ? "Nobody with access matches that."
                 : "Nobody else has access to this repository."}
             </p>
           ) : (
-            candidates.map((candidate) => (
+            candidates.map((c) => (
               <button
-                key={`${candidate.kind}:${candidate.id}`}
+                key={`${c.kind}:${c.id}`}
                 type="button"
                 disabled={pending !== null}
-                onClick={() => void toggle(candidate)}
+                onClick={() => void toggle(c)}
                 className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-accent/60 disabled:opacity-60"
               >
-                <PullRequestActorLabel actor={candidate} className="min-w-0 flex-1 truncate" />
-                {candidate.kind === "team" ? (
+                <PullRequestActorLabel actor={c} className="min-w-0 flex-1 truncate" />
+                {c.kind === "team" ? (
                   <span className="shrink-0 text-muted-foreground">team</span>
                 ) : null}
-                {candidate.isRequested ? (
+                {c.isRequested ? (
                   <CheckIcon aria-label="Already asked" className="size-3.5 shrink-0" />
                 ) : null}
               </button>

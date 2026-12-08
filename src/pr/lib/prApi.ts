@@ -18,30 +18,26 @@ type Output<M extends PullRequestMethod> = ReturnType<PullRequestApi[M]>;
 type AnyOutput = Output<PullRequestMethod>;
 
 export type CommandResult<A> = { _tag: "Success"; value: A } | { _tag: "Failure"; error: string };
-
-function failureText(message: string) {
-  return message.replace(/^(Error invoking remote method '[^']+': )?(Error: )?/, "");
-}
-
-export function usePrCommand<M extends PullRequestMethod>(method: M) {
-  return useCallback(
-    async ({ input }: { input: Input<M> }): Promise<CommandResult<Output<M>>> => {
-      try {
-        return { _tag: "Success", value: await prBridge().call(method, input) };
-      } catch (error) {
-        return { _tag: "Failure", error: failureText(String(error)) };
-      }
-    },
-    [method],
-  );
-}
-
 export type QueryView<A> = {
   data: A | null;
   error: string | null;
   isPending: boolean;
   refresh: () => void;
 };
+
+const failureText = (message: string) =>
+  message.replace(/^(Error invoking remote method '[^']+': )?(Error: )?/, "");
+
+export async function callPr<M extends PullRequestMethod>(
+  method: M,
+  input: Input<M>,
+): Promise<CommandResult<Output<M>>> {
+  try {
+    return { _tag: "Success", value: await prBridge().call(method, input) };
+  } catch (error) {
+    return { _tag: "Failure", error: failureText(String(error)) };
+  }
+}
 
 type Entry = {
   generation: number;
@@ -51,6 +47,7 @@ type Entry = {
 };
 
 const entries = new Map<string, Entry>();
+const IDLE: QueryView<never> = { data: null, error: null, isPending: false, refresh: () => {} };
 
 function publish(entry: Entry, change: Partial<QueryView<AnyOutput>>) {
   entry.snapshot = { ...entry.snapshot, ...change };
@@ -64,9 +61,8 @@ async function load(entry: Entry) {
     const data = await entry.read();
     if (generation === entry.generation) publish(entry, { data, error: null, isPending: false });
   } catch (error) {
-    if (generation === entry.generation) {
+    if (generation === entry.generation)
       publish(entry, { error: failureText(String(error)), isPending: false });
-    }
   }
 }
 
@@ -84,23 +80,14 @@ function entryFor(key: string, read: () => Promise<AnyOutput>) {
   return entry;
 }
 
-export type PrQuery<M extends PullRequestMethod> = { method: M; input: Input<M> };
-
-export function prQuery<M extends PullRequestMethod>(method: M, { input }: { input: Input<M> }) {
-  return { method, input } satisfies PrQuery<M>;
-}
-
-const IDLE: QueryView<never> = { data: null, error: null, isPending: false, refresh: () => {} };
-
 export function usePrQuery<M extends PullRequestMethod>(
-  query: PrQuery<M> | null,
+  method: M,
+  input: Input<M> | null,
 ): QueryView<Output<M>> {
   const entry =
-    query === null
+    input === null
       ? null
-      : entryFor(`${query.method}:${JSON.stringify(query.input)}`, () =>
-          prBridge().call(query.method, query.input),
-        );
+      : entryFor(`${method}:${JSON.stringify(input)}`, () => prBridge().call(method, input));
   const subscribe = useCallback(
     (listener: () => void) => {
       if (!entry) return () => {};
@@ -110,8 +97,7 @@ export function usePrQuery<M extends PullRequestMethod>(
     [entry],
   );
   const view = useSyncExternalStore(subscribe, () => entry?.snapshot ?? IDLE);
-  // SAFETY: entries are keyed by method, and an entry only ever holds what its own method's
-  // read answered, so its data is that method's output.
+  // SAFETY: entries are keyed by method, so snapshot.data is always that method's output.
   return view as QueryView<Output<M>>;
 }
 

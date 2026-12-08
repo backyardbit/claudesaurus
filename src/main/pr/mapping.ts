@@ -1,12 +1,10 @@
 import type {
   PullRequestActor,
-  PullRequestCapabilities,
   PullRequestCheck,
   PullRequestCheckStatus,
   PullRequestComment,
   PullRequestCommit,
   PullRequestDetail,
-  PullRequestDiffSide,
   PullRequestMergeability,
   PullRequestOmittedFileStat,
   PullRequestReaction,
@@ -15,7 +13,6 @@ import type {
   PullRequestReviewerCandidate,
   PullRequestReviewerCandidateList,
   PullRequestReviewerKind,
-  PullRequestReviewPosition,
   PullRequestReviewThread,
   PullRequestReviewVerdict,
   PullRequestState,
@@ -35,25 +32,17 @@ import type {
   SubjectScope,
 } from "./schemas";
 
-export function trimmed(value: string | null | undefined) {
-  const result = value?.trim() ?? "";
-  return result.length > 0 ? result : null;
-}
+const trimmed = (value: string | null | undefined) => value?.trim() || null;
 
-export function toActor(raw: RawActor): PullRequestActor | null {
+function toActor(raw: RawActor): PullRequestActor | null {
   const login = trimmed(raw?.login);
-  return login === null
-    ? null
-    : { login, name: trimmed(raw?.name), avatarUrl: trimmed(raw?.avatarUrl) };
+  return login ? { login, name: trimmed(raw?.name), avatarUrl: trimmed(raw?.avatarUrl) } : null;
 }
 
-export function loginAvatarUrl(login: string) {
-  return /^[a-z0-9][a-z0-9-]{0,38}$/i.test(login)
-    ? `https://github.com/${login}.png?size=80`
-    : null;
-}
+const loginAvatarUrl = (login: string) =>
+  /^[a-z0-9][a-z0-9-]{0,38}$/i.test(login) ? `https://github.com/${login}.png?size=80` : null;
 
-const REACTION_CONTENT = new Map<string, PullRequestReactionContent>([
+const REACTIONS: readonly (readonly [string, PullRequestReactionContent])[] = [
   ["THUMBS_UP", "thumbs-up"],
   ["THUMBS_DOWN", "thumbs-down"],
   ["LAUGH", "laugh"],
@@ -62,36 +51,28 @@ const REACTION_CONTENT = new Map<string, PullRequestReactionContent>([
   ["HEART", "heart"],
   ["ROCKET", "rocket"],
   ["EYES", "eyes"],
-]);
+];
+const REACTION_FROM_GH = new Map<string, PullRequestReactionContent>(REACTIONS);
+const REACTION_TO_GH = new Map<PullRequestReactionContent, string>(
+  REACTIONS.map(([gh, content]) => [content, gh] as const),
+);
 
-const GITHUB_REACTION = {
-  "thumbs-up": "THUMBS_UP",
-  "thumbs-down": "THUMBS_DOWN",
-  laugh: "LAUGH",
-  hooray: "HOORAY",
-  confused: "CONFUSED",
-  heart: "HEART",
-  rocket: "ROCKET",
-  eyes: "EYES",
-} satisfies { [content in PullRequestReactionContent]: string };
-
-export function gitHubReactionContent(content: PullRequestReactionContent) {
-  return GITHUB_REACTION[content];
-}
+export const gitHubReactionContent = (content: PullRequestReactionContent) =>
+  REACTION_TO_GH.get(content) ?? "THUMBS_UP";
 
 export function toReactions(groups: RawReactionGroups, viewer: string | null) {
   const me = viewer?.toLowerCase() ?? null;
   const reactions: PullRequestReaction[] = [];
   for (const group of groups ?? []) {
-    const content = REACTION_CONTENT.get(trimmed(group.content)?.toUpperCase() ?? "");
-    if (content === undefined) continue;
+    const content = REACTION_FROM_GH.get(trimmed(group.content)?.toUpperCase() ?? "");
+    if (!content) continue;
     const logins = (group.reactors?.nodes ?? []).flatMap((node) => trimmed(node?.login) ?? []);
-    const total = Math.max(group.reactors?.totalCount ?? logins.length, logins.length);
-    if (total <= 0) continue;
+    const count = Math.max(group.reactors?.totalCount ?? logins.length, logins.length);
+    if (count <= 0) continue;
     reactions.push({
       content,
-      count: total,
-      actors: me === null ? logins : logins.filter((login) => login.toLowerCase() !== me),
+      count,
+      actors: me ? logins.filter((login) => login.toLowerCase() !== me) : logins,
       viewerHasReacted: group.viewerHasReacted === true,
     });
   }
@@ -103,86 +84,76 @@ function toState(
   mergedAt: string | null | undefined,
 ): PullRequestState {
   const value = state?.trim().toUpperCase();
-  if (trimmed(mergedAt) !== null || value === "MERGED") return "merged";
+  if (trimmed(mergedAt) || value === "MERGED") return "merged";
   return value === "CLOSED" ? "closed" : "open";
 }
 
 function toMergeability(value: string | null | undefined): PullRequestMergeability {
-  switch (value?.trim().toUpperCase()) {
-    case "MERGEABLE":
-      return "mergeable";
-    case "CONFLICTING":
-      return "conflicting";
-    default:
-      return "unknown";
-  }
+  const upper = value?.trim().toUpperCase();
+  return upper === "MERGEABLE" ? "mergeable" : upper === "CONFLICTING" ? "conflicting" : "unknown";
 }
 
-export function toCheckStatus(raw: RawCheck): PullRequestCheckStatus {
+const CONCLUSION_STATUS = new Map<string, PullRequestCheckStatus>([
+  ["SUCCESS", "success"],
+  ["FAILURE", "failure"],
+  ["ERROR", "failure"],
+  ["TIMED_OUT", "failure"],
+  ["STARTUP_FAILURE", "failure"],
+  ["ACTION_REQUIRED", "failure"],
+  ["CANCELLED", "cancelled"],
+  ["SKIPPED", "skipped"],
+  ["PENDING", "pending"],
+  ["EXPECTED", "pending"],
+]);
+
+function toCheckStatus(raw: RawCheck): PullRequestCheckStatus {
   const status = raw.status?.trim().toUpperCase();
-  if (status !== undefined && status !== "" && status !== "COMPLETED") return "pending";
-  switch ((raw.conclusion ?? raw.state)?.trim().toUpperCase()) {
-    case "SUCCESS":
-      return "success";
-    case "FAILURE":
-    case "ERROR":
-    case "TIMED_OUT":
-    case "STARTUP_FAILURE":
-    case "ACTION_REQUIRED":
-      return "failure";
-    case "CANCELLED":
-      return "cancelled";
-    case "SKIPPED":
-      return "skipped";
-    case "PENDING":
-    case "EXPECTED":
-      return "pending";
-    default:
-      return "neutral";
-  }
+  if (status && status !== "COMPLETED") return "pending";
+  return (
+    CONCLUSION_STATUS.get((raw.conclusion ?? raw.state)?.trim().toUpperCase() ?? "") ?? "neutral"
+  );
 }
 
-const UNSET_TIMESTAMP = "0001-01-01T00:00:00Z";
-
-function realTimestamp(value: string | null | undefined) {
+const realTimestamp = (value: string | null | undefined) => {
   const at = trimmed(value);
-  return at === null || at === UNSET_TIMESTAMP ? null : at;
-}
+  return !at || at === "0001-01-01T00:00:00Z" ? null : at;
+};
 
 export function toChecks(raw: (RawCheck | null | undefined)[]) {
-  type Entry = { check: PullRequestCheck; workflow: string | null; at: string | null };
-  const newest = new Map<string, Entry>();
+  const newest = new Map<
+    string,
+    { check: PullRequestCheck; workflow: string | null; at: string | null }
+  >();
   for (const node of raw) {
     if (!node) continue;
     const name = trimmed(node.name) ?? trimmed(node.context);
-    if (name === null) continue;
-    const entry: Entry = {
-      check: {
-        name,
-        status: toCheckStatus(node),
-        description: trimmed(node.title) ?? trimmed(node.description),
-        url: trimmed(node.detailsUrl) ?? trimmed(node.targetUrl),
-      },
-      workflow: trimmed(node.checkSuite?.workflowRun?.workflow?.name),
-      at:
-        realTimestamp(node.completedAt) ??
-        realTimestamp(node.startedAt) ??
-        realTimestamp(node.createdAt),
-    };
-    const key = JSON.stringify([entry.workflow, name]);
+    if (!name) continue;
+    const workflow = trimmed(node.checkSuite?.workflowRun?.workflow?.name);
+    const at =
+      realTimestamp(node.completedAt) ??
+      realTimestamp(node.startedAt) ??
+      realTimestamp(node.createdAt);
+    const key = JSON.stringify([workflow, name]);
     const kept = newest.get(key);
-    const newer =
-      kept === undefined ||
-      (entry.at === null ? kept.at === null : kept.at === null || entry.at >= kept.at);
-    if (newer) newest.set(key, entry);
+    if (!kept || (at === null ? kept.at === null : kept.at === null || at >= kept.at)) {
+      newest.set(key, {
+        check: {
+          name,
+          status: toCheckStatus(node),
+          description: trimmed(node.title) ?? trimmed(node.description),
+          url: trimmed(node.detailsUrl) ?? trimmed(node.targetUrl),
+        },
+        workflow,
+        at,
+      });
+    }
   }
   const survivors = [...newest.values()];
-  const byName = new Map<string, number>();
-  for (const entry of survivors) {
-    byName.set(entry.check.name, (byName.get(entry.check.name) ?? 0) + 1);
-  }
+  const counts = new Map<string, number>();
+  for (const entry of survivors)
+    counts.set(entry.check.name, (counts.get(entry.check.name) ?? 0) + 1);
   return survivors.map((entry) =>
-    entry.workflow !== null && (byName.get(entry.check.name) ?? 0) > 1
+    entry.workflow && (counts.get(entry.check.name) ?? 0) > 1
       ? { ...entry.check, name: `${entry.workflow} / ${entry.check.name}` }
       : entry.check,
   );
@@ -191,50 +162,23 @@ export function toChecks(raw: (RawCheck | null | undefined)[]) {
 function toReviewers(requests: RawReviewRequests, latest: RawLatestReviews) {
   const reviewers = new Map<string, PullRequestActor>();
   for (const raw of [
-    ...(requests?.nodes ?? []).map((node) => node?.requestedReviewer),
-    ...(latest?.nodes ?? []).map((node) => node?.author),
+    ...(requests?.nodes ?? []).map((n) => n?.requestedReviewer),
+    ...(latest?.nodes ?? []).map((n) => n?.author),
   ]) {
     const person = toActor(raw);
-    if (person !== null && !reviewers.has(person.login)) reviewers.set(person.login, person);
+    if (person && !reviewers.has(person.login)) reviewers.set(person.login, person);
   }
   return [...reviewers.values()];
 }
 
-export const CAPABILITIES: PullRequestCapabilities = {
-  diff: true,
-  comment: true,
-  actions: [
-    "merge",
-    "ready",
-    "draft",
-    "close",
-    "reopen",
-    "update-branch",
-    "enable-auto-merge",
-    "disable-auto-merge",
-  ],
-  mergeMethods: ["merge", "squash", "rebase"],
-  updateMethods: ["merge", "rebase"],
-  search: false,
-  reactions: true,
-  review: {
-    inlineComment: true,
-    reply: true,
-    resolve: true,
-    verdicts: ["comment", "approve", "request-changes"],
-  },
-  reviewers: { request: true, listCandidates: true },
-  edit: { changeRequest: true, comment: true },
-};
+const ALL_VERDICTS: PullRequestReviewVerdict[] = ["comment", "approve", "request-changes"];
 
-export type ViewerAccess = {
+export function toViewerPermissions(access: {
   canWrite: boolean;
   canUpdate: boolean;
   didAuthor: boolean;
   canUpdateBranch: boolean;
-};
-
-export function toViewerPermissions(access: ViewerAccess): PullRequestViewerPermissions {
+}): PullRequestViewerPermissions {
   const permissions: PullRequestViewerPermissions = {
     actions: [
       ...(access.canWrite ? (["merge", "enable-auto-merge", "disable-auto-merge"] as const) : []),
@@ -243,23 +187,17 @@ export function toViewerPermissions(access: ViewerAccess): PullRequestViewerPerm
     ],
     comment: true,
     resolve: access.canWrite || access.didAuthor,
-    verdicts: access.didAuthor ? ["comment"] : CAPABILITIES.review.verdicts,
+    verdicts: access.didAuthor ? ["comment"] : ALL_VERDICTS,
     requestReviewers: access.canWrite,
   };
-  if (access.canUpdateBranch) permissions.updateMethods = CAPABILITIES.updateMethods;
+  if (access.canUpdateBranch) permissions.updateMethods = ["merge", "rebase"];
   return permissions;
 }
 
-function canWrite(viewerPermission: string | null | undefined) {
-  const role = viewerPermission?.trim().toUpperCase();
-  return role === "ADMIN" || role === "MAINTAIN" || role === "WRITE";
-}
-
 export function comparisonHeadRef(response: DetailResponse) {
-  const pullRequest = response.data.repository.pullRequest;
-  const owner = trimmed(pullRequest.headRepositoryOwner?.login);
-  if (owner === null || toState(pullRequest.state, pullRequest.mergedAt) !== "open") return null;
-  return `${owner}:${pullRequest.headRefName}`;
+  const pr = response.data.repository.pullRequest;
+  const owner = trimmed(pr.headRepositoryOwner?.login);
+  return owner && toState(pr.state, pr.mergedAt) === "open" ? `${owner}:${pr.headRefName}` : null;
 }
 
 export function toPullRequestDetail(
@@ -267,78 +205,59 @@ export function toPullRequestDetail(
   workspaceRoot: string,
   behindBy: number | null,
 ): PullRequestDetail {
-  const repository = response.data.repository;
-  const pullRequest = repository.pullRequest;
-  const checks = (pullRequest.commits?.nodes ?? []).flatMap(
-    (node) => node?.commit.statusCheckRollup?.contexts.nodes ?? [],
-  );
+  const repo = response.data.repository;
+  const pr = repo.pullRequest;
+  const role = repo.viewerPermission?.trim().toUpperCase();
   const detail: PullRequestDetail = {
     provider: "github",
-    capabilities: CAPABILITIES,
     viewerPermissions: toViewerPermissions({
-      canWrite: canWrite(repository.viewerPermission),
-      canUpdate: pullRequest.viewerCanUpdate !== false,
-      didAuthor: pullRequest.viewerDidAuthor === true,
-      canUpdateBranch: pullRequest.viewerCanUpdateBranch === true,
+      canWrite: role === "ADMIN" || role === "MAINTAIN" || role === "WRITE",
+      canUpdate: pr.viewerCanUpdate !== false,
+      didAuthor: pr.viewerDidAuthor === true,
+      canUpdateBranch: pr.viewerCanUpdateBranch === true,
     }),
     workspaceRoot,
-    repository: repository.nameWithOwner,
-    number: pullRequest.number,
-    title: pullRequest.title,
-    body: pullRequest.body ?? "",
-    url: pullRequest.url,
-    author: toActor(pullRequest.author),
-    state: toState(pullRequest.state, pullRequest.mergedAt),
-    isDraft: pullRequest.isDraft === true,
-    mergeability: toMergeability(pullRequest.mergeable),
-    additions: pullRequest.additions ?? 0,
-    deletions: pullRequest.deletions ?? 0,
-    changedFiles: pullRequest.changedFiles ?? 0,
-    headBranch: pullRequest.headRefName,
-    baseBranch: pullRequest.baseRefName,
-    createdAt: pullRequest.createdAt,
-    updatedAt: pullRequest.updatedAt,
-    mergedAt: trimmed(pullRequest.mergedAt),
-    closedAt: trimmed(pullRequest.closedAt),
-    reviewers: toReviewers(pullRequest.reviewRequests, pullRequest.latestReviews),
-    labels: (pullRequest.labels?.nodes ?? []).flatMap((label) => {
-      const name = trimmed(label?.name);
-      return name === null ? [] : [{ name, color: trimmed(label?.color) }];
+    repository: repo.nameWithOwner,
+    number: pr.number,
+    title: pr.title,
+    body: pr.body ?? "",
+    url: pr.url,
+    author: toActor(pr.author),
+    state: toState(pr.state, pr.mergedAt),
+    isDraft: pr.isDraft === true,
+    mergeability: toMergeability(pr.mergeable),
+    additions: pr.additions ?? 0,
+    deletions: pr.deletions ?? 0,
+    changedFiles: pr.changedFiles ?? 0,
+    headBranch: pr.headRefName,
+    baseBranch: pr.baseRefName,
+    createdAt: pr.createdAt,
+    updatedAt: pr.updatedAt,
+    mergedAt: trimmed(pr.mergedAt),
+    closedAt: trimmed(pr.closedAt),
+    reviewers: toReviewers(pr.reviewRequests, pr.latestReviews),
+    labels: (pr.labels?.nodes ?? []).flatMap((l) => {
+      const name = trimmed(l?.name);
+      return name ? [{ name, color: trimmed(l?.color) }] : [];
     }),
-    checks: toChecks(checks),
+    checks: toChecks(
+      (pr.commits?.nodes ?? []).flatMap((n) => n?.commit.statusCheckRollup?.contexts.nodes ?? []),
+    ),
     mergeCapabilities: {
-      merge: repository.mergeCommitAllowed,
-      squash: repository.squashMergeAllowed,
-      rebase: repository.rebaseMergeAllowed,
+      merge: repo.mergeCommitAllowed,
+      squash: repo.squashMergeAllowed,
+      rebase: repo.rebaseMergeAllowed,
     },
     baseComparison: behindBy === null ? "unknown" : behindBy > 0 ? "behind" : "up-to-date",
-    autoMergeEnabled: pullRequest.autoMergeRequest != null,
+    autoMergeEnabled: pr.autoMergeRequest != null,
   };
   const viewer = trimmed(response.data.viewer?.login);
-  if (viewer !== null) detail.viewer = viewer;
+  if (viewer) detail.viewer = viewer;
   if (behindBy !== null) detail.behindBy = behindBy;
   return detail;
 }
 
-function isVerdict(state: string | null) {
-  const value = state?.toUpperCase();
-  return value === "APPROVED" || value === "CHANGES_REQUESTED" || value === "DISMISSED";
-}
-
-function rendersEmpty(body: string) {
-  return body.replace(/<!--[\s\S]*?-->/g, "").trim().length === 0;
-}
-
-function commitAuthor(raw: {
-  name?: string | null;
-  avatarUrl?: string | null;
-  user?: { login?: string | null } | null;
-}): PullRequestActor | null {
-  const login = trimmed(raw.user?.login) ?? trimmed(raw.name);
-  return login === null
-    ? null
-    : { login, name: trimmed(raw.name), avatarUrl: trimmed(raw.avatarUrl) };
-}
+const VERDICT_STATES = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]);
 
 export function toPullRequestActivity(
   conversation: Conversation,
@@ -346,49 +265,47 @@ export function toPullRequestActivity(
   threadsCut: boolean,
 ) {
   const [first] = pages;
-  if (first === undefined) throw new Error("No activity was read.");
+  if (!first) throw new Error("No activity was read.");
   const viewer = trimmed(first.data.viewer?.login);
-  const pullRequest = first.data.repository.pullRequest;
+  const pr = first.data.repository.pullRequest;
 
   const avatars = new Map<string, string>();
   for (const raw of [
-    pullRequest.author,
-    ...(pullRequest.comments?.nodes ?? []).map((node) => node?.author),
-    ...(pullRequest.reviewRequests?.nodes ?? []).map((node) => node?.requestedReviewer),
-    ...(pullRequest.latestReviews?.nodes ?? []).map((node) => node?.author),
-    ...pages.flatMap((page) =>
-      page.data.repository.pullRequest.reviewThreads.nodes.flatMap((thread) =>
-        thread.comments.nodes.map((comment) => comment.author),
+    pr.author,
+    ...(pr.comments?.nodes ?? []).map((n) => n?.author),
+    ...(pr.reviewRequests?.nodes ?? []).map((n) => n?.requestedReviewer),
+    ...(pr.latestReviews?.nodes ?? []).map((n) => n?.author),
+    ...pages.flatMap((p) =>
+      p.data.repository.pullRequest.reviewThreads.nodes.flatMap((t) =>
+        t.comments.nodes.map((c) => c.author),
       ),
     ),
   ]) {
     const login = trimmed(raw?.login);
     const avatarUrl = trimmed(raw?.avatarUrl);
-    if (login !== null && avatarUrl !== null) avatars.set(login, avatarUrl);
+    if (login && avatarUrl) avatars.set(login, avatarUrl);
   }
   const withAvatar = (raw: RawActor) => {
     const person = toActor(raw);
-    if (person === null || person.avatarUrl !== null) return person;
-    return { ...person, avatarUrl: avatars.get(person.login) ?? loginAvatarUrl(person.login) };
+    return !person || person.avatarUrl
+      ? person
+      : { ...person, avatarUrl: avatars.get(person.login) ?? loginAvatarUrl(person.login) };
   };
 
   const reactionsById = new Map<string, PullRequestReaction[]>();
   const reviewUrls = new Map<string, string>();
-  for (const node of [
-    ...(pullRequest.comments?.nodes ?? []),
-    ...(pullRequest.reviews?.nodes ?? []),
-  ]) {
+  for (const node of [...(pr.comments?.nodes ?? []), ...(pr.reviews?.nodes ?? [])]) {
     const id = trimmed(node?.id);
-    if (id === null) continue;
+    if (!id) continue;
     reactionsById.set(id, toReactions(node?.reactionGroups, viewer));
     const url = trimmed(node?.url);
-    if (url !== null) reviewUrls.set(id, url);
+    if (url) reviewUrls.set(id, url);
   }
   const dismissals = new Map<string, string>();
-  for (const node of pullRequest.reviewDismissals?.nodes ?? []) {
+  for (const node of pr.reviewDismissals?.nodes ?? []) {
     const id = trimmed(node?.review?.id);
     const message = trimmed(node?.dismissalMessage);
-    if (id !== null && message !== null) dismissals.set(id, message);
+    if (id && message) dismissals.set(id, message);
   }
 
   const reviewThreads: PullRequestReviewThread[] = [];
@@ -398,103 +315,102 @@ export function toPullRequestActivity(
     for (const thread of page.data.repository.pullRequest.reviewThreads.nodes) {
       const id = trimmed(thread.id);
       const path = trimmed(thread.path);
-      if (id === null || path === null || thread.comments.nodes.length === 0) continue;
+      if (!id || !path || thread.comments.nodes.length === 0) continue;
       threadCommentCount += thread.comments.totalCount ?? thread.comments.nodes.length;
       if (thread.comments.pageInfo?.hasNextPage === true) truncated = true;
-      const side: PullRequestDiffSide =
-        thread.diffSide?.toUpperCase() === "LEFT" ? "left" : "right";
       reviewThreads.push({
         id,
         path,
         line: thread.line != null && thread.line > 0 ? thread.line : null,
-        side,
+        side: thread.diffSide?.toUpperCase() === "LEFT" ? "left" : "right",
         isResolved: thread.isResolved === true,
         isOutdated: thread.isOutdated === true,
-        comments: thread.comments.nodes.map((comment) => ({
-          id: comment.id,
-          author: withAvatar(comment.author),
-          body: comment.body ?? "",
-          createdAt: comment.createdAt,
-          url: trimmed(comment.url),
-          reactions: toReactions(comment.reactionGroups, viewer),
+        comments: thread.comments.nodes.map((c) => ({
+          id: c.id,
+          author: withAvatar(c.author),
+          body: c.body ?? "",
+          createdAt: c.createdAt,
+          url: trimmed(c.url),
+          reactions: toReactions(c.reactionGroups, viewer),
         })),
       });
     }
   }
 
-  const issueComments = (conversation.comments ?? []).map(
-    (comment): PullRequestComment => ({
-      id: comment.id,
-      kind: "issue-comment",
-      author: withAvatar(comment.author),
-      body: comment.body ?? "",
-      createdAt: comment.createdAt,
-      url: trimmed(comment.url),
-      path: null,
-      reviewState: null,
-      reactions: reactionsById.get(comment.id) ?? [],
-    }),
-  );
-  const reviews = (conversation.reviews ?? []).flatMap((review): PullRequestComment[] => {
-    const submittedAt = trimmed(review.submittedAt);
-    const reviewState = trimmed(review.state);
-    const body = review.body ?? "";
-    if (submittedAt === null || (body.trim().length === 0 && !isVerdict(reviewState))) return [];
-    const dismissed = reviewState?.toUpperCase() === "DISMISSED" && rendersEmpty(body);
+  const issueComments: PullRequestComment[] = (conversation.comments ?? []).map((c) => ({
+    id: c.id,
+    kind: "issue-comment",
+    author: withAvatar(c.author),
+    body: c.body ?? "",
+    createdAt: c.createdAt,
+    url: trimmed(c.url),
+    path: null,
+    reviewState: null,
+    reactions: reactionsById.get(c.id) ?? [],
+  }));
+  const reviews = (conversation.reviews ?? []).flatMap((r): PullRequestComment[] => {
+    const submittedAt = trimmed(r.submittedAt);
+    const reviewState = trimmed(r.state);
+    const body = r.body ?? "";
+    if (!submittedAt || (!body.trim() && !VERDICT_STATES.has(reviewState?.toUpperCase() ?? ""))) {
+      return [];
+    }
+    const emptyBody = !body.replace(/<!--[\s\S]*?-->/g, "").trim();
     return [
       {
-        id: review.id,
+        id: r.id,
         kind: "review",
-        author: withAvatar(review.author),
-        body: dismissed ? (dismissals.get(review.id) ?? body) : body,
+        author: withAvatar(r.author),
+        body:
+          reviewState?.toUpperCase() === "DISMISSED" && emptyBody
+            ? (dismissals.get(r.id) ?? body)
+            : body,
         createdAt: submittedAt,
-        url: reviewUrls.get(review.id) ?? null,
+        url: reviewUrls.get(r.id) ?? null,
         path: null,
         reviewState,
-        reactions: reactionsById.get(review.id) ?? [],
+        reactions: reactionsById.get(r.id) ?? [],
       },
     ];
   });
-  const lineComments = reviewThreads.flatMap((thread) =>
-    thread.comments.map(
-      (comment): PullRequestComment => ({
-        ...comment,
-        kind: "review-comment",
-        path: thread.path,
-        reviewState: null,
-      }),
-    ),
+  const lineComments: PullRequestComment[] = reviewThreads.flatMap((t) =>
+    t.comments.map((c) => ({
+      ...c,
+      kind: "review-comment" as const,
+      path: t.path,
+      reviewState: null,
+    })),
   );
 
-  const commits = (pullRequest.commits?.nodes ?? []).flatMap((node): PullRequestCommit[] => {
-    const commit = node?.commit;
-    const committedDate = trimmed(commit?.committedDate);
-    if (commit === undefined || committedDate === null) return [];
+  const commits = (pr.commits?.nodes ?? []).flatMap((node): PullRequestCommit[] => {
+    const c = node?.commit;
+    const committedDate = trimmed(c?.committedDate);
+    if (!c || !committedDate) return [];
     const entry: PullRequestCommit = {
-      oid: commit.oid,
-      messageHeadline: commit.messageHeadline ?? "",
+      oid: c.oid,
+      messageHeadline: c.messageHeadline ?? "",
       committedDate,
-      authors: (commit.authors?.nodes ?? []).flatMap((author) => {
-        const person = author ? commitAuthor(author) : null;
-        return person === null ? [] : [person];
+      authors: (c.authors?.nodes ?? []).flatMap((a) => {
+        const login = trimmed(a?.user?.login) ?? trimmed(a?.name);
+        return login ? [{ login, name: trimmed(a?.name), avatarUrl: trimmed(a?.avatarUrl) }] : [];
       }),
     };
-    if (commit.additions != null) entry.additions = commit.additions;
-    if (commit.deletions != null) entry.deletions = commit.deletions;
+    if (c.additions != null) entry.additions = c.additions;
+    if (c.deletions != null) entry.deletions = c.deletions;
     return [entry];
   });
 
   return {
-    author: withAvatar(pullRequest.author),
-    reviewers: toReviewers(pullRequest.reviewRequests, pullRequest.latestReviews),
-    comments: [...issueComments, ...reviews, ...lineComments].toSorted((left, right) =>
-      left.createdAt.localeCompare(right.createdAt),
+    author: withAvatar(pr.author),
+    reviewers: toReviewers(pr.reviewRequests, pr.latestReviews),
+    comments: [...issueComments, ...reviews, ...lineComments].toSorted((a, b) =>
+      a.createdAt.localeCompare(b.createdAt),
     ),
     commentCount: issueComments.length + reviews.length + threadCommentCount,
     commentsTruncated: truncated,
     reviewThreads,
     commits,
-    reactions: toReactions(pullRequest.reactionGroups, viewer),
+    reactions: toReactions(pr.reactionGroups, viewer),
   };
 }
 
@@ -504,12 +420,12 @@ export function filesToPatch(files: ChangedFile[]) {
   for (const file of files) {
     const hunks = file.patch ?? "";
     const status = file.status?.trim().toLowerCase();
-    if (hunks.length === 0) {
-      const additions = file.additions ?? 0;
-      const deletions = file.deletions ?? 0;
-      if (additions + deletions > 0) {
-        omittedFileStats.push({ path: file.filename, additions, deletions });
-      }
+    if (!hunks && (file.additions ?? 0) + (file.deletions ?? 0) > 0) {
+      omittedFileStats.push({
+        path: file.filename,
+        additions: file.additions ?? 0,
+        deletions: file.deletions ?? 0,
+      });
     }
     const oldPath =
       status === "renamed" ? (trimmed(file.previous_filename) ?? file.filename) : file.filename;
@@ -521,52 +437,41 @@ export function filesToPatch(files: ChangedFile[]) {
       `--- ${status === "added" ? "/dev/null" : `a/${oldPath}`}`,
       `+++ ${status === "removed" ? "/dev/null" : `b/${file.filename}`}`,
     ].join("\n");
-    sections.push(hunks.length === 0 ? `${header}\n` : `${header}\n${hunks.replace(/\n?$/, "\n")}`);
+    sections.push(hunks ? `${header}\n${hunks.replace(/\n?$/, "\n")}` : `${header}\n`);
   }
-  return {
-    patch: sections.join(""),
-    truncated: omittedFileStats.length > 0,
-    omittedFileStats,
-  };
+  return { patch: sections.join(""), truncated: omittedFileStats.length > 0, omittedFileStats };
 }
 
 export const REVIEW_EVENTS = {
   comment: "COMMENT",
   approve: "APPROVE",
   "request-changes": "REQUEST_CHANGES",
-} satisfies { [verdict in PullRequestReviewVerdict]: string };
+} satisfies Record<PullRequestReviewVerdict, string>;
 
-export function toDraftThread(draft: PullRequestReviewCommentDraft) {
-  return { path: draft.path, ...reviewAnchor(draft.position), body: draft.body };
-}
-
-type ReviewAnchor = { line: number; side: "LEFT" | "RIGHT" };
-
-function reviewAnchor(position: PullRequestReviewPosition): ReviewAnchor {
-  switch (position.kind) {
-    case "added":
-      return { line: position.newLine, side: "RIGHT" };
-    case "deleted":
-      return { line: position.oldLine, side: "LEFT" };
-    case "context":
-      return position.side === "left"
-        ? { line: position.oldLine, side: "LEFT" }
-        : { line: position.newLine, side: "RIGHT" };
-  }
+export function toDraftThread({ path, position, body }: PullRequestReviewCommentDraft) {
+  const anchor =
+    position.kind === "added"
+      ? { line: position.newLine, side: "RIGHT" as const }
+      : position.kind === "deleted"
+        ? { line: position.oldLine, side: "LEFT" as const }
+        : position.side === "left"
+          ? { line: position.oldLine, side: "LEFT" as const }
+          : { line: position.newLine, side: "RIGHT" as const };
+  return { path, ...anchor, body };
 }
 
 export function toReviewerCandidates(
   response: ReviewerCandidatesResponse,
 ): PullRequestReviewerCandidateList {
-  const repository = response.data.repository;
-  const author = trimmed(repository.pullRequest?.author?.login);
+  const repo = response.data.repository;
+  const author = trimmed(repo.pullRequest?.author?.login);
   const candidates = new Map<string, PullRequestReviewerCandidate>();
-  for (const node of repository.pullRequest?.reviewRequests?.nodes ?? []) {
+  for (const node of repo.pullRequest?.reviewRequests?.nodes ?? []) {
     const raw = node?.requestedReviewer;
     const slug = trimmed(raw?.slug);
     const id = slug ?? trimmed(raw?.login);
-    if (id === null) continue;
-    const kind: PullRequestReviewerKind = slug === null ? "user" : "team";
+    if (!id) continue;
+    const kind: PullRequestReviewerKind = slug ? "team" : "user";
     candidates.set(`${kind} ${id}`, {
       id,
       kind,
@@ -576,9 +481,9 @@ export function toReviewerCandidates(
       isRequested: true,
     });
   }
-  for (const node of repository.assignableUsers.nodes) {
+  for (const node of repo.assignableUsers.nodes) {
     const login = trimmed(node?.login);
-    if (login === null || login === author || candidates.has(`user ${login}`)) continue;
+    if (!login || login === author || candidates.has(`user ${login}`)) continue;
     candidates.set(`user ${login}`, {
       id: login,
       kind: "user",
@@ -590,20 +495,20 @@ export function toReviewerCandidates(
   }
   return {
     candidates: [...candidates.values()],
-    truncated: repository.assignableUsers.pageInfo?.hasNextPage === true,
+    truncated: repo.assignableUsers.pageInfo?.hasNextPage === true,
   };
 }
 
 export function reviewerRequestBody(reviewers: { id: string; kind: PullRequestReviewerKind }[]) {
   return JSON.stringify({
-    reviewers: reviewers.filter((reviewer) => reviewer.kind === "user").map(({ id }) => id),
-    team_reviewers: reviewers.filter((reviewer) => reviewer.kind === "team").map(({ id }) => id),
+    reviewers: reviewers.filter((r) => r.kind === "user").map((r) => r.id),
+    team_reviewers: reviewers.filter((r) => r.kind === "team").map((r) => r.id),
   });
 }
 
 export function subjectBelongs(response: SubjectScope) {
   const expected = response.data.repository?.pullRequest?.id ?? null;
   const node = response.data.node;
-  const actual = node == null ? null : (node.pullRequest?.id ?? node.id);
+  const actual = node ? (node.pullRequest?.id ?? node.id) : null;
   return expected !== null && expected === actual;
 }

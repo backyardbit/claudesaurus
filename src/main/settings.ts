@@ -10,13 +10,13 @@ const SettingsSchema = z.object({
 });
 
 export type Settings = z.infer<typeof SettingsSchema>;
-
 const DEFAULTS: Settings = { drawing: "tiles", agent: "claude", mode: "default" };
-
-function settingsFile() {
-  const config = process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), ".config");
-  return path.join(config, "claudesaurus", "settings.json");
-}
+const settingsFile = () =>
+  path.join(
+    process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), ".config"),
+    "claudesaurus",
+    "settings.json",
+  );
 
 export function loadSettings(file = settingsFile()): Settings {
   try {

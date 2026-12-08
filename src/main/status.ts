@@ -1,7 +1,7 @@
 import type { MainMessage } from "../shared/protocol";
+import { clip } from "./util";
 
 const CLAUDE_APP = "claude-code";
-
 const AGENT_APPS = new Map([
   ["claude-acp", CLAUDE_APP],
   ["codex-acp", "codex"],
@@ -13,16 +13,10 @@ const AGENT_APPS = new Map([
 ]);
 
 const APP_PATTERN = /^[A-Za-z0-9_.+-]{1,32}$/;
-
-export function statusApp(agentId: string) {
-  const known = AGENT_APPS.get(agentId);
-  if (known) return known;
-  return APP_PATTERN.test(agentId) ? agentId : CLAUDE_APP;
-}
-
 const MAX_TEXT_LENGTH = 200;
-
 const ACTIVITY_INTERVAL_MS = 2000;
+
+export const CLEAR_STATUS = "\x1b]7501;state=clear\x1b\\";
 
 export type StatusReport =
   | { state: "idle" }
@@ -31,35 +25,33 @@ export type StatusReport =
   | { state: "done"; message: string }
   | { state: "error"; message: string };
 
-function oneLine(text: string) {
-  const clean = text
-    .replace(/\p{Cc}+/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return clean.length > MAX_TEXT_LENGTH ? `${clean.slice(0, MAX_TEXT_LENGTH - 1)}…` : clean;
-}
+export const statusApp = (agentId: string) =>
+  AGENT_APPS.get(agentId) ?? (APP_PATTERN.test(agentId) ? agentId : CLAUDE_APP);
 
-function base64(text: string) {
-  return Buffer.from(oneLine(text), "utf8").toString("base64");
-}
+const oneLine = (text: string) =>
+  clip(
+    text
+      .replace(/\p{Cc}+/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim(),
+    MAX_TEXT_LENGTH,
+  );
 
 export function encodeStatus(report: StatusReport, app = CLAUDE_APP) {
   const pairs = [`state=${report.state}`, `app=${app}`];
   if (report.state === "blocked") pairs.push("kind=permission");
-  if ("message" in report && report.message) pairs.push(`msg=${base64(report.message)}`);
+  if ("message" in report && report.message) {
+    pairs.push(`msg=${Buffer.from(oneLine(report.message), "utf8").toString("base64")}`);
+  }
   return `\x1b]7501;${pairs.join(":")}\x1b\\`;
 }
-
-export const CLEAR_STATUS = "\x1b]7501;state=clear\x1b\\";
 
 export function encodeNotification(title: string, body: string) {
   const field = (text: string) => oneLine(text).replaceAll(";", ",");
   return `\x1b]777;notify;${field(title)};${field(body)}\x1b\\`;
 }
 
-type Clock = () => number;
-
-export function createStatusReporter(write: (sequence: string) => void, now: Clock = Date.now) {
+export function createStatusReporter(write: (sequence: string) => void, now = Date.now) {
   let focused: boolean | null = null;
   let running = false;
   let title: string | null = null;
@@ -97,13 +89,11 @@ export function createStatusReporter(write: (sequence: string) => void, now: Clo
     waiting.clear();
     if (held !== null && stopReason !== "error") {
       report({ state: "working", message: held });
-    } else if (stopReason === "cancelled") {
+    } else if (stopReason === "cancelled" || (stopReason !== "error" && focused === true)) {
       report({ state: "idle" });
     } else if (stopReason === "error") {
       report({ state: "error", message: "The turn failed" });
       notify("The turn failed");
-    } else if (focused === true) {
-      report({ state: "idle" });
     } else {
       report({ state: "done", message: title ?? `${agentName} finished` });
       notify(`${agentName} finished`);
@@ -137,28 +127,29 @@ export function createStatusReporter(write: (sequence: string) => void, now: Clo
         case "update": {
           const { update } = message;
           if (update.sessionUpdate === "session_info_update" && update.title) title = update.title;
-          const startsWork =
-            running &&
-            (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") &&
-            update.title;
-          if (!startsWork || now() - activityReportedAt < ACTIVITY_INTERVAL_MS) break;
-          activity = update.title ?? null;
+          if (
+            !running ||
+            (update.sessionUpdate !== "tool_call" && update.sessionUpdate !== "tool_call_update") ||
+            !update.title ||
+            now() - activityReportedAt < ACTIVITY_INTERVAL_MS
+          ) {
+            break;
+          }
+          activity = update.title;
           activityReportedAt = now();
           reportProgress();
           break;
         }
-        case "permissionRequest": {
-          const question = message.toolCall.title ?? `${agentName} needs permission`;
-          waiting.set(message.requestId, question);
-          reportProgress();
-          notify(`Needs permission: ${question}`);
-          break;
-        }
+        case "permissionRequest":
         case "question": {
-          const { question } = message;
-          waiting.set(question.requestId, question.message);
+          const isPerm = message.type === "permissionRequest";
+          const id = isPerm ? message.requestId : message.question.requestId;
+          const text = isPerm
+            ? (message.toolCall.title ?? `${agentName} needs permission`)
+            : message.question.message;
+          waiting.set(id, text);
           reportProgress();
-          notify(`Asks: ${question.message}`);
+          notify(`${isPerm ? "Needs permission" : "Asks"}: ${text}`);
           break;
         }
         case "permissionClosed":
@@ -166,8 +157,7 @@ export function createStatusReporter(write: (sequence: string) => void, now: Clo
           if (waiting.delete(message.requestId)) reportProgress();
           break;
         case "turnEnded":
-          if (sessionId !== null && message.sessionId !== sessionId) break;
-          finish(message.stopReason);
+          if (sessionId === null || message.sessionId === sessionId) finish(message.stopReason);
           break;
         case "error":
           if (!message.fatal) break;

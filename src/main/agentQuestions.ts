@@ -2,9 +2,7 @@ import { z } from "zod";
 import type { Ask, QuestionAnswer } from "../shared/protocol";
 
 type FormAsk = Extract<Ask, { kind: "form" }>;
-
 type Choice = { value: string; label: string; description: string | null; preview: string | null };
-
 type Prompt = {
   text: string;
   header: string | null;
@@ -14,30 +12,20 @@ type Prompt = {
 };
 
 const PREVIEW_KEY = "_claude/askUserQuestionOption";
-
-function pickKey(index: number) {
-  return `question_${index}`;
-}
-
-function typedKey(index: number) {
-  return `question_${index}_custom`;
-}
-
-function choiceSchema(choice: Choice) {
-  return {
-    const: choice.value,
-    title: choice.label,
-    description: choice.description,
-    _meta: choice.preview === null ? null : { [PREVIEW_KEY]: { preview: choice.preview } },
-  };
-}
+const pickKey = (i: number) => `question_${i}`;
+const typedKey = (i: number) => `question_${i}_custom`;
 
 function ask(prompts: Prompt[], toolCallId: string | null, title: string | null): FormAsk {
   const single = prompts.length === 1;
   const properties = Object.fromEntries(
-    prompts.flatMap((prompt, index) => {
+    prompts.flatMap((prompt, i) => {
       const label = { title: prompt.header, description: single ? null : prompt.text };
-      const oneOf = prompt.choices.map(choiceSchema);
+      const oneOf = prompt.choices.map((c) => ({
+        const: c.value,
+        title: c.label,
+        description: c.description,
+        _meta: c.preview === null ? null : { [PREVIEW_KEY]: { preview: c.preview } },
+      }));
       const pick = prompt.multiple
         ? { ...label, type: "array", items: { anyOf: oneOf } }
         : { ...label, type: "string", oneOf };
@@ -48,7 +36,7 @@ function ask(prompts: Prompt[], toolCallId: string | null, title: string | null)
           ? "Type your own answer to add to your selection above (optional)."
           : "Type your own answer, or add a note to the option you chose above (optional).",
       };
-      return [[pickKey(index), pick], ...(prompt.typed ? [[typedKey(index), typed]] : [])];
+      return [[pickKey(i), pick], ...(prompt.typed ? [[typedKey(i), typed]] : [])];
     }),
   );
   const message = title ?? (single ? (prompts[0]?.text ?? "") : "Please answer these questions.");
@@ -56,24 +44,14 @@ function ask(prompts: Prompt[], toolCallId: string | null, title: string | null)
 }
 
 const ValuesSchema = z
-  .union([z.string().transform((value) => [value]), z.array(z.string())])
+  .union([z.string().transform((v) => [v]), z.array(z.string())])
   .catch([])
-  .transform((values) => values.map((value) => value.trim()).filter((value) => value !== ""));
+  .transform((vs) => vs.map((v) => v.trim()).filter(Boolean));
 
-function accepted(answer: QuestionAnswer) {
-  return answer.action === "accept" ? (answer.content ?? {}) : null;
-}
-
-function picks(content: NonNullable<ReturnType<typeof accepted>>, index: number) {
-  return ValuesSchema.parse(content[pickKey(index)]);
-}
-
-function typed(content: NonNullable<ReturnType<typeof accepted>>, index: number) {
-  return ValuesSchema.parse(content[typedKey(index)]).join(" ");
-}
+const accepted = (answer: QuestionAnswer) =>
+  answer.action === "accept" ? (answer.content ?? {}) : null;
 
 export const GROK_QUESTION_METHOD = "_x.ai/ask_user_question";
-
 export const GrokQuestionSchema = z.object({
   toolCallId: z.string().nullish(),
   questions: z.array(
@@ -91,23 +69,25 @@ export const GrokQuestionSchema = z.object({
     }),
   ),
 });
-
 export type GrokQuestion = z.infer<typeof GrokQuestionSchema>;
 
 export function grokAsk(params: GrokQuestion): FormAsk {
-  const prompts = params.questions.map((question) => ({
-    text: question.question,
-    header: question.header ?? null,
-    multiple: question.multiSelect === true,
-    typed: true,
-    choices: question.options.map((option) => ({
-      value: option.label,
-      label: option.label,
-      description: option.description ?? null,
-      preview: option.preview ?? null,
+  return ask(
+    params.questions.map((q) => ({
+      text: q.question,
+      header: q.header ?? null,
+      multiple: q.multiSelect === true,
+      typed: true,
+      choices: q.options.map((o) => ({
+        value: o.label,
+        label: o.label,
+        description: o.description ?? null,
+        preview: o.preview ?? null,
+      })),
     })),
-  }));
-  return ask(prompts, params.toolCallId ?? null, null);
+    params.toolCallId ?? null,
+    null,
+  );
 }
 
 export function grokReply(params: GrokQuestion, answer: QuestionAnswer) {
@@ -116,28 +96,25 @@ export function grokReply(params: GrokQuestion, answer: QuestionAnswer) {
   if (!content) return { outcome: "skip_interview" };
   const answers: Record<string, string> = {};
   const annotations: Record<string, { notes: string }> = {};
-  params.questions.forEach((question, index) => {
-    const chosen = picks(content, index);
-    const text = typed(content, index);
-    if (question.multiSelect) {
-      const all = text === "" ? chosen : [...chosen, text];
-      if (all.length > 0) answers[question.question] = all.join(", ");
-      return;
+  params.questions.forEach((q, i) => {
+    const chosen = ValuesSchema.parse(content[pickKey(i)]);
+    const text = ValuesSchema.parse(content[typedKey(i)]).join(" ");
+    if (q.multiSelect) {
+      const all = text ? [...chosen, text] : chosen;
+      if (all.length > 0) answers[q.question] = all.join(", ");
+    } else if (chosen[0] !== undefined) {
+      answers[q.question] = chosen[0];
+      if (text) annotations[q.question] = { notes: text };
+    } else if (text) {
+      answers[q.question] = text;
     }
-    const [pick] = chosen;
-    if (pick === undefined) {
-      if (text !== "") answers[question.question] = text;
-      return;
-    }
-    answers[question.question] = pick;
-    if (text !== "") annotations[question.question] = { notes: text };
   });
-  if (Object.keys(answers).length === 0) return { outcome: "skip_interview" };
-  return { outcome: "accepted", answers, annotations };
+  return Object.keys(answers).length === 0
+    ? { outcome: "skip_interview" }
+    : { outcome: "accepted", answers, annotations };
 }
 
 export const CURSOR_QUESTION_METHOD = "cursor/ask_question";
-
 export const CursorQuestionSchema = z.object({
   toolCallId: z.string().nullish(),
   title: z.string().nullish(),
@@ -150,34 +127,37 @@ export const CursorQuestionSchema = z.object({
     }),
   ),
 });
-
 export type CursorQuestion = z.infer<typeof CursorQuestionSchema>;
 
 export function cursorAsk(params: CursorQuestion): FormAsk {
-  const prompts = params.questions.map((question) => ({
-    text: question.prompt,
-    header: null,
-    multiple: question.allowMultiple === true,
-    typed: false,
-    choices: question.options.map((option) => ({
-      value: option.id,
-      label: option.label,
-      description: null,
-      preview: null,
+  return ask(
+    params.questions.map((q) => ({
+      text: q.prompt,
+      header: null,
+      multiple: q.allowMultiple === true,
+      typed: false,
+      choices: q.options.map((o) => ({
+        value: o.id,
+        label: o.label,
+        description: null,
+        preview: null,
+      })),
     })),
-  }));
-  return ask(prompts, params.toolCallId ?? null, params.title ?? null);
+    params.toolCallId ?? null,
+    params.title ?? null,
+  );
 }
 
 export function cursorReply(params: CursorQuestion, answer: QuestionAnswer) {
   if (answer.action === "cancel") return { outcome: { outcome: "cancelled" } };
   const content = accepted(answer);
   const answers = content
-    ? params.questions.flatMap((question, index) => {
-        const selectedOptionIds = picks(content, index);
-        return selectedOptionIds.length > 0 ? [{ questionId: question.id, selectedOptionIds }] : [];
+    ? params.questions.flatMap((q, i) => {
+        const selectedOptionIds = ValuesSchema.parse(content[pickKey(i)]);
+        return selectedOptionIds.length > 0 ? [{ questionId: q.id, selectedOptionIds }] : [];
       })
     : [];
-  if (answers.length === 0) return { outcome: { outcome: "skipped" } };
-  return { outcome: { outcome: "answered", answers } };
+  return answers.length === 0
+    ? { outcome: { outcome: "skipped" } }
+    : { outcome: { outcome: "answered", answers } };
 }

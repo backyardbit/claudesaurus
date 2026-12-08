@@ -1,169 +1,78 @@
 import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import { z } from "zod";
+import {
+  compareVersions,
+  electronIntact,
+  isRuntimeReady,
+  isSemver,
+  latestInstalledVersion,
+  PNPM,
+  pruneOldVersions,
+  runtimeHome,
+} from "../../bin/runtime.mjs";
 import { verifySha256 } from "./install";
-import { cacheHome } from "./registry";
+import { besideNode, cacheHome, writeAtomic } from "./util";
+
+export { compareVersions, isSemver, latestInstalledVersion };
 
 const run = promisify(execFile);
-
-export const LATEST_RELEASE_URL =
-  "https://api.github.com/repos/backyardbit/claudesaurus/releases/latest";
-
-const PNPM = "pnpm@9.15.4";
-
+const LATEST_RELEASE_URL = "https://api.github.com/repos/backyardbit/claudesaurus/releases/latest";
 const INITIAL_DELAY_MS = 3000;
-
 const POLL_INTERVAL_MS = 60_000;
-
 const CHECK_INTERVAL_MS = 10 * 60 * 1000;
-
 const CHECK_TIMEOUT_MS = 8000;
-
 const STALE_LOCK_MS = 15 * 60 * 1000;
 
-const KEEP_VERSIONS = 2;
-
-const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-
-export type ReleaseInfo = {
-  version: string;
-  url: string;
-  sha256: string | null;
-};
-
-export type ReadyUpdate = {
-  version: string;
-  root: string;
-};
-
-const ReleaseAssetSchema = z.object({
-  name: z.string(),
-  browser_download_url: z.string(),
-  digest: z.string().nullable().optional(),
-});
+export type ReadyUpdate = { version: string; root: string };
+type ReleaseInfo = { version: string; url: string; sha256: string | null };
 
 const GithubReleaseSchema = z.object({
   tag_name: z.string(),
   draft: z.boolean().optional(),
   prerelease: z.boolean().optional(),
-  assets: z.array(ReleaseAssetSchema),
-});
-
-const ReleaseInfoSchema = z.object({
-  version: z.string().regex(SEMVER_RE),
-  url: z.string(),
-  sha256: z.string().nullable(),
+  assets: z.array(
+    z.object({
+      name: z.string(),
+      browser_download_url: z.string(),
+      digest: z.string().nullable().optional(),
+    }),
+  ),
 });
 
 const UpdateCacheSchema = z.object({
   checkedAt: z.number(),
   etag: z.string().nullable(),
-  release: ReleaseInfoSchema.nullable(),
+  release: z
+    .object({
+      version: z.string().refine(isSemver),
+      url: z.string(),
+      sha256: z.string().nullable(),
+    })
+    .nullable(),
 });
 
-type UpdateCache = z.infer<typeof UpdateCacheSchema>;
-
-const PackageVersionSchema = z.object({
-  version: z.string(),
-});
-
-export function runtimeHome() {
-  const data = process.env.XDG_DATA_HOME ?? path.join(os.homedir(), ".local", "share");
-  return path.join(data, "claudesaurus");
-}
-
-export function updateCacheFile() {
-  return path.join(cacheHome(), "update-check.json");
-}
-
-export function isSemver(value: string) {
-  return SEMVER_RE.test(value);
-}
-
-function compareNumerals(a: string, b: string) {
-  if (a.length !== b.length) return a.length - b.length;
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-export function compareVersions(a: string, b: string) {
-  const left = SEMVER_RE.exec(a);
-  const right = SEMVER_RE.exec(b);
-  if (!left || !right) return 0;
-  for (let index = 1; index <= 3; index += 1) {
-    const diff = compareNumerals(left[index] ?? "", right[index] ?? "");
-    if (diff !== 0) return diff;
-  }
-  return 0;
-}
+const ErrorCodeSchema = z.object({ code: z.string() });
 
 export function parseLatestRelease(json: string): ReleaseInfo | null {
-  let raw: z.input<typeof GithubReleaseSchema>;
   try {
-    raw = JSON.parse(json);
+    const parsed = GithubReleaseSchema.safeParse(JSON.parse(json));
+    if (!parsed.success || parsed.data.draft || parsed.data.prerelease) return null;
+    const version = parsed.data.tag_name.replace(/^v/, "");
+    if (!isSemver(version)) return null;
+    const asset = parsed.data.assets.find((c) => c.name === `claudesaurus-${version}.tar.gz`);
+    if (!asset) return null;
+    const sha256 = asset.digest?.startsWith("sha256:") ? asset.digest.slice(7) : null;
+    return { version, url: asset.browser_download_url, sha256 };
   } catch {
     return null;
   }
-  const parsed = GithubReleaseSchema.safeParse(raw);
-  if (!parsed.success) return null;
-  const { tag_name, draft, prerelease, assets } = parsed.data;
-  if (draft || prerelease) return null;
-  const version = tag_name.startsWith("v") ? tag_name.slice(1) : tag_name;
-  if (!SEMVER_RE.test(version)) return null;
-  const expectedAsset = `claudesaurus-${version}.tar.gz`;
-  const asset = assets.find((candidate) => candidate.name === expectedAsset);
-  if (!asset) return null;
-  const sha256 = asset.digest?.startsWith("sha256:") ? asset.digest.slice("sha256:".length) : null;
-  return { version, url: asset.browser_download_url, sha256 };
 }
 
-export function electronIntact(root: string) {
-  if (process.platform !== "darwin") return true;
-  try {
-    const pixel = path.dirname(
-      createRequire(path.join(root, "package.json")).resolve("@zenbu-labs/pixel/package.json"),
-    );
-    const framework = path.join(
-      pixel,
-      "electron/dist/Electron.app/Contents/Frameworks/Electron Framework.framework",
-    );
-    return fs.lstatSync(path.join(framework, "Electron Framework")).isSymbolicLink();
-  } catch {
-    return false;
-  }
-}
-
-export function isRuntimeReady(root: string, checkElectron = electronIntact) {
-  return (
-    fs.existsSync(path.join(root, "package.json")) &&
-    fs.existsSync(path.join(root, "dist", "main.cjs")) &&
-    checkElectron(root)
-  );
-}
-
-export function latestInstalledVersion(
-  home: string,
-  afterVersion: string,
-  checkElectron = electronIntact,
-): ReadyUpdate | null {
-  if (!fs.existsSync(home)) return null;
-  let best: ReadyUpdate | null = null;
-  for (const name of fs.readdirSync(home)) {
-    if (!SEMVER_RE.test(name)) continue;
-    if (compareVersions(name, afterVersion) <= 0) continue;
-    if (best && compareVersions(name, best.version) <= 0) continue;
-    const root = path.join(home, name);
-    if (!isRuntimeReady(root, checkElectron)) continue;
-    best = { version: name, root };
-  }
-  return best;
-}
-
-function readCache(file: string): UpdateCache | null {
+function readCache(file: string) {
   try {
     const parsed = UpdateCacheSchema.safeParse(JSON.parse(fs.readFileSync(file, "utf8")));
     return parsed.success ? parsed.data : null;
@@ -172,16 +81,13 @@ function readCache(file: string): UpdateCache | null {
   }
 }
 
-function writeCache(file: string, cache: UpdateCache) {
+function writeCache(file: string, cache: z.infer<typeof UpdateCacheSchema>) {
   try {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const temp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(temp, `${JSON.stringify(cache, null, 2)}\n`);
-    fs.renameSync(temp, file);
+    writeAtomic(file, `${JSON.stringify(cache, null, 2)}\n`);
   } catch {}
 }
 
-export type CheckReleaseOptions = {
+export async function checkLatestRelease(options: {
   url: string;
   currentVersion: string;
   cacheFile: string;
@@ -189,39 +95,28 @@ export type CheckReleaseOptions = {
   now?: () => number;
   signal?: AbortSignal;
   fetchFn?: typeof fetch;
-};
-
-export async function checkLatestRelease(
-  options: CheckReleaseOptions,
-): Promise<ReleaseInfo | null> {
+}): Promise<ReleaseInfo | null> {
   const now = options.now ? options.now() : Date.now();
-  const interval = options.checkIntervalMs ?? CHECK_INTERVAL_MS;
   const cached = readCache(options.cacheFile);
-  if (cached && now - cached.checkedAt < interval) {
+  if (cached && now - cached.checkedAt < (options.checkIntervalMs ?? CHECK_INTERVAL_MS)) {
     return cached.release;
   }
-
-  const fetchFn = options.fetchFn ?? fetch;
   const headers = new Headers({
     Accept: "application/vnd.github+json",
     "User-Agent": `claudesaurus/${options.currentVersion}`,
   });
   if (cached?.etag) headers.set("If-None-Match", cached.etag);
-
   const timeout = AbortSignal.timeout(CHECK_TIMEOUT_MS);
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
-
   try {
-    const response = await fetchFn(options.url, { headers, signal });
+    const response = await (options.fetchFn ?? fetch)(options.url, { headers, signal });
     if (response.status === 304 && cached) {
       writeCache(options.cacheFile, { ...cached, checkedAt: now });
       return cached.release;
     }
     if (!response.ok) return cached?.release ?? null;
-    const text = await response.text();
-    const release = parseLatestRelease(text);
-    const etag = response.headers.get("etag");
-    writeCache(options.cacheFile, { checkedAt: now, etag, release });
+    const release = parseLatestRelease(await response.text());
+    writeCache(options.cacheFile, { checkedAt: now, etag: response.headers.get("etag"), release });
     return release;
   } catch {
     return cached?.release ?? null;
@@ -234,8 +129,7 @@ function isProcessAlive(pid: number) {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    const code = z.object({ code: z.string() }).safeParse(error);
-    return code.success && code.data.code === "EPERM";
+    return ErrorCodeSchema.safeParse(error).data?.code === "EPERM";
   }
 }
 
@@ -252,15 +146,12 @@ function acquireLock(lockFile: string, now: number) {
     tryCreate();
     return true;
   } catch (error) {
-    const code = z.object({ code: z.string() }).safeParse(error);
-    if (!code.success || code.data.code !== "EEXIST") return false;
+    if (ErrorCodeSchema.safeParse(error).data?.code !== "EEXIST") return false;
   }
-
   try {
     const stat = fs.statSync(lockFile);
     const owner = Number.parseInt(fs.readFileSync(lockFile, "utf8").trim(), 10);
-    const stale = now - stat.mtimeMs >= STALE_LOCK_MS || !isProcessAlive(owner);
-    if (!stale) return false;
+    if (now - stat.mtimeMs < STALE_LOCK_MS && isProcessAlive(owner)) return false;
     fs.rmSync(lockFile, { force: true });
     tryCreate();
     return true;
@@ -269,31 +160,12 @@ function acquireLock(lockFile: string, now: number) {
   }
 }
 
-async function downloadFile(
-  url: string,
-  file: string,
-  fetchFn: typeof fetch,
-  signal?: AbortSignal,
-) {
-  const response = await fetchFn(url, { signal });
-  const { body } = response;
-  if (!response.ok || !body) throw new Error(`HTTP ${response.status} from ${url}`);
-  await pipeline(body, fs.createWriteStream(file), { signal });
-}
-
-function besideNode(nodePath: string, program: string) {
-  const beside = path.join(path.dirname(nodePath), program);
-  return path.isAbsolute(nodePath) && fs.existsSync(beside) ? beside : program;
-}
-
 function installRuntimeDependencies(staging: string, nodePath: string, signal?: AbortSignal) {
   const temporary = path.join(staging, ".tmp");
   fs.mkdirSync(temporary, { recursive: true });
-  const nodeFolder = path.dirname(nodePath);
-  const npx = besideNode(nodePath, "npx");
   return new Promise<void>((resolve, reject) => {
     const child = spawn(
-      npx,
+      besideNode(nodePath, "npx"),
       [
         "--yes",
         PNPM,
@@ -305,73 +177,41 @@ function installRuntimeDependencies(staging: string, nodePath: string, signal?: 
       {
         cwd: staging,
         stdio: "ignore",
+        signal,
         env: {
           ...process.env,
           TMPDIR: temporary,
-          PATH: `${nodeFolder}${path.delimiter}${process.env.PATH ?? ""}`,
+          PATH: `${path.dirname(nodePath)}${path.delimiter}${process.env.PATH ?? ""}`,
         },
       },
     );
-    const onAbort = () => {
-      child.kill("SIGTERM");
-    };
-    if (signal?.aborted) {
-      child.kill("SIGTERM");
-      reject(new Error("aborted"));
-      return;
-    }
-    signal?.addEventListener("abort", onAbort, { once: true });
-    child.on("error", (error) => {
-      signal?.removeEventListener("abort", onAbort);
-      reject(error);
-    });
-    child.on("exit", (code) => {
-      signal?.removeEventListener("abort", onAbort);
-      if (code === 0) resolve();
-      else reject(new Error(`pnpm exited with status ${code}`));
-    });
-  }).finally(() => {
-    fs.rmSync(temporary, { recursive: true, force: true });
-  });
+    child.on("error", reject);
+    child.on("exit", (code) =>
+      code === 0 ? resolve() : reject(new Error(`pnpm exited with status ${code}`)),
+    );
+  }).finally(() => fs.rmSync(temporary, { recursive: true, force: true }));
 }
-
-function pruneOldVersions(home: string, currentVersion: string, now: number) {
-  try {
-    const entries = fs.readdirSync(home);
-    const installed = entries
-      .filter((name) => SEMVER_RE.test(name))
-      .toSorted((left, right) => compareVersions(right, left));
-    const keep = new Set([currentVersion, ...installed.slice(0, KEEP_VERSIONS)]);
-    for (const name of entries) {
-      if (keep.has(name)) continue;
-      const entry = path.join(home, name);
-      const unfinished = name.includes(".setup-") || name.endsWith(".lock");
-      if (unfinished && now - fs.statSync(entry).mtimeMs < STALE_LOCK_MS) continue;
-      fs.rmSync(entry, { recursive: true, force: true });
-    }
-  } catch {}
-}
-
-export type InstallUpdateOptions = {
-  home: string;
-  currentVersion: string;
-  nodePath: string;
-  signal?: AbortSignal;
-  now?: () => number;
-  fetchFn?: typeof fetch;
-  installDependencies?: (staging: string, nodePath: string, signal?: AbortSignal) => Promise<void>;
-  checkElectron?: (root: string) => boolean;
-};
 
 export async function installUpdate(
   release: ReleaseInfo,
-  options: InstallUpdateOptions,
+  options: {
+    home: string;
+    currentVersion: string;
+    nodePath: string;
+    signal?: AbortSignal;
+    now?: () => number;
+    fetchFn?: typeof fetch;
+    installDependencies?: (
+      staging: string,
+      nodePath: string,
+      signal?: AbortSignal,
+    ) => Promise<void>;
+    checkElectron?: (root: string) => boolean;
+  },
 ): Promise<ReadyUpdate | null> {
   const checkElectron = options.checkElectron ?? electronIntact;
   const ready = path.join(options.home, release.version);
-  if (isRuntimeReady(ready, checkElectron)) {
-    return { version: release.version, root: ready };
-  }
+  if (isRuntimeReady(ready, checkElectron)) return { version: release.version, root: ready };
 
   fs.mkdirSync(options.home, { recursive: true });
   const now = options.now ? options.now() : Date.now();
@@ -380,27 +220,24 @@ export async function installUpdate(
 
   const staging = `${ready}.setup-${process.pid}`;
   const archive = `${staging}.tar.gz`;
-  const fetchFn = options.fetchFn ?? fetch;
-  const installDeps = options.installDependencies ?? installRuntimeDependencies;
-
   try {
-    if (isRuntimeReady(ready, checkElectron)) {
-      return { version: release.version, root: ready };
-    }
+    if (isRuntimeReady(ready, checkElectron)) return { version: release.version, root: ready };
     fs.rmSync(staging, { recursive: true, force: true });
     fs.rmSync(archive, { force: true });
 
-    await downloadFile(release.url, archive, fetchFn, options.signal);
-    if (release.sha256) {
-      await verifySha256(archive, release.sha256);
+    const response = await (options.fetchFn ?? fetch)(release.url, { signal: options.signal });
+    if (!response.ok || !response.body) {
+      throw new Error(`HTTP ${response.status} from ${release.url}`);
     }
+    await pipeline(response.body, fs.createWriteStream(archive), { signal: options.signal });
+    if (release.sha256) await verifySha256(archive, release.sha256);
 
     fs.mkdirSync(staging, { recursive: true });
     await run("tar", ["-xzf", archive, "--strip-components=1", "-C", staging]);
 
-    const pkg = PackageVersionSchema.safeParse(
-      JSON.parse(fs.readFileSync(path.join(staging, "package.json"), "utf8")),
-    );
+    const pkg = z
+      .object({ version: z.string() })
+      .safeParse(JSON.parse(fs.readFileSync(path.join(staging, "package.json"), "utf8")));
     if (!pkg.success || pkg.data.version !== release.version) {
       throw new Error(`Archive package.json version does not match ${release.version}.`);
     }
@@ -408,18 +245,21 @@ export async function installUpdate(
       throw new Error(`Archive for ${release.version} is missing dist/main.cjs.`);
     }
 
-    await installDeps(staging, options.nodePath, options.signal);
+    await (options.installDependencies ?? installRuntimeDependencies)(
+      staging,
+      options.nodePath,
+      options.signal,
+    );
     if (!isRuntimeReady(staging, checkElectron)) {
       throw new Error(`Installed runtime for ${release.version} failed verification.`);
     }
-
     try {
       fs.renameSync(staging, ready);
     } catch (error) {
       if (!isRuntimeReady(ready, checkElectron)) throw error;
     }
 
-    pruneOldVersions(options.home, options.currentVersion, now);
+    pruneOldVersions(options.home, options.currentVersion, now, STALE_LOCK_MS);
     return { version: release.version, root: ready };
   } finally {
     fs.rmSync(archive, { force: true });
@@ -428,7 +268,7 @@ export async function installUpdate(
   }
 }
 
-export type AutoUpdaterOptions = {
+export function startAutoUpdater(options: {
   currentVersion: string;
   nodePath: string;
   onUpdateReady(update: ReadyUpdate): void;
@@ -442,16 +282,10 @@ export type AutoUpdaterOptions = {
   fetchFn?: typeof fetch;
   installDependencies?: (staging: string, nodePath: string, signal?: AbortSignal) => Promise<void>;
   checkElectron?: (root: string) => boolean;
-};
-
-export function startAutoUpdater(options: AutoUpdaterOptions) {
+}) {
   const home = options.home ?? runtimeHome();
-  const cacheFile = options.cacheFile ?? updateCacheFile();
-  const releaseUrl = options.releaseUrl ?? LATEST_RELEASE_URL;
-  const initialDelayMs = options.initialDelayMs ?? INITIAL_DELAY_MS;
-  const pollIntervalMs = options.pollIntervalMs ?? POLL_INTERVAL_MS;
+  const cacheFile = options.cacheFile ?? path.join(cacheHome(), "update-check.json");
   const checkElectron = options.checkElectron ?? electronIntact;
-
   const controller = new AbortController();
   let stopped = false;
   let checking = false;
@@ -459,10 +293,19 @@ export function startAutoUpdater(options: AutoUpdaterOptions) {
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   function notify(update: ReadyUpdate) {
-    if (stopped) return;
-    if (compareVersions(update.version, notifiedVersion) <= 0) return;
+    if (stopped || compareVersions(update.version, notifiedVersion) <= 0) return;
     notifiedVersion = update.version;
     options.onUpdateReady(update);
+  }
+
+  function schedule(delayMs: number) {
+    if (stopped) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      void tick();
+    }, delayMs);
+    timer.unref();
   }
 
   async function tick() {
@@ -473,7 +316,7 @@ export function startAutoUpdater(options: AutoUpdaterOptions) {
       if (existing) notify(existing);
 
       const release = await checkLatestRelease({
-        url: releaseUrl,
+        url: options.releaseUrl ?? LATEST_RELEASE_URL,
         currentVersion: options.currentVersion,
         cacheFile,
         checkIntervalMs: options.checkIntervalMs,
@@ -481,8 +324,7 @@ export function startAutoUpdater(options: AutoUpdaterOptions) {
         signal: controller.signal,
         fetchFn: options.fetchFn,
       });
-      if (stopped || !release) return;
-      if (compareVersions(release.version, notifiedVersion) <= 0) return;
+      if (stopped || !release || compareVersions(release.version, notifiedVersion) <= 0) return;
 
       const installed = await installUpdate(release, {
         home,
@@ -498,23 +340,11 @@ export function startAutoUpdater(options: AutoUpdaterOptions) {
     } catch {
     } finally {
       checking = false;
-      schedule(pollIntervalMs);
+      schedule(options.pollIntervalMs ?? POLL_INTERVAL_MS);
     }
   }
 
-  function schedule(delayMs: number) {
-    if (stopped) return;
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = null;
-      void tick();
-    }, delayMs);
-    timer.unref();
-  }
-
-  if (isSemver(options.currentVersion)) {
-    schedule(initialDelayMs);
-  }
+  if (isSemver(options.currentVersion)) schedule(options.initialDelayMs ?? INITIAL_DELAY_MS);
 
   return {
     stop() {

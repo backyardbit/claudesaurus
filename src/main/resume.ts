@@ -1,112 +1,92 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
+import { statePath, writeAtomic } from "./util";
 
 export const OSC7577_TOKEN_ENV = "OSC7577_TOKEN";
-
 export const MAX_RESUME_BYTES = 2048;
-
 export const MAX_RESUME_ARGV = 64;
-
 export const RESUME_FILE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 const CONTROL_CHAR = /\p{Cc}/u;
 
-const ResumeChatSchema = z.object({
-  version: z.literal(1),
-  kind: z.literal("chat"),
-  agentId: z.string().min(1),
-  sessionId: z.string().min(1).nullable(),
-  model: z.string().min(1).optional(),
-  effort: z.string().min(1).optional(),
-  mode: z.string().min(1).optional(),
-});
+export type ResumeState =
+  | {
+      version: 1;
+      kind: "chat";
+      agentId: string;
+      sessionId: string | null;
+      model?: string;
+      effort?: string;
+      mode?: string;
+    }
+  | { version: 1; kind: "pr"; target: string };
 
-const ResumePullRequestSchema = z.object({
-  version: z.literal(1),
-  kind: z.literal("pr"),
-  target: z.string().min(1),
-});
+const isPositiveInt = (value: number) => Number.isSafeInteger(value) && value > 0;
 
-export const ResumeStateSchema = z.discriminatedUnion("kind", [
-  ResumeChatSchema,
-  ResumePullRequestSchema,
-]);
+function isValidProgram(program: string) {
+  if (!program || CONTROL_CHAR.test(program)) return false;
+  if (path.isAbsolute(program)) return true;
+  return !program.startsWith("-") && !program.includes("/") && !program.includes("\\");
+}
 
-export type ResumeState = z.infer<typeof ResumeStateSchema>;
+function signSequence(pid: number, time: number, pairs: string[], token: string) {
+  if (!token || !isPositiveInt(pid) || !isPositiveInt(time)) return null;
+  const body = [`pid=${pid}`, `time=${time}`, ...pairs].join(":");
+  const mac = createHash("sha256").update(`${body}:${token}`, "utf8").digest("hex");
+  const sequence = `\x1b]7577;${body}:mac=${mac}\x1b\\`;
+  return Buffer.byteLength(sequence, "utf8") <= MAX_RESUME_BYTES ? sequence : null;
+}
 
-export type EncodeResumeOptions = {
+const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64");
+
+export function encodeResume({
+  pid,
+  time,
+  argv,
+  cwd,
+  token,
+}: {
   pid: number;
   time: number;
   argv: readonly string[];
   cwd?: string;
   token: string;
-};
+}): string | null {
+  const program = argv[0];
+  if (argv.length === 0 || argv.length > MAX_RESUME_ARGV || !program || !isValidProgram(program)) {
+    return null;
+  }
+  if (argv.some((arg) => CONTROL_CHAR.test(arg))) return null;
+  if (cwd !== undefined && (!path.isAbsolute(cwd) || CONTROL_CHAR.test(cwd))) return null;
+  const pairs = [`argv=${argv.map(b64).join(",")}`];
+  if (cwd !== undefined) pairs.push(`cwd=${b64(cwd)}`);
+  return signSequence(pid, time, pairs, token);
+}
 
-export type EncodeClearOptions = {
+export function encodeClearResume({
+  pid,
+  time,
+  token,
+}: {
   pid: number;
   time: number;
   token: string;
-};
-
-function isPositiveInteger(value: number) {
-  return Number.isSafeInteger(value) && value > 0;
-}
-
-function isValidProgram(program: string) {
-  if (program.length === 0 || CONTROL_CHAR.test(program)) return false;
-  if (path.isAbsolute(program)) return true;
-  if (program.startsWith("-")) return false;
-  return !program.includes("/") && !program.includes("\\");
-}
-
-function signBody(body: string, token: string) {
-  return createHash("sha256").update(`${body}:${token}`, "utf8").digest("hex");
-}
-
-export function encodeResume(options: EncodeResumeOptions): string | null {
-  const { pid, time, argv, cwd, token } = options;
-  if (!token || !isPositiveInteger(pid) || !isPositiveInteger(time)) return null;
-  if (argv.length === 0 || argv.length > MAX_RESUME_ARGV) return null;
-  const program = argv[0];
-  if (program === undefined || !isValidProgram(program)) return null;
-  for (const arg of argv) {
-    if (CONTROL_CHAR.test(arg)) return null;
-  }
-  if (cwd !== undefined && (!path.isAbsolute(cwd) || CONTROL_CHAR.test(cwd))) return null;
-
-  const encodedArgv = argv.map((arg) => Buffer.from(arg, "utf8").toString("base64")).join(",");
-  const pairs = [`pid=${pid}`, `time=${time}`, `argv=${encodedArgv}`];
-  if (cwd !== undefined) pairs.push(`cwd=${Buffer.from(cwd, "utf8").toString("base64")}`);
-
-  const body = pairs.join(":");
-  const sequence = `\x1b]7577;${body}:mac=${signBody(body, token)}\x1b\\`;
-  return Buffer.byteLength(sequence, "utf8") <= MAX_RESUME_BYTES ? sequence : null;
-}
-
-export function encodeClearResume(options: EncodeClearOptions): string | null {
-  const { pid, time, token } = options;
-  if (!token || !isPositiveInteger(pid) || !isPositiveInteger(time)) return null;
-  const body = `pid=${pid}:time=${time}:clear=1`;
-  const sequence = `\x1b]7577;${body}:mac=${signBody(body, token)}\x1b\\`;
-  return Buffer.byteLength(sequence, "utf8") <= MAX_RESUME_BYTES ? sequence : null;
+}) {
+  return signSequence(pid, time, ["clear=1"], token);
 }
 
 export function takeResumeToken(env: NodeJS.ProcessEnv = process.env): string | null {
   const token = env[OSC7577_TOKEN_ENV];
   delete env[OSC7577_TOKEN_ENV];
-  return token && token.length > 0 ? token : null;
+  return token || null;
 }
 
 export function ownerPid(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.CLAUDESAURUS_OWNER_PID;
-  if (raw && /^[1-9][0-9]*$/.test(raw)) {
-    const parsed = Number(raw);
-    if (isPositiveInteger(parsed)) return parsed;
-  }
-  return process.pid;
+  const parsed = raw && /^[1-9][0-9]*$/.test(raw) ? Number(raw) : 0;
+  return isPositiveInt(parsed) ? parsed : process.pid;
 }
 
 const CommandSchema = z.array(z.string().min(1)).min(1);
@@ -116,28 +96,11 @@ export function resumeCommand(env: NodeJS.ProcessEnv = process.env): string[] | 
   if (!raw) return null;
   try {
     const parsed = CommandSchema.safeParse(JSON.parse(raw));
-    if (!parsed.success) return null;
-    const program = parsed.data[0];
-    return program !== undefined && isValidProgram(program) ? parsed.data : null;
+    const program = parsed.success ? parsed.data[0] : undefined;
+    return parsed.success && program && isValidProgram(program) ? parsed.data : null;
   } catch {
     return null;
   }
-}
-
-export function resumeStateDir(env: NodeJS.ProcessEnv = process.env): string {
-  const state = env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state");
-  return path.join(state, "claudesaurus", "resume");
-}
-
-export function writeResumeState(file: string, state: ResumeState) {
-  const dir = path.dirname(file);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  try {
-    fs.chmodSync(dir, 0o700);
-  } catch {}
-  const temporary = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(temporary, `${JSON.stringify(state)}\n`, { mode: 0o600 });
-  fs.renameSync(temporary, file);
 }
 
 export function pruneResumeFiles(
@@ -161,9 +124,7 @@ export function pruneResumeFiles(
   }
 }
 
-type Clock = () => number;
-
-export type ResumeReporterOptions = {
+export function createResumeReporter(options: {
   write: (sequence: string) => void;
   token: string | null;
   pid: number;
@@ -171,22 +132,15 @@ export type ResumeReporterOptions = {
   cwd: string;
   dir?: string;
   id?: string;
-  now?: Clock;
-};
-
-export function createResumeReporter(options: ResumeReporterOptions) {
+  now?: () => number;
+}) {
   const { write, token, pid, command, cwd } = options;
   if (!token || !command || command.length === 0) {
-    return {
-      update(_state: ResumeState) {},
-      rereport() {},
-      clear() {},
-    };
+    return { update(_state: ResumeState) {}, rereport() {}, clear() {} };
   }
-
   const activeToken = token;
   const activeCommand = command;
-  const dir = options.dir ?? resumeStateDir();
+  const dir = options.dir ?? statePath(["resume"]);
   const file = path.join(dir, `${options.id ?? randomUUID()}.json`);
   const now = options.now ?? Date.now;
   let pruned = false;
@@ -194,20 +148,15 @@ export function createResumeReporter(options: ResumeReporterOptions) {
   let lastJson: string | null = null;
   let lastTime = 0;
 
-  function timestamp() {
-    const current = Math.floor(now() / 1000);
-    lastTime = Math.max(lastTime, current);
+  const timestamp = () => {
+    lastTime = Math.max(lastTime, Math.floor(now() / 1000));
     return lastTime;
-  }
+  };
 
-  function removeFile() {
+  function clear() {
     try {
       fs.rmSync(file, { force: true });
     } catch {}
-  }
-
-  function clearRecord() {
-    removeFile();
     if (!reported) return;
     reported = false;
     lastJson = null;
@@ -224,7 +173,7 @@ export function createResumeReporter(options: ResumeReporterOptions) {
       token: activeToken,
     });
     if (!sequence) {
-      clearRecord();
+      clear();
       return;
     }
     reported = true;
@@ -240,20 +189,17 @@ export function createResumeReporter(options: ResumeReporterOptions) {
         pruneResumeFiles(dir, now());
       }
       try {
-        writeResumeState(file, state);
+        writeAtomic(file, `${json}\n`, 0o600);
       } catch {
-        clearRecord();
+        clear();
         return;
       }
       lastJson = json;
       sendCurrent();
     },
     rereport() {
-      if (!reported) return;
-      sendCurrent();
+      if (reported) sendCurrent();
     },
-    clear() {
-      clearRecord();
-    },
+    clear,
   };
 }

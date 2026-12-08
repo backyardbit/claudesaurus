@@ -1,30 +1,18 @@
 import { basename } from "./format";
 
-const VIDEO_PATH = /\.(mp4|m4v|mov|webm)$/i;
-
-function decoded(path: string) {
+function pathOf(src: string) {
+  const clean = src.replace(/[?#].*$/, "");
   try {
-    return decodeURIComponent(path);
+    return decodeURIComponent(clean);
   } catch {
-    return path;
+    return clean;
   }
 }
 
-function pathOf(src: string) {
-  return decoded(src.replace(/[?#].*$/, ""));
-}
+const fileUrl = (path: string) => `file://${path.split("/").map(encodeURIComponent).join("/")}`;
 
-export function isVideo(src: string) {
-  return VIDEO_PATH.test(pathOf(src));
-}
-
-export function videoName(src: string) {
-  return basename(pathOf(src));
-}
-
-function fileUrl(path: string) {
-  return `file://${path.split("/").map(encodeURIComponent).join("/")}`;
-}
+export const isVideo = (src: string) => /\.(mp4|m4v|mov|webm)$/i.test(pathOf(src));
+export const videoName = (src: string) => basename(pathOf(src));
 
 export function videoUrl(src: string, cwd: string | null) {
   if (/^(https?|file):\/\//i.test(src)) return src;

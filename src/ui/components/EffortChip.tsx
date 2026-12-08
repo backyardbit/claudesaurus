@@ -1,101 +1,93 @@
 import type { SessionConfigOption } from "@agentclientprotocol/sdk";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
-import { choices } from "../configChoices";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { useActions } from "../store";
+import { choices } from "./ConfigChips";
 import { Popover } from "./Popover";
 
 const COMMIT_DELAY_MS = 250;
-
 const CONFIRM_TIMEOUT_MS = 3000;
-
-const LOWEST_HUE = 235;
-const HIGHEST_HUE = 25;
-
 const DEFAULT_VALUE = "default";
 
 export function effortColor(values: string[], index: number) {
   const value = values[index];
   if (value === undefined || value === DEFAULT_VALUE) return null;
-  const levels = values.filter((candidate) => candidate !== DEFAULT_VALUE);
+  const levels = values.filter((c) => c !== DEFAULT_VALUE);
   const fraction = levels.length > 1 ? levels.indexOf(value) / (levels.length - 1) : 1;
-  const hue = LOWEST_HUE + (HIGHEST_HUE - LOWEST_HUE) * fraction;
-  return `oklch(0.66 0.17 ${Math.round(hue)})`;
+  return `oklch(0.66 0.17 ${Math.round(235 - 210 * fraction)})`;
 }
 
 type EffortStyle = CSSProperties & Record<"--effort-color" | "--effort-fraction", string>;
-
 type StopStyle = CSSProperties & Record<"--stop", string>;
 
 export function EffortChip({ option }: { option: SessionConfigOption }) {
   const actions = useActions();
   const levels = choices(option);
-  const [open, setOpen] = useState(false);
   const [dragged, setDragged] = useState<number | null>(null);
   const timer = useRef<number | null>(null);
   const slider = useRef<HTMLInputElement>(null);
+  const focusSlider = useCallback(() => slider.current?.focus(), []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new option object is the adapter's answer
   useEffect(() => {
     if (timer.current === null) setDragged(null);
   }, [option]);
 
-  useEffect(() => {
-    return () => {
+  useEffect(
+    () => () => {
       if (timer.current !== null) window.clearTimeout(timer.current);
-    };
-  }, []);
+    },
+    [],
+  );
 
-  useEffect(() => {
-    if (open) slider.current?.focus();
-  }, [open]);
-
-  const current = levels.findIndex((level) => level.value === option.currentValue);
-  const index = dragged ?? Math.max(0, current);
+  const index =
+    dragged ??
+    Math.max(
+      0,
+      levels.findIndex((l) => l.value === option.currentValue),
+    );
   const level = levels[index];
   if (!level) return null;
 
-  function showAdapterValue() {
+  const showAdapterValue = () => {
     timer.current = null;
     setDragged(null);
-  }
+  };
 
   function move(next: number) {
     setDragged(next);
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       const chosen = levels[next];
-      if (!chosen || chosen.value === option.currentValue) {
-        showAdapterValue();
-        return;
-      }
+      if (!chosen || chosen.value === option.currentValue) return showAdapterValue();
       actions.setConfig(option.id, chosen.value);
       timer.current = window.setTimeout(showAdapterValue, CONFIRM_TIMEOUT_MS);
     }, COMMIT_DELAY_MS);
   }
 
-  const values = levels.map((candidate) => candidate.value);
-  const fractionOf = (position: number) =>
-    String(levels.length > 1 ? position / (levels.length - 1) : 1);
+  const fractionOf = (pos: number) => String(levels.length > 1 ? pos / (levels.length - 1) : 1);
   const style: EffortStyle = {
-    "--effort-color": effortColor(values, index) ?? "var(--faint)",
+    "--effort-color":
+      effortColor(
+        levels.map((l) => l.value),
+        index,
+      ) ?? "var(--faint)",
     "--effort-fraction": fractionOf(index),
   };
 
   return (
     <Popover
-      open={open}
-      onClose={() => setOpen(false)}
-      trigger={
+      onOpen={focusSlider}
+      trigger={(toggle) => (
         <button
           type="button"
           className="status-button effort"
           title={option.name}
           style={style}
-          onClick={() => setOpen(!open)}
+          onClick={toggle}
         >
           {level.name}
         </button>
-      }
+      )}
     >
       <div className="effort-panel" style={style}>
         <div className="effort-heading">
@@ -106,12 +98,12 @@ export function EffortChip({ option }: { option: SessionConfigOption }) {
           <div className="effort-rail">
             <div className="effort-fill" />
           </div>
-          {levels.map((stop, position) => {
-            const stopStyle: StopStyle = { "--stop": fractionOf(position) };
+          {levels.map((stop, pos) => {
+            const stopStyle: StopStyle = { "--stop": fractionOf(pos) };
             return (
               <span
                 key={stop.value}
-                className={position < index ? "effort-dot passed" : "effort-dot"}
+                className={pos < index ? "effort-dot passed" : "effort-dot"}
                 style={stopStyle}
               />
             );
@@ -125,7 +117,7 @@ export function EffortChip({ option }: { option: SessionConfigOption }) {
             value={index}
             aria-label={option.name}
             aria-valuetext={level.name}
-            onChange={(event) => move(Number(event.target.value))}
+            onChange={(e) => move(Number(e.target.value))}
           />
         </div>
       </div>

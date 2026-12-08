@@ -3,6 +3,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
+import { ErrorMessageSchema, statePath } from "./util";
 
 const ChatMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("draft"), text: z.string() }),
@@ -29,37 +30,7 @@ const ChatMessageSchema = z.discriminatedUnion("type", [
 ]);
 
 export type ChatMessage = z.infer<typeof ChatMessageSchema>;
-
-function parseMessage(line: string) {
-  try {
-    const parsed = ChatMessageSchema.safeParse(JSON.parse(line));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 type Answer = string | undefined;
-
-function replyLine(answer: Answer) {
-  return answer === undefined ? "ok\n" : `ok ${JSON.stringify(answer)}\n`;
-}
-
-const ErrorMessageSchema = z.union([
-  z.object({ message: z.string() }).transform(({ message }) => message),
-  z.unknown().transform(String),
-]);
-
-async function reply(
-  message: ChatMessage,
-  onMessage: (message: ChatMessage) => Answer | Promise<Answer>,
-) {
-  try {
-    return replyLine(await onMessage(message));
-  } catch (error) {
-    return `refused ${JSON.stringify(ErrorMessageSchema.parse(error))}\n`;
-  }
-}
 
 export function createChatSocket(onMessage: (message: ChatMessage) => Answer | Promise<Answer>) {
   let socketPath: string | null = null;
@@ -68,8 +39,10 @@ export function createChatSocket(onMessage: (message: ChatMessage) => Answer | P
   return {
     path() {
       if (socketPath) return socketPath;
-      const directory = fs.mkdtempSync(path.join(os.tmpdir(), "claudesaurus-chat-"));
-      socketPath = path.join(directory, "chat.sock");
+      socketPath = path.join(
+        fs.mkdtempSync(path.join(os.tmpdir(), "claudesaurus-chat-")),
+        "chat.sock",
+      );
       server = net.createServer((connection) => {
         let buffer = "";
         connection.setEncoding("utf8");
@@ -77,12 +50,20 @@ export function createChatSocket(onMessage: (message: ChatMessage) => Answer | P
           buffer += chunk;
           const end = buffer.indexOf("\n");
           if (end === -1) return;
-          const message = parseMessage(buffer.slice(0, end));
-          if (!message) {
+          let parsed: ChatMessage | null = null;
+          try {
+            parsed = ChatMessageSchema.safeParse(JSON.parse(buffer.slice(0, end))).data ?? null;
+          } catch {}
+          if (!parsed) {
             connection.end("refused\n");
             return;
           }
-          void reply(message, onMessage).then((line) => connection.end(line));
+          void Promise.resolve(onMessage(parsed)).then(
+            (answer) =>
+              connection.end(answer === undefined ? "ok\n" : `ok ${JSON.stringify(answer)}\n`),
+            (error) =>
+              connection.end(`refused ${JSON.stringify(ErrorMessageSchema.parse(error))}\n`),
+          );
         });
         connection.on("error", () => {});
       });
@@ -96,15 +77,6 @@ export function createChatSocket(onMessage: (message: ChatMessage) => Answer | P
   };
 }
 
-const AnswerSchema = z.string();
-
-function parseAnswer(line: string) {
-  if (line === "ok") return null;
-  if (line.startsWith("ok ")) return AnswerSchema.parse(JSON.parse(line.slice(3)));
-  if (line.startsWith("refused ")) throw new Error(AnswerSchema.parse(JSON.parse(line.slice(8))));
-  throw new Error("The chat refused the message.");
-}
-
 export function sendToChat(socketPath: string, message: ChatMessage) {
   return new Promise<string | null>((resolve, reject) => {
     const connection = net.createConnection(socketPath);
@@ -116,7 +88,12 @@ export function sendToChat(socketPath: string, message: ChatMessage) {
     });
     connection.on("end", () => {
       try {
-        resolve(parseAnswer(answer.trim()));
+        const line = answer.trim();
+        if (line === "ok") resolve(null);
+        else if (line.startsWith("ok ")) resolve(z.string().parse(JSON.parse(line.slice(3))));
+        else if (line.startsWith("refused ")) {
+          reject(new Error(z.string().parse(JSON.parse(line.slice(8)))));
+        } else reject(new Error("The chat refused the message."));
       } catch (error) {
         reject(error);
       }
@@ -125,18 +102,11 @@ export function sendToChat(socketPath: string, message: ChatMessage) {
   });
 }
 
-function socketsFolder() {
-  const state = process.env.XDG_STATE_HOME ?? path.join(os.homedir(), ".local", "state");
-  return path.join(state, "claudesaurus", "sockets");
-}
-
-function socketRecord(block: string) {
-  return path.join(socketsFolder(), block.replace(/[^\w-]/g, "_"));
-}
+const socketRecord = (block: string) => statePath(["sockets", block.replace(/[^\w-]/g, "_")]);
 
 export function publishSocket(block: string, socketPath: string) {
   try {
-    fs.mkdirSync(socketsFolder(), { recursive: true });
+    fs.mkdirSync(statePath(["sockets"]), { recursive: true });
     fs.writeFileSync(socketRecord(block), socketPath);
   } catch {}
 }
@@ -150,6 +120,5 @@ export function socketOf(block: string) {
 }
 
 export function unpublishSocket(block: string, socketPath: string) {
-  if (socketOf(block) !== socketPath) return;
-  fs.rmSync(socketRecord(block), { force: true });
+  if (socketOf(block) === socketPath) fs.rmSync(socketRecord(block), { force: true });
 }
