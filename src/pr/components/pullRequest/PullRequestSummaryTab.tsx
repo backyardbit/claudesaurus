@@ -1,10 +1,8 @@
 import {
-  ArrowDownUpIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   HammerIcon,
   MessageSquareIcon,
-  PencilIcon,
   SendIcon,
   TagIcon,
   UsersIcon,
@@ -16,111 +14,92 @@ import type {
   PullRequestDetailView,
   PullRequestRef,
 } from "~/contracts";
-import { openLink } from "~/lib/links";
-import { usePrCommand } from "~/lib/prApi";
-import { cn } from "~/lib/utils";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
-
-import { Button } from "../ui/button";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
-import { Textarea } from "../ui/textarea";
-import { toastManager } from "../ui/toast";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { PullRequestActivityUnavailableState } from "./PullRequestActivityUnavailableState";
-import { PullRequestConversationGhost } from "./PullRequestGhosts";
-import { PullRequestMarkdown } from "./PullRequestMarkdown";
-import { PullRequestMarkdownEditor } from "./PullRequestMarkdownEditor";
+import { callPr } from "~/lib/prApi";
+import {
+  Button,
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+  cn,
+  EditButton,
+  OrderToggle,
+  openLink,
+  Textarea,
+  Tip,
+  toastManager,
+} from "../ui";
+import { PullRequestMarkdown, PullRequestMarkdownEditor } from "./PullRequestMarkdown";
 import { PullRequestReactionBar } from "./PullRequestReactions";
 import { PullRequestReviewerPicker } from "./PullRequestReviewerPicker";
 import {
-  orderPullRequestComments,
+  canEditPullRequestChangeRequest,
+  canEditPullRequestComment,
   type PullRequestFinding,
   pullRequestFindingKey,
 } from "./pullRequestDetail.logic";
 import {
-  canEditPullRequestChangeRequest,
-  canEditPullRequestComment,
-} from "./pullRequestEditing.logic";
-import {
+  formatRelativeTimeLabel,
+  friendlyReviewState,
+  Ghost,
   PullRequestActorAvatar,
   PullRequestActorLabel,
   PullRequestCheckStatusIcon,
   pullRequestCheckStatusLabel,
+  UnavailableState,
 } from "./pullRequestPresentation";
-import { sectionCollapseAnchorScrollTop } from "./pullRequestSummaryScroll.logic";
 
-function labelDotColor(color: string | null): string | null {
+const labelDotColor = (color: string | null) => {
   const hex = color?.trim().replace(/^#/, "") ?? "";
   return /^[0-9a-fA-F]{6}$/.test(hex) ? `#${hex}` : null;
-}
+};
 
-function CommentAuthor({ actor }: { actor: PullRequestActor | null }) {
+const actorTip = (actor: PullRequestActor | null) => {
   const login = actor?.login ?? "ghost";
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="shrink-0 rounded-full" aria-label={login} />}>
-        <PullRequestActorAvatar actor={actor} />
-      </TooltipTrigger>
-      <TooltipPopup side="bottom">
-        {actor?.name && actor.name !== login ? `${actor.name} (@${login})` : login}
-      </TooltipPopup>
-    </Tooltip>
-  );
-}
+  return actor?.name && actor.name !== login ? `${actor.name} (@${login})` : login;
+};
 
-function reviewStateLabel(state: string): string {
-  const words = state.toLowerCase().replace(/_/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
+const CommentAuthor = ({ actor }: { actor: PullRequestActor | null }) => (
+  <Tip side="bottom" label={actorTip(actor)}>
+    <span className="shrink-0 rounded-full" aria-label={actor?.login ?? "ghost"}>
+      <PullRequestActorAvatar actor={actor} />
+    </span>
+  </Tip>
+);
 
 interface CommentEditing {
-  readonly cwd: string;
-  readonly canEdit: (comment: PullRequestComment) => boolean;
-  readonly editingId: string | null;
-  readonly saving: boolean;
-  readonly onEdit: (comment: PullRequestComment | null) => void;
-  readonly onSave: (comment: PullRequestComment, body: string) => void;
+  canEdit: (comment: PullRequestComment) => boolean;
+  editingId: string | null;
+  saving: boolean;
+  onEdit: (id: string | null) => void;
+  onSave: (comment: PullRequestComment, body: string) => void;
 }
 
-function CommentBody({
+const CommentBody = ({
   comment,
   editing,
   className,
 }: {
   comment: PullRequestComment;
   editing: CommentEditing;
-  className?: string | undefined;
-}) {
-  if (editing.editingId === comment.id) {
-    return (
-      <PullRequestMarkdownEditor
-        className={className}
-        value={comment.body}
-        cwd={editing.cwd}
-        label="Edit comment"
-        saving={editing.saving}
-        onSave={(body) => editing.onSave(comment, body)}
-        onCancel={() => editing.onEdit(null)}
-      />
-    );
-  }
-  return (
+  className?: string;
+}) =>
+  editing.editingId === comment.id ? (
+    <PullRequestMarkdownEditor
+      className={className}
+      value={comment.body}
+      label="Edit comment"
+      saving={editing.saving}
+      onSave={(body) => editing.onSave(comment, body)}
+      onCancel={() => editing.onEdit(null)}
+    />
+  ) : (
     <div className={cn("flex items-start gap-1", className)}>
-      <PullRequestMarkdown className="min-w-0 flex-1" text={comment.body} cwd={editing.cwd} />
+      <PullRequestMarkdown className="min-w-0 flex-1" text={comment.body} />
       {editing.canEdit(comment) ? (
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
-          aria-label="Edit comment"
-          onClick={() => editing.onEdit(comment)}
-        >
-          <PencilIcon className="size-3" />
-        </Button>
+        <EditButton label="Edit comment" onClick={() => editing.onEdit(comment.id)} />
       ) : null}
     </div>
   );
-}
 
 function CollapsedComment({
   comment,
@@ -174,7 +153,7 @@ function CollapsedComment({
   );
 }
 
-function MetaRow({
+const MetaRow = ({
   icon,
   label,
   children,
@@ -182,56 +161,45 @@ function MetaRow({
   icon: ReactNode;
   label: string;
   children: ReactNode;
-}) {
-  return (
-    <div className="flex items-center gap-2 py-1.5 text-xs">
-      <span className="flex w-24 shrink-0 items-center gap-1.5 text-muted-foreground">
-        {icon}
-        {label}
-      </span>
-      <span className="min-w-0 flex-1 text-foreground">{children}</span>
-    </div>
-  );
-}
+}) => (
+  <div className="flex items-center gap-2 py-1.5 text-xs">
+    <span className="flex w-24 shrink-0 items-center gap-1.5 text-muted-foreground">
+      {icon}
+      {label}
+    </span>
+    <span className="min-w-0 flex-1 text-foreground">{children}</span>
+  </div>
+);
 
 function Section({
   title,
   count,
-  defaultOpen = true,
   actions,
   children,
 }: {
   title: string;
   count?: number;
-  defaultOpen?: boolean;
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(true);
   const headingRef = useRef<HTMLDivElement>(null);
-  const setOpenWithScrollAnchor = (nextOpen: boolean) => {
+  const setOpenAnchored = (nextOpen: boolean) => {
     if (!nextOpen) {
-      const heading = headingRef.current;
-      const section = heading?.closest<HTMLElement>("[data-pull-request-summary-section]");
-      const scroller = heading?.closest<HTMLElement>("[data-pull-request-summary-scroll]");
-      if (heading && section && scroller) {
-        const target = sectionCollapseAnchorScrollTop({
-          scrollTop: scroller.scrollTop,
-          viewportTop: scroller.getBoundingClientRect().top,
-          sectionTop: section.getBoundingClientRect().top,
-          headingTop: heading.getBoundingClientRect().top,
-        });
-        if (target !== null) scroller.scrollTop = target;
+      const h = headingRef.current;
+      const section = h?.closest<HTMLElement>("[data-pull-request-summary-section]");
+      const scroller = h?.closest<HTMLElement>("[data-pull-request-summary-scroll]");
+      if (h && section && scroller) {
+        const vTop = scroller.getBoundingClientRect().top;
+        const sTop = section.getBoundingClientRect().top;
+        if (sTop < vTop && h.getBoundingClientRect().top <= vTop + 1)
+          scroller.scrollTop = Math.max(0, scroller.scrollTop + sTop - vTop);
       }
     }
     setOpen(nextOpen);
   };
   return (
-    <Collapsible
-      open={open}
-      onOpenChange={setOpenWithScrollAnchor}
-      data-pull-request-summary-section
-    >
+    <Collapsible open={open} onOpenChange={setOpenAnchored} data-pull-request-summary-section>
       <div
         ref={headingRef}
         className="sticky top-0 z-10 flex w-full items-center border-t border-border/60 bg-background pr-4"
@@ -259,29 +227,22 @@ function Section({
 }
 
 function CommentComposer({
-  detail,
+  reference,
   onCommented,
 }: {
-  detail: PullRequestDetailView;
+  reference: PullRequestRef;
   onCommented: () => void;
 }) {
   const [body, setBody] = useState("");
   const [posting, setPosting] = useState(false);
-  const postComment = usePrCommand("comment");
 
   const submit = async () => {
     const trimmed = body.trim();
-    if (trimmed.length === 0 || posting) return;
+    if (!trimmed || posting) return;
     setPosting(true);
-    const result = await postComment({
-      input: {
-        repository: detail.repository,
-        number: detail.number,
-        body: trimmed,
-      },
-    });
+    const res = await callPr("comment", { ...reference, body: trimmed });
     setPosting(false);
-    if (result._tag === "Failure") {
+    if (res._tag === "Failure") {
       toastManager.add({ type: "error", title: "Could not post the comment" });
       return;
     }
@@ -297,14 +258,10 @@ function CommentComposer({
         rows={3}
         placeholder="Leave a comment"
         aria-label="Comment on this pull request"
-        onChange={(event) => setBody(event.target.value)}
+        onChange={(e) => setBody(e.target.value)}
       />
       <div className="flex justify-end">
-        <Button
-          size="xs"
-          disabled={body.trim().length === 0 || posting}
-          onClick={() => void submit()}
-        >
+        <Button size="xs" disabled={!body.trim() || posting} onClick={() => void submit()}>
           <SendIcon className="size-3.5" />
           {posting ? "Posting..." : "Comment"}
         </Button>
@@ -312,6 +269,31 @@ function CommentComposer({
     </div>
   );
 }
+
+const FixBtn = ({
+  finding,
+  pendingFinding,
+  label,
+  className,
+  onFix,
+}: {
+  finding: PullRequestFinding;
+  pendingFinding: string | null;
+  label: string;
+  className?: string;
+  onFix: (f: PullRequestFinding) => void;
+}) => (
+  <Button
+    size="xs"
+    variant="ghost"
+    className={cn("shrink-0", className)}
+    disabled={pendingFinding !== null}
+    onClick={() => onFix(finding)}
+  >
+    <HammerIcon className="size-3" />
+    {pendingFinding === pullRequestFindingKey(finding) ? "Preparing..." : label}
+  </Button>
+);
 
 const COMMENT_PAGE = 30;
 
@@ -321,8 +303,8 @@ export function PullRequestSummaryTab({
   activityPending,
   activityError,
   pendingFinding,
-  fixFindingLabel = "Fix in a thread",
-  fixCheckLabel = "Fix",
+  fixFindingLabel,
+  fixCheckLabel,
   onFixFinding,
   onRefresh,
 }: {
@@ -330,72 +312,59 @@ export function PullRequestSummaryTab({
   detail: PullRequestDetailView;
   activityPending: boolean;
   activityError: string | null;
-  pendingFinding?: string | null;
-  fixFindingLabel?: string;
-  fixCheckLabel?: string;
-  onFixFinding?: (finding: PullRequestFinding) => void;
+  pendingFinding: string | null;
+  fixFindingLabel: string;
+  fixCheckLabel: string;
+  onFixFinding: (finding: PullRequestFinding) => void;
   onRefresh: () => void;
 }) {
-  const [shown, setShown] = useState({ url: detail.url, count: COMMENT_PAGE });
-  const shownComments = shown.url === detail.url ? shown.count : COMMENT_PAGE;
-  const recentComments = detail.comments.slice(Math.max(0, detail.comments.length - shownComments));
-  const hiddenCommentCount = detail.comments.length - recentComments.length;
+  const [shown, setShown] = useState(COMMENT_PAGE);
   const [commentOrder, setCommentOrder] = useState<"newest" | "oldest">("newest");
-  const visibleComments = orderPullRequestComments(recentComments, commentOrder);
-
-  const threadByCommentId = new Map(
-    detail.reviewThreads.flatMap((thread) =>
-      thread.comments.map((comment) => [comment.id, thread] as const),
-    ),
-  );
-
-  const openCheck = (url: string) => {
-    openLink(url);
-  };
-
-  const update = usePrCommand("update");
-  const updateComment = usePrCommand("updateComment");
-  const [bodyScope, setBodyScope] = useState<string | null>(null);
+  const [editingBody, setEditingBody] = useState(false);
   const [bodySaving, setBodySaving] = useState(false);
-  const [commentScope, setCommentScope] = useState<{
-    readonly pullRequest: string;
-    readonly commentId: string;
-  } | null>(null);
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [commentSaving, setCommentSaving] = useState(false);
-  const editingCommentId = commentScope?.pullRequest === detail.url ? commentScope.commentId : null;
+
+  const recentComments = detail.comments.slice(Math.max(0, detail.comments.length - shown));
+  const hiddenCommentCount = detail.comments.length - recentComments.length;
+  const visibleComments = commentOrder === "newest" ? recentComments.toReversed() : recentComments;
+  const threadByCommentId = new Map(
+    detail.reviewThreads.flatMap((t) => t.comments.map((c) => [c.id, t] as const)),
+  );
 
   const saveBody = async (body: string) => {
     if (bodySaving) return;
     setBodySaving(true);
-    const result = await update({ input: { ...reference, body } });
+    const res = await callPr("update", { ...reference, body });
     setBodySaving(false);
-    if (result._tag === "Failure") {
+    if (res._tag === "Failure") {
       toastManager.add({ type: "error", title: "Could not save the description" });
       return;
     }
-    setBodyScope(null);
+    setEditingBody(false);
     onRefresh();
   };
 
   const commentEditing: CommentEditing = {
-    cwd: detail.workspaceRoot,
-    canEdit: (comment) => canEditPullRequestComment(detail, comment),
+    canEdit: (c) => canEditPullRequestComment(detail, c),
     editingId: editingCommentId,
     saving: commentSaving,
-    onEdit: (comment) =>
-      setCommentScope(comment === null ? null : { pullRequest: detail.url, commentId: comment.id }),
+    onEdit: setEditingCommentId,
     onSave: async (comment, body) => {
       if (commentSaving || comment.kind === "review") return;
       setCommentSaving(true);
-      const result = await updateComment({
-        input: { ...reference, commentId: comment.id, kind: comment.kind, body },
+      const res = await callPr("updateComment", {
+        ...reference,
+        commentId: comment.id,
+        kind: comment.kind,
+        body,
       });
       setCommentSaving(false);
-      if (result._tag === "Failure") {
+      if (res._tag === "Failure") {
         toastManager.add({ type: "error", title: "Could not save the comment" });
         return;
       }
-      setCommentScope(null);
+      setEditingCommentId(null);
       onRefresh();
     },
   };
@@ -403,118 +372,91 @@ export function PullRequestSummaryTab({
   return (
     <div className="h-full overflow-y-auto" data-pull-request-summary-scroll>
       <section className="px-4 py-3">
-        <div>
-          <MetaRow icon={<UsersIcon className="size-3.5" />} label="Reviewers">
-            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-              {detail.reviewers.length === 0 ? (
-                <span className="text-muted-foreground">None</span>
-              ) : (
-                <span className="flex items-center -space-x-1">
-                  {detail.reviewers.map((actor) => (
-                    <Tooltip key={actor.login}>
-                      <TooltipTrigger
-                        render={
-                          <span
-                            className="relative rounded-full hover:z-10"
-                            aria-label={actor.name ?? actor.login}
-                          />
-                        }
-                      >
-                        <PullRequestActorLabel
-                          actor={actor}
-                          className="gap-0 [&>img]:ring-2 [&>img]:ring-background [&>span:first-child]:ring-2 [&>span:first-child]:ring-background [&>span:last-child]:sr-only"
-                        />
-                      </TooltipTrigger>
-                      <TooltipPopup side="bottom">
-                        {actor.name && actor.name !== actor.login
-                          ? `${actor.name} (@${actor.login})`
-                          : actor.login}
-                      </TooltipPopup>
-                    </Tooltip>
-                  ))}
-                </span>
-              )}
-              {detail.capabilities.reviewers.request &&
-              detail.capabilities.reviewers.listCandidates ? (
-                <PullRequestReviewerPicker
-                  reference={reference}
-                  allowed={detail.viewerPermissions.requestReviewers}
-                  onRequested={onRefresh}
-                />
-              ) : null}
+        <MetaRow icon={<UsersIcon className="size-3.5" />} label="Reviewers">
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {detail.reviewers.length === 0 ? (
+              <span className="text-muted-foreground">None</span>
+            ) : (
+              <span className="flex items-center -space-x-1">
+                {detail.reviewers.map((actor) => (
+                  <Tip key={actor.login} side="bottom" label={actorTip(actor)}>
+                    <span
+                      className="relative rounded-full hover:z-10"
+                      aria-label={actor.name ?? actor.login}
+                    >
+                      <PullRequestActorLabel
+                        actor={actor}
+                        className="gap-0 [&>img]:ring-2 [&>img]:ring-background [&>span:first-child]:ring-2 [&>span:first-child]:ring-background [&>span:last-child]:sr-only"
+                      />
+                    </span>
+                  </Tip>
+                ))}
+              </span>
+            )}
+            <PullRequestReviewerPicker
+              reference={reference}
+              allowed={detail.viewerPermissions.requestReviewers}
+              onRequested={onRefresh}
+            />
+          </span>
+        </MetaRow>
+        {detail.labels.length > 0 ? (
+          <MetaRow icon={<TagIcon className="size-3.5" />} label="Labels">
+            <span className="flex min-w-0 flex-wrap items-center gap-1">
+              {detail.labels.map((label) => {
+                const dot = labelDotColor(label.color);
+                return (
+                  <span
+                    key={label.name}
+                    className="inline-flex max-w-48 items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 py-0.5 pr-2 pl-1.5 text-xs"
+                  >
+                    <span
+                      aria-hidden
+                      className="size-2 shrink-0 rounded-full bg-muted-foreground"
+                      {...(dot ? { style: { backgroundColor: dot } } : {})}
+                    />
+                    <span className="truncate">{label.name}</span>
+                  </span>
+                );
+              })}
             </span>
           </MetaRow>
-          {detail.labels.length > 0 ? (
-            <MetaRow icon={<TagIcon className="size-3.5" />} label="Labels">
-              <span className="flex min-w-0 flex-wrap items-center gap-1">
-                {detail.labels.map((label) => {
-                  const dot = labelDotColor(label.color);
-                  return (
-                    <span
-                      key={label.name}
-                      className="inline-flex max-w-48 items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 py-0.5 pl-1.5 pr-2 text-xs"
-                    >
-                      <span
-                        aria-hidden
-                        className="size-2 shrink-0 rounded-full bg-muted-foreground"
-                        {...(dot ? { style: { backgroundColor: dot } } : {})}
-                      />
-                      <span className="truncate">{label.name}</span>
-                    </span>
-                  );
-                })}
-              </span>
-            </MetaRow>
-          ) : null}
-          <MetaRow icon={<MessageSquareIcon className="size-3.5" />} label="Comments">
-            {activityPending
-              ? "Loading conversation…"
-              : activityError
-                ? "Conversation unavailable"
-                : detail.commentCount === 1
-                  ? "1 comment"
-                  : `${detail.commentCount} comments`}
-          </MetaRow>
-        </div>
+        ) : null}
+        <MetaRow icon={<MessageSquareIcon className="size-3.5" />} label="Comments">
+          {activityPending
+            ? "Loading conversation…"
+            : activityError
+              ? "Conversation unavailable"
+              : `${detail.commentCount} ${detail.commentCount === 1 ? "comment" : "comments"}`}
+        </MetaRow>
       </section>
 
       <Section title="Description">
         <div className="group">
-          {bodyScope === detail.url ? (
+          {editingBody ? (
             <PullRequestMarkdownEditor
               allowEmpty
               value={detail.body}
-              cwd={detail.workspaceRoot}
               label="Pull request description"
               placeholder="Describe this pull request"
               saving={bodySaving}
               onSave={(body) => void saveBody(body)}
-              onCancel={() => setBodyScope(null)}
+              onCancel={() => setEditingBody(false)}
             />
           ) : (
             <div className="flex items-start gap-1">
               <PullRequestMarkdown
                 className="min-w-0 flex-1"
-                text={detail.body.trim().length > 0 ? detail.body : "_No description provided._"}
-                cwd={detail.workspaceRoot}
+                text={detail.body.trim() ? detail.body : "_No description provided._"}
               />
               {canEditPullRequestChangeRequest(detail) ? (
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
-                  aria-label="Edit description"
-                  onClick={() => setBodyScope(detail.url)}
-                >
-                  <PencilIcon className="size-3" />
-                </Button>
+                <EditButton label="Edit description" onClick={() => setEditingBody(true)} />
               ) : null}
             </div>
           )}
           <PullRequestReactionBar
             className="mt-2"
             reactions={detail.reactions ?? []}
-            canReact={detail.capabilities.reactions === true}
             reference={reference}
             onRefresh={onRefresh}
           />
@@ -526,21 +468,20 @@ export function PullRequestSummaryTab({
           <p className="text-xs text-muted-foreground">No checks reported.</p>
         ) : (
           <div className="space-y-0.5">
-            {detail.checks.map((check, index) => {
-              const finding = { kind: "check", check } as const;
+            {detail.checks.map((check, i) => {
               const failing = check.status === "failure" || check.status === "cancelled";
               return (
                 <div
-                  key={`${index}:${check.name}:${check.url ?? ""}`}
+                  key={`${i}:${check.name}:${check.url ?? ""}`}
                   className="group flex items-center gap-1 rounded-md pr-1 hover:bg-accent/60"
                 >
                   <button
                     type="button"
                     disabled={!check.url}
-                    onClick={() => check.url && openCheck(check.url)}
+                    onClick={() => check.url && openLink(check.url)}
                     className={cn(
                       "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs",
-                      check.url ? undefined : "cursor-default",
+                      !check.url && "cursor-default",
                     )}
                   >
                     <PullRequestCheckStatusIcon status={check.status} />
@@ -549,19 +490,13 @@ export function PullRequestSummaryTab({
                       {pullRequestCheckStatusLabel(check.status)}
                     </span>
                   </button>
-                  {onFixFinding && failing ? (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      className="shrink-0"
-                      disabled={pendingFinding !== null && pendingFinding !== undefined}
-                      onClick={() => onFixFinding(finding)}
-                    >
-                      <HammerIcon className="size-3" />
-                      {pendingFinding === pullRequestFindingKey(finding)
-                        ? "Preparing..."
-                        : fixCheckLabel}
-                    </Button>
+                  {failing ? (
+                    <FixBtn
+                      finding={{ kind: "check", check }}
+                      pendingFinding={pendingFinding}
+                      label={fixCheckLabel}
+                      onFix={onFixFinding}
+                    />
                   ) : null}
                 </div>
               );
@@ -575,27 +510,23 @@ export function PullRequestSummaryTab({
         {...(activityPending || activityError ? {} : { count: detail.commentCount })}
         actions={
           !activityPending && !activityError && detail.comments.length > 0 ? (
-            <Button
-              size="xs"
-              variant="ghost"
-              className="h-7 shrink-0 px-2 text-[10px] text-muted-foreground"
-              aria-label={
-                commentOrder === "newest"
-                  ? "Show oldest comments first"
-                  : "Show newest comments first"
-              }
-              onClick={() => setCommentOrder((value) => (value === "newest" ? "oldest" : "newest"))}
-            >
-              <ArrowDownUpIcon aria-hidden className="size-3" />
-              {commentOrder === "newest" ? "Newest first" : "Oldest first"}
-            </Button>
+            <OrderToggle
+              order={commentOrder}
+              noun="comments"
+              onToggle={() => setCommentOrder((v) => (v === "newest" ? "oldest" : "newest"))}
+            />
           ) : null
         }
       >
         {activityPending ? (
-          <PullRequestConversationGhost />
+          <Ghost kind="conversation" rows={3} />
         ) : activityError ? (
-          <PullRequestActivityUnavailableState compact error={activityError} onRetry={onRefresh} />
+          <UnavailableState
+            compact
+            title="Could not load pull request activity"
+            error={activityError}
+            onRetry={onRefresh}
+          />
         ) : (
           <>
             {detail.commentsTruncated ? (
@@ -613,9 +544,7 @@ export function PullRequestSummaryTab({
                     size="sm"
                     variant="outline"
                     className="w-full"
-                    onClick={() =>
-                      setShown({ url: detail.url, count: shownComments + COMMENT_PAGE })
-                    }
+                    onClick={() => setShown((n) => n + COMMENT_PAGE)}
                   >
                     Show {Math.min(hiddenCommentCount, COMMENT_PAGE)} earlier{" "}
                     {hiddenCommentCount === 1 ? "comment" : "comments"}
@@ -624,6 +553,15 @@ export function PullRequestSummaryTab({
                 {visibleComments.map((comment) => {
                   const thread = threadByCommentId.get(comment.id);
                   const reviewState = comment.reviewState?.toLowerCase();
+                  const reactionBar = (
+                    <PullRequestReactionBar
+                      className="mt-2"
+                      reactions={comment.reactions ?? []}
+                      subjectId={comment.id}
+                      reference={reference}
+                      onRefresh={onRefresh}
+                    />
+                  );
                   if (thread?.isResolved || reviewState === "dismissed") {
                     return (
                       <CollapsedComment
@@ -631,16 +569,7 @@ export function PullRequestSummaryTab({
                         comment={comment}
                         editing={commentEditing}
                         label={thread?.isResolved ? "Resolved" : "Approval dismissed"}
-                        reactionBar={
-                          <PullRequestReactionBar
-                            className="mt-2"
-                            reactions={comment.reactions ?? []}
-                            canReact={detail.capabilities.reactions === true}
-                            subjectId={comment.id}
-                            reference={reference}
-                            onRefresh={onRefresh}
-                          />
-                        }
+                        reactionBar={reactionBar}
                       />
                     );
                   }
@@ -648,9 +577,9 @@ export function PullRequestSummaryTab({
                     (comment.kind !== "review" && comment.kind !== "review-comment") ||
                     reviewState === "approved"
                       ? null
-                      : thread === undefined
-                        ? { kind: "comment", comment }
-                        : { kind: "thread", thread };
+                      : thread
+                        ? { kind: "thread", thread }
+                        : { kind: "comment", comment };
                   return (
                     <article
                       key={comment.id}
@@ -661,22 +590,17 @@ export function PullRequestSummaryTab({
                           <CommentAuthor actor={comment.author} />
                           <span>{formatRelativeTimeLabel(comment.createdAt)}</span>
                           {comment.reviewState ? (
-                            <span>{reviewStateLabel(comment.reviewState)}</span>
+                            <span>{friendlyReviewState(comment.reviewState)}</span>
                           ) : null}
                         </span>
-                        {onFixFinding && finding ? (
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            className="-mt-1 shrink-0"
-                            disabled={pendingFinding !== null && pendingFinding !== undefined}
-                            onClick={() => onFixFinding(finding)}
-                          >
-                            <HammerIcon className="size-3" />
-                            {pendingFinding === pullRequestFindingKey(finding)
-                              ? "Preparing..."
-                              : fixFindingLabel}
-                          </Button>
+                        {finding ? (
+                          <FixBtn
+                            finding={finding}
+                            pendingFinding={pendingFinding}
+                            label={fixFindingLabel}
+                            className="-mt-1"
+                            onFix={onFixFinding}
+                          />
                         ) : null}
                       </div>
                       {comment.path ? (
@@ -688,14 +612,7 @@ export function PullRequestSummaryTab({
                         </p>
                       ) : null}
                       <CommentBody className="mt-2" comment={comment} editing={commentEditing} />
-                      <PullRequestReactionBar
-                        className="mt-2"
-                        reactions={comment.reactions ?? []}
-                        canReact={detail.capabilities.reactions === true}
-                        subjectId={comment.id}
-                        reference={reference}
-                        onRefresh={onRefresh}
-                      />
+                      {reactionBar}
                     </article>
                   );
                 })}
@@ -703,12 +620,8 @@ export function PullRequestSummaryTab({
             )}
           </>
         )}
-        {detail.capabilities.comment && detail.viewerPermissions.comment ? (
-          <CommentComposer
-            key={`${detail.repository}#${detail.number}`}
-            detail={detail}
-            onCommented={onRefresh}
-          />
+        {detail.viewerPermissions.comment ? (
+          <CommentComposer reference={reference} onCommented={onRefresh} />
         ) : null}
       </Section>
     </div>

@@ -4,24 +4,28 @@ import "katex/dist/katex.min.css";
 import "./styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import type { Bridge } from "../shared/protocol";
 import { App } from "./App";
-import { connectBridge } from "./bridge";
 import { createStore, installStore } from "./store";
 import { followTerminalTheme } from "./theme";
+
+declare global {
+  interface Window {
+    claudesaurus?: Bridge;
+  }
+}
 
 followTerminalTheme();
 
 const container = document.getElementById("root");
 if (!container) throw new Error("The page has no #root element.");
 
-const LOOK_INTERVAL_MS = 5000;
-
-const bridge = await connectBridge();
+const bridge = window.claudesaurus ?? (await import("./mock")).createMockBridge();
 installStore(createStore(bridge));
 
 let lookedAt = 0;
 function looked() {
-  if (Date.now() - lookedAt < LOOK_INTERVAL_MS) return;
+  if (Date.now() - lookedAt < 5000) return;
   lookedAt = Date.now();
   bridge.send({ type: "looked" });
 }

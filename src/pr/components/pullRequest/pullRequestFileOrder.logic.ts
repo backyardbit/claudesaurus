@@ -1,10 +1,9 @@
 import type { FileDiffMetadata } from "@pierre/diffs";
-
 import { resolveFileDiffPath } from "~/lib/diffRendering";
 
 export type DiffFileTier = "source" | "test" | "generated";
 
-const GENERATED_FILE_NAMES = new Set([
+const GENERATED_FILES = new Set([
   "pnpm-lock.yaml",
   "yarn.lock",
   "package-lock.json",
@@ -14,110 +13,41 @@ const GENERATED_FILE_NAMES = new Set([
   "composer.lock",
   "Gemfile.lock",
 ]);
-const GENERATED_DIRECTORIES = new Set([
-  "__snapshots__",
-  "__generated__",
-  "dist",
-  "build",
-  "vendor",
-]);
-const TEST_DIRECTORIES = new Set(["__tests__", "tests", "test"]);
-const MODULE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
+const GENERATED_DIRS = new Set(["__snapshots__", "__generated__", "dist", "build", "vendor"]);
+const TEST_DIRS = new Set(["__tests__", "tests", "test"]);
+const MODULE_EXT = /\.(?:[cm]?[jt]s|[jt]sx)$/;
+const IMPORT_RE = /(?:\bfrom|\bimport|\brequire\s*\()\s*\(?\s*["']([^"']+)["']/g;
 
 export function diffFileTier(path: string): DiffFileTier {
-  const segments = path.split("/");
-  const name = segments.at(-1) ?? "";
+  const segs = path.split("/");
+  const name = segs.at(-1) ?? "";
+  const dirs = segs.slice(0, -1);
   if (
-    GENERATED_FILE_NAMES.has(name) ||
-    name.endsWith(".snap") ||
-    name.endsWith(".min.js") ||
-    name.endsWith(".min.css") ||
-    /\.generated\./.test(name) ||
-    segments.slice(0, -1).some((segment) => GENERATED_DIRECTORIES.has(segment))
-  ) {
+    GENERATED_FILES.has(name) ||
+    /\.(?:snap|min\.js|min\.css)$|\.generated\./.test(name) ||
+    dirs.some((d) => GENERATED_DIRS.has(d))
+  )
     return "generated";
-  }
-  if (
-    /\.(?:test|spec)\./.test(name) ||
-    segments.slice(0, -1).some((segment) => TEST_DIRECTORIES.has(segment))
-  ) {
-    return "test";
-  }
+  if (/\.(?:test|spec)\./.test(name) || dirs.some((d) => TEST_DIRS.has(d))) return "test";
   return "source";
 }
 
-function stripExtension(path: string): string {
-  const dot = path.lastIndexOf(".");
-  const slash = path.lastIndexOf("/");
-  return dot > slash ? path.slice(0, dot) : path;
-}
+const stripExt = (p: string) => {
+  const dot = p.lastIndexOf(".");
+  return dot > p.lastIndexOf("/") ? p.slice(0, dot) : p;
+};
+const baseName = (p: string) => stripExt(p.split("/").at(-1) ?? "");
+const testedBase = (p: string) =>
+  (p.split("/").at(-1) ?? "").replace(/\.(?:test|spec)\..*$/, "").replace(/\.[^.]+$/, "");
 
-function baseName(path: string): string {
-  return stripExtension(path.split("/").at(-1) ?? "");
-}
-
-function resolveRelative(fromPath: string, specifier: string): string {
-  const segments = fromPath.split("/").slice(0, -1);
-  for (const part of specifier.split("/")) {
+function resolveRel(fromPath: string, spec: string): string {
+  const segs = fromPath.split("/").slice(0, -1);
+  for (const part of spec.split("/")) {
     if (part === "." || part === "") continue;
-    if (part === "..") segments.pop();
-    else segments.push(part);
+    if (part === "..") segs.pop();
+    else segs.push(part);
   }
-  return segments.join("/");
-}
-
-const IMPORT_SPECIFIER = /(?:\bfrom|\bimport|\brequire\s*\()\s*\(?\s*["']([^"']+)["']/g;
-
-function importedPaths(
-  path: string,
-  lines: ReadonlyArray<string>,
-  byModulePath: ReadonlyMap<string, string>,
-  byBaseName: ReadonlyMap<string, string>,
-): ReadonlySet<string> {
-  const imported = new Set<string>();
-  for (const line of lines) {
-    IMPORT_SPECIFIER.lastIndex = 0;
-    let match = IMPORT_SPECIFIER.exec(line);
-    while (match !== null) {
-      const specifier = match[1] ?? "";
-      const withExtension = specifier.startsWith(".")
-        ? resolveRelative(path, specifier)
-        : specifier;
-      const extension = MODULE_EXTENSIONS.find((candidate) => withExtension.endsWith(candidate));
-      const resolved =
-        extension === undefined ? withExtension : withExtension.slice(0, -extension.length);
-      const target =
-        byModulePath.get(resolved) ??
-        byModulePath.get(`${resolved}/index`) ??
-        byBaseName.get(baseName(resolved));
-      if (target !== undefined && target !== path) imported.add(target);
-      match = IMPORT_SPECIFIER.exec(line);
-    }
-  }
-  return imported;
-}
-
-function orderByImports(
-  paths: ReadonlyArray<string>,
-  imports: ReadonlyMap<string, ReadonlySet<string>>,
-): Array<string> {
-  const remaining = new Set(paths);
-  const ordered: Array<string> = [];
-  const sorted = [...paths].sort((left, right) => left.localeCompare(right));
-  while (remaining.size > 0) {
-    const candidates = sorted.filter((path) => remaining.has(path));
-    const next =
-      candidates.find((path) =>
-        [...(imports.get(path) ?? [])].every((dependency) => !remaining.has(dependency)),
-      ) ?? candidates[0]!;
-    remaining.delete(next);
-    ordered.push(next);
-  }
-  return ordered;
-}
-
-function testedBaseName(path: string): string {
-  return (path.split("/").at(-1) ?? "").replace(/\.(?:test|spec)\..*$/, "").replace(/\.[^.]+$/, "");
+  return segs.join("/");
 }
 
 export function orderDiffFiles(
@@ -128,49 +58,65 @@ export function orderDiffFiles(
     const path = resolveFileDiffPath(file);
     byPath.set(path, [...(byPath.get(path) ?? []), file]);
   }
-  const tiers = new Map<string, DiffFileTier>();
-  for (const path of byPath.keys()) tiers.set(path, diffFileTier(path));
+  const paths = [...byPath.keys()];
+  const tiers = new Map(paths.map((p) => [p, diffFileTier(p)] as const));
+  const sourcePaths = paths.filter((p) => tiers.get(p) === "source");
 
-  const sourcePaths = [...byPath.keys()].filter((path) => tiers.get(path) === "source");
-  const byModulePath = new Map<string, string>();
-  const ambiguousBaseNames = new Set<string>();
-  const byBaseName = new Map<string, string>();
+  const byMod = new Map<string, string>();
+  const byBase = new Map<string, string>();
+  const ambiguous = new Set<string>();
   for (const path of sourcePaths) {
-    byModulePath.set(stripExtension(path), path);
+    byMod.set(stripExt(path), path);
     const base = baseName(path);
-    if (byBaseName.has(base)) ambiguousBaseNames.add(base);
-    byBaseName.set(base, path);
+    if (byBase.has(base)) ambiguous.add(base);
+    byBase.set(base, path);
   }
-  for (const base of ambiguousBaseNames) byBaseName.delete(base);
+  for (const base of ambiguous) byBase.delete(base);
 
-  const imports = new Map<string, ReadonlySet<string>>();
+  const imports = new Map<string, Set<string>>();
   for (const path of sourcePaths) {
-    const lines = (byPath.get(path) ?? []).flatMap((file) => [
-      ...file.additionLines,
-      ...file.deletionLines,
-    ]);
-    imports.set(path, importedPaths(path, lines, byModulePath, byBaseName));
+    const deps = new Set<string>();
+    const lines = (byPath.get(path) ?? []).flatMap((f) => [...f.additionLines, ...f.deletionLines]);
+    for (const line of lines) {
+      for (const m of line.matchAll(IMPORT_RE)) {
+        const spec = m[1] ?? "";
+        const resolved = (spec.startsWith(".") ? resolveRel(path, spec) : spec).replace(
+          MODULE_EXT,
+          "",
+        );
+        const target =
+          byMod.get(resolved) ?? byMod.get(`${resolved}/index`) ?? byBase.get(baseName(resolved));
+        if (target && target !== path) deps.add(target);
+      }
+    }
+    imports.set(path, deps);
   }
-  const orderedSource = orderByImports(sourcePaths, imports);
 
-  const sourcePositions = new Map<string, number>();
-  orderedSource.forEach((path, index) => {
-    const base = baseName(path);
-    if (!sourcePositions.has(base)) sourcePositions.set(base, index);
+  const remaining = new Set(sourcePaths);
+  const sortedSource = [...sourcePaths].sort((a, b) => a.localeCompare(b));
+  const orderedSource: string[] = [];
+  while (remaining.size > 0) {
+    const cands = sortedSource.filter((p) => remaining.has(p));
+    const next =
+      cands.find((p) => [...(imports.get(p) ?? [])].every((d) => !remaining.has(d))) ?? cands[0]!;
+    remaining.delete(next);
+    orderedSource.push(next);
+  }
+
+  const pos = new Map<string, number>();
+  orderedSource.forEach((p, i) => {
+    const base = baseName(p);
+    if (!pos.has(base)) pos.set(base, i);
   });
-  const orderedTests = [...byPath.keys()]
-    .filter((path) => tiers.get(path) === "test")
-    .sort((left, right) => {
-      const leftPosition = sourcePositions.get(testedBaseName(left)) ?? Number.MAX_SAFE_INTEGER;
-      const rightPosition = sourcePositions.get(testedBaseName(right)) ?? Number.MAX_SAFE_INTEGER;
-      return leftPosition - rightPosition || left.localeCompare(right);
-    });
-
-  const orderedGenerated = [...byPath.keys()]
-    .filter((path) => tiers.get(path) === "generated")
-    .sort((left, right) => left.localeCompare(right));
-
-  return [...orderedSource, ...orderedTests, ...orderedGenerated].flatMap(
-    (path) => byPath.get(path) ?? [],
-  );
+  const orderedTests = paths
+    .filter((p) => tiers.get(p) === "test")
+    .sort(
+      (a, b) =>
+        (pos.get(testedBase(a)) ?? Number.MAX_SAFE_INTEGER) -
+          (pos.get(testedBase(b)) ?? Number.MAX_SAFE_INTEGER) || a.localeCompare(b),
+    );
+  const orderedGen = paths
+    .filter((p) => tiers.get(p) === "generated")
+    .sort((a, b) => a.localeCompare(b));
+  return [...orderedSource, ...orderedTests, ...orderedGen].flatMap((p) => byPath.get(p) ?? []);
 }

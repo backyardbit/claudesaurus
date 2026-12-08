@@ -30,35 +30,58 @@ import {
   SubagentCard,
   SubagentUpdate,
 } from "./Subagents";
-import { Thought } from "./Thought";
 import { editStats, showsChildren, ToolCall, toolFile, writtenPage } from "./ToolCall";
 
-function NoticeIcon({ severity }: { severity: string }) {
-  if (severity === "error") return <CircleAlert size={15} />;
-  if (severity === "warning") return <TriangleAlert size={15} />;
-  return <Info size={15} />;
+const COMPACTION_LABELS = new Map([
+  ["in_progress", "Compacting the conversation…"],
+  ["failed", "Compaction failed"],
+  ["cancelled", "Compaction cancelled"],
+]);
+
+function Thought({ text, startedAt, endedAt, timed }: Extract<Item, { kind: "thought" }>) {
+  const [open, setOpen] = useState(false);
+  const label =
+    endedAt === null
+      ? "Thinking…"
+      : timed
+        ? `Thought for ${formatDuration(endedAt - startedAt)}`
+        : "Thought";
+  return (
+    <div className="thought">
+      <button type="button" className="thought-row" onClick={() => setOpen(!open)}>
+        {label} <ChevronRight size={13} className={`chevron ${open ? "open" : ""}`} />
+      </button>
+      {open && (
+        <div className="thought-body">
+          <Markdown text={text} />
+        </div>
+      )}
+    </div>
+  );
 }
 
-type ItemListProps = {
-  items: Item[];
-  permissions: PermissionRequest[];
-  streaming: boolean;
-};
+type ItemListProps = { items: Item[]; permissions: PermissionRequest[]; streaming: boolean };
 
 function ItemList({ items, permissions, streaming }: ItemListProps) {
-  return items.map((item, index) => (
+  return items.map((item, i) => (
     <ItemView
       key={item.id}
       item={item}
       permissions={permissions}
-      streaming={streaming && index === items.length - 1}
+      streaming={streaming && i === items.length - 1}
     />
   ));
 }
 
-type ItemViewProps = { item: Item; permissions: PermissionRequest[]; streaming: boolean };
-
-const ItemView = memo(function ItemView({ item, permissions, streaming }: ItemViewProps) {
+const ItemView = memo(function ItemView({
+  item,
+  permissions,
+  streaming,
+}: {
+  item: Item;
+  permissions: PermissionRequest[];
+  streaming: boolean;
+}) {
   switch (item.kind) {
     case "user":
       if (isSubagentUpdate(item.text)) return <SubagentUpdate text={item.text} />;
@@ -67,10 +90,10 @@ const ItemView = memo(function ItemView({ item, permissions, streaming }: ItemVi
       return (
         <div className="user">
           <div className="bubble">
-            {item.images.map((image, index) => (
+            {item.images.map((image, i) => (
               <img
                 // biome-ignore lint/suspicious/noArrayIndexKey: a message's images never move, and two can share any prefix
-                key={index}
+                key={i}
                 src={`data:${image.mimeType};base64,${image.data}`}
                 alt="Attachment"
               />
@@ -82,39 +105,43 @@ const ItemView = memo(function ItemView({ item, permissions, streaming }: ItemVi
     case "assistant":
       return <Markdown text={item.text} streaming={streaming} />;
     case "thought":
-      return (
-        <Thought
-          text={item.text}
-          startedAt={item.startedAt}
-          endedAt={item.endedAt}
-          timed={item.timed}
+      return <Thought {...item} />;
+    case "tool": {
+      const { tool } = item;
+      const body = isSpawnCall(tool) ? (
+        <SubagentCard tool={tool} />
+      ) : isMessageCall(tool) ? (
+        <MessageCall tool={tool} />
+      ) : (
+        <ToolCall
+          tool={tool}
+          holdsPrompt={holdsPrompt(item, permissions)}
+          renderChildren={(children) => (
+            <ItemList items={children} permissions={permissions} streaming={streaming} />
+          )}
         />
       );
-    case "tool":
       return (
-        <div data-tool={item.tool.toolCallId}>
-          {isSpawnCall(item.tool) && <SubagentCard tool={item.tool} />}
-          {isMessageCall(item.tool) && <MessageCall tool={item.tool} />}
-          {!isSpawnCall(item.tool) && !isMessageCall(item.tool) && (
-            <ToolCall
-              tool={item.tool}
-              holdsPrompt={holdsPrompt(item, permissions)}
-              renderChildren={(children) => (
-                <ItemList items={children} permissions={permissions} streaming={streaming} />
-              )}
-            />
-          )}
+        <div data-tool={tool.toolCallId}>
+          {body}
           {permissions
-            .filter((request) => request.toolCall.toolCallId === item.tool.toolCallId)
-            .map((request) => (
-              <Permission key={request.requestId} request={request} />
+            .filter((r) => r.toolCall.toolCallId === tool.toolCallId)
+            .map((r) => (
+              <Permission key={r.requestId} request={r} />
             ))}
         </div>
       );
+    }
     case "notice":
       return (
         <div className={`notice ${item.severity}`}>
-          <NoticeIcon severity={item.severity} />
+          {item.severity === "error" ? (
+            <CircleAlert size={15} />
+          ) : item.severity === "warning" ? (
+            <TriangleAlert size={15} />
+          ) : (
+            <Info size={15} />
+          )}
           <div>
             <strong>{item.title}</strong>
             {item.description && <div>{item.description}</div>}
@@ -122,7 +149,22 @@ const ItemView = memo(function ItemView({ item, permissions, streaming }: ItemVi
         </div>
       );
     case "compaction":
-      return <CompactionMark status={item.status} summary={item.summary} error={item.error} />;
+      return (
+        <div className={item.status === "failed" ? "compaction failed" : "compaction"}>
+          <div className="compaction-line">
+            {COMPACTION_LABELS.get(item.status) ?? "Conversation compacted"}
+          </div>
+          {item.error && <div className="compaction-line">{item.error}</div>}
+          {item.summary.trim() !== "" && (
+            <details>
+              <summary>Summary</summary>
+              <div className="compaction-summary">
+                <Markdown text={item.summary} streaming={item.status === "in_progress"} />
+              </div>
+            </details>
+          )}
+        </div>
+      );
     default:
       return (
         <div className="notice error">
@@ -132,38 +174,6 @@ const ItemView = memo(function ItemView({ item, permissions, streaming }: ItemVi
       );
   }
 });
-
-function compactionLabel(status: string) {
-  if (status === "in_progress") return "Compacting the conversation…";
-  if (status === "failed") return "Compaction failed";
-  if (status === "cancelled") return "Compaction cancelled";
-  return "Conversation compacted";
-}
-
-function CompactionMark({
-  status,
-  summary,
-  error,
-}: {
-  status: string;
-  summary: string;
-  error: string | null;
-}) {
-  return (
-    <div className={status === "failed" ? "compaction failed" : "compaction"}>
-      <div className="compaction-line">{compactionLabel(status)}</div>
-      {error && <div className="compaction-line">{error}</div>}
-      {summary.trim() !== "" && (
-        <details>
-          <summary>Summary</summary>
-          <div className="compaction-summary">
-            <Markdown text={summary} streaming={status === "in_progress"} />
-          </div>
-        </details>
-      )}
-    </div>
-  );
-}
 
 function toolCallIds(items: Item[], found = new Set<string>()) {
   for (const item of items) {
@@ -177,52 +187,47 @@ function toolCallIds(items: Item[], found = new Set<string>()) {
 function holdsPrompt(item: Item, permissions: PermissionRequest[]) {
   if (permissions.length === 0) return false;
   const calls = toolCallIds([item]);
-  return permissions.some((request) => calls.has(request.toolCall.toolCallId));
+  return permissions.some((r) => calls.has(r.toolCall.toolCallId));
 }
+
+const sameItems = (a: Run, b: Run) => a.length === b.length && a.every((item, i) => item === b[i]);
 
 type ToolRunProps = { items: Run; permissions: PermissionRequest[]; streaming: boolean };
 
-function sameRun(before: ToolRunProps, after: ToolRunProps) {
-  return (
-    before.streaming === after.streaming &&
-    before.permissions === after.permissions &&
-    before.items.length === after.items.length &&
-    before.items.every((item, index) => item === after.items[index])
-  );
-}
+const ToolRun = memo(
+  function ToolRun({ items, permissions, streaming }: ToolRunProps) {
+    const [open, setOpen] = useState(false);
+    const latest = items.at(-1);
+    const shown = open
+      ? items
+      : items.filter((item) => item === latest || holdsPrompt(item, permissions));
+    const hidden = items.length - shown.length;
+    const noun = items.every((item) => item.kind === "tool") ? "tool call" : "step";
+    return (
+      <div className="run">
+        {(open || hidden > 0) && (
+          <button type="button" className="run-more" onClick={() => setOpen(!open)}>
+            <ChevronDown size={13} className={`chevron ${open ? "flipped" : ""}`} />
+            {open ? `Show fewer ${noun}s` : `+${hidden} previous ${noun}${hidden === 1 ? "" : "s"}`}
+          </button>
+        )}
+        <ItemList items={shown} permissions={permissions} streaming={streaming} />
+      </div>
+    );
+  },
+  (a, b) =>
+    a.streaming === b.streaming && a.permissions === b.permissions && sameItems(a.items, b.items),
+);
 
-const ToolRun = memo(function ToolRun({ items, permissions, streaming }: ToolRunProps) {
-  const [open, setOpen] = useState(false);
-  const latest = items.at(-1);
-  const shown = open
-    ? items
-    : items.filter((item) => item === latest || holdsPrompt(item, permissions));
-  const hidden = items.length - shown.length;
-  const noun = items.every((item) => item.kind === "tool") ? "tool call" : "step";
-  return (
-    <div className="run">
-      {(open || hidden > 0) && (
-        <button type="button" className="run-more" onClick={() => setOpen(!open)}>
-          <ChevronDown size={13} className={`chevron ${open ? "flipped" : ""}`} />
-          {open ? `Show fewer ${noun}s` : `+${hidden} previous ${noun}${hidden === 1 ? "" : "s"}`}
-        </button>
-      )}
-      <ItemList items={shown} permissions={permissions} streaming={streaming} />
-    </div>
-  );
-}, sameRun);
-
-type RunsProps = {
-  items: Item[];
-  permissions: PermissionRequest[];
-  background: ReadonlySet<string>;
-  streaming: boolean;
-};
-
-function Runs({ items, permissions, background, streaming }: RunsProps) {
-  return foldRuns(items, background).map((run, index, runs) => {
+function Runs({
+  items,
+  permissions,
+  background,
+  streaming,
+}: ItemListProps & { background: ReadonlySet<string> }) {
+  return foldRuns(items, background).map((run, i, runs) => {
     const [first] = run;
-    const live = streaming && index === runs.length - 1;
+    const live = streaming && i === runs.length - 1;
     return run.length > 1 ? (
       <ToolRun key={first.id} items={run} permissions={permissions} streaming={live} />
     ) : (
@@ -262,13 +267,16 @@ export function foldedItems(
   background: ReadonlySet<string>,
 ) {
   const answer = turn.findLast((item) => item.kind === "assistant");
-  const folded = turn.filter(
-    (item, index) =>
-      !(index === 0 && item.kind === "user") &&
-      item !== answer &&
-      !staysInView(item, permissions, background),
+  return new Set(
+    turn
+      .filter(
+        (item, i) =>
+          !(i === 0 && item.kind === "user") &&
+          item !== answer &&
+          !staysInView(item, permissions, background),
+      )
+      .map((item) => item.id),
   );
-  return new Set(folded.map((item) => item.id));
 }
 
 export function workedLabel(time: TurnTime | undefined) {
@@ -309,94 +317,89 @@ type TurnProps = {
   running: boolean;
 };
 
-function sameTurn(before: TurnProps, after: TurnProps) {
-  return (
-    before.running === after.running &&
-    before.permissions === after.permissions &&
-    before.background === after.background &&
-    before.time === after.time &&
-    before.items.length === after.items.length &&
-    before.items.every((item, index) => item === after.items[index])
-  );
-}
-
-const Turn = memo(function Turn({ items, permissions, background, time, running }: TurnProps) {
-  const [open, setOpen] = useState(false);
-  const folded = running ? new Set<string>() : foldedItems(items, permissions, background);
-  const fold = items.findIndex((item) => folded.has(item.id));
-  if (fold === -1) {
+const Turn = memo(
+  function Turn({ items, permissions, background, time, running }: TurnProps) {
+    const [open, setOpen] = useState(false);
+    const folded = running ? new Set<string>() : foldedItems(items, permissions, background);
+    const fold = items.findIndex((item) => folded.has(item.id));
+    if (fold === -1) {
+      return (
+        <Runs items={items} permissions={permissions} background={background} streaming={running} />
+      );
+    }
+    const after = items.slice(fold);
+    const edits = turnEdits(items);
     return (
-      <Runs items={items} permissions={permissions} background={background} streaming={running} />
-    );
-  }
-  const after = items.slice(fold);
-  const edits = turnEdits(items);
-  return (
-    <>
-      <Runs
-        items={items.slice(0, fold)}
-        permissions={permissions}
-        background={background}
-        streaming={false}
-      />
-      <div className="turn-fold">
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {workedLabel(time)}
-          <ChevronRight size={13} className={`chevron ${open ? "open" : ""}`} />
-        </button>
-      </div>
-      <Runs
-        items={open ? after : after.filter((item) => !folded.has(item.id))}
-        permissions={permissions}
-        background={background}
-        streaming={false}
-      />
-      {edits.files > 0 && (
-        <div className="turn-edits">
-          <FileDiff size={13} />
-          {edits.files} {edits.files === 1 ? "file" : "files"} changed
-          <span className="added">+{edits.added}</span>
-          <span className="removed">−{edits.removed}</span>
+      <>
+        <Runs
+          items={items.slice(0, fold)}
+          permissions={permissions}
+          background={background}
+          streaming={false}
+        />
+        <div className="turn-fold">
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {workedLabel(time)}
+            <ChevronRight size={13} className={`chevron ${open ? "open" : ""}`} />
+          </button>
         </div>
-      )}
-    </>
-  );
-}, sameTurn);
+        <Runs
+          items={open ? after : after.filter((item) => !folded.has(item.id))}
+          permissions={permissions}
+          background={background}
+          streaming={false}
+        />
+        {edits.files > 0 && (
+          <div className="turn-edits">
+            <FileDiff size={13} />
+            {edits.files} {edits.files === 1 ? "file" : "files"} changed
+            <span className="added">+{edits.added}</span>
+            <span className="removed">−{edits.removed}</span>
+          </div>
+        )}
+      </>
+    );
+  },
+  (a, b) =>
+    a.running === b.running &&
+    a.permissions === b.permissions &&
+    a.background === b.background &&
+    a.time === b.time &&
+    sameItems(a.items, b.items),
+);
 
 export function loosePermissions(items: Item[], permissions: PermissionRequest[]) {
   if (permissions.length === 0) return permissions;
   const known = toolCallIds(items);
-  return permissions.filter((request) => !known.has(request.toolCall.toolCallId));
+  return permissions.filter((r) => !known.has(r.toolCall.toolCallId));
 }
 
-type TimelineProps = {
+export function Timeline({
+  items,
+  permissions,
+  running,
+}: {
   items: Item[];
   permissions: PermissionRequest[];
   running: boolean;
-};
-
-export function Timeline({ items, permissions, running }: TimelineProps) {
-  const commands = useAppState((state) => state.background);
-  const times = useAppState((state) => state.turns);
-  const background = useMemo(() => new Set(commands.map((command) => command.id)), [commands]);
-  const orphans = loosePermissions(items, permissions);
+}) {
+  const commands = useAppState((s) => s.background);
+  const times = useAppState((s) => s.turns);
+  const background = useMemo(() => new Set(commands.map((c) => c.id)), [commands]);
   return (
     <>
-      {splitTurns(items).map((turn, index, turns) => {
-        const [first] = turn;
-        return (
-          <Turn
-            key={first.id}
-            items={turn}
-            permissions={permissions}
-            background={background}
-            time={times[first.id]}
-            running={running && index === turns.length - 1}
-          />
-        );
-      })}
-      {orphans.map((request) => (
-        <Permission key={request.requestId} request={request} />
+      {splitTurns(items).map((turn, i, turns) => (
+        <Turn
+          key={turn[0].id}
+          items={turn}
+          permissions={permissions}
+          background={background}
+          time={times[turn[0].id]}
+          running={running && i === turns.length - 1}
+        />
+      ))}
+      {loosePermissions(items, permissions).map((r) => (
+        <Permission key={r.requestId} request={r} />
       ))}
     </>
   );

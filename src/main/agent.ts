@@ -11,7 +11,6 @@ import {
   type McpServer,
   methods,
   ndJsonStream,
-  type PermissionOption,
   type RequestPermissionResponse,
   type SessionConfigOption,
   type SessionInfo,
@@ -24,7 +23,6 @@ import type {
   AgentFeatures,
   AgentIdentity,
   Ask,
-  AuthChoice,
   AuthRequest,
   MainMessage,
   PastSession,
@@ -45,10 +43,33 @@ import { GrokNotificationSchema, grokMessage } from "./background";
 import { agentFeatures, pickStartupConfig } from "./capabilities";
 import { autoMode, modeWithin } from "./modes";
 import type { Settings } from "./settings";
+import { ErrorMessageSchema } from "./util";
 
 export type LaunchCommand = { command: string; args: string[]; env: Map<string, string> };
+export type ResumeTarget = { kind: "session"; sessionId: string } | { kind: "latest" };
 
-export type AgentOptions = {
+const AuthStatusSchema = z.object({
+  accounts: z
+    .array(
+      z.object({
+        label: z.string().optional(),
+        email: z.string().optional(),
+        active: z.boolean().optional(),
+      }),
+    )
+    .optional(),
+});
+const AuthRequiredSchema = z.object({ code: z.literal(-32000) });
+
+const STDERR_TAIL_BYTES = 4000;
+const CONTEXT_URI = "claudesaurus://display-guide";
+const MAX_SESSION_PAGES = 20;
+const NOT_SENT = "A message waiting for the last turn was not sent, since the chat changed.";
+const STEER_METHOD = "_session/steering";
+
+type SteerResponse = { outcome: "injected" | "promptRequired" | "startedNewTurn" };
+
+export function createAgent(options: {
   cwd: string;
   env: NodeJS.ProcessEnv;
   agent: AgentIdentity;
@@ -63,47 +84,12 @@ export type AgentOptions = {
   openTerminal(command: LaunchCommand, label: string): Promise<boolean> | null;
   openInBrowser(url: string): void;
   emit(message: MainMessage): void;
-};
-
-export type ResumeTarget = { kind: "session"; sessionId: string } | { kind: "latest" };
-
-const AuthStatusSchema = z.object({
-  accounts: z
-    .array(
-      z.object({
-        label: z.string().optional(),
-        email: z.string().optional(),
-        active: z.boolean().optional(),
-      }),
-    )
-    .optional(),
-});
-
-const STDERR_TAIL_BYTES = 4000;
-
-const AUTH_REQUIRED = -32000;
-
-const AuthRequiredSchema = z.object({ code: z.literal(AUTH_REQUIRED) });
-
-const CONTEXT_URI = "claudesaurus://display-guide";
-
-const MAX_SESSION_PAGES = 20;
-
-const NOT_SENT = "A message waiting for the last turn was not sent, since the chat changed.";
-
-const STEER_METHOD = "_session/steering";
-
-type SteerResponse = { outcome: "injected" | "promptRequired" | "startedNewTurn" };
-
-const ErrorMessageSchema = z.union([
-  z.object({ message: z.string() }).transform(({ message }) => message),
-  z.unknown().transform(String),
-]);
-
-export function createAgent(options: AgentOptions) {
-  function emit(message: MainMessage) {
+}) {
+  const emit = (message: MainMessage) => {
     if (!disposed) options.emit(message);
-  }
+  };
+  const reportError = (message: string, fatal = false) => emit({ type: "error", fatal, message });
+
   let child: ChildProcessWithoutNullStreams | null = null;
   let connection: ClientConnection | null = null;
   let sessionId: string | null = null;
@@ -170,33 +156,25 @@ export function createAgent(options: AgentOptions) {
     spawned.stderr.on("data", (chunk: string) => {
       stderrTail = (stderrTail + chunk).slice(-STDERR_TAIL_BYTES);
     });
-    spawned.on("error", (error) => {
-      if (disposed) return;
-      emit({
-        type: "error",
-        fatal: true,
-        message: `Could not start ${agent.name}: ${error.message}`,
-      });
-    });
+    spawned.on("error", (error) =>
+      reportError(`Could not start ${agent.name}: ${error.message}`, true),
+    );
     spawned.on("exit", (code, signal) => {
       if (disposed) return;
       cancelPendingPrompts();
       const reason = signal ? `signal ${signal}` : `code ${code}`;
       const detail = stderrTail.trim().split("\n").slice(-6).join("\n");
-      emit({
-        type: "error",
-        fatal: true,
-        message: `${agent.name} exited (${reason}).${detail ? `\n${detail}` : ""}`,
-      });
+      reportError(`${agent.name} exited (${reason}).${detail ? `\n${detail}` : ""}`, true);
     });
 
     const app = client({ name: "claudesaurus" })
       .onNotification(methods.client.session.update, ({ params }) => {
-        if (params.sessionId !== sessionId) return;
-        emit({ type: "update", update: params.update });
+        if (params.sessionId === sessionId) emit({ type: "update", update: params.update });
       })
       .onRequest(methods.client.session.requestPermission, ({ params, signal }) => {
-        const allow = isAutoAllowed(params.toolCall) ? allowOption(params.options) : null;
+        const allow = isAutoAllowed(params.toolCall)
+          ? params.options.find((o) => o.kind === "allow_once")
+          : undefined;
         if (allow) return { outcome: { outcome: "selected", optionId: allow.optionId } };
         const requestId = randomUUID();
         return new Promise<RequestPermissionResponse>((resolve) => {
@@ -216,13 +194,28 @@ export function createAgent(options: AgentOptions) {
       })
       .onRequest(methods.client.elicitation.create, ({ params, signal }) => {
         if (isFormRequest(params)) {
-          const { message, requestedSchema: form } = params;
-          return askUser({ kind: "form", toolCallId: toolCallOf(params), message, form }, signal);
+          const toolCallId = ("toolCallId" in params && params.toolCallId) || null;
+          return askUser(
+            { kind: "form", toolCallId, message: params.message, form: params.requestedSchema },
+            signal,
+          );
         }
-        if (isUrlRequest(params) && isWebUrl(params.url)) {
-          const { message, url, elicitationId } = params;
-          const toolCallId = toolCallOf(params);
-          return askUser({ kind: "link", toolCallId, message, url, elicitationId }, signal);
+        if (
+          isUrlRequest(params) &&
+          URL.canParse(params.url) &&
+          ["http:", "https:"].includes(new URL(params.url).protocol)
+        ) {
+          const toolCallId = ("toolCallId" in params && params.toolCallId) || null;
+          return askUser(
+            {
+              kind: "link",
+              toolCallId,
+              message: params.message,
+              url: params.url,
+              elicitationId: params.elicitationId,
+            },
+            signal,
+          );
         }
         return { action: "cancel" };
       })
@@ -243,23 +236,23 @@ export function createAgent(options: AgentOptions) {
         const task = grok.success ? grokMessage(grok.data, sessionId) : null;
         if (task) emit(task);
         if (method !== "auth/status_update") return;
-        const status = AuthStatusSchema.safeParse(params);
-        const accounts = (status.success && status.data.accounts) || [];
-        const account = accounts.find((candidate) => candidate.active) ?? accounts[0];
-        if (!account) return;
-        emit({
-          type: "account",
-          account: { label: account.label ?? agent.name, email: account.email ?? null },
-        });
+        const accounts = AuthStatusSchema.safeParse(params).data?.accounts ?? [];
+        const account = accounts.find((a) => a.active) ?? accounts[0];
+        if (account)
+          emit({
+            type: "account",
+            account: { label: account.label ?? agent.name, email: account.email ?? null },
+          });
       });
 
-    const stream = ndJsonStream(
-      Writable.toWeb(spawned.stdin),
-      // SAFETY: stdout has no encoding set, so the stream it becomes yields Buffers, which are
-      // Uint8Arrays; Node types the web stream's chunks as `any`.
-      Readable.toWeb(spawned.stdout) as ReadableStream<Uint8Array>,
+    connection = app.connect(
+      ndJsonStream(
+        Writable.toWeb(spawned.stdin),
+        // SAFETY: stdout has no encoding set, so the stream it becomes yields Buffers, which are
+        // Uint8Arrays; Node types the web stream's chunks as `any`.
+        Readable.toWeb(spawned.stdout) as ReadableStream<Uint8Array>,
+      ),
     );
-    connection = app.connect(stream);
     return connection;
   }
 
@@ -267,6 +260,14 @@ export function createAgent(options: AgentOptions) {
     mode: "append",
     content: [{ type: "text", text: options.systemPromptAppend }],
   };
+  const sessionMeta = {
+    claudeCode: { options: { allowedTools: [...AUTO_ALLOWED].map((t) => `${CLAUDE_PREFIX}${t}`) } },
+  };
+  const baseSession = () => ({
+    cwd: options.cwd,
+    mcpServers: options.mcpServers,
+    _meta: sessionMeta,
+  });
 
   function announce(id: string, configOptions: SessionConfigOption[], loadingHistory: boolean) {
     sessionId = id;
@@ -286,66 +287,48 @@ export function createAgent(options: AgentOptions) {
     });
   }
 
-  async function applyStartupConfig(configOptions: SessionConfigOption[]) {
+  async function finishSession(configOptions: SessionConfigOption[]) {
     let current = configOptions;
     const { applied, skipped } = pickStartupConfig(options.startupConfig, current);
-    for (const { configId, value } of applied) {
+    for (const { configId, value } of applied)
       current = (await setConfig(configId, value)) ?? current;
-    }
     if (!options.startupConfig.has("mode") && options.defaultMode === "auto") {
       const picked = autoMode(current, options.modeCeiling);
       if (picked) current = (await setConfig(picked.configId, picked.value)) ?? current;
     }
     const capped = options.modeCeiling === null ? null : modeWithin(current, options.modeCeiling);
     if (capped) await setConfig(capped.configId, capped.value);
-    if (skipped.length === 0) return;
-    const flags = skipped.map((name) => `--${name}`).join(", ");
-    emit({ type: "error", fatal: false, message: `${agent.name} has no setting for ${flags}.` });
-  }
-
-  function promptFields() {
-    return features.systemPrompt ? { systemPrompt } : {};
-  }
-
-  const sessionMeta = {
-    claudeCode: {
-      options: { allowedTools: [...AUTO_ALLOWED].map((tool) => `${CLAUDE_PREFIX}${tool}`) },
-    },
-  };
-
-  async function openSession(active: ClientConnection) {
-    const session = await active.agent.request(methods.agent.session.new, {
-      cwd: options.cwd,
-      mcpServers: options.mcpServers,
-      ...promptFields(),
-      _meta: sessionMeta,
-    });
-    announce(session.sessionId, session.configOptions ?? [], false);
-    await applyStartupConfig(session.configOptions ?? []);
-    sendFirstPrompt();
-  }
-
-  function sendFirstPrompt() {
+    if (skipped.length > 0) {
+      reportError(`${agent.name} has no setting for ${skipped.map((n) => `--${n}`).join(", ")}.`);
+    }
     const text = firstPrompt;
     firstPrompt = null;
-    if (text === null) return;
-    emit({ type: "userMessage", text, images: [] });
-    void prompt(text, []);
+    if (text !== null) {
+      emit({ type: "userMessage", text, images: [] });
+      void prompt(text, []);
+    }
   }
 
-  async function loadSession(active: ClientConnection, id: string) {
-    announce(id, [], true);
-    const session = await active.agent.request(methods.agent.session.load, {
-      sessionId: id,
-      cwd: options.cwd,
-      mcpServers: options.mcpServers,
-      ...promptFields(),
-      _meta: sessionMeta,
-    });
-    emit({ type: "historyLoaded" });
-    emit({ type: "configOptions", configOptions: session.configOptions ?? [] });
-    await applyStartupConfig(session.configOptions ?? []);
-    sendFirstPrompt();
+  async function openSession(active: ClientConnection, id?: string) {
+    const extra = features.systemPrompt ? { systemPrompt } : {};
+    if (id) {
+      announce(id, [], true);
+      const session = await active.agent.request(methods.agent.session.load, {
+        sessionId: id,
+        ...baseSession(),
+        ...extra,
+      });
+      emit({ type: "historyLoaded" });
+      emit({ type: "configOptions", configOptions: session.configOptions ?? [] });
+      await finishSession(session.configOptions ?? []);
+    } else {
+      const session = await active.agent.request(methods.agent.session.new, {
+        ...baseSession(),
+        ...extra,
+      });
+      announce(session.sessionId, session.configOptions ?? [], false);
+      await finishSession(session.configOptions ?? []);
+    }
   }
 
   async function pastSessions(active: ClientConnection): Promise<PastSession[]> {
@@ -369,120 +352,38 @@ export function createAgent(options: AgentOptions) {
       .toSorted((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
   }
 
-  async function latestSessionId(active: ClientConnection) {
-    return (await pastSessions(active))[0]?.sessionId ?? null;
-  }
-
-  async function resumeId(active: ClientConnection) {
-    const { resume } = options;
-    if (!resume) return null;
-    if (!features.resume) {
-      const message = `${agent.name} cannot reopen past sessions, so this is a new one.`;
-      emit({ type: "error", fatal: false, message });
-      return null;
-    }
-    return resume.kind === "session" ? resume.sessionId : await latestSessionId(active);
+  function showAuth(status: string | null, command: string | null = null) {
+    auth = {
+      methods: authMethods.map((m) => ({
+        id: m.id,
+        name: m.name,
+        description: m.description ?? null,
+        kind: "type" in m && m.type === "terminal" ? "terminal" : "agent",
+      })),
+      status,
+      command,
+    };
+    emit({ type: "auth", auth });
   }
 
   async function openFirst(active: ClientConnection) {
     try {
-      const id = await resumeId(active);
-      if (id) await loadSession(active, id);
-      else await openSession(active);
+      let id: string | null = null;
+      if (options.resume) {
+        if (!features.resume) {
+          reportError(`${agent.name} cannot reopen past sessions, so this is a new one.`);
+        } else {
+          id =
+            options.resume.kind === "session"
+              ? options.resume.sessionId
+              : ((await pastSessions(active))[0]?.sessionId ?? null);
+        }
+      }
+      await openSession(active, id ?? undefined);
     } catch (error) {
       if (!AuthRequiredSchema.safeParse(error).success || authMethods.length === 0) throw error;
-      const status = auth ? `Still not signed in: ${ErrorMessageSchema.parse(error)}` : null;
-      showAuth({ status, command: null });
+      showAuth(auth ? `Still not signed in: ${ErrorMessageSchema.parse(error)}` : null);
     }
-  }
-
-  function showAuth(change: Omit<AuthRequest, "methods">) {
-    auth = { methods: authMethods.map(authChoice), ...change };
-    emit({ type: "auth", auth });
-  }
-
-  async function start() {
-    emit({ type: "connecting", agent, detail: null });
-    try {
-      const prepared = await options.prepare((detail) =>
-        emit({ type: "connecting", agent, detail }),
-      );
-      if (disposed) return;
-      agent.name = prepared.name;
-      launch = prepared.launch;
-      emit({ type: "connecting", agent, detail: `Starting ${agent.name}…` });
-      const active = connect(launch);
-      const initialized = await active.agent.request(methods.agent.initialize, {
-        protocolVersion: 1,
-        clientInfo: { name: "claudesaurus", title: "Claudesaurus", version: "0.1.0" },
-        clientCapabilities: CLIENT_CAPABILITIES,
-      });
-      agentVersion = initialized.agentInfo?.version ?? "";
-      features = agentFeatures(initialized);
-      authMethods = initialized.authMethods ?? [];
-      await openFirst(active);
-    } catch (error) {
-      if (disposed) return;
-      emit({
-        type: "error",
-        fatal: true,
-        message: `Could not start a ${agent.name} session: ${ErrorMessageSchema.parse(error)}`,
-      });
-    }
-  }
-
-  async function authenticate(methodId: string) {
-    const method = authMethods.find((candidate) => candidate.id === methodId);
-    if (!connection || !launch || !method) return;
-    if ("type" in method && method.type === "terminal") {
-      const login = terminalLogin(launch, method);
-      const finished = options.openTerminal(login, `${agent.name} sign-in`);
-      if (!finished) {
-        showAuth({
-          status: "Run this in a terminal to sign in, then choose Try again.",
-          command: shellCommand(login),
-        });
-        return;
-      }
-      showAuth({
-        status: "Sign in in the pane that opened below this one. This carries on when it closes.",
-        command: null,
-      });
-      if (await finished) await retryAuth();
-      else if (!disposed) {
-        showAuth({ status: "The sign-in pane closed without signing in.", command: null });
-      }
-      return;
-    }
-    showAuth({
-      status: `Signing in with ${method.name}. Finish in the browser window that opens.`,
-      command: null,
-    });
-    try {
-      await connection.agent.request(methods.agent.authenticate, { methodId });
-      await openFirst(connection);
-    } catch (error) {
-      if (disposed) return;
-      const status = `Could not sign in: ${ErrorMessageSchema.parse(error)}`;
-      showAuth({ status, command: null });
-    }
-  }
-
-  async function retryAuth() {
-    if (!connection || !auth) return;
-    showAuth({ status: "Trying again…", command: null });
-    try {
-      await openFirst(connection);
-    } catch (error) {
-      if (disposed) return;
-      showAuth({ status: ErrorMessageSchema.parse(error), command: null });
-    }
-  }
-
-  function contextBlock(): ContentBlock {
-    const text = options.systemPromptAppend;
-    if (!features.embeddedContext) return { type: "text", text: `${text}\n\n---\n\n` };
-    return { type: "resource", resource: { uri: CONTEXT_URI, mimeType: "text/markdown", text } };
   }
 
   function promptBlocks(text: string, images: PromptImage[]) {
@@ -490,27 +391,17 @@ export function createAgent(options: AgentOptions) {
     if (text) blocks.push({ type: "text", text });
     if (contextPending) {
       contextPending = false;
-      blocks.unshift(contextBlock());
+      const guide = options.systemPromptAppend;
+      blocks.unshift(
+        features.embeddedContext
+          ? {
+              type: "resource",
+              resource: { uri: CONTEXT_URI, mimeType: "text/markdown", text: guide },
+            }
+          : { type: "text", text: `${guide}\n\n---\n\n` },
+      );
     }
     return blocks;
-  }
-
-  async function runTurn(active: ClientConnection, id: string, prompt: ContentBlock[]) {
-    if (id !== sessionId) {
-      emit({ type: "error", fatal: false, message: NOT_SENT });
-      return;
-    }
-    emit({ type: "turnStarted", sessionId: id });
-    try {
-      const response = await active.agent.request(methods.agent.session.prompt, {
-        sessionId: id,
-        prompt,
-      });
-      emit({ type: "turnEnded", sessionId: id, stopReason: response.stopReason });
-    } catch (error) {
-      emit({ type: "error", fatal: false, message: ErrorMessageSchema.parse(error) });
-      emit({ type: "turnEnded", sessionId: id, stopReason: "error" });
-    }
   }
 
   function prompt(text: string, images: PromptImage[]) {
@@ -518,60 +409,24 @@ export function createAgent(options: AgentOptions) {
     const active = connection;
     const id = sessionId;
     const blocks = promptBlocks(text, images);
-    turns = turns.then(() => runTurn(active, id, blocks));
-    return turns;
-  }
-
-  async function steer(text: string, images: PromptImage[]) {
-    if (!connection || !sessionId || !features.steer) return;
-    try {
-      const response = await connection.agent.request<SteerResponse>(STEER_METHOD, {
-        sessionId,
-        prompt: promptBlocks(text, images),
-        _meta: { steering: { idleBehavior: "promptRequired" } },
-      });
-      if (response.outcome === "promptRequired") await prompt(text, images);
-    } catch (error) {
-      emit({ type: "error", fatal: false, message: ErrorMessageSchema.parse(error) });
-    }
-  }
-
-  async function cancel() {
-    if (!connection || !sessionId) return;
-    cancelPendingPrompts();
-    await connection.agent.notify(methods.agent.session.cancel, { sessionId });
-  }
-
-  function resolvePermission(requestId: string, optionId: string | null) {
-    const resolve = pendingPermissions.get(requestId);
-    if (!resolve) return;
-    pendingPermissions.delete(requestId);
-    resolve({
-      outcome: optionId === null ? { outcome: "cancelled" } : { outcome: "selected", optionId },
-    });
-    emit({ type: "permissionClosed", requestId });
-  }
-
-  function answerQuestion(requestId: string, answer: QuestionAnswer) {
-    const pending = pendingQuestions.get(requestId);
-    if (!pending) {
-      for (const [elicitationId, opened] of openedLinkRequests) {
-        if (opened !== requestId) continue;
-        openedLinkRequests.delete(elicitationId);
-        emit({ type: "questionClosed", requestId });
+    turns = turns.then(async () => {
+      if (id !== sessionId) {
+        reportError(NOT_SENT);
+        return;
       }
-      return;
-    }
-    pendingQuestions.delete(requestId);
-    const { asked, resolve } = pending;
-    if (asked.kind === "link" && answer.action === "accept") {
-      options.openInBrowser(asked.url);
-      openedLinkRequests.set(asked.elicitationId, requestId);
-      resolve(answer);
-      return;
-    }
-    resolve(answer);
-    emit({ type: "questionClosed", requestId });
+      emit({ type: "turnStarted", sessionId: id });
+      try {
+        const res = await active.agent.request(methods.agent.session.prompt, {
+          sessionId: id,
+          prompt: blocks,
+        });
+        emit({ type: "turnEnded", sessionId: id, stopReason: res.stopReason });
+      } catch (error) {
+        reportError(ErrorMessageSchema.parse(error));
+        emit({ type: "turnEnded", sessionId: id, stopReason: "error" });
+      }
+    });
+    return turns;
   }
 
   async function setConfig(configId: string, value: string | boolean) {
@@ -586,87 +441,165 @@ export function createAgent(options: AgentOptions) {
       emit({ type: "configOptions", configOptions: response.configOptions });
       return response.configOptions;
     } catch (error) {
-      emit({
-        type: "error",
-        fatal: false,
-        message: `Could not change ${configId}: ${ErrorMessageSchema.parse(error)}`,
-      });
+      reportError(`Could not change ${configId}: ${ErrorMessageSchema.parse(error)}`);
       return null;
     }
   }
 
-  async function newSession() {
-    if (!connection) return;
-    cancelPendingPrompts();
+  async function retryAuth() {
+    if (!connection || !auth) return;
+    showAuth("Trying again…");
     try {
-      await openSession(connection);
+      await openFirst(connection);
     } catch (error) {
-      emit({
-        type: "error",
-        fatal: false,
-        message: `Could not start a new session: ${ErrorMessageSchema.parse(error)}`,
-      });
+      if (!disposed) showAuth(ErrorMessageSchema.parse(error));
     }
-  }
-
-  async function listSessions() {
-    if (!connection) return;
-    try {
-      emit({ type: "sessions", sessions: await pastSessions(connection) });
-    } catch (error) {
-      emit({ type: "sessions", sessions: [] });
-      emit({
-        type: "error",
-        fatal: false,
-        message: `Could not list sessions: ${ErrorMessageSchema.parse(error)}`,
-      });
-    }
-  }
-
-  async function resume(id: string) {
-    if (!connection) return;
-    cancelPendingPrompts();
-    try {
-      await loadSession(connection, id);
-    } catch (error) {
-      emit({
-        type: "error",
-        fatal: false,
-        message: `Could not open session ${id}: ${ErrorMessageSchema.parse(error)}`,
-      });
-    }
-  }
-
-  function dispose() {
-    disposed = true;
-    cancelPendingPrompts();
-    connection?.close();
-    child?.kill();
   }
 
   return {
-    start,
-    authenticate,
+    async start() {
+      emit({ type: "connecting", agent, detail: null });
+      try {
+        const prepared = await options.prepare((detail) =>
+          emit({ type: "connecting", agent, detail }),
+        );
+        if (disposed) return;
+        agent.name = prepared.name;
+        launch = prepared.launch;
+        emit({ type: "connecting", agent, detail: `Starting ${agent.name}…` });
+        const active = connect(launch);
+        const initialized = await active.agent.request(methods.agent.initialize, {
+          protocolVersion: 1,
+          clientInfo: { name: "claudesaurus", title: "Claudesaurus", version: "0.1.0" },
+          clientCapabilities: CLIENT_CAPABILITIES,
+        });
+        agentVersion = initialized.agentInfo?.version ?? "";
+        features = agentFeatures(initialized);
+        authMethods = initialized.authMethods ?? [];
+        await openFirst(active);
+      } catch (error) {
+        reportError(
+          `Could not start a ${agent.name} session: ${ErrorMessageSchema.parse(error)}`,
+          true,
+        );
+      }
+    },
+    async authenticate(methodId: string) {
+      const method = authMethods.find((c) => c.id === methodId);
+      if (!connection || !launch || !method) return;
+      if ("type" in method && method.type === "terminal") {
+        const login = terminalLogin(launch, method);
+        const finished = options.openTerminal(login, `${agent.name} sign-in`);
+        if (!finished) {
+          showAuth(
+            "Run this in a terminal to sign in, then choose Try again.",
+            shellCommand(login),
+          );
+          return;
+        }
+        showAuth("Sign in in the pane that opened below this one. This carries on when it closes.");
+        if (await finished) await retryAuth();
+        else if (!disposed) showAuth("The sign-in pane closed without signing in.");
+        return;
+      }
+      showAuth(`Signing in with ${method.name}. Finish in the browser window that opens.`);
+      try {
+        await connection.agent.request(methods.agent.authenticate, { methodId });
+        await openFirst(connection);
+      } catch (error) {
+        if (!disposed) showAuth(`Could not sign in: ${ErrorMessageSchema.parse(error)}`);
+      }
+    },
     retryAuth,
     prompt,
-    steer,
-    cancel,
-    resolvePermission,
-    answerQuestion,
+    async steer(text: string, images: PromptImage[]) {
+      if (!connection || !sessionId || !features.steer) return;
+      try {
+        const res = await connection.agent.request<SteerResponse>(STEER_METHOD, {
+          sessionId,
+          prompt: promptBlocks(text, images),
+          _meta: { steering: { idleBehavior: "promptRequired" } },
+        });
+        if (res.outcome === "promptRequired") await prompt(text, images);
+      } catch (error) {
+        reportError(ErrorMessageSchema.parse(error));
+      }
+    },
+    async cancel() {
+      if (!connection || !sessionId) return;
+      cancelPendingPrompts();
+      await connection.agent.notify(methods.agent.session.cancel, { sessionId });
+    },
+    resolvePermission(requestId: string, optionId: string | null) {
+      const resolve = pendingPermissions.get(requestId);
+      if (!resolve) return;
+      pendingPermissions.delete(requestId);
+      resolve({
+        outcome: optionId === null ? { outcome: "cancelled" } : { outcome: "selected", optionId },
+      });
+      emit({ type: "permissionClosed", requestId });
+    },
+    answerQuestion(requestId: string, answer: QuestionAnswer) {
+      const pending = pendingQuestions.get(requestId);
+      if (!pending) {
+        for (const [elicitationId, opened] of openedLinkRequests) {
+          if (opened !== requestId) continue;
+          openedLinkRequests.delete(elicitationId);
+          emit({ type: "questionClosed", requestId });
+        }
+        return;
+      }
+      pendingQuestions.delete(requestId);
+      if (pending.asked.kind === "link" && answer.action === "accept") {
+        options.openInBrowser(pending.asked.url);
+        openedLinkRequests.set(pending.asked.elicitationId, requestId);
+        pending.resolve(answer);
+        return;
+      }
+      pending.resolve(answer);
+      emit({ type: "questionClosed", requestId });
+    },
     setConfig,
-    newSession,
-    listSessions,
-    resume,
-    dispose,
+    async newSession() {
+      if (!connection) return;
+      cancelPendingPrompts();
+      try {
+        await openSession(connection);
+      } catch (error) {
+        reportError(`Could not start a new session: ${ErrorMessageSchema.parse(error)}`);
+      }
+    },
+    async listSessions() {
+      if (!connection) return;
+      try {
+        emit({ type: "sessions", sessions: await pastSessions(connection) });
+      } catch (error) {
+        emit({ type: "sessions", sessions: [] });
+        reportError(`Could not list sessions: ${ErrorMessageSchema.parse(error)}`);
+      }
+    },
+    async resume(id: string) {
+      if (!connection) return;
+      cancelPendingPrompts();
+      try {
+        await openSession(connection, id);
+      } catch (error) {
+        reportError(`Could not open session ${id}: ${ErrorMessageSchema.parse(error)}`);
+      }
+    },
+    dispose() {
+      disposed = true;
+      cancelPendingPrompts();
+      connection?.close();
+      child?.kill();
+    },
   };
 }
 
 export type Agent = ReturnType<typeof createAgent>;
 
 const ClaudeToolMetaSchema = z.object({ claudeCode: z.object({ toolName: z.string() }) });
-
 const McpToolMetaSchema = z.object({ mcp: z.object({ server: z.string(), tool: z.string() }) });
-
 const AUTO_ALLOWED = new Set([
   "celebrate",
   "spawn_subagent",
@@ -676,45 +609,21 @@ const AUTO_ALLOWED = new Set([
   "wait_for_background",
   "ask_parent",
 ]);
-
 const CLAUDE_PREFIX = "mcp__claudesaurus__";
-
 const TITLE_PATTERN = /^(?:mcp\.)?claudesaurus(?:: |_|\.)(\w+)$/;
 
-function claudesaurusTool(toolCall: ToolCallUpdate) {
-  const claude = ClaudeToolMetaSchema.safeParse(toolCall._meta);
-  if (claude.success) {
-    const { toolName } = claude.data.claudeCode;
-    return toolName.startsWith(CLAUDE_PREFIX) ? toolName.slice(CLAUDE_PREFIX.length) : null;
-  }
-  const mcp = McpToolMetaSchema.safeParse(toolCall._meta);
-  if (mcp.success) return mcp.data.mcp.server === "claudesaurus" ? mcp.data.mcp.tool : null;
-  return TITLE_PATTERN.exec(toolCall.title ?? "")?.[1] ?? null;
-}
-
 export function isAutoAllowed(toolCall: ToolCallUpdate) {
-  const tool = claudesaurusTool(toolCall);
+  const claude = ClaudeToolMetaSchema.safeParse(toolCall._meta);
+  const tool = claude.success
+    ? claude.data.claudeCode.toolName.startsWith(CLAUDE_PREFIX)
+      ? claude.data.claudeCode.toolName.slice(CLAUDE_PREFIX.length)
+      : null
+    : (() => {
+        const mcp = McpToolMetaSchema.safeParse(toolCall._meta);
+        if (mcp.success) return mcp.data.mcp.server === "claudesaurus" ? mcp.data.mcp.tool : null;
+        return TITLE_PATTERN.exec(toolCall.title ?? "")?.[1] ?? null;
+      })();
   return tool !== null && AUTO_ALLOWED.has(tool);
-}
-
-type FormRequest = Extract<CreateElicitationRequest, { mode: "form" }>;
-
-type UrlRequest = Extract<CreateElicitationRequest, { mode: "url" }>;
-
-function isFormRequest(request: CreateElicitationRequest): request is FormRequest {
-  return request.mode === "form" && "requestedSchema" in request;
-}
-
-function isUrlRequest(request: CreateElicitationRequest): request is UrlRequest {
-  return request.mode === "url" && "url" in request && "elicitationId" in request;
-}
-
-function toolCallOf(request: FormRequest | UrlRequest) {
-  return ("toolCallId" in request && request.toolCallId) || null;
-}
-
-function isWebUrl(url: string) {
-  return URL.canParse(url) && ["http:", "https:"].includes(new URL(url).protocol);
 }
 
 const CLIENT_CAPABILITIES: ClientCapabilities = {
@@ -726,17 +635,16 @@ const CLIENT_CAPABILITIES: ClientCapabilities = {
   _meta: { terminal_output: true },
 };
 
-function allowOption(permissionOptions: PermissionOption[]) {
-  return permissionOptions.find((option) => option.kind === "allow_once") ?? null;
+function isFormRequest(
+  r: CreateElicitationRequest,
+): r is Extract<CreateElicitationRequest, { mode: "form" }> {
+  return r.mode === "form" && "requestedSchema" in r;
 }
 
-function authChoice(method: AuthMethod): AuthChoice {
-  return {
-    id: method.id,
-    name: method.name,
-    description: method.description ?? null,
-    kind: "type" in method && method.type === "terminal" ? "terminal" : "agent",
-  };
+function isUrlRequest(
+  r: CreateElicitationRequest,
+): r is Extract<CreateElicitationRequest, { mode: "url" }> {
+  return r.mode === "url" && "url" in r && "elicitationId" in r;
 }
 
 export function terminalLogin(
@@ -750,26 +658,16 @@ export function terminalLogin(
   };
 }
 
-const SHELL_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
-function quoted(word: string) {
-  return `'${word.replaceAll("'", "'\\''")}'`;
-}
-
-function shellWord(word: string) {
-  return /^[\w@%+=:,./-]+$/.test(word) ? word : quoted(word);
-}
+const quoted = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
+const shellWord = (word: string) => (/^[\w@%+=:,./-]+$/.test(word) ? word : quoted(word));
 
 export function shellCommand(command: LaunchCommand) {
   const program = command.command.includes("=")
     ? quoted(command.command)
     : shellWord(command.command);
   const words = [program, ...command.args.map(shellWord)];
-  const variables = [...command.env];
-  if (variables.every(([name]) => SHELL_NAME.test(name))) {
-    return [...variables.map(([name, value]) => `${name}=${shellWord(value)}`), ...words].join(" ");
-  }
-  return ["env", ...variables.map(([name, value]) => shellWord(`${name}=${value}`)), ...words].join(
-    " ",
-  );
+  const vars = [...command.env];
+  return vars.every(([name]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(name))
+    ? [...vars.map(([k, v]) => `${k}=${shellWord(v)}`), ...words].join(" ")
+    : ["env", ...vars.map(([k, v]) => shellWord(`${k}=${v}`)), ...words].join(" ");
 }

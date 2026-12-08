@@ -35,6 +35,7 @@ import type {
   QuestionAnswer,
   SessionInfo,
   SubagentInfo,
+  UiMessage,
 } from "../shared/protocol";
 
 export type ToolState = {
@@ -82,8 +83,7 @@ export type PermissionRequest = {
 };
 
 export type Draft = { text: string; images: PromptImage[] };
-
-export type Usage = { used: number; size: number };
+export type Celebration = { id: number; pr: number | null };
 
 export type State = {
   phase: "connecting" | "auth" | "ready" | "failed";
@@ -104,7 +104,7 @@ export type State = {
   permissions: PermissionRequest[];
   questions: Question[];
   suggestion: string | null;
-  usage: Usage | null;
+  usage: { used: number; size: number } | null;
   commands: AvailableCommand[];
   pastSessions: PastSession[] | null;
   agents: AgentChoice[] | null;
@@ -117,8 +117,6 @@ export type State = {
   subagents: SubagentInfo[];
   background: BackgroundCommand[];
 };
-
-export type Celebration = { id: number; pr: number | null };
 
 export const initialState: State = {
   phase: "connecting",
@@ -154,21 +152,19 @@ export const initialState: State = {
 };
 
 let nextId = 0;
-function localId(prefix: string) {
-  nextId += 1;
-  return `${prefix}-${nextId}`;
-}
+const localId = (prefix: string) => `${prefix}-${++nextId}`;
+const isSettled = (status: ToolCallStatus) => status === "completed" || status === "failed";
 
 function blockText(block: ContentBlock) {
   if (block.type === "text") return block.text;
-  if (block.type === "resource_link") return `[${block.title ?? block.name}](${block.uri})`;
-  return "";
+  return block.type === "resource_link" ? `[${block.title ?? block.name}](${block.uri})` : "";
 }
 
 function closeThoughts(items: Item[], now: number) {
   const last = items.at(-1);
-  if (last?.kind !== "thought" || last.endedAt !== null) return items;
-  return [...items.slice(0, -1), { ...last, endedAt: now }];
+  return last?.kind === "thought" && last.endedAt === null
+    ? items.with(-1, { ...last, endedAt: now })
+    : items;
 }
 
 function appendText(
@@ -180,17 +176,19 @@ function appendText(
 ) {
   if (!text) return items;
   const last = items.at(-1);
-  if (kind === "assistant" && last?.kind === "assistant" && last.messageId === messageId) {
-    return [...items.slice(0, -1), { ...last, text: last.text + text }];
-  }
-  if (kind === "thought" && last?.kind === "thought" && last.endedAt === null) {
-    return [...items.slice(0, -1), { ...last, text: last.text + text }];
+  if (
+    (kind === "assistant" && last?.kind === "assistant" && last.messageId === messageId) ||
+    (kind === "thought" && last?.kind === "thought" && last.endedAt === null)
+  ) {
+    return items.with(-1, { ...last, text: last.text + text });
   }
   const closed = closeThoughts(items, now);
-  if (kind === "assistant") {
-    return [...closed, { kind, id: localId("assistant"), messageId, text }];
-  }
-  return [...closed, { kind, id: localId("thought"), text, startedAt: now, endedAt: null, timed }];
+  return [
+    ...closed,
+    kind === "assistant"
+      ? { kind, id: localId("assistant"), messageId, text }
+      : { kind, id: localId("thought"), text, startedAt: now, endedAt: null, timed },
+  ];
 }
 
 function appendUserChunk(
@@ -203,22 +201,23 @@ function appendUserChunk(
   const text = blockText(block);
   const last = items.at(-1);
   if (last?.kind === "user" && last.messageId === messageId && messageId !== null) {
-    const images = image ? [...last.images, image] : last.images;
-    return [...items.slice(0, -1), { ...last, text: last.text + text, images }];
+    return items.with(-1, {
+      ...last,
+      text: last.text + text,
+      images: image ? [...last.images, image] : last.images,
+    });
   }
   if (!image && !text.trim()) return items;
-  const user: Item = {
-    kind: "user",
-    id: localId("user"),
-    messageId,
-    text: text.trimStart(),
-    images: image ? [image] : [],
-  };
-  return [...closeThoughts(items, now), user];
-}
-
-function isSettled(status: ToolCallStatus) {
-  return status === "completed" || status === "failed";
+  return [
+    ...closeThoughts(items, now),
+    {
+      kind: "user" as const,
+      id: localId("user"),
+      messageId,
+      text: text.trimStart(),
+      images: image ? [image] : [],
+    },
+  ];
 }
 
 export function rootOf(items: Item[], toolCallId: string): string | null {
@@ -230,22 +229,14 @@ export function rootOf(items: Item[], toolCallId: string): string | null {
   return null;
 }
 
-function mergeOutput(
-  tool: ToolState,
-  update: ToolCallUpdate,
-  meta: ReturnType<typeof TerminalMetaSchema.parse>,
-) {
-  const raw = update.rawOutput == null ? null : ToolOutputSchema.parse(update.rawOutput);
-  if (raw !== null) return raw;
-  const printed = meta.terminal_output?.data ?? meta.terminal_output_delta?.data;
-  return printed === undefined ? tool.output : (tool.output ?? "") + printed;
-}
-
 function mergeTool(tool: ToolState, update: ToolCallUpdate, now: number): ToolState {
   const meta = ClaudeCodeMetaSchema.parse(update._meta);
-  const terminalMeta = TerminalMetaSchema.parse(update._meta);
-  const status = terminalMeta.terminal_exit?.exit_code ? "failed" : (update.status ?? tool.status);
+  const term = TerminalMetaSchema.parse(update._meta);
+  const status = term.terminal_exit?.exit_code ? "failed" : (update.status ?? tool.status);
   const rawInput = update.rawInput ?? tool.rawInput;
+  const raw = update.rawOutput == null ? null : ToolOutputSchema.parse(update.rawOutput);
+  const printed = term.terminal_output?.data ?? term.terminal_output_delta?.data;
+  const output = raw ?? (printed === undefined ? tool.output : (tool.output ?? "") + printed);
   return {
     ...tool,
     title: update.title ?? tool.title,
@@ -256,31 +247,34 @@ function mergeTool(tool: ToolState, update: ToolCallUpdate, now: number): ToolSt
     locations: update.locations ?? tool.locations,
     rawInput,
     input: ToolInputSchema.parse(rawInput),
-    output: mergeOutput(tool, update, terminalMeta),
+    output,
     response: meta.toolResponse ?? tool.response,
     endedAt: tool.endedAt ?? (isSettled(status) ? now : null),
   };
 }
 
 function newTool(update: ToolCallUpdate, { now, timed }: Moment): ToolState {
-  const blank: ToolState = {
-    toolCallId: update.toolCallId,
-    title: "",
-    toolName: null,
-    kind: "other",
-    status: "pending",
-    content: [],
-    locations: [],
-    rawInput: undefined,
-    input: {},
-    output: null,
-    response: null,
-    startedAt: now,
-    endedAt: null,
-    timed,
-    children: [],
-  };
-  return mergeTool(blank, update, now);
+  return mergeTool(
+    {
+      toolCallId: update.toolCallId,
+      title: "",
+      toolName: null,
+      kind: "other",
+      status: "pending",
+      content: [],
+      locations: [],
+      rawInput: undefined,
+      input: {},
+      output: null,
+      response: null,
+      startedAt: now,
+      endedAt: null,
+      timed,
+      children: [],
+    },
+    update,
+    now,
+  );
 }
 
 function mapTool(
@@ -303,6 +297,23 @@ function mapTool(
   return changed ? next : items;
 }
 
+type Compaction = Extract<Item, { kind: "compaction" }>;
+
+function upsertCompaction(
+  items: Item[],
+  id: string,
+  now: number,
+  change: (compaction: Compaction) => Compaction,
+): Item[] {
+  const index = items.findIndex((item) => item.kind === "compaction" && item.id === id);
+  const found = items[index];
+  if (found?.kind === "compaction") return items.with(index, change(found));
+  return [
+    ...closeThoughts(items, now),
+    change({ kind: "compaction", id, status: "in_progress", summary: "", error: null }),
+  ];
+}
+
 function applyToList(items: Item[], update: SessionUpdate, moment: Moment): Item[] {
   const { now } = moment;
   switch (update.sessionUpdate) {
@@ -320,8 +331,6 @@ function applyToList(items: Item[], update: SessionUpdate, moment: Moment): Item
       return appendText(items, "thought", blockText(update.content), null, moment);
     case "tool_call":
     case "tool_call_update": {
-      const merged = mapTool(items, update.toolCallId, (tool) => mergeTool(tool, update, now));
-      if (merged !== items) return merged;
       const tool = newTool(update, moment);
       return [...closeThoughts(items, now), { kind: "tool", id: tool.toolCallId, tool }];
     }
@@ -337,48 +346,20 @@ function applyToList(items: Item[], update: SessionUpdate, moment: Moment): Item
         },
       ];
     case "compaction_update":
-      return upsertCompaction(items, update.compactionId, now, (compaction) => ({
-        ...compaction,
+      return upsertCompaction(items, update.compactionId, now, (c) => ({
+        ...c,
         status: update.status,
-        summary: update.summary ? update.summary.map(blockText).join("") : compaction.summary,
-        error: update.error ?? compaction.error,
+        summary: update.summary ? update.summary.map(blockText).join("") : c.summary,
+        error: update.error ?? c.error,
       }));
     case "compaction_summary_chunk":
-      return upsertCompaction(items, update.compactionId, now, (compaction) => ({
-        ...compaction,
-        summary: compaction.summary + blockText(update.content),
+      return upsertCompaction(items, update.compactionId, now, (c) => ({
+        ...c,
+        summary: c.summary + blockText(update.content),
       }));
     default:
       return items;
   }
-}
-
-type Compaction = Extract<Item, { kind: "compaction" }>;
-
-function upsertCompaction(
-  items: Item[],
-  id: string,
-  now: number,
-  change: (compaction: Compaction) => Compaction,
-): Item[] {
-  const index = items.findIndex((item) => item.kind === "compaction" && item.id === id);
-  const found = items[index];
-  if (found?.kind === "compaction") return items.with(index, change(found));
-  const started: Compaction = {
-    kind: "compaction",
-    id,
-    status: "in_progress",
-    summary: "",
-    error: null,
-  };
-  return [...closeThoughts(items, now), change(started)];
-}
-
-function suggestionText(
-  update: Extract<SessionUpdate, { sessionUpdate: "prompt_suggestions_update" }>,
-) {
-  const text = (update.suggestions[0]?.prompt ?? []).map(blockText).join("").trim();
-  return text === "" ? null : text;
 }
 
 function applyItems(items: Item[], update: SessionUpdate, moment: Moment): Item[] {
@@ -403,10 +384,9 @@ function settleTools(items: Item[], now: number, background: ReadonlySet<string>
     if (item.kind !== "tool") return item;
     const { tool } = item;
     const children = settleTools(tool.children, now, background);
-    if (isSettled(tool.status) || background.has(tool.toolCallId)) {
-      return { ...item, tool: { ...tool, children } };
-    }
-    return { ...item, tool: { ...tool, children, status: "failed", endedAt: now } };
+    return isSettled(tool.status) || background.has(tool.toolCallId)
+      ? { ...item, tool: { ...tool, children } }
+      : { ...item, tool: { ...tool, children, status: "failed", endedAt: now } };
   });
 }
 
@@ -431,13 +411,12 @@ function applyUpdate(state: State, update: SessionUpdate, now: number): State {
             : option,
         ),
       };
-    case "prompt_suggestions_update":
-      return { ...state, suggestion: suggestionText(update) };
+    case "prompt_suggestions_update": {
+      const text = (update.suggestions[0]?.prompt ?? []).map(blockText).join("").trim();
+      return { ...state, suggestion: text || null };
+    }
     case "usage_update":
-      return {
-        ...state,
-        usage: { used: update.used, size: update.size },
-      };
+      return { ...state, usage: { used: update.used, size: update.size } };
     default: {
       const items = applyItems(state.items, update, { now, timed: !state.replaying });
       return items === state.items ? state : { ...state, items };
@@ -490,22 +469,17 @@ export function reduce(state: State, message: MainMessage, now: number): State {
     case "historyLoaded":
       return { ...state, replaying: false };
     case "updateReady":
-      if (message.version === state.updateVersion) return state;
-      return { ...state, updateVersion: message.version, updateDismissed: false };
+      return message.version === state.updateVersion
+        ? state
+        : { ...state, updateVersion: message.version, updateDismissed: false };
     case "draft":
       return { ...state, draft: message.text };
-    case "toast":
-      return state;
     case "celebrate":
       return { ...state, celebration: { id: now, pr: message.pr } };
     case "subagents":
       return { ...state, subagents: message.subagents };
     case "background":
       return { ...state, background: message.commands };
-    case "backgroundTask":
-    case "backgroundTaskEnded":
-    case "selfTurnEnded":
-      return state;
     case "sessions":
       return { ...state, pastSessions: message.sessions };
     case "account":
@@ -550,51 +524,51 @@ export function reduce(state: State, message: MainMessage, now: number): State {
     case "question":
       return { ...state, questions: [...state.questions, message.question] };
     case "questionClosed": {
-      const questions = state.questions.filter(
-        (question) => question.requestId !== message.requestId,
-      );
+      const questions = state.questions.filter((q) => q.requestId !== message.requestId);
       return questions.length === state.questions.length ? state : { ...state, questions };
     }
     case "turnStarted":
-      if (message.sessionId !== state.session?.sessionId) return state;
-      return {
-        ...state,
-        running: true,
-        turnStartedAt: state.running ? state.turnStartedAt : now,
-        suggestion: null,
-      };
+      return message.sessionId !== state.session?.sessionId
+        ? state
+        : {
+            ...state,
+            running: true,
+            turnStartedAt: state.running ? state.turnStartedAt : now,
+            suggestion: null,
+          };
     case "turnEnded":
-      if (message.sessionId !== state.session?.sessionId) return state;
-      return {
-        ...state,
-        running: false,
-        turnStartedAt: null,
-        turns: endTurn(state, now, message.stopReason === "cancelled"),
-        items: settleTools(
-          state.items,
-          now,
-          new Set(state.background.map((command) => command.id)),
-        ),
-      };
+      return message.sessionId !== state.session?.sessionId
+        ? state
+        : {
+            ...state,
+            running: false,
+            turnStartedAt: null,
+            turns: endTurn(state, now, message.stopReason === "cancelled"),
+            items: settleTools(state.items, now, new Set(state.background.map((c) => c.id))),
+          };
     case "error":
-      if (message.fatal) {
-        return {
-          ...state,
-          phase: "failed",
-          failure: message.message,
-          running: false,
-          turnStartedAt: null,
-          switching: false,
-        };
-      }
-      return {
-        ...state,
-        switching: false,
-        items: [
-          ...closeThoughts(state.items, now),
-          { kind: "error", id: localId("error"), message: message.message },
-        ],
-      };
+      return message.fatal
+        ? {
+            ...state,
+            phase: "failed",
+            failure: message.message,
+            running: false,
+            turnStartedAt: null,
+            switching: false,
+          }
+        : {
+            ...state,
+            switching: false,
+            items: [
+              ...closeThoughts(state.items, now),
+              { kind: "error", id: localId("error"), message: message.message },
+            ],
+          };
+    case "toast":
+    case "backgroundTask":
+    case "backgroundTaskEnded":
+    case "selfTurnEnded":
+      return state;
   }
 }
 
@@ -607,168 +581,129 @@ export function createStore(bridge: Bridge) {
   const listeners = new Set<() => void>();
   let afterTurn: Draft | null = null;
 
-  function notify() {
-    notifyTimer = null;
-    for (const listener of listeners) listener();
-  }
+  const send = (message: UiMessage) => bridge.send(message);
+  const sendDraft = (draft: Draft) =>
+    send({ type: "prompt", text: draft.text, images: draft.images });
 
-  function set(next: State) {
+  const set = (next: State) => {
     if (next === state) return;
     state = next;
-    if (notifyTimer === null) notifyTimer = window.setTimeout(notify, NOTIFY_INTERVAL_MS);
+    if (notifyTimer === null) {
+      notifyTimer = window.setTimeout(() => {
+        notifyTimer = null;
+        for (const listener of listeners) listener();
+      }, NOTIFY_INTERVAL_MS);
+    }
+  };
+  const patch = (p: Partial<State>) => set({ ...state, ...p });
+
+  function showToast(toast: string) {
+    patch({ toast });
+    if (toastTimer) window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => patch({ toast: null }), 1800);
   }
 
-  function sendDraft(draft: Draft) {
-    bridge.send({ type: "prompt", text: draft.text, images: draft.images });
+  function switchTo(message: UiMessage) {
+    if (state.running) send({ type: "cancel" });
+    patch({ switching: true });
+    send(message);
+  }
+
+  function sendNow(draft: Draft, queue = state.queue) {
+    if (state.switching) patch({ queue: [...queue, draft] });
+    else if (!state.running) {
+      patch({ queue });
+      sendDraft(draft);
+    } else if (state.session?.features.steer) {
+      patch({ queue });
+      send({ type: "steer", text: draft.text, images: draft.images });
+    } else {
+      patch({ queue: [draft, ...queue] });
+      showToast(`${state.agent?.name ?? "The agent"} takes it after this turn`);
+    }
   }
 
   bridge.subscribe((message) => {
-    if (message.type === "toast") {
-      showToast(message.text);
-      return;
-    }
+    if (message.type === "toast") return showToast(message.text);
     const before = state;
     set(reduce(state, message, Date.now()));
     if (message.type === "session") afterTurn = null;
-    if (message.type === "turnEnded" && before.running && !state.running && afterTurn) {
+    if (message.type !== "turnEnded" || !before.running || state.running) return;
+    if (afterTurn) {
       const draft = afterTurn;
       afterTurn = null;
       if (!state.switching) sendDraft(draft);
       return;
     }
-    if (
-      message.type !== "turnEnded" ||
-      message.stopReason === "cancelled" ||
-      !before.running ||
-      state.running ||
-      state.switching
-    ) {
-      return;
-    }
+    if (message.stopReason === "cancelled" || state.switching) return;
     const [next, ...rest] = state.queue;
     if (!next) return;
-    set({ ...state, queue: rest });
+    patch({ queue: rest });
     sendDraft(next);
   });
-  bridge.send({ type: "ready" });
-
-  function showToast(toast: string) {
-    set({ ...state, toast });
-    if (toastTimer) window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => set({ ...state, toast: null }), 1800);
-  }
-
-  function switchAway() {
-    if (state.running) bridge.send({ type: "cancel" });
-    set({ ...state, switching: true });
-  }
-
-  function sendNow(draft: Draft) {
-    if (state.switching) set({ ...state, queue: [...state.queue, draft] });
-    else if (!state.running) sendDraft(draft);
-    else if (state.session?.features.steer) {
-      bridge.send({ type: "steer", text: draft.text, images: draft.images });
-    } else {
-      set({ ...state, queue: [draft, ...state.queue] });
-      showToast(`${state.agent?.name ?? "The agent"} takes it after this turn`);
-    }
-  }
+  send({ type: "ready" });
 
   const actions = {
     send(draft: Draft, { now = false } = {}) {
       if (state.phase !== "ready") return;
-      if ((state.running || state.switching) && !now) {
-        set({ ...state, queue: [...state.queue, draft] });
-      } else sendNow(draft);
+      if ((state.running || state.switching) && !now) patch({ queue: [...state.queue, draft] });
+      else sendNow(draft);
     },
-    unqueue(index: number) {
-      set({ ...state, queue: state.queue.filter((_, position) => position !== index) });
-    },
+    unqueue: (index: number) => patch({ queue: state.queue.filter((_, i) => i !== index) }),
     sendQueuedNow(index: number) {
       const draft = state.queue[index];
-      if (!draft || state.switching) return;
-      if (state.running && !state.session?.features.steer) {
-        set({
-          ...state,
-          queue: [draft, ...state.queue.filter((_, position) => position !== index)],
-        });
-        showToast(`${state.agent?.name ?? "The agent"} takes it after this turn`);
-        return;
-      }
-      set({ ...state, queue: state.queue.filter((_, position) => position !== index) });
-      sendNow(draft);
+      if (draft && !state.switching)
+        sendNow(
+          draft,
+          state.queue.filter((_, i) => i !== index),
+        );
     },
-    cancel() {
-      if (state.running) bridge.send({ type: "cancel" });
+    cancel: () => {
+      if (state.running) send({ type: "cancel" });
     },
     answerPermission(requestId: string, optionId: string | null, feedback = "") {
-      if (feedback.trim() !== "") afterTurn = { text: feedback.trim(), images: [] };
-      bridge.send({ type: "permission", requestId, optionId });
+      if (feedback.trim()) afterTurn = { text: feedback.trim(), images: [] };
+      send({ type: "permission", requestId, optionId });
     },
-    answerQuestion(requestId: string, answer: QuestionAnswer) {
-      bridge.send({ type: "answer", requestId, answer });
-    },
-    setConfig(configId: string, value: string | boolean) {
-      bridge.send({ type: "setConfig", configId, value });
-    },
+    answerQuestion: (requestId: string, answer: QuestionAnswer) =>
+      send({ type: "answer", requestId, answer }),
+    setConfig: (configId: string, value: string | boolean) =>
+      send({ type: "setConfig", configId, value }),
     setDrawing(drawing: Drawing) {
-      bridge.send({ type: "setDrawing", drawing });
+      send({ type: "setDrawing", drawing });
       showToast(drawing === "patches" ? "Drawing changed areas only" : "Drawing in tiles");
     },
-    newSession() {
-      switchAway();
-      bridge.send({ type: "newSession" });
-    },
+    newSession: () => switchTo({ type: "newSession" }),
     listSessions() {
-      set({ ...state, pastSessions: null });
-      bridge.send({ type: "listSessions" });
+      patch({ pastSessions: null });
+      send({ type: "listSessions" });
     },
-    resume(sessionId: string) {
-      switchAway();
-      bridge.send({ type: "resume", sessionId });
-    },
+    resume: (sessionId: string) => switchTo({ type: "resume", sessionId }),
     listAgents() {
-      set({ ...state, agents: null });
-      bridge.send({ type: "listAgents" });
+      patch({ agents: null });
+      send({ type: "listAgents" });
     },
-    switchAgent(agentId: string) {
-      switchAway();
-      bridge.send({ type: "switchAgent", agentId });
-    },
-    authenticate(methodId: string) {
-      bridge.send({ type: "authenticate", methodId });
-    },
-    retryAuth() {
-      bridge.send({ type: "retryAuth" });
-    },
+    switchAgent: (agentId: string) => switchTo({ type: "switchAgent", agentId }),
+    authenticate: (methodId: string) => send({ type: "authenticate", methodId }),
+    retryAuth: () => send({ type: "retryAuth" }),
     copy(text: string, label = "Copied") {
-      bridge.send({ type: "copy", text });
+      send({ type: "copy", text });
       showToast(label);
     },
-    focusSubagent(id: string) {
-      bridge.send({ type: "focusSubagent", id });
-    },
-    openLink(url: string) {
-      bridge.send({ type: "openLink", url });
-    },
+    focusSubagent: (id: string) => send({ type: "focusSubagent", id }),
+    openLink: (url: string) => send({ type: "openLink", url }),
     takeDraft() {
       const { draft } = state;
-      if (draft !== null) set({ ...state, draft: null });
+      if (draft !== null) patch({ draft: null });
       return draft;
     },
     restart() {
-      if (state.running) bridge.send({ type: "cancel" });
-      bridge.send({ type: "restart" });
+      if (state.running) send({ type: "cancel" });
+      send({ type: "restart" });
     },
-    dismissUpdate() {
-      set({ ...state, updateDismissed: true });
-    },
-    endCelebration() {
-      set({ ...state, celebration: null });
-    },
-    quit() {
-      bridge.send({ type: "quit" });
-    },
+    dismissUpdate: () => patch({ updateDismissed: true }),
+    endCelebration: () => patch({ celebration: null }),
+    quit: () => send({ type: "quit" }),
   };
 
   return {
@@ -784,21 +719,18 @@ export function createStore(bridge: Bridge) {
 export type Store = ReturnType<typeof createStore>;
 
 let store: Store | null = null;
-
 export function installStore(created: Store) {
   store = created;
 }
 
-function currentStore() {
+const currentStore = () => {
   if (!store) throw new Error("The store is used before it is installed.");
   return store;
-}
+};
 
 export function useAppState<Selected>(select: (state: State) => Selected) {
   const active = currentStore();
   return useSyncExternalStore(active.subscribe, () => select(active.getState()));
 }
 
-export function useActions() {
-  return currentStore().actions;
-}
+export const useActions = () => currentStore().actions;

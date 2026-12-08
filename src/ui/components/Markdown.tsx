@@ -1,4 +1,5 @@
 import type { Element } from "hast";
+import { CircleAlert } from "lucide-react";
 import {
   Children,
   type ComponentProps,
@@ -7,6 +8,9 @@ import {
   memo,
   type ReactNode,
   useContext,
+  useEffect,
+  useRef,
+  useState,
 } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
@@ -17,11 +21,11 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { markOpenFence } from "../fence";
 import { normalizeMath } from "../math";
-import { useActions } from "../store";
-import { isVideo } from "../video";
+import { useActions, useAppState } from "../store";
+import { isVideo, videoName, videoUrl } from "../video";
 import { CodeBlock } from "./CodeBlock";
-import { Video } from "./Video";
 
+const CONVERT = "Convert it to MP4 with H.264 video, or to WebM.";
 const sanitizeSchema = {
   ...defaultSchema,
   attributes: {
@@ -31,31 +35,79 @@ const sanitizeSchema = {
   },
   protocols: { ...defaultSchema.protocols, src: [...(defaultSchema.protocols?.src ?? []), "file"] },
 };
-
-function urlTransform(url: string, key: string) {
-  return key === "src" && /^file:\/\//i.test(url) ? url : defaultUrlTransform(url);
-}
-
 const StreamingContext = createContext(false);
 
-function textOf(node: ReactNode): string {
-  return Children.toArray(node)
-    .map((child) =>
-      isValidElement<{ children?: ReactNode }>(child)
-        ? textOf(child.props.children)
-        : String(child),
+function Video({ src, title }: { src: string; title: string }) {
+  const cwd = useAppState((s) => s.session?.cwd ?? null);
+  const url = videoUrl(src, cwd);
+  const [failed, setFailed] = useState<string | null>(null);
+  const video = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const el = url !== null && failed === null ? video.current : null;
+    if (!el) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry && !entry.isIntersecting) el.pause();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [url, failed]);
+
+  if (url !== null && failed === null) {
+    return (
+      // biome-ignore lint/a11y/useMediaCaption: an agent's recording comes without captions
+      <video
+        ref={video}
+        className="video"
+        src={url}
+        title={title || undefined}
+        controls
+        playsInline
+        preload="metadata"
+        onLoadedMetadata={(e) => {
+          if (e.currentTarget.videoWidth === 0) {
+            setFailed(
+              `It has sound but no video this player can decode, as with ProRes. ${CONVERT}`,
+            );
+          }
+        }}
+        onError={(e) =>
+          setFailed(
+            e.currentTarget.error?.message.startsWith("PipelineStatus")
+              ? `It is not a video this player can decode. ${CONVERT}`
+              : "The file could not be opened. Check that it exists.",
+          )
+        }
+      />
+    );
+  }
+  return (
+    <span className="card video-problem">
+      <CircleAlert size={16} className="video-problem-icon" />
+      <span>
+        <span className="video-problem-title">Cannot play {videoName(src)}</span>
+        <span>{failed ?? "Give the full path to the file."}</span>
+        <span className="mono dim">{src}</span>
+      </span>
+    </span>
+  );
+}
+
+const textOf = (node: ReactNode): string =>
+  Children.toArray(node)
+    .map((c) =>
+      isValidElement<{ children?: ReactNode }>(c) ? textOf(c.props.children) : String(c),
     )
     .join("");
-}
 
 function codeLanguage(node: Element | undefined) {
   const code = node?.children.find(
-    (child): child is Element => child.type === "element" && child.tagName === "code",
+    (c): c is Element => c.type === "element" && c.tagName === "code",
   );
   const classes = code?.properties.className;
   if (!Array.isArray(classes)) return null;
-  const language = classes.map(String).find((name) => name.startsWith("language-"));
-  return language ? language.slice("language-".length) : null;
+  const lang = classes.map(String).find((s) => s.startsWith("language-"));
+  return lang ? lang.slice(9) : null;
 }
 
 function Pre({ node, children }: ComponentProps<"pre"> & { node?: Element }) {
@@ -77,8 +129,8 @@ function Anchor({ href, children }: ComponentProps<"a">) {
     <a
       href={href}
       title={href ? `${href} (click to copy)` : undefined}
-      onClick={(event) => {
-        event.preventDefault();
+      onClick={(e) => {
+        e.preventDefault();
         if (href) actions.openLink(href);
       }}
     >
@@ -87,12 +139,18 @@ function Anchor({ href, children }: ComponentProps<"a">) {
   );
 }
 
-function Image({ src, alt, title }: ComponentProps<"img">) {
-  if (src !== undefined && isVideo(src)) return <Video src={src} title={title ?? alt ?? ""} />;
-  return <img src={src} alt={alt} title={title} />;
-}
+const components = {
+  pre: Pre,
+  a: Anchor,
+  img({ src, alt, title }: ComponentProps<"img">) {
+    return src !== undefined && isVideo(src) ? (
+      <Video src={src} title={title ?? alt ?? ""} />
+    ) : (
+      <img src={src} alt={alt} title={title} />
+    );
+  },
+};
 
-const components = { pre: Pre, a: Anchor, img: Image };
 const remarkPlugins = [remarkGfm, remarkMath];
 const rehypePlugins: ComponentProps<typeof ReactMarkdown>["rehypePlugins"] = [
   markOpenFence,
@@ -102,9 +160,13 @@ const rehypePlugins: ComponentProps<typeof ReactMarkdown>["rehypePlugins"] = [
   [rehypeHighlight, { detect: false }],
 ];
 
-type MarkdownProps = { text: string; streaming?: boolean };
-
-export const Markdown = memo(function Markdown({ text, streaming = false }: MarkdownProps) {
+export const Markdown = memo(function Markdown({
+  text,
+  streaming = false,
+}: {
+  text: string;
+  streaming?: boolean;
+}) {
   return (
     <StreamingContext.Provider value={streaming}>
       <div className="markdown">
@@ -112,7 +174,9 @@ export const Markdown = memo(function Markdown({ text, streaming = false }: Mark
           remarkPlugins={remarkPlugins}
           rehypePlugins={rehypePlugins}
           components={components}
-          urlTransform={urlTransform}
+          urlTransform={(url, key) =>
+            key === "src" && /^file:\/\//i.test(url) ? url : defaultUrlTransform(url)
+          }
         >
           {normalizeMath(text)}
         </ReactMarkdown>

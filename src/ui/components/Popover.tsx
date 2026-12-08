@@ -1,27 +1,29 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 type PopoverProps = {
-  open: boolean;
-  onClose(): void;
-  trigger: ReactNode;
-  children: ReactNode;
+  trigger: (toggle: () => void) => ReactNode;
+  children?: ReactNode;
+  render?: (close: () => void) => ReactNode;
   align?: "left" | "right";
+  onOpen?: () => void;
 };
 
-export function Popover({ open, onClose, trigger, children, align = "left" }: PopoverProps) {
+export function Popover({ trigger, children, render, align = "left", onOpen }: PopoverProps) {
+  const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
 
   useEffect(() => {
     if (!open) return;
-    const onPointer = (event: PointerEvent) => {
-      if (event.target instanceof Node && container.current?.contains(event.target)) return;
-      onClose();
+    onOpen?.();
+    const onPointer = (e: PointerEvent) => {
+      if (!(e.target instanceof Node && container.current?.contains(e.target))) close();
     };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
     };
     window.addEventListener("pointerdown", onPointer);
     window.addEventListener("keydown", onKey, true);
@@ -29,12 +31,12 @@ export function Popover({ open, onClose, trigger, children, align = "left" }: Po
       window.removeEventListener("pointerdown", onPointer);
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [open, onClose]);
+  }, [open, close, onOpen]);
 
   return (
     <div className="popover-anchor" ref={container}>
-      {trigger}
-      {open && <div className={`popover ${align}`}>{children}</div>}
+      {trigger(() => setOpen((was) => !was))}
+      {open && <div className={`popover ${align}`}>{render ? render(close) : children}</div>}
     </div>
   );
 }

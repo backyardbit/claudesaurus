@@ -1,15 +1,12 @@
 import type { Element, Root, RootContent } from "hast";
 
-const OPENER = /(`{3,}|~{3,})/;
-const CLOSER = /^[\s>]*(`{3,}|~{3,})\s*$/;
-
 export function fenceIsOpen(block: string) {
   const lines = block.split("\n");
-  const opener = OPENER.exec(lines[0] ?? "")?.[1];
-  if (opener === undefined) return false;
+  const opener = /(`{3,}|~{3,})/.exec(lines[0] ?? "")?.[1];
+  if (!opener) return false;
   if (lines.length < 2) return true;
-  const closer = CLOSER.exec(lines.at(-1) ?? "")?.[1];
-  return closer === undefined || closer[0] !== opener[0] || closer.length < opener.length;
+  const closer = /^[\s>]*(`{3,}|~{3,})\s*$/.exec(lines.at(-1) ?? "")?.[1];
+  return !closer || closer[0] !== opener[0] || closer.length < opener.length;
 }
 
 function lastPre(children: RootContent[]): Element | undefined {
@@ -29,7 +26,8 @@ export function markOpenFence() {
     const start = pre?.position?.start.offset;
     const end = pre?.position?.end.offset;
     if (!pre || start === undefined || end === undefined) return;
-    if (source.slice(end).trim() !== "" || !fenceIsOpen(source.slice(start, end))) return;
-    pre.properties.dataFence = "open";
+    if (source.slice(end).trim() === "" && fenceIsOpen(source.slice(start, end))) {
+      pre.properties.dataFence = "open";
+    }
   };
 }

@@ -4,17 +4,13 @@ import type { Item } from "./store";
 
 export type Run = [Item, ...Item[]];
 
-function folds(item: Item, background: ReadonlySet<string>) {
-  if (item.kind === "thought") return true;
-  if (item.kind !== "tool") return false;
-  const { tool } = item;
-  return (
-    !isSpawnCall(tool) &&
-    !isMessageCall(tool) &&
-    !background.has(tool.toolCallId) &&
-    writtenPage(tool) === null
-  );
-}
+const folds = (item: Item, background: ReadonlySet<string>) =>
+  item.kind === "thought" ||
+  (item.kind === "tool" &&
+    !isSpawnCall(item.tool) &&
+    !isMessageCall(item.tool) &&
+    !background.has(item.tool.toolCallId) &&
+    writtenPage(item.tool) === null);
 
 export function foldRuns(items: Item[], background: ReadonlySet<string>) {
   const runs: Run[] = [];

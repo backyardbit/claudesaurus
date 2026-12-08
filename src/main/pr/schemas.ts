@@ -1,38 +1,36 @@
 import { z } from "zod";
 
-const text = z.string().nullish();
-const flag = z.boolean().nullish();
-const count = z.number().nullish();
+const o = z.object;
+const opt = <T extends { [k: string]: z.core.$ZodType }>(f: T) => o(f).nullish();
+const arr = z.array;
+const str = z.string();
+const num = z.number();
+const bool = z.boolean();
+const text = str.nullish();
+const flag = bool.nullish();
+const count = num.nullish();
+const loginOpt = opt({ login: text });
+const nodes = <T extends z.ZodType>(item: T) => opt({ nodes: arr(item.nullish()) });
 
-const ActorSchema = z.object({ login: text, name: text, avatarUrl: text });
+const ActorSchema = o({ login: text, name: text, avatarUrl: text });
 const actor = ActorSchema.nullish();
 export type RawActor = z.infer<typeof actor>;
 
-const ReactionGroupsSchema = z
-  .array(
-    z.object({
-      content: text,
-      viewerHasReacted: flag,
-      reactors: z
-        .object({
-          totalCount: count,
-          nodes: z.array(z.object({ login: text }).nullish()).nullish(),
-        })
-        .nullish(),
-    }),
-  )
-  .nullish();
+const ReactionGroupsSchema = arr(
+  o({
+    content: text,
+    viewerHasReacted: flag,
+    reactors: opt({ totalCount: count, nodes: arr(loginOpt).nullish() }),
+  }),
+).nullish();
 export type RawReactionGroups = z.infer<typeof ReactionGroupsSchema>;
 
-const ReviewRequestsSchema = z
-  .object({ nodes: z.array(z.object({ requestedReviewer: actor }).nullish()) })
-  .nullish();
-const LatestReviewsSchema = z
-  .object({ nodes: z.array(z.object({ author: actor }).nullish()) })
-  .nullish();
+const ReviewRequestsSchema = nodes(o({ requestedReviewer: actor }));
+const LatestReviewsSchema = nodes(o({ author: actor }));
+export type RawReviewRequests = z.infer<typeof ReviewRequestsSchema>;
+export type RawLatestReviews = z.infer<typeof LatestReviewsSchema>;
 
-const CheckSchema = z.object({
-  __typename: text,
+const CheckSchema = o({
   name: text,
   status: text,
   conclusion: text,
@@ -40,11 +38,7 @@ const CheckSchema = z.object({
   detailsUrl: text,
   startedAt: text,
   completedAt: text,
-  checkSuite: z
-    .object({
-      workflowRun: z.object({ workflow: z.object({ name: text }).nullish() }).nullish(),
-    })
-    .nullish(),
+  checkSuite: opt({ workflowRun: opt({ workflow: opt({ name: text }) }) }),
   context: text,
   state: text,
   description: text,
@@ -52,227 +46,163 @@ const CheckSchema = z.object({
   createdAt: text,
 });
 export type RawCheck = z.infer<typeof CheckSchema>;
-export type RawReviewRequests = z.infer<typeof ReviewRequestsSchema>;
-export type RawLatestReviews = z.infer<typeof LatestReviewsSchema>;
 
-export const DetailResponseSchema = z.object({
-  data: z.object({
-    viewer: z.object({ login: text }).nullish(),
-    repository: z.object({
-      nameWithOwner: z.string(),
-      mergeCommitAllowed: z.boolean(),
-      squashMergeAllowed: z.boolean(),
-      rebaseMergeAllowed: z.boolean(),
+export const DetailResponseSchema = o({
+  data: o({
+    viewer: loginOpt,
+    repository: o({
+      nameWithOwner: str,
+      mergeCommitAllowed: bool,
+      squashMergeAllowed: bool,
+      rebaseMergeAllowed: bool,
       viewerPermission: text,
-      pullRequest: z.object({
-        number: z.number(),
-        title: z.string(),
+      pullRequest: o({
+        number: num,
+        title: str,
         body: text,
-        url: z.string(),
+        url: str,
         state: text,
         isDraft: flag,
         mergeable: text,
         additions: count,
         deletions: count,
         changedFiles: count,
-        headRefName: z.string(),
-        baseRefName: z.string(),
-        createdAt: z.string(),
-        updatedAt: z.string(),
+        headRefName: str,
+        baseRefName: str,
+        createdAt: str,
+        updatedAt: str,
         mergedAt: text,
         closedAt: text,
-        headRepositoryOwner: z.object({ login: text }).nullish(),
+        headRepositoryOwner: loginOpt,
         author: actor,
         viewerCanUpdate: flag,
         viewerDidAuthor: flag,
         viewerCanUpdateBranch: flag,
-        autoMergeRequest: z.object({ enabledAt: text }).nullish(),
-        labels: z
-          .object({ nodes: z.array(z.object({ name: text, color: text }).nullish()) })
-          .nullish(),
+        autoMergeRequest: opt({ enabledAt: text }),
+        labels: nodes(o({ name: text, color: text })),
         reviewRequests: ReviewRequestsSchema,
         latestReviews: LatestReviewsSchema,
-        commits: z
-          .object({
-            nodes: z.array(
-              z
-                .object({
-                  commit: z.object({
-                    statusCheckRollup: z
-                      .object({ contexts: z.object({ nodes: z.array(CheckSchema.nullish()) }) })
-                      .nullish(),
-                  }),
-                })
-                .nullish(),
-            ),
-          })
-          .nullish(),
+        commits: nodes(
+          o({
+            commit: o({
+              statusCheckRollup: opt({ contexts: o({ nodes: arr(CheckSchema.nullish()) }) }),
+            }),
+          }),
+        ),
       }),
     }),
   }),
 });
 export type DetailResponse = z.infer<typeof DetailResponseSchema>;
 
-export const BaseComparisonSchema = z.object({
-  data: z.object({
-    repository: z
-      .object({
-        pullRequest: z
-          .object({
-            baseRef: z.object({ compare: z.object({ behindBy: z.number() }).nullish() }).nullish(),
-          })
-          .nullish(),
-      })
-      .nullish(),
+export const BaseComparisonSchema = o({
+  data: o({
+    repository: opt({
+      pullRequest: opt({ baseRef: opt({ compare: opt({ behindBy: num }) }) }),
+    }),
   }),
 });
 
-const ThreadCommentSchema = z.object({
-  id: z.string(),
-  author: actor,
-  body: text,
-  createdAt: z.string(),
-  url: text,
-  reactionGroups: ReactionGroupsSchema,
-});
-
-const ReactableSchema = z.object({
+const ReactableSchema = o({
   id: text,
   author: actor,
   url: text,
   reactionGroups: ReactionGroupsSchema,
 });
 
-export const ActivityResponseSchema = z.object({
-  data: z.object({
-    viewer: z.object({ login: text }).nullish(),
-    repository: z.object({
-      pullRequest: z.object({
-        reviewThreads: z.object({
-          pageInfo: z.object({ hasNextPage: flag, endCursor: text }).nullish(),
-          nodes: z.array(
-            z.object({
+export const ActivityResponseSchema = o({
+  data: o({
+    viewer: loginOpt,
+    repository: o({
+      pullRequest: o({
+        reviewThreads: o({
+          pageInfo: opt({ hasNextPage: flag, endCursor: text }),
+          nodes: arr(
+            o({
               id: text,
               isResolved: flag,
               isOutdated: flag,
               path: text,
               line: count,
               diffSide: text,
-              comments: z.object({
+              comments: o({
                 totalCount: count,
-                pageInfo: z.object({ hasNextPage: flag }).nullish(),
-                nodes: z.array(ThreadCommentSchema),
+                pageInfo: opt({ hasNextPage: flag }),
+                nodes: arr(
+                  o({
+                    id: str,
+                    author: actor,
+                    body: text,
+                    createdAt: str,
+                    url: text,
+                    reactionGroups: ReactionGroupsSchema,
+                  }),
+                ),
               }),
             }),
           ),
         }),
         author: actor,
         reactionGroups: ReactionGroupsSchema,
-        comments: z.object({ nodes: z.array(ReactableSchema.nullish()) }).nullish(),
-        reviews: z.object({ nodes: z.array(ReactableSchema.nullish()) }).nullish(),
+        comments: nodes(ReactableSchema),
+        reviews: nodes(ReactableSchema),
         reviewRequests: ReviewRequestsSchema,
         latestReviews: LatestReviewsSchema,
-        reviewDismissals: z
-          .object({
-            nodes: z.array(
-              z
-                .object({ dismissalMessage: text, review: z.object({ id: text }).nullish() })
-                .nullish(),
-            ),
-          })
-          .nullish(),
-        commits: z
-          .object({
-            nodes: z.array(
-              z
-                .object({
-                  commit: z.object({
-                    oid: z.string(),
-                    messageHeadline: text,
-                    committedDate: text,
-                    additions: count,
-                    deletions: count,
-                    authors: z
-                      .object({
-                        nodes: z.array(
-                          z
-                            .object({
-                              name: text,
-                              avatarUrl: text,
-                              user: z.object({ login: text }).nullish(),
-                            })
-                            .nullish(),
-                        ),
-                      })
-                      .nullish(),
-                  }),
-                })
-                .nullish(),
-            ),
-          })
-          .nullish(),
+        reviewDismissals: nodes(o({ dismissalMessage: text, review: opt({ id: text }) })),
+        commits: nodes(
+          o({
+            commit: o({
+              oid: str,
+              messageHeadline: text,
+              committedDate: text,
+              additions: count,
+              deletions: count,
+              authors: nodes(o({ name: text, avatarUrl: text, user: loginOpt })),
+            }),
+          }),
+        ),
       }),
     }),
   }),
 });
 export type ActivityResponse = z.infer<typeof ActivityResponseSchema>;
 
-export const ConversationSchema = z.object({
-  comments: z
-    .array(
-      z.object({ id: z.string(), author: actor, body: text, createdAt: z.string(), url: text }),
-    )
-    .nullish(),
-  reviews: z
-    .array(z.object({ id: z.string(), author: actor, body: text, state: text, submittedAt: text }))
-    .nullish(),
+export const ConversationSchema = o({
+  comments: arr(o({ id: str, author: actor, body: text, createdAt: str, url: text })).nullish(),
+  reviews: arr(o({ id: str, author: actor, body: text, state: text, submittedAt: text })).nullish(),
 });
 export type Conversation = z.infer<typeof ConversationSchema>;
 
-export const ReviewerCandidatesSchema = z.object({
-  data: z.object({
-    repository: z.object({
-      assignableUsers: z.object({
-        pageInfo: z.object({ hasNextPage: flag }).nullish(),
-        nodes: z.array(actor),
+export const ReviewerCandidatesSchema = o({
+  data: o({
+    repository: o({
+      assignableUsers: o({ pageInfo: opt({ hasNextPage: flag }), nodes: arr(actor) }),
+      pullRequest: opt({
+        author: actor,
+        reviewRequests: nodes(
+          o({ requestedReviewer: ActorSchema.extend({ slug: text }).nullish() }),
+        ),
       }),
-      pullRequest: z
-        .object({
-          author: actor,
-          reviewRequests: z
-            .object({
-              nodes: z.array(
-                z
-                  .object({ requestedReviewer: ActorSchema.extend({ slug: text }).nullish() })
-                  .nullish(),
-              ),
-            })
-            .nullish(),
-        })
-        .nullish(),
     }),
   }),
 });
 export type ReviewerCandidatesResponse = z.infer<typeof ReviewerCandidatesSchema>;
 
-export const PullRequestIdSchema = z.object({
-  data: z.object({ repository: z.object({ pullRequest: z.object({ id: z.string() }) }) }),
+export const PullRequestIdSchema = o({
+  data: o({ repository: o({ pullRequest: o({ id: str }) }) }),
 });
 
-export const SubjectScopeSchema = z.object({
-  data: z.object({
-    repository: z.object({ pullRequest: z.object({ id: z.string() }).nullish() }).nullish(),
-    node: z
-      .object({ id: z.string(), pullRequest: z.object({ id: z.string() }).nullish() })
-      .nullish(),
+export const SubjectScopeSchema = o({
+  data: o({
+    repository: opt({ pullRequest: opt({ id: str }) }),
+    node: opt({ id: str, pullRequest: opt({ id: str }) }),
   }),
 });
-
 export type SubjectScope = z.infer<typeof SubjectScopeSchema>;
 
-export const FilesSchema = z.array(
-  z.object({
-    filename: z.string(),
+export const FilesSchema = arr(
+  o({
+    filename: str,
     status: text,
     previous_filename: text,
     patch: text,

@@ -1,19 +1,12 @@
 const CODE = /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`)/g;
-
 const MONEY = /\$(?=\d[\d,.]*[kKmMbB]?(?:[\s.,;:!?)\]]|$))/g;
-
-const DISPLAY = "$$";
+const displayBlock = (body: string) => `$$\n${body.trim()}\n$$`;
 
 function escapeMoney(line: string) {
   return line.replace(MONEY, (dollar, offset: number) => {
     const closing = line.indexOf("$", offset + 1);
-    const closesMath = closing !== -1 && !/\d/.test(line[closing + 1] ?? "");
-    return closesMath ? dollar : "\\$";
+    return closing !== -1 && !/\d/.test(line[closing + 1] ?? "") ? dollar : "\\$";
   });
-}
-
-function displayBlock(body: string) {
-  return `${DISPLAY}\n${body.trim()}\n${DISPLAY}`;
 }
 
 function normalizeProse(prose: string) {
@@ -29,6 +22,6 @@ function normalizeProse(prose: string) {
 export function normalizeMath(text: string) {
   return text
     .split(CODE)
-    .map((part, index) => (index % 2 === 1 ? part : normalizeProse(part)))
+    .map((part, i) => (i % 2 === 1 ? part : normalizeProse(part)))
     .join("");
 }

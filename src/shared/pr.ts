@@ -4,6 +4,9 @@ export type PullRequestMergeMethod = "merge" | "squash" | "rebase";
 export type PullRequestUpdateMethod = "merge" | "rebase";
 export type PullRequestBaseComparison = "up-to-date" | "behind" | "unknown";
 export type PullRequestChecksState = "passing" | "failing" | "pending";
+export type PullRequestDiffSide = "left" | "right";
+export type PullRequestReviewVerdict = "comment" | "approve" | "request-changes";
+export type PullRequestReviewerKind = "user" | "team";
 export type PullRequestAction =
   | "merge"
   | "ready"
@@ -13,12 +16,6 @@ export type PullRequestAction =
   | "update-branch"
   | "enable-auto-merge"
   | "disable-auto-merge";
-
-export type PullRequestRef = { repository: string; number: number };
-
-export type PullRequestActor = { login: string; name: string | null; avatarUrl: string | null };
-export type PullRequestLabel = { name: string; color: string | null };
-
 export type PullRequestCheckStatus =
   | "pending"
   | "success"
@@ -26,14 +23,6 @@ export type PullRequestCheckStatus =
   | "skipped"
   | "neutral"
   | "cancelled";
-
-export type PullRequestCheck = {
-  name: string;
-  status: PullRequestCheckStatus;
-  description: string | null;
-  url: string | null;
-};
-
 export type PullRequestReactionContent =
   | "thumbs-up"
   | "thumbs-down"
@@ -44,29 +33,21 @@ export type PullRequestReactionContent =
   | "rocket"
   | "eyes";
 
+export type PullRequestRef = { repository: string; number: number };
+export type PullRequestActor = { login: string; name: string | null; avatarUrl: string | null };
+export type PullRequestLabel = { name: string; color: string | null };
+export type PullRequestCheck = {
+  name: string;
+  status: PullRequestCheckStatus;
+  description: string | null;
+  url: string | null;
+};
 export type PullRequestReaction = {
   content: PullRequestReactionContent;
   count: number;
   actors: string[];
   viewerHasReacted: boolean;
 };
-
-export type PullRequestCommentKind = "issue-comment" | "review-comment" | "review";
-
-export type PullRequestComment = {
-  id: string;
-  kind: PullRequestCommentKind;
-  author: PullRequestActor | null;
-  body: string;
-  createdAt: string;
-  url: string | null;
-  path: string | null;
-  reviewState: string | null;
-  reactions?: PullRequestReaction[];
-};
-
-export type PullRequestDiffSide = "left" | "right";
-export type PullRequestReviewVerdict = "comment" | "approve" | "request-changes";
 
 export type PullRequestThreadComment = {
   id: string;
@@ -75,6 +56,12 @@ export type PullRequestThreadComment = {
   createdAt: string;
   url: string | null;
   reactions?: PullRequestReaction[];
+};
+
+export type PullRequestComment = PullRequestThreadComment & {
+  kind: "issue-comment" | "review-comment" | "review";
+  path: string | null;
+  reviewState: string | null;
 };
 
 export type PullRequestReviewThread = {
@@ -86,8 +73,6 @@ export type PullRequestReviewThread = {
   isOutdated: boolean;
   comments: PullRequestThreadComment[];
 };
-
-export type PullRequestReviewerKind = "user" | "team";
 
 export type PullRequestReviewerCandidate = PullRequestActor & {
   id: string;
@@ -109,24 +94,6 @@ export type PullRequestCommit = {
   authors?: PullRequestActor[];
 };
 
-export type PullRequestCapabilities = {
-  diff: boolean;
-  comment: boolean;
-  actions: PullRequestAction[];
-  mergeMethods: PullRequestMergeMethod[];
-  updateMethods?: PullRequestUpdateMethod[];
-  search: boolean;
-  reactions?: boolean;
-  review: {
-    inlineComment: boolean;
-    reply: boolean;
-    resolve: boolean;
-    verdicts: PullRequestReviewVerdict[];
-  };
-  reviewers: { request: boolean; listCandidates: boolean };
-  edit?: { changeRequest: boolean; comment: boolean };
-};
-
 export type PullRequestViewerPermissions = {
   actions: PullRequestAction[];
   comment: boolean;
@@ -136,15 +103,10 @@ export type PullRequestViewerPermissions = {
   updateMethods?: PullRequestUpdateMethod[];
 };
 
-export type PullRequestMergeCapabilities = { merge: boolean; squash: boolean; rebase: boolean };
-
-export type PullRequestDetail = {
+export type PullRequestDetail = PullRequestRef & {
   provider: "github";
-  capabilities: PullRequestCapabilities;
   viewerPermissions: PullRequestViewerPermissions;
   workspaceRoot: string;
-  repository: string;
-  number: number;
   title: string;
   body: string;
   url: string;
@@ -164,7 +126,7 @@ export type PullRequestDetail = {
   reviewers: PullRequestActor[];
   labels: PullRequestLabel[];
   checks: PullRequestCheck[];
-  mergeCapabilities: PullRequestMergeCapabilities;
+  mergeCapabilities: { merge: boolean; squash: boolean; rebase: boolean };
   viewer?: string;
   baseComparison?: PullRequestBaseComparison;
   behindBy?: number;
@@ -185,8 +147,6 @@ export type PullRequestActivity = {
 export type PullRequestDetailView = PullRequestDetail &
   PullRequestActivity & { author: PullRequestActor | null; reviewers: PullRequestActor[] };
 
-export type PullRequestDiffInput = PullRequestRef & { cursor?: string; commit?: string };
-
 export type PullRequestOmittedFileStat = { path: string; additions: number; deletions: number };
 
 export type PullRequestDiffResult = {
@@ -194,31 +154,6 @@ export type PullRequestDiffResult = {
   truncated: boolean;
   nextCursor: string | null;
   omittedFileStats?: PullRequestOmittedFileStat[];
-};
-
-export type PullRequestDiffFileContentsInput = PullRequestRef & {
-  commit?: string;
-  changeType: "change" | "rename-pure" | "rename-changed" | "new" | "deleted";
-  oldPath: string;
-  newPath: string;
-};
-
-export type PullRequestDiffFileContentsResult = { oldContents: string; newContents: string };
-
-export type PullRequestActionInput = PullRequestRef & {
-  action: PullRequestAction;
-  mergeMethod?: PullRequestMergeMethod;
-  updateMethod?: PullRequestUpdateMethod;
-};
-
-export type PullRequestCommentInput = PullRequestRef & { body: string };
-
-export type PullRequestUpdateInput = PullRequestRef & { title?: string; body?: string };
-
-export type PullRequestCommentUpdateInput = PullRequestRef & {
-  commentId: string;
-  kind: "issue-comment" | "review-comment";
-  body: string;
 };
 
 export type PullRequestReviewPosition =
@@ -233,45 +168,57 @@ export type PullRequestReviewCommentDraft = {
   body: string;
 };
 
-export type PullRequestSubmitReviewInput = PullRequestRef & {
-  verdict: PullRequestReviewVerdict;
-  body: string;
-  comments: PullRequestReviewCommentDraft[];
-};
-
-export type PullRequestThreadReplyInput = PullRequestRef & { threadId: string; body: string };
-
-export type PullRequestThreadResolutionInput = PullRequestRef & {
-  threadId: string;
-  resolved: boolean;
-};
-
-export type PullRequestReactionInput = PullRequestRef & {
-  subjectId?: string;
-  content: PullRequestReactionContent;
-  reacted: boolean;
-};
-
-export type PullRequestReviewerRequestInput = PullRequestRef & {
-  reviewers: { id: string; kind: PullRequestReviewerKind }[];
-  requested: boolean;
-};
-
 export type PullRequestApi = {
   detail(input: PullRequestRef): PullRequestDetail;
   activity(input: PullRequestRef): PullRequestActivity;
-  diff(input: PullRequestDiffInput): PullRequestDiffResult;
-  diffFileContents(input: PullRequestDiffFileContentsInput): PullRequestDiffFileContentsResult;
-  runAction(input: PullRequestActionInput): null;
-  comment(input: PullRequestCommentInput): null;
-  update(input: PullRequestUpdateInput): null;
-  updateComment(input: PullRequestCommentUpdateInput): null;
-  submitReview(input: PullRequestSubmitReviewInput): null;
-  replyToThread(input: PullRequestThreadReplyInput): null;
-  setThreadResolution(input: PullRequestThreadResolutionInput): null;
-  setReaction(input: PullRequestReactionInput): null;
+  diff(input: PullRequestRef & { cursor?: string; commit?: string }): PullRequestDiffResult;
+  diffFileContents(
+    input: PullRequestRef & {
+      commit?: string;
+      changeType: "change" | "rename-pure" | "rename-changed" | "new" | "deleted";
+      oldPath: string;
+      newPath: string;
+    },
+  ): { oldContents: string; newContents: string };
+  runAction(
+    input: PullRequestRef & {
+      action: PullRequestAction;
+      mergeMethod?: PullRequestMergeMethod;
+      updateMethod?: PullRequestUpdateMethod;
+    },
+  ): null;
+  comment(input: PullRequestRef & { body: string }): null;
+  update(input: PullRequestRef & { title?: string; body?: string }): null;
+  updateComment(
+    input: PullRequestRef & {
+      commentId: string;
+      kind: "issue-comment" | "review-comment";
+      body: string;
+    },
+  ): null;
+  submitReview(
+    input: PullRequestRef & {
+      verdict: PullRequestReviewVerdict;
+      body: string;
+      comments: PullRequestReviewCommentDraft[];
+    },
+  ): null;
+  replyToThread(input: PullRequestRef & { threadId: string; body: string }): null;
+  setThreadResolution(input: PullRequestRef & { threadId: string; resolved: boolean }): null;
+  setReaction(
+    input: PullRequestRef & {
+      subjectId?: string;
+      content: PullRequestReactionContent;
+      reacted: boolean;
+    },
+  ): null;
   reviewerCandidates(input: PullRequestRef): PullRequestReviewerCandidateList;
-  requestReviewers(input: PullRequestReviewerRequestInput): null;
+  requestReviewers(
+    input: PullRequestRef & {
+      reviewers: { id: string; kind: PullRequestReviewerKind }[];
+      requested: boolean;
+    },
+  ): null;
 };
 
 export type PullRequestMethod = keyof PullRequestApi;
@@ -295,6 +242,19 @@ export const PULL_REQUEST_METHODS = [
 
 export const PR_CHANNEL = "claudesaurus:pr";
 
+export type PrContext = { reference: PullRequestRef; openedFromChat: boolean };
+export type PrHandoff = {
+  reference: PullRequestRef;
+  prompt: string | null;
+  checkout: "worktree" | "local" | null;
+};
+export type PrHandoffResult = {
+  chat: "opened-from" | "new";
+  cwd: string;
+  branch: string | null;
+  isOnPullRequestHead: boolean;
+};
+
 export type PrBridge = {
   target(): Promise<PrContext>;
   call<M extends PullRequestMethod>(
@@ -304,22 +264,4 @@ export type PrBridge = {
   handoff(input: PrHandoff): Promise<PrHandoffResult>;
   copy(text: string): void;
   quit(): void;
-};
-
-export type PrContext = {
-  reference: PullRequestRef;
-  openedFromChat: boolean;
-};
-
-export type PrHandoff = {
-  reference: PullRequestRef;
-  prompt: string | null;
-  checkout: "worktree" | "local" | null;
-};
-
-export type PrHandoffResult = {
-  chat: "opened-from" | "new";
-  cwd: string;
-  branch: string | null;
-  isOnPullRequestHead: boolean;
 };

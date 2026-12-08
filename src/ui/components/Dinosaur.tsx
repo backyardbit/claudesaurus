@@ -1,15 +1,15 @@
 import { type ReactNode, useId } from "react";
 
 export const LOOP_SECONDS = 11;
+export const TAU = Math.PI * 2;
 
-const TAU = Math.PI * 2;
-
-export const n = (value: number) => value.toFixed(2);
+export const n = (v: number) => v.toFixed(2);
 export const translate = (x: number, y: number) => `translate(${n(x)} ${n(y)})`;
 export const rotate = (angle: number, x: number, y: number) => `rotate(${n(angle)} ${x} ${y})`;
 export const scaleAbout = (s: number, x: number, y: number) =>
   `translate(${x} ${y}) scale(${n(s)}) translate(${-x} ${-y})`;
 export const clamp = (x: number) => Math.max(0, Math.min(1, x));
+export const span = (t: number, a: number, b: number) => clamp((t - a) / (b - a));
 export const ease = (x: number) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
 const overshoot = (x: number) => 1 + 2.9 * (x - 1) ** 3 + 1.9 * (x - 1) ** 2;
 
@@ -21,104 +21,80 @@ export function leg(
   hipY: number,
   tuck = 0,
 ) {
-  const up = Math.max(0, -Math.cos(stride)) * lift;
-  return `${translate(0, -up)} ${rotate(amp * Math.sin(stride) + tuck, hipX, hipY)}`;
+  return `${translate(0, -Math.max(0, -Math.cos(stride)) * lift)} ${rotate(amp * Math.sin(stride) + tuck, hipX, hipY)}`;
 }
 
 type Puff = { cx: string; cy: string; r: string; opacity: string };
 const NO_PUFF: Puff = { cx: "0", cy: "0", r: "0", opacity: "0" };
+const puff = (cx: number, cy: number, r: number, opacity: number): Puff => ({
+  cx: n(cx),
+  cy: n(cy),
+  r: n(r),
+  opacity: n(opacity),
+});
 
-export function dust(stride: number, pace: number) {
+export function dust(stride: number, pace: number): Puff[] {
   return (
     [
       [0, 38],
       [Math.PI, 34.3],
     ] as const
-  ).flatMap(([phase, footX]): Puff[] => {
-    const sinceLanding = (((stride + phase - 1.5 * Math.PI) % TAU) + TAU) % TAU;
-    const age = sinceLanding / TAU / 0.5;
+  ).flatMap(([phase, footX]) => {
+    const age = ((((stride + phase - 1.5 * Math.PI) % TAU) + TAU) % TAU) / TAU / 0.5;
     if (age >= 1 || pace <= 0.5) return [NO_PUFF, NO_PUFF];
     return [
-      {
-        cx: n(footX - 2 - age * 5),
-        cy: n(35.6 - age * 1.8),
-        r: n(0.7 + age * 1.8),
-        opacity: n(0.55 * (1 - age)),
-      },
-      {
-        cx: n(footX + 1 + age * 2),
-        cy: n(35.9 - age),
-        r: n(0.5 + age * 1.2),
-        opacity: n(0.45 * (1 - age)),
-      },
+      puff(footX - 2 - age * 5, 35.6 - age * 1.8, 0.7 + age * 1.8, 0.55 * (1 - age)),
+      puff(footX + 1 + age * 2, 35.9 - age, 0.5 + age * 1.2, 0.45 * (1 - age)),
     ];
   });
 }
 
 function pose(u: number) {
-  const span = (a: number, b: number) => clamp((u - a) / (b - a));
-
+  const s = (a: number, b: number) => span(u, a, b);
   const laid = u >= 9.75;
   const e = laid ? 0 : u;
-  const eggSpan = (a: number, b: number) => clamp((e - a) / (b - a));
-  const wobble = e < 1.4 ? 7 * Math.sin(e * TAU * 2.2) * eggSpan(0, 1.2) : 0;
-  const lid = ease(eggSpan(1.45, 1.7));
-  const rise = overshoot(eggSpan(1.55, 1.95));
-  const look = ease(eggSpan(2, 2.2)) - 2 * ease(eggSpan(2.5, 2.7)) + ease(eggSpan(2.95, 3.1));
-  const babyBlink = e > 2.3 && e < 2.42;
-  const hatched = e >= 3.35;
-  const fall = eggSpan(3.35, 3.7);
-
-  const hatch = span(3.3, 3.9);
-  const hatchPuffs = (
-    [
-      [25, 34],
-      [32, 31.5],
-      [39, 34],
-    ] as const
-  ).map(([x, y]) =>
-    hatch > 0 && hatch < 1
-      ? {
-          cx: n(x + (x - 32) * 0.3 * hatch),
-          cy: n(y - 2 * hatch),
-          r: n(1.2 + 3.5 * hatch),
-          opacity: n(0.6 * (1 - hatch)),
-        }
-      : NO_PUFF,
-  );
-
+  const es = (a: number, b: number) => span(e, a, b);
+  const lid = ease(es(1.45, 1.7));
+  const look = ease(es(2, 2.2)) - 2 * ease(es(2.5, 2.7)) + ease(es(2.95, 3.1));
+  const fall = es(3.35, 3.7);
+  const hatch = s(3.3, 3.9);
   const size =
     0.3 +
-    0.15 * overshoot(span(3.35, 3.65)) +
-    0.2 * overshoot(span(5.2, 5.5)) +
-    0.2 * overshoot(span(6.6, 6.9)) +
-    0.15 * overshoot(span(8, 8.3));
-  const x = 8 * ease(span(9.2, 9.7)) + 46 * span(10.25, 10.95) ** 2;
+    0.15 * overshoot(s(3.35, 3.65)) +
+    0.2 * overshoot(s(5.2, 5.5)) +
+    0.2 * overshoot(s(6.6, 6.9)) +
+    0.15 * overshoot(s(8, 8.3));
+  const x = 8 * ease(s(9.2, 9.7)) + 46 * s(10.25, 10.95) ** 2;
   const pace =
-    u < 9.6
-      ? ease(span(3.5, 3.8))
-      : u < 10.15
-        ? 1 - ease(span(9.6, 9.8))
-        : 1.3 * ease(span(10.15, 10.3));
+    u < 9.6 ? ease(s(3.5, 3.8)) : u < 10.15 ? 1 - ease(s(9.6, 9.8)) : 1.3 * ease(s(10.15, 10.3));
   const p = u * TAU * 1.5;
-  const squat = Math.sin(Math.PI * span(9.6, 10.1));
+  const squat = Math.sin(Math.PI * s(9.6, 10.1));
   const young = clamp(1 - (size - 0.45) / 0.55);
-  const pupil = 1.15 + 0.45 * young;
-  const hatOff = ease(span(6.6, 7.2));
+  const hatOff = ease(s(6.6, 7.2));
 
   return {
     eggShown: u < 3.7 || laid,
-    eggPop: laid ? scaleAbout(overshoot(span(9.75, 10.05)), 32, 37) : undefined,
-    egg: rotate(wobble, 32, 37),
-    crack: n(1 - ease(eggSpan(1.15, 1.45))),
+    eggPop: laid ? scaleAbout(overshoot(s(9.75, 10.05)), 32, 37) : undefined,
+    egg: rotate(e < 1.4 ? 7 * Math.sin(e * TAU * 2.2) * es(0, 1.2) : 0, 32, 37),
+    crack: n(1 - ease(es(1.15, 1.45))),
     lid: `${translate(-1.5 * lid, -8.5 * lid)} ${rotate(-20 * lid, 32, 14)}`,
-    babyShown: !hatched,
-    baby: `${translate(0, 11 * (1 - rise))} ${rotate(-7 * look, 32, 24)}`,
+    babyShown: e < 3.35,
+    baby: `${translate(0, 11 * (1 - overshoot(es(1.55, 1.95))))} ${rotate(-7 * look, 32, 24)}`,
     babyPupilX: n(33.8 + 0.6 * look),
-    babyBlink,
+    babyBlink: e > 2.3 && e < 2.42,
     bottom: `${translate(0, 4 * fall)} ${rotate(6 * fall, 32, 37)}`,
     bottomOpacity: n(1 - fall),
-    hatchPuffs,
+    hatchPuffs: (
+      [
+        [25, 34],
+        [32, 31.5],
+        [39, 34],
+      ] as const
+    ).map(([px, py]) =>
+      hatch > 0 && hatch < 1
+        ? puff(px + (px - 32) * 0.3 * hatch, py - 2 * hatch, 1.2 + 3.5 * hatch, 0.6 * (1 - hatch))
+        : NO_PUFF,
+    ),
     rexShown: u >= 3.35,
     rex: `${translate(x, 0)} ${scaleAbout(size, 32, 37)}`,
     nearLeg: leg(p, 26 * pace, 2.4 * pace, 33.2, 25),
@@ -129,7 +105,7 @@ function pose(u: number) {
     jaw: rotate(8 * pace * Math.max(0, Math.sin(2 * p + 1)), 42, 14),
     arm: rotate(25 * Math.sin(2 * p), 38.6, 21.4),
     eyeWhite: n(2.1 + 0.8 * young),
-    pupil: n(pupil),
+    pupil: n(1.15 + 0.45 * young),
     blink: u % 2.9 < 0.14,
     hat: `${translate(-6 * hatOff, -10 * hatOff + 14 * hatOff * hatOff)} ${rotate(-60 * hatOff, 47, 4)}`,
     hatOpacity: n(1 - hatOff),
@@ -148,51 +124,47 @@ const SPOTS = [
   [33, 25, 1],
 ] as const;
 
-function Shell({ clip }: { clip: string }) {
-  return (
-    <g clipPath={`url(#${clip})`}>
-      <path d={EGG} className="shell" />
-      {SPOTS.map(([cx, cy, r]) => (
-        <circle key={`${cx},${cy}`} cx={cx} cy={cy} r={r} className="spot" />
-      ))}
-    </g>
-  );
-}
+const Shell = ({ clip }: { clip: string }) => (
+  <g clipPath={`url(#${clip})`}>
+    <path d={EGG} className="shell" />
+    {SPOTS.map(([cx, cy, r]) => (
+      <circle key={`${cx},${cy}`} cx={cx} cy={cy} r={r} className="spot" />
+    ))}
+  </g>
+);
 
-function Puffs({ puffs }: { puffs: Puff[] }) {
-  return (
-    <g className="dust">
-      {puffs.map((puff, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a fixed set of puffs, reused every frame
-        <circle key={i} {...puff} />
-      ))}
-    </g>
-  );
-}
+const Puffs = ({ puffs }: { puffs: Puff[] }) => (
+  <g className="dust">
+    {puffs.map((p, i) => (
+      // biome-ignore lint/suspicious/noArrayIndexKey: a fixed set of puffs, reused every frame
+      <circle key={i} {...p} />
+    ))}
+  </g>
+);
 
 export type RexPose = {
-  farLeg: string;
-  nearLeg: string;
-  torso: string;
-  tail: string;
-  head: string;
-  jaw: string;
-  arm: string;
+  farLeg?: string;
+  nearLeg?: string;
+  torso?: string;
+  tail?: string;
+  head?: string;
+  jaw?: string;
+  arm?: string;
   eyeWhite: string;
   pupil: string;
-  blink: boolean;
-  dust: Puff[];
+  blink?: boolean;
+  dust?: Puff[];
   lift?: string;
   shadow?: string;
   maw?: string;
   happy?: boolean;
 };
 
-export function Rex({ pose, hat }: { pose: RexPose; hat: ReactNode }) {
+export function Rex({ pose, hat }: { pose: RexPose; hat?: ReactNode }) {
   return (
     <>
       <ellipse cx="32" cy="37.3" rx="12" ry="1.5" transform={pose.shadow} className="shadow" />
-      <Puffs puffs={pose.dust} />
+      {pose.dust && <Puffs puffs={pose.dust} />}
       <g transform={pose.lift}>
         <g transform={pose.farLeg} className="shade">
           <rect x="26.5" y="23" width="6" height="12" rx="3" />
@@ -256,33 +228,19 @@ export function Rex({ pose, hat }: { pose: RexPose; hat: ReactNode }) {
   );
 }
 
-const STANDING: RexPose = {
-  farLeg: "",
-  nearLeg: "",
-  torso: "",
-  tail: "",
-  head: "",
-  jaw: "",
-  arm: "",
-  eyeWhite: "2.10",
-  pupil: "1.15",
-  blink: false,
-  dust: [],
-};
+const STANDING: RexPose = { eyeWhite: "2.10", pupil: "1.15" };
 
 export function StandingDinosaur() {
   return (
     <svg className="dino standing-dino" viewBox="1 1 59 39" aria-hidden="true">
-      <Rex pose={STANDING} hat={null} />
+      <Rex pose={STANDING} />
     </svg>
   );
 }
 
 export function Dinosaur({ seconds }: { seconds: number }) {
   const id = `dino${useId().replace(/:/g, "")}`;
-  const top = `${id}-top`;
-  const bottom = `${id}-bottom`;
-  const inside = `${id}-inside`;
+  const [top, bottom, inside] = [`${id}-top`, `${id}-bottom`, `${id}-inside`];
   const at = pose(seconds % LOOP_SECONDS);
   return (
     <svg className="dino working-dino" viewBox="0 0 64 40" aria-hidden="true">
@@ -298,7 +256,6 @@ export function Dinosaur({ seconds }: { seconds: number }) {
           <polygon points={`0,21 ${CRACK} 64,21 64,40 0,40`} />
         </clipPath>
       </defs>
-
       {at.eggShown && (
         <g transform={scaleAbout(0.8, 32, 37)}>
           <g transform={at.eggPop}>
@@ -347,9 +304,7 @@ export function Dinosaur({ seconds }: { seconds: number }) {
           </g>
         </g>
       )}
-
       <Puffs puffs={at.hatchPuffs} />
-
       {at.rexShown && (
         <g transform={at.rex}>
           <Rex

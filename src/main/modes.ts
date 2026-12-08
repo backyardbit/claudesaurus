@@ -17,48 +17,36 @@ const RANKS = new Map([
   ["yolo", 4],
 ]);
 
-const UNKNOWN_RANK = 1;
-const AUTO_RANK = 3;
-const YOLO_RANK = 4;
-
-export function modeRank(value: string) {
-  return RANKS.get(value) ?? UNKNOWN_RANK;
-}
+export const modeRank = (value: string) => RANKS.get(value) ?? 1;
 
 export function modeOption(options: SessionConfigOption[]) {
-  const option = options.find((candidate) => candidate.category === "mode");
+  const option = options.find((c) => c.category === "mode");
   return option?.type === "select" ? option : null;
 }
+
+const byRank = (choices: ReturnType<typeof selectChoices>, highest: boolean) =>
+  choices.reduce((best, c) => (modeRank(c.value) > modeRank(best.value) === highest ? c : best));
 
 export function autoMode(options: SessionConfigOption[], ceiling: number | null = null) {
   const option = modeOption(options);
   if (!option) return null;
   const choices = selectChoices(option);
-  const allowed =
-    ceiling === null ? choices : choices.filter((choice) => modeRank(choice.value) <= ceiling);
+  const allowed = ceiling === null ? choices : choices.filter((c) => modeRank(c.value) <= ceiling);
   const pick =
-    allowed.find((choice) => modeRank(choice.value) === AUTO_RANK) ??
-    allowed.find((choice) => modeRank(choice.value) === YOLO_RANK) ??
-    (ceiling === null || allowed.length === 0
-      ? null
-      : allowed.reduce((best, choice) =>
-          modeRank(choice.value) > modeRank(best.value) ? choice : best,
-        ));
-  if (!pick || pick.value === option.currentValue) return null;
-  return { configId: option.id, value: pick.value };
+    allowed.find((c) => modeRank(c.value) === 3) ??
+    allowed.find((c) => modeRank(c.value) === 4) ??
+    (ceiling === null || allowed.length === 0 ? null : byRank(allowed, true));
+  return pick && pick.value !== option.currentValue
+    ? { configId: option.id, value: pick.value }
+    : null;
 }
 
 export function modeWithin(options: SessionConfigOption[], ceiling: number) {
   const option = modeOption(options);
   if (!option || modeRank(option.currentValue) <= ceiling) return null;
   const choices = selectChoices(option);
-  const allowed = choices.filter((choice) => modeRank(choice.value) <= ceiling);
-  const pick = allowed.length
-    ? allowed.reduce((best, choice) =>
-        modeRank(choice.value) > modeRank(best.value) ? choice : best,
-      )
-    : choices.reduce((lowest, choice) =>
-        modeRank(choice.value) < modeRank(lowest.value) ? choice : lowest,
-      );
-  return pick ? { configId: option.id, value: pick.value } : null;
+  if (choices.length === 0) return null;
+  const allowed = choices.filter((c) => modeRank(c.value) <= ceiling);
+  const pick = allowed.length ? byRank(allowed, true) : byRank(choices, false);
+  return { configId: option.id, value: pick.value };
 }

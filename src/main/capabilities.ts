@@ -8,13 +8,13 @@ const SteeringMetaSchema = z
   .catch(false);
 
 export function agentFeatures(initialized: InitializeResponse): AgentFeatures {
-  const capabilities = initialized.agentCapabilities ?? {};
-  const sessions = capabilities.sessionCapabilities ?? {};
+  const cap = initialized.agentCapabilities ?? {};
+  const sessions = cap.sessionCapabilities ?? {};
   return {
-    resume: Boolean(capabilities.loadSession && sessions.list),
+    resume: Boolean(cap.loadSession && sessions.list),
     steer: SteeringMetaSchema.parse(initialized._meta),
     systemPrompt: Boolean(sessions.systemPrompt),
-    embeddedContext: Boolean(capabilities.promptCapabilities?.embeddedContext),
+    embeddedContext: Boolean(cap.promptCapabilities?.embeddedContext),
   };
 }
 
@@ -24,22 +24,8 @@ const STARTUP_CATEGORIES = new Map([
   ["mode", "mode"],
 ]);
 
-export function selectChoices(option: SessionConfigOption) {
-  if (option.type !== "select") return [];
-  return option.options.flatMap((entry) => ("options" in entry ? entry.options : [entry]));
-}
-
-function matchOptionValue(option: SessionConfigOption, value: string): string | null {
-  const choices = selectChoices(option);
-  if (choices.length === 0) return value;
-  const exact = choices.find((choice) => choice.value === value);
-  if (exact) return exact.value;
-  const lower = value.toLowerCase();
-  const matched =
-    choices.find((choice) => choice.value.toLowerCase() === lower) ??
-    choices.find((choice) => choice.name.toLowerCase() === lower);
-  return matched ? matched.value : null;
-}
+export const selectChoices = (option: SessionConfigOption) =>
+  option.type !== "select" ? [] : option.options.flatMap((e) => ("options" in e ? e.options : [e]));
 
 export function pickStartupConfig(
   requested: ReadonlyMap<string, string>,
@@ -50,13 +36,21 @@ export function pickStartupConfig(
   for (const [name, value] of requested) {
     const category = STARTUP_CATEGORIES.get(name);
     const option =
-      options.find((candidate) => candidate.id === name) ??
-      options.find((candidate) => candidate.category === category);
+      options.find((c) => c.id === name) ?? options.find((c) => c.category === category);
     if (!option) {
       skipped.push(name);
       continue;
     }
-    const resolved = matchOptionValue(option, value);
+    const choices = selectChoices(option);
+    const lower = value.toLowerCase();
+    const resolved =
+      choices.length === 0
+        ? value
+        : ((
+            choices.find((c) => c.value === value) ??
+            choices.find((c) => c.value.toLowerCase() === lower) ??
+            choices.find((c) => c.name.toLowerCase() === lower)
+          )?.value ?? null);
     if (resolved !== null) applied.push({ configId: option.id, value: resolved });
   }
   return { applied, skipped };

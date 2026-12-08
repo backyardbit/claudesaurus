@@ -1,31 +1,16 @@
-type TerminalTheme = {
-  background: number[];
-  foreground: number[];
-  ansi: (number[] | null)[];
-};
-
-type PixelApi = {
-  theme(): TerminalTheme | null;
-  onTheme(subscriber: (theme: TerminalTheme) => void): () => void;
-};
+type TerminalTheme = { background: number[]; foreground: number[]; ansi: (number[] | null)[] };
 
 declare global {
   interface Window {
-    pixel?: PixelApi;
+    pixel?: {
+      theme(): TerminalTheme | null;
+      onTheme(subscriber: (theme: TerminalTheme) => void): () => void;
+    };
   }
 }
 
-function css(color: number[]) {
-  const [red = 0, green = 0, blue = 0] = color;
-  return `rgb(${red} ${green} ${blue})`;
-}
-
-function luminance(color: number[]) {
-  const [red = 0, green = 0, blue = 0] = color;
-  return (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
-}
-
-const ANSI_VARIABLES: [index: number, variable: string][] = [
+const css = ([r = 0, g = 0, b = 0]: number[]) => `rgb(${r} ${g} ${b})`;
+const ANSI: [number, string][] = [
   [1, "--red"],
   [2, "--green"],
   [3, "--yellow"],
@@ -33,14 +18,15 @@ const ANSI_VARIABLES: [index: number, variable: string][] = [
 ];
 
 function apply(theme: TerminalTheme) {
-  const style = document.documentElement.style;
+  const { style, dataset } = document.documentElement;
   style.setProperty("--bg", css(theme.background));
   style.setProperty("--fg", css(theme.foreground));
-  for (const [index, variable] of ANSI_VARIABLES) {
-    const color = theme.ansi[index];
+  for (const [i, variable] of ANSI) {
+    const color = theme.ansi[i];
     if (color) style.setProperty(variable, css(color));
   }
-  document.documentElement.dataset.scheme = luminance(theme.background) < 0.5 ? "dark" : "light";
+  const [r = 0, g = 0, b = 0] = theme.background;
+  dataset.scheme = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5 ? "dark" : "light";
 }
 
 export function followTerminalTheme() {
