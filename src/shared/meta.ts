@@ -48,20 +48,37 @@ export const ToolInputSchema = z
 
 export type ToolInput = z.infer<typeof ToolInputSchema>;
 
+const ContentTextArraySchema = z
+  .array(z.object({ type: z.literal("text"), text: z.string() }))
+  .transform((parts) => parts.map((part) => part.text).join("\n"));
+
 const McpResultSchema = z
   .object({
-    result: z.object({
-      content: z.array(z.object({ type: z.literal("text"), text: z.string() })),
-    }),
+    result: z.object({ content: ContentTextArraySchema }),
   })
-  .transform(({ result }) => result.content.map((part) => part.text).join("\n"));
+  .transform(({ result }) => result.content);
+
+const DirectContentSchema = z
+  .object({ content: ContentTextArraySchema })
+  .transform(({ content }) => content);
+
+const StringResultSchema = z.object({ result: z.string() }).transform(({ result }) => result);
+
+const StringOutputSchema = z.object({ output: z.string() }).transform(({ output }) => output);
 
 const CommandOutputSchema = z
   .object({ formatted_output: z.string() })
   .transform((result) => result.formatted_output);
 
 export const ToolOutputSchema = z
-  .union([z.string(), McpResultSchema, CommandOutputSchema])
+  .union([
+    z.string(),
+    McpResultSchema,
+    DirectContentSchema,
+    CommandOutputSchema,
+    StringResultSchema,
+    StringOutputSchema,
+  ])
   .nullable()
   .catch(null);
 

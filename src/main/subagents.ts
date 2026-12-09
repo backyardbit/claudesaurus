@@ -10,6 +10,7 @@ import { isLive, parentMessage, UPDATE_TAG } from "../shared/subagents";
 import { sendToChat, socketOf } from "./chatSocket";
 import { agentName, isSupported, resolveAgentId, unsupportedAgent } from "./registry";
 import { claudesaurusCommand, focusPane, rex, rexBlock, rexJson } from "./rexPanes";
+import { statusApp } from "./status";
 import { clip, statePath } from "./util";
 
 const run = promisify(execFile);
@@ -73,6 +74,10 @@ export function applyPaneStatus(
         endedAt: null,
       };
     case "done":
+      if (!isLive(subagent)) return subagent;
+      return subagent.question !== null
+        ? { ...subagent, seenWork: true, status: "asking" }
+        : ended({ ...subagent, seenWork: true }, "done", now);
     case "idle":
       if (!subagent.seenWork || !isLive(subagent)) return subagent;
       return subagent.question !== null
@@ -112,7 +117,14 @@ const NewSessionSchema = z.object({
 });
 const SessionSchema = z.object({ windows: z.array(z.unknown()).default([]) });
 const BlockSessionSchema = z.object({ session_id: z.string() });
-const StatusRecordSchema = z.object({ state: z.string(), msg: z.string().optional() });
+const StatusRecordSchema = z.object({
+  state: z.string(),
+  msg: z.string().nullish(),
+  app: z.string().nullish(),
+  effective_app: z.string().nullish(),
+  updated_at: z.string().nullish(),
+});
+export type StatusRecord = z.infer<typeof StatusRecordSchema>;
 const ProgramStatusSchema = z.object({ records: z.array(StatusRecordSchema) });
 const RexEventSchema = z.object({
   payload: z.object({
@@ -130,9 +142,24 @@ const RexEventSchema = z.object({
   }),
 });
 
+export function pickStatusRecord(records: StatusRecord[], agentId: string): StatusRecord | null {
+  if (records.length === 0) return null;
+  const expected = statusApp(agentId);
+  const matching = records.filter((r) => (r.effective_app ?? r.app) === expected);
+  const pool = matching.length > 0 ? matching : records;
+  return pool.reduce((latest, candidate) => {
+    const latestTime = latest.updated_at ? Date.parse(latest.updated_at) : Number.NaN;
+    const candidateTime = candidate.updated_at ? Date.parse(candidate.updated_at) : Number.NaN;
+    if (Number.isNaN(candidateTime)) return latest;
+    if (Number.isNaN(latestTime) || candidateTime >= latestTime) return candidate;
+    return latest;
+  });
+}
+
 const MAX_REPLY_LENGTH = 6000;
 const SUMMARY_LENGTH = 120;
 const RESTART_DELAY_MS = 2000;
+const RECONCILE_INTERVAL_MS = 5000;
 const WAKE_DELAY_MS = 1500;
 const TIDY_DELAY_MS = 1000;
 const TURN_OVER = new Set(["idle", "done", "error"]);
@@ -261,6 +288,7 @@ export function createSubagents(options: {
   const gone = new Set<string>();
   let noticed: string[] = [];
   let wakeTimer: NodeJS.Timeout | null = null;
+  let reconcileTimer: NodeJS.Timeout | null = null;
   let thisTurn = new Set<string>();
   const stopping = new Set<string>();
   const reopening = new Set<string>();
@@ -268,6 +296,19 @@ export function createSubagents(options: {
   const byId = (id: string) => subagents.find((s) => s.id === id);
   const inPane = (block: string) => subagents.find((s) => paneOf(s) === block);
   const label = () => sessionName(options.chatTitle(), options.cwd);
+
+  function syncReconcile() {
+    const needsReconcile = !disposed && subagents.some(isLive);
+    if (needsReconcile && !reconcileTimer) {
+      reconcileTimer = setInterval(() => {
+        for (const s of subagents.filter(isLive)) void check(s, true);
+      }, RECONCILE_INTERVAL_MS);
+      reconcileTimer.unref();
+    } else if (!needsReconcile && reconcileTimer) {
+      clearInterval(reconcileTimer);
+      reconcileTimer = null;
+    }
+  }
 
   function tellAgent(id: string) {
     if (!noticed.includes(id)) noticed.push(id);
@@ -286,6 +327,7 @@ export function createSubagents(options: {
 
   function change(next: Subagent[]) {
     subagents = next;
+    syncReconcile();
     options.onChange(subagents);
   }
 
@@ -331,7 +373,7 @@ export function createSubagents(options: {
     update(subagent.id, (c) => applyPaneStatus(c, record.state, record.msg ?? null, now));
   }
 
-  function watch() {
+  function watch(reconnecting = false) {
     if (watcher || disposed) return;
     const events = spawn("rex", ["events", "--all", "--json"], {
       stdio: ["ignore", "pipe", "ignore"],
@@ -341,28 +383,32 @@ export function createSubagents(options: {
     events.on("error", () => {});
     events.on("exit", () => {
       watcher = null;
-      setTimeout(watch, RESTART_DELAY_MS).unref();
+      setTimeout(() => watch(true), RESTART_DELAY_MS).unref();
     });
+    if (reconnecting) {
+      for (const s of subagents.filter(isLive)) void check(s, true);
+    }
   }
 
-  async function check(subagent: Subagent) {
+  async function check(subagent: Subagent, notify = false) {
+    if (stopping.has(subagent.id)) return;
     const now = Date.now();
     const pane = paneOf(subagent);
     try {
-      const [record] = (
-        await rexJson(
-          ["block", "call", "-s", pane, "-b", pane, "program_status"],
-          ProgramStatusSchema,
-        )
-      ).records;
-      if (record)
+      const { records } = await rexJson(
+        ["block", "call", "-s", pane, "-b", pane, "program_status"],
+        ProgramStatusSchema,
+      );
+      const record = pickStatusRecord(records, subagent.agentId);
+      if (record) {
         update(
           subagent.id,
           (c) => applyPaneStatus(c, record.state, record.msg ?? null, now),
-          false,
+          notify,
         );
+      }
     } catch {
-      update(subagent.id, (c) => applyPaneClosed(c, now), false);
+      update(subagent.id, (c) => applyPaneClosed(c, now), notify);
     }
   }
 
@@ -521,25 +567,24 @@ export function createSubagents(options: {
       const id = await openPane(request.title, cwd, args);
       thisTurn.add(id);
       const name = agentName(agentId, null);
-      change([
-        ...subagents,
-        {
-          id,
-          agentId,
-          agentName: name,
-          title: request.title,
-          status: "starting",
-          activity: null,
-          startedAt: Date.now(),
-          endedAt: null,
-          resultFile,
-          seenWork: false,
-          worktree: isolated?.worktree ?? null,
-          question: null,
-          pane: id,
-          cwd,
-        },
-      ]);
+      const created: Subagent = {
+        id,
+        agentId,
+        agentName: name,
+        title: request.title,
+        status: "starting",
+        activity: null,
+        startedAt: Date.now(),
+        endedAt: null,
+        resultFile,
+        seenWork: false,
+        worktree: isolated?.worktree ?? null,
+        question: null,
+        pane: id,
+        cwd,
+      };
+      change([...subagents, created]);
+      void check(created, true);
       const where = isolated
         ? ` It works in the git worktree ${isolated.worktree.path} on branch ${isolated.worktree.branch}, made from HEAD, so uncommitted changes are not there.`
         : "";
@@ -643,6 +688,7 @@ export function createSubagents(options: {
     dispose() {
       disposed = true;
       if (wakeTimer) clearTimeout(wakeTimer);
+      if (reconcileTimer) clearInterval(reconcileTimer);
       watcher?.kill();
     },
   };

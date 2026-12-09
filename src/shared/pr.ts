@@ -265,3 +265,15 @@ export type PrBridge = {
   copy(text: string): void;
   quit(): void;
 };
+
+const GITHUB_PR_URL =
+  /^https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+)\/pull\/(\d+)(?:[/?#].*)?$/i;
+
+export function parsePullRequestUrl(url: string): PullRequestRef | null {
+  const match = GITHUB_PR_URL.exec(url.trim());
+  if (!match) return null;
+  const repository = match[1];
+  const number = Number(match[2]);
+  if (!repository || !Number.isSafeInteger(number) || number <= 0) return null;
+  return { repository, number };
+}

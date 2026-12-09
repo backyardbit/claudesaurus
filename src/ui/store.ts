@@ -20,6 +20,8 @@ import {
   ToolOutputSchema,
   type ToolResponse,
 } from "../shared/meta";
+import { type PullRequestRef, parsePullRequestUrl } from "../shared/pr";
+import type { PrTabState } from "../shared/prFrame";
 import type {
   AccountInfo,
   AgentChoice,
@@ -84,6 +86,8 @@ export type PermissionRequest = {
 
 export type Draft = { text: string; images: PromptImage[] };
 export type Celebration = { id: number; pr: number | null };
+export type SidePanelTab = "activity" | "pr";
+export const prKey = (ref: PullRequestRef) => `${ref.repository}#${ref.number}`;
 
 export type State = {
   phase: "connecting" | "auth" | "ready" | "failed";
@@ -116,6 +120,11 @@ export type State = {
   celebration: Celebration | null;
   subagents: SubagentInfo[];
   background: BackgroundCommand[];
+  openPrs: PullRequestRef[];
+  openPr: PullRequestRef | null;
+  prStates: Record<string, PrTabState>;
+  sidePanelOpen: boolean;
+  sidePanelTab: SidePanelTab;
 };
 
 export const initialState: State = {
@@ -149,6 +158,11 @@ export const initialState: State = {
   celebration: null,
   subagents: [],
   background: [],
+  openPrs: [],
+  openPr: null,
+  prStates: {},
+  sidePanelOpen: false,
+  sidePanelTab: "activity",
 };
 
 let nextId = 0;
@@ -476,10 +490,28 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       return { ...state, draft: message.text };
     case "celebrate":
       return { ...state, celebration: { id: now, pr: message.pr } };
-    case "subagents":
-      return { ...state, subagents: message.subagents };
-    case "background":
-      return { ...state, background: message.commands };
+    case "subagents": {
+      const hasContent =
+        message.subagents.length > 0 ||
+        state.background.some((c) => c.endedAt === null) ||
+        state.openPrs.length > 0;
+      return {
+        ...state,
+        subagents: message.subagents,
+        sidePanelOpen: hasContent ? state.sidePanelOpen : false,
+      };
+    }
+    case "background": {
+      const hasContent =
+        state.subagents.length > 0 ||
+        message.commands.some((c) => c.endedAt === null) ||
+        state.openPrs.length > 0;
+      return {
+        ...state,
+        background: message.commands,
+        sidePanelOpen: hasContent ? state.sidePanelOpen : false,
+      };
+    }
     case "sessions":
       return { ...state, pastSessions: message.sessions };
     case "account":
@@ -691,7 +723,90 @@ export function createStore(bridge: Bridge) {
       showToast(label);
     },
     focusSubagent: (id: string) => send({ type: "focusSubagent", id }),
-    openLink: (url: string) => send({ type: "openLink", url }),
+    openLink(url: string) {
+      const pr = parsePullRequestUrl(url);
+      if (pr) {
+        const key = prKey(pr);
+        const exists = state.openPrs.some((existing) => prKey(existing) === key);
+        patch({
+          openPrs: exists ? state.openPrs : [...state.openPrs, pr],
+          openPr: pr,
+          sidePanelOpen: true,
+          sidePanelTab: "pr",
+        });
+        return;
+      }
+      send({ type: "openLink", url });
+    },
+    openSidePanel(tab?: SidePanelTab) {
+      const hasActivity =
+        state.subagents.length > 0 || state.background.some((c) => c.endedAt === null);
+      const hasPr = state.openPrs.length > 0;
+      if (!hasActivity && !hasPr) return;
+      const nextTab: SidePanelTab =
+        tab === "pr" && hasPr
+          ? "pr"
+          : tab === "activity" && hasActivity
+            ? "activity"
+            : state.sidePanelTab === "pr" && hasPr
+              ? "pr"
+              : hasActivity
+                ? "activity"
+                : "pr";
+      patch({
+        sidePanelOpen: true,
+        sidePanelTab: nextTab,
+        openPr: nextTab === "pr" ? (state.openPr ?? state.openPrs[0] ?? null) : state.openPr,
+      });
+    },
+    closeSidePanel: () => patch({ sidePanelOpen: false }),
+    toggleSidePanel() {
+      if (state.sidePanelOpen) patch({ sidePanelOpen: false });
+      else actions.openSidePanel();
+    },
+    setSidePanelTab(tab: SidePanelTab) {
+      if (tab === "pr" && state.openPrs.length === 0) return;
+      if (
+        tab === "activity" &&
+        state.subagents.length === 0 &&
+        !state.background.some((c) => c.endedAt === null)
+      ) {
+        return;
+      }
+      patch({
+        sidePanelTab: tab,
+        openPr: tab === "pr" ? (state.openPr ?? state.openPrs[0] ?? null) : state.openPr,
+      });
+    },
+    selectPr(key: string) {
+      const found = state.openPrs.find((ref) => prKey(ref) === key);
+      if (!found) return;
+      patch({ openPr: found, sidePanelTab: "pr", sidePanelOpen: true });
+    },
+    setPrState(ref: PullRequestRef, prState: PrTabState) {
+      const key = prKey(ref);
+      if (state.prStates[key] === prState) return;
+      patch({ prStates: { ...state.prStates, [key]: prState } });
+    },
+    closePr(key?: string) {
+      const targetKey = key ?? (state.openPr ? prKey(state.openPr) : null);
+      if (!targetKey) return;
+      const index = state.openPrs.findIndex((ref) => prKey(ref) === targetKey);
+      if (index === -1) return;
+      const openPrs = state.openPrs.filter((_, i) => i !== index);
+      const { [targetKey]: _removed, ...prStates } = state.prStates;
+      const closedActive = state.openPr !== null && prKey(state.openPr) === targetKey;
+      const nextPr = closedActive ? (openPrs[index] ?? openPrs[index - 1] ?? null) : state.openPr;
+      const hasActivity =
+        state.subagents.length > 0 || state.background.some((c) => c.endedAt === null);
+      patch({
+        openPrs,
+        openPr: nextPr,
+        prStates,
+        sidePanelTab: nextPr ? state.sidePanelTab : "activity",
+        sidePanelOpen: nextPr || hasActivity ? state.sidePanelOpen : false,
+      });
+    },
     takeDraft() {
       const { draft } = state;
       if (draft !== null) patch({ draft: null });

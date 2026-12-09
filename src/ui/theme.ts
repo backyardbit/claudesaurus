@@ -1,4 +1,10 @@
-type TerminalTheme = { background: number[]; foreground: number[]; ansi: (number[] | null)[] };
+import { PrThemeEventSchema, TerminalThemeSchema } from "../shared/prFrame";
+
+export type TerminalTheme = {
+  background: number[];
+  foreground: number[];
+  ansi: (number[] | null)[];
+};
 
 declare global {
   interface Window {
@@ -8,6 +14,12 @@ declare global {
     };
   }
 }
+
+const DARK_FALLBACK: TerminalTheme = {
+  background: [25, 23, 36],
+  foreground: [224, 222, 244],
+  ansi: [],
+};
 
 const css = ([r = 0, g = 0, b = 0]: number[]) => `rgb(${r} ${g} ${b})`;
 const ANSI: [number, string][] = [
@@ -29,11 +41,45 @@ function apply(theme: TerminalTheme) {
   dataset.scheme = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5 ? "dark" : "light";
 }
 
+export function encodeThemeParam(theme: TerminalTheme): string {
+  return JSON.stringify(theme);
+}
+
+function parseThemeParam(raw: string | null): TerminalTheme | null {
+  if (!raw) return null;
+  try {
+    const parsed = TerminalThemeSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function currentTerminalTheme(): TerminalTheme | null {
+  if (window.pixel) return window.pixel.theme();
+  const params = new URLSearchParams(location.search);
+  const fromUrl = parseThemeParam(params.get("theme"));
+  if (fromUrl) return fromUrl;
+  return params.has("dark") ? DARK_FALLBACK : null;
+}
+
+export function onTerminalTheme(listener: (theme: TerminalTheme) => void): () => void {
+  return window.pixel ? window.pixel.onTheme(listener) : () => {};
+}
+
 export function followTerminalTheme() {
   const pixel = window.pixel;
   if (!pixel) {
-    if (new URLSearchParams(location.search).has("dark")) {
-      apply({ background: [25, 23, 36], foreground: [224, 222, 244], ansi: [] });
+    const params = new URLSearchParams(location.search);
+    const fromUrl = parseThemeParam(params.get("theme"));
+    if (fromUrl) apply(fromUrl);
+    else if (params.has("dark")) apply(DARK_FALLBACK);
+    if (window !== window.top) {
+      window.addEventListener("message", (event) => {
+        if (event.source !== window.parent) return;
+        const parsed = PrThemeEventSchema.safeParse(event.data);
+        if (parsed.success) apply(parsed.data.theme);
+      });
     }
     return;
   }

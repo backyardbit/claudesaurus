@@ -4,9 +4,8 @@
 @custom-variant dark (&:is([data-scheme="dark"], [data-scheme="dark"] *));
 
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --font-mono:
-    ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 }
 
 @theme inline {
@@ -57,12 +56,12 @@
 
 :root {
   color-scheme: light;
-  --bg: #0a0a0a;
-  --fg: #f5f5f5;
-  --red: #ef4444;
-  --green: #10b981;
-  --yellow: #f59e0b;
-  --blue: #3b82f6;
+  --bg: #fafafa;
+  --fg: #1f2328;
+  --red: #cf222e;
+  --green: #1a7f37;
+  --yellow: #9a6700;
+  --blue: #0969da;
   --radius: 0.9rem;
   --control-radius: 999px;
   --background: var(--bg);
@@ -83,6 +82,12 @@
 
 :root[data-scheme="dark"] {
   color-scheme: dark;
+  --bg: #0a0a0a;
+  --fg: #f5f5f5;
+  --red: #ef4444;
+  --green: #10b981;
+  --yellow: #f59e0b;
+  --blue: #3b82f6;
   --muted-foreground: color-mix(in srgb, var(--fg) 58%, var(--bg));
   --error: color-mix(in srgb, var(--red) 90%, white);
   --error-foreground: color-mix(in oklab, var(--red) 75%, white);
@@ -103,6 +108,9 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    font-size: 15px;
+  }
   :is(html, body, #root) {
     height: 100%;
     overflow: hidden;
@@ -117,15 +125,14 @@
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 10px;
+  height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--fg) 15%, transparent);
-  border-radius: 3px;
-  &:hover {
-    background: color-mix(in srgb, var(--fg) 25%, transparent);
-  }
+  background: var(--line);
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
 .chat-markdown {

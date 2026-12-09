@@ -40,6 +40,7 @@ import type {
 } from "~/contracts";
 import { callPr, prBridge, refreshAllQueries, usePrQuery, useRefreshOnFocus } from "~/lib/prApi";
 import { formatReviewCommentFence, type ReviewCommentContext } from "~/reviewCommentContext";
+import { PR_FRAME_REQUEST, type PrTabState } from "../../../shared/prFrame";
 import {
   Button,
   ConfirmDialog,
@@ -248,9 +249,11 @@ function BaseFreshnessWarning({
 export function PullRequestDetailPanel({
   reference,
   openedFromChat,
+  embedded = false,
 }: {
   reference: PullRequestRef;
   openedFromChat: boolean;
+  embedded?: boolean;
 }) {
   const [tab, setTab] = useState<DetailTab>("summary");
   const [timelineOrder, setTimelineOrder] = useState<"newest" | "oldest">("newest");
@@ -314,6 +317,19 @@ export function PullRequestDetailPanel({
   );
   const activityPending = activityQuery.isPending && activity === null;
   const activityError = activity === null ? activityQuery.error : null;
+
+  useEffect(() => {
+    if (!embedded || !coreDetail) return;
+    const state: PrTabState =
+      coreDetail.state === "merged"
+        ? "merged"
+        : coreDetail.state === "closed"
+          ? "closed"
+          : coreDetail.isDraft
+            ? "draft"
+            : "open";
+    window.parent.postMessage({ channel: PR_FRAME_REQUEST, op: "state", reference, state }, "*");
+  }, [embedded, coreDetail, reference]);
 
   const refreshDetail = useCallback(() => {
     detailQuery.refresh();
@@ -535,7 +551,7 @@ export function PullRequestDetailPanel({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-background">
       <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 border-b border-border/60">
-        <div className="ml-4 grid h-11 min-w-0 items-center">
+        <div className={cn("ml-4 grid min-w-0 items-center", embedded ? "h-9" : "h-11")}>
           {(
             [
               [
@@ -603,7 +619,12 @@ export function PullRequestDetailPanel({
           })}
         </div>
 
-        <div className="mr-4 flex h-11 min-w-0 flex-nowrap items-center justify-end gap-1">
+        <div
+          className={cn(
+            "mr-4 flex min-w-0 flex-nowrap items-center justify-end gap-1",
+            embedded ? "h-9" : "h-11",
+          )}
+        >
           {detail ? (
             <>
               <Menu>
@@ -1066,7 +1087,11 @@ export function PullRequestDetailPanel({
 
       {detail ? (
         <nav
-          className="mx-3 mt-2 mb-3 flex h-11 shrink-0 items-center gap-0.5 rounded-full border bg-card pr-4 pl-1.5"
+          className={
+            embedded
+              ? "flex h-[2.4rem] shrink-0 items-center gap-0.5 border-t border-border/60 bg-background px-3"
+              : "mx-3 mt-2 mb-3 flex h-11 shrink-0 items-center gap-0.5 rounded-full border bg-card pr-4 pl-1.5"
+          }
           aria-label="Pull request tabs"
         >
           {TABS.map(([value, label]) => (
@@ -1076,7 +1101,8 @@ export function PullRequestDetailPanel({
               aria-pressed={tab === value}
               onClick={() => setTab(value)}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition-colors",
+                "inline-flex items-center gap-1.5 text-xs transition-colors",
+                embedded ? "rounded-md px-2.5 py-1" : "rounded-full px-3 py-1.5",
                 tab === value
                   ? "bg-foreground/12 text-foreground"
                   : "text-muted-foreground hover:text-foreground",

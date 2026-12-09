@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { type Subagent, updateMessage } from "../../main/subagents";
+import { ToolOutputSchema } from "../../shared/meta";
 import type { ToolState } from "../store";
-import { isSpawnCall, isSubagentUpdate, updateRows } from "./Subagents";
+import { isMessageCall, isSpawnCall, isSubagentUpdate, updateRows } from "./Subagents";
 
 function subagent(id: string, title: string, status: Subagent["status"]): Subagent {
   return {
@@ -53,29 +54,63 @@ test("the chat reads back the update it sends the agent", () => {
   ]);
 });
 
-test("knows the spawn call by every agent's name for it", () => {
-  const titled = (title: string, toolName: string | null = null) => {
-    const tool: ToolState = {
-      toolCallId: "1",
-      title,
-      toolName,
-      kind: "other",
-      status: "completed",
-      content: [],
-      locations: [],
-      rawInput: undefined,
-      input: {},
-      output: null,
-      response: null,
-      startedAt: 0,
-      endedAt: null,
-      timed: false,
-      children: [],
-    };
-    return isSpawnCall(tool);
-  };
-  expect(titled("", "mcp__claudesaurus__spawn_subagent")).toBe(true);
-  expect(titled("mcp.claudesaurus.spawn_subagent")).toBe(true);
-  expect(titled("claudesaurus_spawn_subagent")).toBe(true);
-  expect(titled("Bash", "Bash")).toBe(false);
+test("knows the spawn and message calls by every agent's name and MCP wrapper", () => {
+  const makeTool = (
+    title: string,
+    toolName: string | null = null,
+    rawInput?: Record<string, string | Record<string, string>>,
+  ): ToolState => ({
+    toolCallId: "1",
+    title,
+    toolName,
+    kind: "other",
+    status: "completed",
+    content: [],
+    locations: [],
+    rawInput,
+    input: {},
+    output: null,
+    response: null,
+    startedAt: 0,
+    endedAt: null,
+    timed: false,
+    children: [],
+  });
+  expect(isSpawnCall(makeTool("", "mcp__claudesaurus__spawn_subagent"))).toBe(true);
+  expect(isSpawnCall(makeTool("mcp.claudesaurus.spawn_subagent"))).toBe(true);
+  expect(isSpawnCall(makeTool("claudesaurus_spawn_subagent"))).toBe(true);
+  expect(isSpawnCall(makeTool("claudesaurus/spawn_subagent"))).toBe(true);
+  expect(
+    isSpawnCall(
+      makeTool("call_mcp_tool", "call_mcp_tool", {
+        ServerName: "claudesaurus",
+        ToolName: "spawn_subagent",
+        Arguments: { title: "Review", agent: "claude" },
+      }),
+    ),
+  ).toBe(true);
+  expect(
+    isMessageCall(
+      makeTool("call_mcp_tool", "call_mcp_tool", {
+        serverName: "claudesaurus",
+        toolName: "message_subagent",
+        arguments: { id: "block:1", text: "hi" },
+      }),
+    ),
+  ).toBe(true);
+  expect(isSpawnCall(makeTool("Bash", "Bash"))).toBe(false);
+});
+
+test("ToolOutputSchema unwraps direct MCP content and result/output objects", () => {
+  expect(
+    ToolOutputSchema.parse({
+      content: [{ type: "text", text: "Started subagent block:abc-123" }],
+    }),
+  ).toBe("Started subagent block:abc-123");
+  expect(ToolOutputSchema.parse({ result: "Started subagent block:def-456" })).toBe(
+    "Started subagent block:def-456",
+  );
+  expect(ToolOutputSchema.parse({ output: "Started subagent block:ghi-789" })).toBe(
+    "Started subagent block:ghi-789",
+  );
 });

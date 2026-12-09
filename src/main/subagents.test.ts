@@ -7,6 +7,7 @@ import {
   applyPaneClosed,
   applyPaneStatus,
   loadSubagents,
+  pickStatusRecord,
   type Subagent,
   sessionName,
   updateMessage,
@@ -147,4 +148,34 @@ test("a subagent that asked and then went idle is asking, not done, until it get
   expect(updateMessage([{ subagent: asked, reply: "" }])).toContain(
     'Subagent "Fix the tests" (Codex, block:1) asks:\n\nWhich file?',
   );
+});
+
+test("done finishes a starting subagent even if the working event was missed", () => {
+  expect(replay([["done", "Finished"]])).toMatchObject({
+    status: "done",
+    seenWork: true,
+    endedAt: 1,
+  });
+});
+
+test("pickStatusRecord prefers the matching agent app record or the latest updated_at", () => {
+  expect(
+    pickStatusRecord(
+      [
+        { app: "shell", state: "idle", updated_at: "2026-12-09T10:00:10Z" },
+        { app: "claude-code", state: "working", msg: "Read", updated_at: "2026-12-09T10:00:05Z" },
+      ],
+      "claude-acp",
+    ),
+  ).toMatchObject({ app: "claude-code", state: "working", msg: "Read" });
+
+  expect(
+    pickStatusRecord(
+      [
+        { app: "other", state: "idle", updated_at: "2026-12-09T10:00:10Z" },
+        { app: "newer", state: "done", msg: null, updated_at: "2026-12-09T10:00:25Z" },
+      ],
+      "codex-acp",
+    ),
+  ).toMatchObject({ app: "newer", state: "done" });
 });

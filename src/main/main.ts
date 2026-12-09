@@ -25,6 +25,7 @@ import { startDebugCapture } from "./debug";
 import { agentChoices, openRexPane, prepareLaunch } from "./launch";
 import { modeOption, modeRank } from "./modes";
 import { openPage } from "./page";
+import { attachPrIpc } from "./prIpc";
 import { agentName, resolveAgentId } from "./registry";
 import { createReplayAgent } from "./replay";
 import {
@@ -35,7 +36,7 @@ import {
   resumeCommand,
   takeResumeToken,
 } from "./resume";
-import { openInRexClient, openPullRequestPane, rexBlock, takeDraftFile } from "./rexPanes";
+import { openInRexClient, rexBlock, takeDraftFile } from "./rexPanes";
 import { createSessionStore } from "./sessionStore";
 import { loadSettings, saveSettings } from "./settings";
 import { createStatusReporter } from "./status";
@@ -53,7 +54,6 @@ import { clip, writeToTerminal } from "./util";
 
 const cwd = process.cwd();
 const resumeToken = takeResumeToken();
-const GITHUB_PULL_REQUEST_URL = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/;
 const RUNTIME_ENV_PREFIXES = ["ELECTRON_", "PIXEL_", "CHROME_"];
 const TRANSIENT = new Set([
   "sessions",
@@ -675,15 +675,8 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       root.setClipboard(message.text);
       break;
     case "openLink":
-      void openExternal(
-        message.url,
-        GITHUB_PULL_REQUEST_URL.test(message.url)
-          ? () => openPullRequestPane(message.url, cwd, chatSocket.path())
-          : null,
-        "openPullRequestPane",
-        "Link copied",
-        "Opened the pull request",
-      );
+      root.setClipboard(message.url);
+      send({ type: "toast", text: "Link copied" });
       break;
     case "focusSubagent":
       subagents.focus(message.id);
@@ -698,6 +691,18 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       quit();
       break;
   }
+});
+
+attachPrIpc({
+  webContents: view.webContents,
+  cwd,
+  sendDraft(text) {
+    if (pageReady) send({ type: "draft", text });
+    else draft = text;
+    return true;
+  },
+  onCopy: (text) => root.setClipboard(text),
+  onQuit: () => quit(),
 });
 
 view.webContents.on("did-start-navigation", (details) => {

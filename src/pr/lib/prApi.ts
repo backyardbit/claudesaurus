@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import type { PrBridge, PullRequestApi, PullRequestMethod } from "../../shared/pr";
+import type {
+  PrBridge,
+  PrContext,
+  PrHandoffResult,
+  PullRequestApi,
+  PullRequestMethod,
+} from "../../shared/pr";
+import { PR_FRAME_REQUEST, PrFrameEventSchema, PrFrameReplySchema } from "../../shared/prFrame";
 
 declare global {
   interface Window {
@@ -7,10 +14,75 @@ declare global {
   }
 }
 
+type FrameRequestPayload =
+  | { op: "target" }
+  | { op: "call"; method: PullRequestMethod; input: Input<PullRequestMethod> }
+  | { op: "handoff"; input: Parameters<PrBridge["handoff"]>[0] };
+
+type PendingCall = {
+  resolve: (value: PrContext | PrHandoffResult | AnyOutput) => void;
+  reject: (error: Error) => void;
+};
+
+let frameBridge: PrBridge | null = null;
+const targetListeners = new Set<(context: PrContext) => void>();
+
+function createFrameBridge(): PrBridge {
+  let nextId = 0;
+  const pending = new Map<number, PendingCall>();
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) return;
+    const reply = PrFrameReplySchema.safeParse(event.data);
+    if (reply.success) {
+      const waiter = pending.get(reply.data.id);
+      if (!waiter) return;
+      pending.delete(reply.data.id);
+      if (reply.data.ok) waiter.resolve(reply.data.value);
+      else waiter.reject(new Error(reply.data.error));
+      return;
+    }
+    const pushed = PrFrameEventSchema.safeParse(event.data);
+    if (pushed.success && pushed.data.event === "target") {
+      for (const listener of targetListeners) listener(pushed.data.context);
+    }
+  });
+
+  function request<T>(payload: FrameRequestPayload): Promise<T> {
+    const id = ++nextId;
+    return new Promise((resolve, reject) => {
+      pending.set(id, {
+        // SAFETY: each call site pairs its own request op/method with the matching response type.
+        resolve: resolve as PendingCall["resolve"],
+        reject,
+      });
+      window.parent.postMessage({ channel: PR_FRAME_REQUEST, id, ...payload }, "*");
+    });
+  }
+
+  return {
+    target: () => request<PrContext>({ op: "target" }),
+    call: (method, input) => request({ op: "call", method, input }),
+    handoff: (input) => request<PrHandoffResult>({ op: "handoff", input }),
+    copy: (text) => window.parent.postMessage({ channel: PR_FRAME_REQUEST, op: "copy", text }, "*"),
+    quit: () => window.parent.postMessage({ channel: PR_FRAME_REQUEST, op: "quit" }, "*"),
+  };
+}
+
+export function subscribePrTarget(listener: (context: PrContext) => void) {
+  targetListeners.add(listener);
+  return () => {
+    targetListeners.delete(listener);
+  };
+}
+
 export function prBridge(): PrBridge {
-  const bridge = window.claudesaurusPr;
-  if (!bridge) throw new Error("The pull request viewer is not connected to Claudesaurus.");
-  return bridge;
+  if (window.claudesaurusPr) return window.claudesaurusPr;
+  if (window !== window.top) {
+    if (!frameBridge) frameBridge = createFrameBridge();
+    return frameBridge;
+  }
+  throw new Error("The pull request viewer is not connected to Claudesaurus.");
 }
 
 type Input<M extends PullRequestMethod> = Parameters<PullRequestApi[M]>[0];

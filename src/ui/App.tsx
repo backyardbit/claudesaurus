@@ -17,7 +17,7 @@ import { Composer } from "./components/Composer";
 import { StandingDinosaur } from "./components/Dinosaur";
 import { Popover } from "./components/Popover";
 import { Question } from "./components/Question";
-import { BackgroundRail } from "./components/Subagents";
+import { SidePanel, SidePanelToggle } from "./components/SidePanel";
 import { Timeline } from "./components/Timeline";
 import { Working } from "./components/Working";
 import { shortPath } from "./format";
@@ -125,6 +125,14 @@ export function App() {
   const auth = useAppState((s) => (s.phase === "auth" ? s.auth : null));
   const celebration = useAppState((s) => s.celebration);
   const updateVersion = useAppState((s) => (s.updateDismissed ? null : s.updateVersion));
+  const hasTopCorner = useAppState(
+    (s) =>
+      (!s.updateDismissed && s.updateVersion !== null) ||
+      (!s.sidePanelOpen &&
+        (s.subagents.length > 0 ||
+          s.background.some((c) => c.endedAt === null) ||
+          s.openPrs.length > 0)),
+  );
   const actions = useActions();
 
   const scroller = useRef<HTMLDivElement>(null);
@@ -176,86 +184,93 @@ export function App() {
 
   return (
     <div className="app">
-      <div className="scroller" ref={scroller} onScroll={onScroll}>
-        <div className={running && items.length > 0 ? "column reserve" : "column"} ref={column}>
-          {items.length === 0 && phase !== "failed" && (
-            <div className="welcome">
-              <StandingDinosaur />
-              <h1>Claudesaurus</h1>
-              {session && <p className="mono dim">{shortPath(session.cwd)}</p>}
-              {account && <p className="dim">{account.label}</p>}
-              {phase === "connecting" && connectingDetail && (
-                <p className="dim">{connectingDetail}</p>
-              )}
-              <p className="dim hints">
-                <kbd>/</kbd> commands · <kbd>enter</kbd> send · <kbd>shift</kbd>+<kbd>enter</kbd>{" "}
-                new line · <kbd>esc</kbd> stop · <kbd>ctrl</kbd>+<kbd>q</kbd> quit
-              </p>
-            </div>
-          )}
-          <Timeline items={items} permissions={permissions} running={running} />
-          {questions.map((q) => (
-            <Question key={q.requestId} question={q} />
-          ))}
-          {running && turnStartedAt !== null && <Working since={turnStartedAt} />}
-          {auth && <AuthPrompt agentName={agentName} auth={auth} />}
-          {phase === "failed" && (
-            <div className="notice error fatal">
-              <div>
-                <strong>{agentName} stopped</strong>
-                <pre>{failure}</pre>
-                <div className="dim">
-                  Type <kbd>/agent</kbd> to switch to another agent, or press <kbd>ctrl</kbd>+
-                  <kbd>q</kbd> to quit and start claudesaurus again.
+      <div className="chat-main" data-has-top-corner={hasTopCorner ? "" : undefined}>
+        <div className="scroller" ref={scroller} onScroll={onScroll}>
+          <div className={running && items.length > 0 ? "column reserve" : "column"} ref={column}>
+            {items.length === 0 && phase !== "failed" && (
+              <div className="welcome">
+                <StandingDinosaur />
+                <h1>Claudesaurus</h1>
+                {session && <p className="mono dim">{shortPath(session.cwd)}</p>}
+                {account && <p className="dim">{account.label}</p>}
+                {phase === "connecting" && connectingDetail && (
+                  <p className="dim">{connectingDetail}</p>
+                )}
+                <p className="dim hints">
+                  <kbd>/</kbd> commands · <kbd>enter</kbd> send · <kbd>shift</kbd>+<kbd>enter</kbd>{" "}
+                  new line · <kbd>esc</kbd> stop · <kbd>ctrl</kbd>+<kbd>q</kbd> quit
+                </p>
+              </div>
+            )}
+            <Timeline items={items} permissions={permissions} running={running} />
+            {questions.map((q) => (
+              <Question key={q.requestId} question={q} />
+            ))}
+            {running && turnStartedAt !== null && <Working since={turnStartedAt} />}
+            {auth && <AuthPrompt agentName={agentName} auth={auth} />}
+            {phase === "failed" && (
+              <div className="notice error fatal">
+                <div>
+                  <strong>{agentName} stopped</strong>
+                  <pre>{failure}</pre>
+                  <div className="dim">
+                    Type <kbd>/agent</kbd> to switch to another agent, or press <kbd>ctrl</kbd>+
+                    <kbd>q</kbd> to quit and start claudesaurus again.
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
-          <div ref={end} />
+            )}
+            <div ref={end} />
+          </div>
         </div>
-      </div>
-      <div className="dock">
-        {away && (
-          <button
-            type="button"
-            className="chip jump"
-            onClick={() => {
-              following.current = true;
-              setAway(false);
-              follow();
-            }}
-          >
-            <ArrowDown size={13} /> Latest
-          </button>
+        <div className="dock">
+          {away && (
+            <button
+              type="button"
+              className="chip jump"
+              onClick={() => {
+                following.current = true;
+                setAway(false);
+                follow();
+              }}
+            >
+              <ArrowDown size={13} /> Latest
+            </button>
+          )}
+          <PlanPill plan={plan} />
+          <Composer />
+        </div>
+        {toast && <div className="toast">{toast}</div>}
+        {hasTopCorner && (
+          <div className="top-corner">
+            {updateVersion && (
+              <output className="update-toast">
+                <RefreshCw size={14} className="update-toast-icon" />
+                <span className="update-toast-label">v{updateVersion} ready</span>
+                <button
+                  type="button"
+                  className="chip update-toast-action"
+                  title="Restart Claudesaurus to apply update and resume this chat (/restart)"
+                  onClick={actions.restart}
+                >
+                  /restart
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  title="Dismiss"
+                  aria-label="Dismiss update notification"
+                  onClick={actions.dismissUpdate}
+                >
+                  <X size={13} />
+                </button>
+              </output>
+            )}
+            <SidePanelToggle />
+          </div>
         )}
-        <PlanPill plan={plan} />
-        <Composer />
       </div>
-      <BackgroundRail />
-      {toast && <div className="toast">{toast}</div>}
-      {updateVersion && (
-        <output className="update-toast">
-          <RefreshCw size={14} className="update-toast-icon" />
-          <span className="update-toast-label">v{updateVersion} ready</span>
-          <button
-            type="button"
-            className="chip update-toast-action"
-            title="Restart Claudesaurus to apply update and resume this chat (/restart)"
-            onClick={actions.restart}
-          >
-            /restart
-          </button>
-          <button
-            type="button"
-            className="icon-button"
-            title="Dismiss"
-            aria-label="Dismiss update notification"
-            onClick={actions.dismissUpdate}
-          >
-            <X size={13} />
-          </button>
-        </output>
-      )}
+      <SidePanel />
       {celebration && (
         <Celebration key={celebration.id} pr={celebration.pr} onEnd={actions.endCelebration} />
       )}

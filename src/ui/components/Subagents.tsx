@@ -7,16 +7,16 @@ import {
   Hand,
   SquareTerminal,
 } from "lucide-react";
-import { type CSSProperties, useMemo } from "react";
+import type { CSSProperties } from "react";
 import { z } from "zod";
 import type { SubagentInfo, SubagentStatus } from "../../shared/protocol";
-import { BACKGROUND_TAG, isLive, PARENT_TAG, UPDATE_TAG } from "../../shared/subagents";
+import { BACKGROUND_TAG, PARENT_TAG, UPDATE_TAG } from "../../shared/subagents";
 import { formatDuration } from "../format";
-import { rootOf, type ToolState, useActions, useAppState } from "../store";
+import { type ToolState, useActions, useAppState } from "../store";
 import { Markdown } from "./Markdown";
 
-const SPAWN_NAME = /claudesaurus(?:__|: |_|\.)spawn_subagent$/;
-const MESSAGE_NAME = /claudesaurus(?:__|: |_|\.)message_subagent$/;
+const SPAWN_NAME = /claudesaurus(?:__|: |_|\.|\/)spawn_subagent$/;
+const MESSAGE_NAME = /claudesaurus(?:__|: |_|\.|\/)message_subagent$/;
 const SPAWNED_ID = /Started subagent (block:[\w-]+)/;
 const UPDATE_LINE =
   /^Subagent "(.*)" \((.+?), (block:[\w-]+)\) (finished|failed|was closed|is waiting|asks:)/gm;
@@ -29,14 +29,37 @@ const McpArgs = z.object({
   id: z.string().optional(),
   text: z.string().optional(),
 });
+const McpCallWrapperSchema = z
+  .object({
+    ServerName: z.string().optional(),
+    serverName: z.string().optional(),
+    ToolName: z.string().optional(),
+    toolName: z.string().optional(),
+    Arguments: McpArgs.optional(),
+    arguments: McpArgs.optional(),
+  })
+  .catch({});
 const McpInputSchema = z
-  .union([z.object({ arguments: McpArgs }).transform((i) => i.arguments), McpArgs])
+  .union([
+    z.object({ Arguments: McpArgs }).transform((i) => i.Arguments),
+    z.object({ arguments: McpArgs }).transform((i) => i.arguments),
+    McpArgs,
+  ])
   .catch({});
 
+function isClaudesaurusCall(tool: ToolState, pattern: RegExp, toolName: string) {
+  if (pattern.test(tool.toolName ?? "") || pattern.test(tool.title)) return true;
+  const wrapped = McpCallWrapperSchema.parse(tool.rawInput);
+  return (
+    (wrapped.ServerName ?? wrapped.serverName) === "claudesaurus" &&
+    (wrapped.ToolName ?? wrapped.toolName) === toolName
+  );
+}
+
 export const isSpawnCall = (tool: ToolState) =>
-  SPAWN_NAME.test(tool.toolName ?? "") || SPAWN_NAME.test(tool.title);
+  isClaudesaurusCall(tool, SPAWN_NAME, "spawn_subagent");
 export const isMessageCall = (tool: ToolState) =>
-  MESSAGE_NAME.test(tool.toolName ?? "") || MESSAGE_NAME.test(tool.title);
+  isClaudesaurusCall(tool, MESSAGE_NAME, "message_subagent");
 export const isSubagentUpdate = (text: string) => text.startsWith(UPDATE_TAG);
 export const isBackgroundUpdate = (text: string) => text.startsWith(BACKGROUND_TAG);
 export const isParentMessage = (text: string) => text.startsWith(PARENT_TAG);
@@ -61,7 +84,7 @@ const STATUS_LABELS = {
   closed: "Closed",
 } satisfies Record<SubagentStatus, string>;
 
-function statusLabel(status: SubagentStatus, subagent: SubagentInfo | null) {
+export function statusLabel(status: SubagentStatus, subagent: SubagentInfo | null) {
   return status === "done" && subagent?.endedAt
     ? `Done · ${formatDuration(subagent.endedAt - subagent.startedAt)}`
     : STATUS_LABELS[status];
@@ -142,68 +165,6 @@ export function SubagentCard({ tool }: { tool: ToolState }) {
         </span>
       )}
     </button>
-  );
-}
-
-export function BackgroundRail() {
-  const subagents = useAppState((s) => s.subagents);
-  const background = useAppState((s) => s.background);
-  const items = useAppState((s) => s.items);
-  const actions = useActions();
-  const live = subagents.filter(isLive);
-  const commands = useMemo(() => background.filter((c) => c.endedAt === null), [background]);
-  if (live.length === 0 && commands.length === 0) return null;
-  return (
-    <nav className="subagent-rail" aria-label="Background work">
-      {live.map((sub) => (
-        <button
-          key={sub.id}
-          type="button"
-          className="rail-item"
-          data-status={sub.status}
-          aria-label={`${sub.title}, ${statusLabel(sub.status, sub)}`}
-          onClick={() => actions.focusSubagent(sub.id)}
-        >
-          <AgentMark agentId={sub.agentId} name={sub.agentName} />
-          <span className="rail-flyout">
-            <strong>{sub.title}</strong>
-            <span className="dim">
-              {sub.agentName} · {statusLabel(sub.status, sub)}
-            </span>
-            {sub.activity && <span className="mono dim">{sub.activity}</span>}
-          </span>
-        </button>
-      ))}
-      {commands.map((cmd) => {
-        const name = cmd.description ?? cmd.command?.split("\n")[0] ?? "Command";
-        const state = cmd.awaited ? "Waiting on it" : "Running in the background";
-        return (
-          <button
-            key={cmd.id}
-            type="button"
-            className="rail-item"
-            data-status="working"
-            aria-label={`${name}, ${state.toLowerCase()}`}
-            onClick={() =>
-              document
-                .querySelector(`[data-tool="${CSS.escape(rootOf(items, cmd.id) ?? cmd.id)}"]`)
-                ?.scrollIntoView({ block: "center" })
-            }
-          >
-            <span className="agent-mark">
-              <SquareTerminal size={13} />
-            </span>
-            <span className="rail-flyout">
-              <strong>{name}</strong>
-              <span className="dim">{state}</span>
-              {cmd.description && cmd.command && (
-                <span className="mono dim">{cmd.command.split("\n")[0]}</span>
-              )}
-            </span>
-          </button>
-        );
-      })}
-    </nav>
   );
 }
 
