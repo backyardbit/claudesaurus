@@ -47,20 +47,6 @@ async function splitWithClaudesaurus(cwd: string, label: string, args: string[])
   return parsed.block_ids[0] ?? null;
 }
 
-let viewerBlock: string | null = null;
-
-export async function openPullRequestPane(url: string, cwd: string, chatSocket: string) {
-  if (viewerBlock) await rex(["block", "close", viewerBlock]).catch(() => {});
-  const args = [
-    "pr",
-    url,
-    "--chat-socket",
-    chatSocket,
-    ...(rexBlock ? ["--chat-block", rexBlock] : []),
-  ];
-  viewerBlock = await splitWithClaudesaurus(cwd, "Pull request", args);
-}
-
 export const openInRexClient = (url: string) => rex(["open", url]);
 
 const BlockPlaceSchema = z.object({
