@@ -9,6 +9,7 @@
     "dogfood": "node scripts/build.mjs && node scripts/dogfood-restart.mjs",
     "dev:ui": "vite",
     "dev:pr": "vite --config vite.pr.config.mts",
+    "dev:projects": "vite --config vite.projects.config.mts",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint .",
     "lint:slop": "oxlint",
