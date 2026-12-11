@@ -6,12 +6,24 @@ type PopoverProps = {
   render?: (close: () => void) => ReactNode;
   align?: "left" | "right";
   onOpen?: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 };
 
-export function Popover({ trigger, children, render, align = "left", onOpen }: PopoverProps) {
-  const [open, setOpen] = useState(false);
+export function Popover({
+  trigger,
+  children,
+  render,
+  align = "left",
+  onOpen,
+  open: controlled,
+  onOpenChange,
+}: PopoverProps) {
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own;
+  const setOpen = onOpenChange ?? setOwn;
   const container = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(() => setOpen(false), [setOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -35,7 +47,7 @@ export function Popover({ trigger, children, render, align = "left", onOpen }: P
 
   return (
     <div className="popover-anchor" ref={container}>
-      {trigger(() => setOpen((was) => !was))}
+      {trigger(() => setOpen(!open))}
       {open && <div className={`popover ${align}`}>{render ? render(close) : children}</div>}
     </div>
   );

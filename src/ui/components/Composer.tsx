@@ -29,6 +29,7 @@ const LOCAL_COMMANDS: AvailableCommand[] = [
   { name: "resume", description: "Open a past chat from this folder" },
   { name: "restart", description: "Restart Claudesaurus and resume this chat" },
   { name: "agent", description: "Switch to another agent, such as Codex, Grok or Cursor" },
+  { name: "model", description: "Choose the model" },
   { name: "patches", description: "Draw only the areas that change: much less data to send" },
   { name: "tiles", description: "Draw in tiles, PixelGUI's usual way in Rex" },
   { name: "quit", description: "Close Claudesaurus" },
@@ -59,11 +60,14 @@ export function matchCommands(
   text: string,
   canResume: boolean,
   updateVersion: string | null = null,
+  canPickModel = false,
 ) {
   const match = /^\/(\S*)$/.exec(text);
   if (!match) return [];
   const query = (match[1] ?? "").toLowerCase();
-  const local = LOCAL_COMMANDS.filter((c) => canResume || c.name !== "resume").map((c) =>
+  const local = LOCAL_COMMANDS.filter(
+    (c) => (canResume || c.name !== "resume") && (canPickModel || c.name !== "model"),
+  ).map((c) =>
     c.name === "restart" && updateVersion
       ? { ...c, description: `Apply update v${updateVersion} and resume this chat` }
       : c,
@@ -138,11 +142,14 @@ export function Composer() {
   const suggestion = useAppState((s) => (s.running ? null : s.suggestion));
   const canResume = session?.features.resume ?? false;
   const agentName = agent?.name ?? "the agent";
+  const models = modelOptions(configOptions);
+  const canPickModel = models.length > 0;
 
   const [text, setText] = useState("");
   const [images, setImages] = useState<PromptImage[]>([]);
   const [selected, setSelected] = useState(0);
   const [menuDismissed, setMenuDismissed] = useState(false);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const consumedKeyAt = useRef(Number.NEGATIVE_INFINITY);
 
@@ -161,8 +168,11 @@ export function Composer() {
   const picking = resuming || choosingAgent;
 
   const matches = useMemo(
-    () => (menuDismissed || picking ? [] : matchCommands(commands, text, canResume, updateVersion)),
-    [commands, text, menuDismissed, picking, canResume, updateVersion],
+    () =>
+      menuDismissed || picking
+        ? []
+        : matchCommands(commands, text, canResume, updateVersion, canPickModel),
+    [commands, text, menuDismissed, picking, canResume, updateVersion, canPickModel],
   );
   const agentMatches = useMemo(
     () => (agentQuery === null || menuDismissed ? [] : matchAgents(agents ?? [], agentQuery)),
@@ -311,6 +321,7 @@ export function Composer() {
     if (command === "/quit" || command === "/exit") return actions.quit();
     if (phase !== "ready" || (command === "" && images.length === 0)) return;
     if (command === "/resume" && canResume) return openMenu("/resume ");
+    if (command === "/model" && canPickModel) return pickWith(() => setModelMenuOpen(true));
     if (resuming) {
       const id = resumeQuery.trim();
       if (SESSION_ID_PATTERN.test(id)) pickWith(() => actions.resume(id));
@@ -557,8 +568,12 @@ export function Composer() {
             <AgentMark agentId={agent.id} name={agent.name} />
           </button>
         )}
-        {modelOptions(configOptions).map((option) => (
-          <SelectChip key={option.id} option={option} />
+        {models.map((option, index) => (
+          <SelectChip
+            key={option.id}
+            option={option}
+            {...(index === 0 && { open: modelMenuOpen, onOpenChange: setModelMenuOpen })}
+          />
         ))}
         <ConfigChips options={configOptions} />
         <span className="status-cwd mono" title={session?.cwd}>

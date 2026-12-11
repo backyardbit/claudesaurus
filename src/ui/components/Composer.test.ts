@@ -65,6 +65,14 @@ test("offers /resume only to an agent that can reopen sessions", () => {
   expect(matchCommands([], "/age", false).map((command) => command.name)).toEqual(["agent"]);
 });
 
+test("offers /model only when the agent has a model to choose, and over the agent's own", () => {
+  const agentModel = { name: "model", description: "The agent's own" };
+  const offered = (canPickModel: boolean) =>
+    matchCommands([agentModel], "/mo", true, null, canPickModel);
+  expect(offered(true)).toEqual([{ name: "model", description: "Choose the model" }]);
+  expect(offered(false)).toEqual([]);
+});
+
 test("offers /restart and puts it first with the version when an update is ready", () => {
   const plain = matchCommands([], "/restart", true);
   expect(plain).toHaveLength(1);
