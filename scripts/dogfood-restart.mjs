@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { appPid, debugPort, evaluate, rex } from "./lib/app.mjs";
+import { appPid, debugPort, evaluate, repairElectron, rex } from "./lib/app.mjs";
 
 const block = process.argv[2] ?? process.env.REX_BLOCK;
 const sessionId = process.argv[3] ?? process.env.CLAUDE_CODE_SESSION_ID;
@@ -62,6 +62,7 @@ function quote(word) {
 }
 
 if (!process.env[DETACHED]) {
+  repairElectron();
   const child = spawn(process.execPath, [fileURLToPath(import.meta.url), block, sessionId], {
     detached: true,
     stdio: "ignore",

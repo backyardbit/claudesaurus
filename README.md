@@ -109,9 +109,13 @@ Its other tools run subagents (`src/main/subagents.ts`), much as T3 Code's orche
   it, one tab per subagent named after its task. The session is removed once every subagent is
   done and its pane has closed. Left without an agent, a subagent runs the parent's agent and model.
 - The agent picks `isolation` for each: `shared` works in the chat's folder, and `worktree` runs
-  the subagent in a new git worktree and `claudesaurus/…` branch made from HEAD, under
-  `~/.local/state/claudesaurus/worktrees/`, so it can edit code beside the parent or other
-  subagents. The worktree stays for the user to merge or delete.
+  the subagent in a git worktree under `~/.local/state/claudesaurus/worktrees/`, on a new
+  `claudesaurus/…` branch made from HEAD, so it can edit code beside the parent or other
+  subagents. The branch stays for the user to merge or delete. The worktree is reused, ignored
+  files such as `node_modules` included: a later subagent of the same repository takes it on a
+  branch of its own once the pane of the subagent that had it has closed and nothing in it is
+  uncommitted. A spawn makes a new worktree only when none is free, and removes free ones beyond
+  two spares. A subagent that is reopened gets its worktree back on its own branch.
 - A subagent never gets a broader permission mode than its parent's: the parent passes
   `--mode-ceiling`, a rank on one ladder for every agent's modes (`src/main/modes.ts`: plan and
   read-only, then Manual, accept edits and workspace write, Auto and Codex's auto review, then

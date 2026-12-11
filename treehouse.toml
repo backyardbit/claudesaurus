@@ -1,0 +1,3 @@
+# The pool of worktrees agents take with `treehouse get` (see AGENTS.md). Each costs about 1 GB
+# once installed, so the pool is small on purpose: return a worktree rather than raise this.
+max_trees = 3

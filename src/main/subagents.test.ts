@@ -1,15 +1,19 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { isLive } from "../shared/subagents";
 import {
   applyPaneClosed,
   applyPaneStatus,
   loadSubagents,
+  paneFile,
   pickStatusRecord,
+  reclaimWorktree,
   type Subagent,
   sessionName,
+  takeWorktree,
   updateMessage,
 } from "./subagents";
 
@@ -178,4 +182,161 @@ test("pickStatusRecord prefers the matching agent app record or the latest updat
       "codex-acp",
     ),
   ).toMatchObject({ app: "newer", state: "done" });
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
+
+function commit(cwd: string, file: string, text = "") {
+  fs.writeFileSync(path.join(cwd, file), text);
+  git(cwd, "add", file);
+  const quiet = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
+  git(cwd, ...quiet, "commit", "-q", "-m", file);
+}
+
+function scratch() {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "claudesaurus-pool-")));
+  vi.stubEnv("XDG_STATE_HOME", path.join(base, "state"));
+  return base;
+}
+
+function repository(parent = scratch()) {
+  const repo = path.join(parent, "app");
+  fs.mkdirSync(repo, { recursive: true });
+  git(repo, "init", "-q");
+  commit(repo, ".gitignore", "node_modules/\n");
+  return repo;
+}
+
+const open = async () => true;
+const closed = async () => false;
+
+async function finished(repo: string, title: string, pane: string) {
+  const taken = await takeWorktree(repo, title, open);
+  fs.writeFileSync(paneFile(taken.worktree.path), pane);
+  return taken.worktree;
+}
+
+test("a worktree subagent reuses a free worktree on a new branch, with its ignored files", async () => {
+  const repo = repository();
+  const first = await finished(repo, "Fix the tests", "block:1");
+  fs.mkdirSync(path.join(first.path, "node_modules"));
+  fs.writeFileSync(path.join(first.path, "node_modules", "kept"), "");
+  commit(first.path, "work");
+
+  const second = await takeWorktree(repo, "Write the docs", closed);
+  expect(second.worktree.path).toBe(first.path);
+  expect(second.cwd).toBe(first.path);
+  expect(git(first.path, "branch", "--show-current")).toBe(second.worktree.branch);
+  expect(git(first.path, "rev-parse", "HEAD")).toBe(git(repo, "rev-parse", "HEAD"));
+  expect(fs.existsSync(path.join(first.path, "node_modules", "kept"))).toBe(true);
+  expect(fs.existsSync(path.join(first.path, "work"))).toBe(false);
+  expect(git(repo, "log", "-1", "--format=%s", first.branch)).toBe("work");
+
+  fs.writeFileSync(paneFile(first.path), "block:2");
+  await takeWorktree(repo, "Third", closed);
+  expect(git(repo, "branch", "--list", second.worktree.branch)).toBe("");
+  expect(git(repo, "branch", "--list", first.branch)).not.toBe("");
+});
+
+test("a worktree is not reused while its pane is open, it holds uncommitted work, or nothing says who had it", async () => {
+  const repo = repository();
+  const live = await finished(repo, "Live", "block:1");
+  const starting = await takeWorktree(repo, "Starting", open);
+  expect(starting.worktree.path).not.toBe(live.path);
+
+  fs.writeFileSync(path.join(live.path, "draft"), "unsaved");
+  const third = await takeWorktree(repo, "Third", closed);
+  expect([live.path, starting.worktree.path]).not.toContain(third.worktree.path);
+  expect(fs.readFileSync(path.join(live.path, "draft"), "utf8")).toBe("unsaved");
+  expect(git(live.path, "branch", "--show-current")).toBe(live.branch);
+
+  fs.rmSync(paneFile(third.worktree.path));
+  const fourth = await takeWorktree(repo, "Fourth", closed);
+  expect(fs.existsSync(third.worktree.path)).toBe(true);
+  expect(fourth.worktree.path).not.toBe(third.worktree.path);
+});
+
+test("two subagents spawned at once get different worktrees", async () => {
+  const repo = repository();
+  const free = await finished(repo, "Done", "block:1");
+  const [a, b] = await Promise.all([
+    takeWorktree(repo, "One", closed),
+    takeWorktree(repo, "Two", closed),
+  ]);
+  expect(a.worktree.path).not.toBe(b.worktree.path);
+  expect([a.worktree.path, b.worktree.path]).toContain(free.path);
+  expect(git(a.worktree.path, "branch", "--show-current")).toBe(a.worktree.branch);
+  expect(git(b.worktree.path, "branch", "--show-current")).toBe(b.worktree.branch);
+});
+
+test("a spawn copes with a folder deleted by hand, a detached HEAD and another repository of the same name", async () => {
+  const base = scratch();
+  const repo = repository(path.join(base, "one"));
+  const other = repository(path.join(base, "two"));
+  const theirs = await finished(other, "Theirs", "block:1");
+  const gone = await finished(repo, "Gone", "block:2");
+  fs.rmSync(gone.path, { recursive: true });
+  commit(repo, "more");
+  git(repo, "checkout", "-q", "--detach");
+
+  const taken = await takeWorktree(repo, "Next", closed);
+  expect([theirs.path, gone.path]).not.toContain(taken.worktree.path);
+  expect(git(taken.worktree.path, "rev-parse", "HEAD")).toBe(git(repo, "rev-parse", "HEAD"));
+  expect(git(repo, "worktree", "list")).not.toContain(gone.path);
+  expect(git(theirs.path, "branch", "--show-current")).toBe(theirs.branch);
+});
+
+test("a spawn keeps two free worktrees to spare and removes the rest", async () => {
+  const repo = repository();
+  const first = await finished(repo, "Task", "block:1");
+  const second = await finished(repo, "Task", "block:2");
+  const third = await finished(repo, "Task", "block:3");
+  const unsaved = await finished(repo, "Task", "block:4");
+  fs.writeFileSync(path.join(unsaved.path, "draft"), "unsaved");
+  const left = (worktrees: { path: string }[]) =>
+    worktrees.filter((worktree) => fs.existsSync(worktree.path)).length;
+
+  const taken = await takeWorktree(repo, "Next", closed);
+  expect([first.path, second.path, third.path]).toContain(taken.worktree.path);
+  expect(left([first, second, third, unsaved])).toBe(4);
+
+  const fifth = await finished(repo, "Task", "block:5");
+  fs.writeFileSync(paneFile(taken.worktree.path), "block:6");
+  const last = await takeWorktree(repo, "Last", closed);
+  expect(left([first, second, third, fifth])).toBe(3);
+  expect(fs.existsSync(unsaved.path)).toBe(true);
+  expect(fs.existsSync(last.worktree.path)).toBe(true);
+  expect(git(repo, "worktree", "list").split("\n")).toHaveLength(5);
+});
+
+test("a reopened subagent gets its worktree back on its branch, unless another has it", async () => {
+  const repo = repository();
+  const first = await finished(repo, "Fix the tests", "block:1");
+  commit(first.path, "work");
+  const subagent = { ...started, worktree: first };
+  const second = await takeWorktree(repo, "Write the docs", closed);
+  expect(second.worktree.path).toBe(first.path);
+
+  fs.writeFileSync(paneFile(first.path), "block:2");
+  await expect(reclaimWorktree(repo, subagent, open)).rejects.toThrow(
+    `Its commits are on branch ${first.branch}`,
+  );
+  expect(git(first.path, "branch", "--show-current")).toBe(second.worktree.branch);
+
+  await reclaimWorktree(repo, subagent, closed);
+  expect(git(first.path, "branch", "--show-current")).toBe(first.branch);
+  expect(fs.existsSync(path.join(first.path, "work"))).toBe(true);
+
+  git(first.path, "checkout", "-q", "-b", "own-branch");
+  fs.writeFileSync(paneFile(first.path), "block:1");
+  await reclaimWorktree(repo, subagent, open);
+  expect(git(first.path, "branch", "--show-current")).toBe("own-branch");
+
+  fs.rmSync(first.path, { recursive: true });
+  await reclaimWorktree(repo, subagent, closed);
+  expect(git(first.path, "branch", "--show-current")).toBe(first.branch);
+  expect(fs.existsSync(path.join(first.path, "work"))).toBe(true);
 });

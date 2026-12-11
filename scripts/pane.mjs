@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { appPid, debugPort, evaluate, rex } from "./lib/app.mjs";
+import { appPid, debugPort, evaluate, repairElectron, rex } from "./lib/app.mjs";
 
 const USAGE = `pnpm pane open [claudesaurus options]   build, and run this checkout in a Rex split
 pnpm pane send BLOCK TEXT               type TEXT into it and press Enter
@@ -13,6 +13,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const [command, ...args] = process.argv.slice(2);
 
 async function open(options) {
+  repairElectron();
   execFileSync("pnpm", ["build"], { cwd: root, stdio: "inherit" });
   const block = rex("split", "-b", process.env.REX_BLOCK, "--focus=false").trim().split("\n").pop();
   const debug = path.join(root, ".tmp", `pane-${block.slice(-8)}`);
