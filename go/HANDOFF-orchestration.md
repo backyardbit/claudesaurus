@@ -6,16 +6,16 @@ tests. This note says what is where and what whoever wires them into the app nee
 
 ## What is where
 
-| Go | Ports |
-|---|---|
-| `internal/rex` | `src/main/rexPanes.ts`, the rex calls of `src/main/subagents.ts`, `rexPaneArgs` and `openRexPane` of `src/main/launch.ts`. `rex.Client` has one method per call; `rex.Runner` is the seam, `rex.Exec` the real one. |
-| `internal/rex/rextest` | A fake `rex.Runner` for tests: records command lines, answers from a script, feeds `rex events`. |
-| `internal/chatsocket` | `src/main/chatSocket.ts`: `New`/`Path`/`Close`, `Send`, `Publish`/`SocketOf`/`Unpublish`, `Message` with `Encode` and `Parse`. `QuestionParent` is `askParent` of `src/main/main.ts`. |
-| `internal/chatsocket/jsfmt` | Helpers that format and read text as JavaScript and zod do (`JSON.stringify` of a string and of a number, `trim`, `\s`, UTF-16 lengths, strict JSON reading). Used by all five packages. |
-| `internal/worktree` | The pool in `src/main/subagents.ts` (`Claim`, `Take`, `Reclaim`, `Occupy`, `Release`, `Pool`, `PaneFile`, `StatePath`) and the pool half of `checkOutPullRequest` in `src/main/prIpc.ts` (`CheckOut`). |
-| `internal/subagents` | `src/main/subagents.ts` and `src/shared/subagents.ts`: `Manager` (`New`, `Spawn`, `Message`, `Cancel`, `ReceiveQuestion`, `Describe`, `Retitle`, `Retheme`, `Focus`, `Restore`, `TurnStarted`, `StopThisTurn`, `Dispose`), `Load`/`Save`, `InfoOf`, `ApplyPaneStatus`, `ApplyPaneClosed`, `PickStatusRecord`, `UpdateMessage`, `SessionName`, `ParentMessage`. `Manager.Handler` is the socket dispatch of `src/main/main.ts`. |
-| `internal/mcp` | `src/main/mcpServer.ts` (`Server`, `FromEnv`, `Main`, `Tools`, `ToolsJSON`, `Config`) and `isAutoAllowed` of `src/main/agent.ts` (`IsAutoAllowed`). |
-| `cmd/mcp-smoke` | Starts an MCP server as a chat does and prints its `tools/list`; `-replay` gives it a file of requests one at a time. `mcp-smoke serve` is the Go server itself. |
+| Go                          | Ports                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `internal/rex`              | `src/main/rexPanes.ts`, the rex calls of `src/main/subagents.ts`, `rexPaneArgs` and `openRexPane` of `src/main/launch.ts`. `rex.Client` has one method per call; `rex.Runner` is the seam, `rex.Exec` the real one.                                                                                                                                                                                                            |
+| `internal/rex/rextest`      | A fake `rex.Runner` for tests: records command lines, answers from a script, feeds `rex events`.                                                                                                                                                                                                                                                                                                                               |
+| `internal/chatsocket`       | `src/main/chatSocket.ts`: `New`/`Path`/`Close`, `Send`, `Publish`/`SocketOf`/`Unpublish`, `Message` with `Encode` and `Parse`. `QuestionParent` is `askParent` of `src/main/main.ts`.                                                                                                                                                                                                                                          |
+| `internal/chatsocket/jsfmt` | Helpers that format and read text as JavaScript and zod do (`JSON.stringify` of a string and of a number, `trim`, `\s`, UTF-16 lengths, strict JSON reading). Used by all five packages.                                                                                                                                                                                                                                       |
+| `internal/worktree`         | The pool in `src/main/subagents.ts` (`Claim`, `Take`, `Reclaim`, `Occupy`, `Release`, `Pool`, `PaneFile`, `StatePath`) and the pool half of `checkOutPullRequest` in `src/main/prIpc.ts` (`CheckOut`).                                                                                                                                                                                                                         |
+| `internal/subagents`        | `src/main/subagents.ts` and `src/shared/subagents.ts`: `Manager` (`New`, `Spawn`, `Message`, `Cancel`, `ReceiveQuestion`, `Describe`, `Retitle`, `Retheme`, `Focus`, `Restore`, `TurnStarted`, `StopThisTurn`, `Dispose`), `Load`/`Save`, `InfoOf`, `ApplyPaneStatus`, `ApplyPaneClosed`, `PickStatusRecord`, `UpdateMessage`, `SessionName`, `ParentMessage`. `Manager.Handler` is the socket dispatch of `src/main/main.ts`. |
+| `internal/mcp`              | `src/main/mcpServer.ts` (`Server`, `FromEnv`, `Main`, `Tools`, `ToolsJSON`, `Config`) and `isAutoAllowed` of `src/main/agent.ts` (`IsAutoAllowed`).                                                                                                                                                                                                                                                                            |
+| `cmd/mcp-smoke`             | Starts an MCP server as a chat does and prints its `tools/list`; `-replay` gives it a file of requests one at a time. `mcp-smoke serve` is the Go server itself.                                                                                                                                                                                                                                                               |
 
 ## What the core and the launcher provide
 
@@ -45,8 +45,8 @@ Nothing here imports `internal/protocol`, `internal/acp` or `internal/agent`. Th
     diff <(/tmp/mcp-smoke -subagent 1 -replay internal/mcp/testdata/requests.jsonl) \
          <(/tmp/mcp-smoke -subagent 1 -replay internal/mcp/testdata/requests.jsonl -- node ../dist/mcp.cjs)
 
-`internal/mcp/testdata` holds the TypeScript server's answers (`tools-list-0.json`,
-`tools-list-1.json`, `answers.jsonl`), which `go test` compares the Go server with byte for byte.
+`internal/mcp/testdata` holds the TypeScript server's answers (`tools-list-0.jsonl`,
+`tools-list-1.jsonl`, `answers.jsonl`), which `go test` compares the Go server with byte for byte.
 Regenerate them with the commands above (the `-- node ../dist/mcp.cjs` side) when
 `src/main/mcpServer.ts` changes.
 

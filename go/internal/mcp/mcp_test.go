@@ -110,13 +110,13 @@ func serve(server *Server, requests string) string {
 	return out.String()
 }
 
-// testdata/tools-list-0.json and -1.json are what the TypeScript server (dist/mcp.cjs) answers
+// testdata/tools-list-0.jsonl and -1.jsonl are what the TypeScript server (dist/mcp.cjs) answers
 // tools/list with CLAUDESAURUS_SUBAGENT=0 and =1, as cmd/mcp-smoke printed it.
 func TestToolsListIsByteIdenticalToTheTypeScriptServers(t *testing.T) {
 	for _, mode := range []struct {
 		file     string
 		subagent bool
-	}{{"tools-list-0.json", false}, {"tools-list-1.json", true}} {
+	}{{"tools-list-0.jsonl", false}, {"tools-list-1.jsonl", true}} {
 		got := serve(&Server{Subagent: mode.subagent}, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`+"\n")
 		if want := golden(t, mode.file); got != want {
 			t.Errorf("%s differs:\n got %s\nwant %s", mode.file, got, want)
