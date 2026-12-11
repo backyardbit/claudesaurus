@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -112,25 +113,36 @@ func TestResolveResumeFileArgsKeepsOtherArgumentsAndMarksTheFileUsed(t *testing.
 	}
 }
 
-// The flags are checked against what Node's parseArgs and main.ts's schema give for the same
-// command lines: testdata/parseargs.json was written by running them.
-func TestFlagsAreReadAsNodesParseArgsReadsThem(t *testing.T) {
-	content, err := os.ReadFile(filepath.Join("testdata", "parseargs.json"))
+// readCases reads a testdata file that holds one JSON case to a line.
+func readCases[T any](t *testing.T, name string) []T {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join("testdata", name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var cases []struct {
+	var cases []T
+	for _, line := range strings.Split(strings.TrimSpace(string(content)), "\n") {
+		var one T
+		if err := json.Unmarshal([]byte(line), &one); err != nil {
+			t.Fatalf("%s: %v in %s", name, err, line)
+		}
+		cases = append(cases, one)
+	}
+	return cases
+}
+
+// The flags are checked against what Node's parseArgs and main.ts's schema give for the same
+// command lines: testdata/parseargs.jsonl was written by running them (see testdata/README.md).
+func TestFlagsAreReadAsNodesParseArgsReadsThem(t *testing.T) {
+	cases := readCases[struct {
 		Args          []string       `json:"args"`
 		Values        map[string]any `json:"values"`
 		Positionals   []string       `json:"positionals"`
 		Flags         map[string]any `json:"flags"`
 		PrValues      map[string]any `json:"prValues"`
 		PrPositionals []string       `json:"prPositionals"`
-	}
-	if err := json.Unmarshal(content, &cases); err != nil {
-		t.Fatal(err)
-	}
-	if len(cases) < 20 {
+	}](t, "parseargs.jsonl")
+	if len(cases) < 35 {
 		t.Fatalf("only %d cases", len(cases))
 	}
 	for _, c := range cases {

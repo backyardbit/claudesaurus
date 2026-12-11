@@ -1,16 +1,35 @@
 package pr
 
 // The mapping and the queries are compared with what the TypeScript gives for the same inputs.
-// testdata/golden.json and testdata/queries.json were written by running the TypeScript; see
-// testdata/golden.mjs for how to write them again.
+// testdata/golden.jsonl and testdata/queries.jsonl were written by running the TypeScript; see
+// testdata/README.md for how to write them again.
 
 import (
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
+
+// readCases reads a testdata file that holds one JSON case to a line.
+func readCases[T any](t *testing.T, name string) []T {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []T
+	for _, line := range strings.Split(strings.TrimSpace(string(content)), "\n") {
+		var one T
+		if err := json.Unmarshal([]byte(line), &one); err != nil {
+			t.Fatalf("%s: %v in %s", name, err, line)
+		}
+		cases = append(cases, one)
+	}
+	return cases
+}
 
 // decode reads JSON a test wrote into a typed value, through the same shape check the answers
 // from GitHub get.
@@ -51,40 +70,28 @@ func expectJSON(t *testing.T, got any, want string) {
 }
 
 func TestTheQueriesAreTheTypeScriptOnes(t *testing.T) {
-	content, err := os.ReadFile(filepath.Join("testdata", "queries.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var want map[string]string
-	if err := json.Unmarshal(content, &want); err != nil {
-		t.Fatal(err)
-	}
+	want := readCases[struct {
+		Name string `json:"name"`
+		Text string `json:"text"`
+	}](t, "queries.jsonl")
 	if len(want) != len(queries) {
 		t.Errorf("queries.ts exports %d, Go has %d", len(want), len(queries))
 	}
-	for name, text := range want {
-		if queries[name] != text {
-			t.Errorf("%s differs:\n%s\nwant\n%s", name, queries[name], text)
+	for _, query := range want {
+		if queries[query.Name] != query.Text {
+			t.Errorf("%s differs:\n%s\nwant\n%s", query.Name, queries[query.Name], query.Text)
 		}
 	}
 }
 
 func TestTheMappingGivesWhatTheTypeScriptMappingGives(t *testing.T) {
-	content, err := os.ReadFile(filepath.Join("testdata", "golden.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cases []struct {
+	cases := readCases[struct {
 		Name   string                     `json:"name"`
 		Fn     string                     `json:"fn"`
 		Input  map[string]json.RawMessage `json:"input"`
-		Raw    json.RawMessage            `json:"-"`
 		Result any                        `json:"result"`
 		Error  *string                    `json:"error"`
-	}
-	if err := json.Unmarshal(content, &cases); err != nil {
-		t.Fatal(err)
-	}
+	}](t, "golden.jsonl")
 	if len(cases) < 80 {
 		t.Fatalf("only %d cases", len(cases))
 	}
