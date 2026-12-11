@@ -111,7 +111,7 @@ export async function openChatPane(
     fs.writeFileSync(file, draft);
     args.push("--draft-file", file);
   }
-  await splitWithClaudesaurus(cwd, "Claudesaurus", args, theme);
+  return splitWithClaudesaurus(cwd, "Claudesaurus", args, theme);
 }
 
 export function takeDraftFile(file: string | undefined) {

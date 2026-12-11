@@ -227,7 +227,7 @@ export const updateMessage = (updates: Update[]) =>
   `${UPDATE_TAG}\n${updates.map(updatePart).join("\n\n---\n\n")}\n</subagent-update>`;
 
 const SPARE_WORKTREES = 2;
-const CLAIM_MS = 60_000;
+const CLAIM_MS = 600_000;
 const LOCK_WAIT_MS = 30_000;
 
 type PaneCheck = (pane: string) => Promise<boolean>;
@@ -270,21 +270,30 @@ async function locked<T>(folder: string, work: () => Promise<T>) {
   }
 }
 
-function occupant(worktree: string) {
+function occupants(worktree: string) {
   try {
-    return fs.readFileSync(paneFile(worktree), "utf8");
+    return fs.readFileSync(paneFile(worktree), "utf8").split("\n").filter(Boolean);
   } catch {
     return null;
   }
 }
 
+export const occupy = (worktree: string, pane: string) =>
+  fs.appendFileSync(paneFile(worktree), `${pane}\n`);
+
+export const release = (worktree: string) => fs.utimesSync(paneFile(worktree), 0, 0);
+
 async function isFree(worktree: string, branch: string | null, paneExists: PaneCheck) {
-  const pane = occupant(worktree);
-  if (pane === null) return false;
-  const held = pane
-    ? await paneExists(pane)
-    : Date.now() - fs.statSync(paneFile(worktree)).mtimeMs < CLAIM_MS;
-  if (held || !branch) return false;
+  const panes = occupants(worktree);
+  if (panes === null) return false;
+  if (panes.length === 0 && Date.now() - fs.statSync(paneFile(worktree)).mtimeMs < CLAIM_MS) {
+    return false;
+  }
+  for (const pane of panes) if (await paneExists(pane)) return false;
+  const kept =
+    branch ??
+    (await git(worktree, "for-each-ref", "--count=1", "--contains", "HEAD").catch(() => ""));
+  if (!kept) return false;
   return git(worktree, "status", "--porcelain", "-unormal").then(
     (changes) => changes === "",
     () => false,
@@ -313,20 +322,22 @@ async function repository(cwd: string) {
   }
 }
 
-export async function takeWorktree(cwd: string, title: string, paneExists: PaneCheck) {
-  const top = await repository(cwd);
-  const slug =
-    title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "")
-      .slice(0, 32) || "task";
-  const name = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
-  const branch = `claudesaurus/${name}`;
+export const worktreePool = () => {
   const folder = statePath(["worktrees"]);
   fs.mkdirSync(folder, { recursive: true });
-  const pool = fs.realpathSync(folder);
-  const worktree = await locked(folder, async () => {
+  return fs.realpathSync(folder);
+};
+
+export async function claimWorktree(
+  cwd: string,
+  name: string,
+  branch: string | null,
+  paneExists: PaneCheck,
+) {
+  const top = await repository(cwd);
+  const folder = statePath(["worktrees"]);
+  const pool = worktreePool();
+  return locked(folder, async () => {
     const head = await git(top, "rev-parse", "HEAD");
     const free: { path: string; branch: string | null }[] = [];
     for (const entry of (await git(top, "worktree", "list", "--porcelain")).split("\n\n")) {
@@ -337,21 +348,36 @@ export async function takeWorktree(cwd: string, title: string, paneExists: PaneC
       else if (await isFree(listed, on, paneExists)) free.push({ path: listed, branch: on });
     }
     const [reused, ...spare] = free;
+    const onto = branch ? ["--no-track", "-b", branch] : ["--detach"];
     const switched =
       reused !== undefined &&
-      (await git(reused.path, "checkout", "-q", "--no-track", "-b", branch, head).then(
+      (await git(reused.path, "checkout", "-q", ...onto, head).then(
         () => true,
         () => false,
       ));
     const taken = switched ? reused.path : path.join(folder, `${path.basename(top)}-${name}`);
     if (switched) await dropMerged(top, reused.branch, head);
-    else await git(top, "worktree", "add", "-b", branch, taken, head);
+    else
+      await git(top, "worktree", "add", ...(branch ? ["-b", branch] : ["--detach"]), taken, head);
     fs.writeFileSync(paneFile(taken), "");
     for (const extra of spare.slice(SPARE_WORKTREES)) {
       await discard(top, extra.path, extra.branch, head);
     }
     return taken;
   });
+}
+
+export async function takeWorktree(cwd: string, title: string, paneExists: PaneCheck) {
+  const top = await repository(cwd);
+  const slug =
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 32) || "task";
+  const name = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
+  const branch = `claudesaurus/${name}`;
+  const worktree = await claimWorktree(top, name, branch, paneExists);
   return {
     worktree: { path: worktree, branch },
     cwd: path.join(worktree, path.relative(top, cwd)),
@@ -373,7 +399,7 @@ export async function reclaimWorktree(
       await git(top, "worktree", "add", "-f", worktree, branch);
     } else {
       const on = await git(worktree, "branch", "--show-current");
-      const own = on === branch || occupant(worktree) === paneOf(subagent);
+      const own = on === branch || occupants(worktree)?.includes(paneOf(subagent)) === true;
       if (!own && !(await isFree(worktree, on || null, paneExists))) {
         throw new Error(
           `"${subagent.title}" cannot be reopened now: another subagent is using its git worktree ${worktree}, or left uncommitted changes there. Its commits are on branch ${branch}. Message it again once that worktree is free, or start a new subagent and point it at the branch.`,
@@ -684,7 +710,7 @@ export function createSubagents(options: {
       const { worktree } = subagent;
       if (worktree) await reclaimWorktree(options.cwd, { ...subagent, worktree }, paneExists);
       const pane = await openPane(subagent.title, subagent.cwd ?? options.cwd, args);
-      if (worktree) fs.writeFileSync(paneFile(worktree.path), pane);
+      if (worktree) occupy(worktree.path, pane);
       update(subagent.id, (c) => ({ ...c, pane }), false);
       return pane;
     } finally {
@@ -727,7 +753,7 @@ export function createSubagents(options: {
       watch();
       const cwd = isolated?.cwd ?? options.cwd;
       const id = await openPane(request.title, cwd, args);
-      if (isolated) fs.writeFileSync(paneFile(isolated.worktree.path), id);
+      if (isolated) occupy(isolated.worktree.path, id);
       thisTurn.add(id);
       const name = agentName(agentId, null);
       const created: Subagent = {
