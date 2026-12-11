@@ -15,13 +15,13 @@ Every page loads its libraries from `corpus/vendor/`, never the network, and set
 `document.fonts.ready`). An engine without JavaScript can't see the title: for it, ready means no
 resources are pending and a frame has been painted.
 
-| Page | Tests |
-|---|---|
-| `katex.html` | KaTeX auto-render: fonts, CSS-heavy layout |
-| `d3-chart.html` | D3 building an SVG chart |
-| `canvas-anim.html` | `requestAnimationFrame` canvas animation; `window.__frames()` counts frames |
-| `tailwind-mock.html` | Tailwind's JIT script, grid, flex, gradients, shadows |
-| `scroll-long.html` | A long static chat-like page, for scrolling |
+| Page                 | Tests                                                                       |
+| -------------------- | --------------------------------------------------------------------------- |
+| `katex.html`         | KaTeX auto-render: fonts, CSS-heavy layout                                  |
+| `d3-chart.html`      | D3 building an SVG chart                                                    |
+| `canvas-anim.html`   | `requestAnimationFrame` canvas animation; `window.__frames()` counts frames |
+| `tailwind-mock.html` | Tailwind's JIT script, grid, flex, gradients, shadows                       |
+| `scroll-long.html`   | A long static chat-like page, for scrolling                                 |
 
 ## Command
 

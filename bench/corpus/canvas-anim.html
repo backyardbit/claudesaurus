@@ -1,4 +1,4 @@
-<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#0b1020}canvas{display:block}</style>
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#0b1020}canvas{display:block;width:100vw;height:100vh}</style>
 <canvas id="c"></canvas><script>
 const c=document.getElementById("c"),g=c.getContext("2d");
 function fit(){c.width=innerWidth*devicePixelRatio;c.height=innerHeight*devicePixelRatio;g.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0)}fit();addEventListener("resize",fit);
