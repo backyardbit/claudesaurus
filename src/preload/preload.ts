@@ -4,6 +4,7 @@ import { PR_CHANNEL, type PrBridge } from "../shared/pr";
 import {
   PROJECTS_CHANNEL,
   PROJECTS_EVENT_CHANNEL,
+  PROJECTS_FOCUS_CHANNEL,
   type ProjectEvent,
   type ProjectsBridge,
 } from "../shared/projects";
@@ -35,6 +36,11 @@ const projectsBridge: ProjectsBridge = {
     const handler = (_event: IpcRendererEvent, event: ProjectEvent) => listener(event);
     ipcRenderer.on(PROJECTS_EVENT_CHANNEL, handler);
     return () => ipcRenderer.removeListener(PROJECTS_EVENT_CHANNEL, handler);
+  },
+  onFocus(listener) {
+    const handler = (_event: IpcRendererEvent, focused: boolean) => listener(focused);
+    ipcRenderer.on(PROJECTS_FOCUS_CHANNEL, handler);
+    return () => ipcRenderer.removeListener(PROJECTS_FOCUS_CHANNEL, handler);
   },
   copy: (text) => ipcRenderer.send(PROJECTS_CHANNEL, "copy", text),
   quit: () => ipcRenderer.send(PROJECTS_CHANNEL, "quit"),

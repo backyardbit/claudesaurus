@@ -63,6 +63,7 @@ button {
 }
 
 .app {
+  position: relative;
   display: flex;
   height: 100%;
 }
@@ -79,6 +80,13 @@ button {
   border-right: 1px solid var(--line);
   background: var(--well);
   overflow-y: auto;
+}
+.sidebar-over {
+  position: absolute;
+  inset: 2.9rem auto 0 0;
+  z-index: 8;
+  width: min(15rem, 85%);
+  box-shadow: 8px 0 24px rgb(0 0 0 / 0.2);
 }
 :is(.sidebar-head, .sidebar-label, .section-head) {
   font-size: 0.76rem;
@@ -213,15 +221,16 @@ button {
 .pane-side {
   border-left: 1px solid var(--line);
 }
-@media (min-width: 880px) {
+@media (min-width: 600px) {
   .pane-side {
     flex: none;
-    width: min(46%, 34rem);
+    width: min(50%, 34rem);
   }
 }
 .pane-tabs {
   gap: 2px;
   overflow-x: auto;
+  scrollbar-width: none;
 }
 .tab {
   display: inline-flex;
@@ -281,7 +290,7 @@ button {
   gap: 0.85rem;
   min-height: 0;
   padding: 1rem max(1rem, calc((100% - 46rem) / 2));
-  overflow-y: auto;
+  overflow: hidden auto;
   & > * {
     flex: none;
   }
@@ -541,6 +550,13 @@ button {
   border-radius: 99px;
   font-size: 0.8rem;
   color: var(--fg);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  & svg {
+    flex: none;
+  }
 }
 .chip-button:hover {
   background: var(--hover);
@@ -630,6 +646,15 @@ button {
   align-items: center;
   gap: 0.5rem;
   font-weight: 600;
+}
+.checklist {
+  & summary {
+    cursor: pointer;
+    list-style: none;
+  }
+  &:not([open]) {
+    gap: 0;
+  }
 }
 .steps {
   display: flex;
@@ -868,9 +893,24 @@ button {
     background: var(--well);
   }
 }
-.list-row-tall {
+:is(.list-row-tall, .list-row-stacked) {
   align-items: flex-start;
   padding-block: 0.5rem;
+}
+.list-row-stacked {
+  flex-direction: column;
+  gap: 0.15rem;
+  & .list-row-main {
+    flex: none;
+    width: 100%;
+  }
+}
+.list-row-sub {
+  max-width: 100%;
+  padding-left: 1.4rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .list-row-main {
   display: flex;
@@ -883,7 +923,7 @@ button {
     color: var(--muted);
   }
 }
-.list-row-tall .list-row-main {
+:is(.list-row-tall, .list-row-stacked) .list-row-main {
   align-items: flex-start;
   & svg {
     translate: 0 4px;
@@ -901,7 +941,7 @@ button {
   white-space: nowrap;
   font-size: 0.92rem;
 }
-.list-row-tall .list-row-title {
+:is(.list-row-tall, .list-row-stacked) .list-row-title {
   font-weight: 550;
   white-space: normal;
 }
@@ -936,6 +976,7 @@ button {
     border: none;
     outline: none;
     resize: none;
+    scrollbar-width: none;
     background: none;
     color: var(--fg);
     font: inherit;

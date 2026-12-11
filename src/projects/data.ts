@@ -23,6 +23,12 @@ export function projects(): ProjectsBridge {
 export const reasonOf = (error: Error) =>
   error.message.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, "");
 
+export function usePaneFocused() {
+  const [focused, setFocused] = useState(false);
+  useEffect(() => projects().onFocus(setFocused), []);
+  return focused;
+}
+
 type Loaded<T> = { data: T | null; error: string | null; loading: boolean };
 
 export function useLoad<T>(key: string | null, load: () => Promise<T>, tick: number): Loaded<T> {
@@ -127,8 +133,10 @@ export function useProject(project: ProjectSummary, refresh: number, openThreadI
   useEffect(() => {
     const onEvent = (event: ProjectEvent) => {
       if (event.projectId !== projectId) return;
-      if (event.type === "live") setLive(event.live);
-      else if (event.type === "activity") {
+      if (event.type === "live") {
+        setLive(event.live);
+        if (event.live) refetchSoon();
+      } else if (event.type === "activity") {
         setWorking((previous) => ({
           ...previous,
           [event.sessionId]: event.working,

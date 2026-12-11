@@ -1,5 +1,6 @@
 export const PROJECTS_CHANNEL = "claudesaurus:projects";
 export const PROJECTS_EVENT_CHANNEL = "claudesaurus:projects:event";
+export const PROJECTS_FOCUS_CHANNEL = "claudesaurus:projects:focus";
 
 export type ProjectThreadStatus =
   | "needs_input"
@@ -244,6 +245,7 @@ export type ProjectsBridge = {
   ): Promise<Awaited<ReturnType<ProjectsApi[M]>>>;
   watch(projectId: string | null): void;
   subscribe(listener: (event: ProjectEvent) => void): () => void;
+  onFocus(listener: (focused: boolean) => void): () => void;
   copy(text: string): void;
   quit(): void;
 };

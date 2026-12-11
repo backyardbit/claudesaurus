@@ -1,26 +1,28 @@
-import { PanelRight, RefreshCw, Settings } from "lucide-react";
+import { PanelLeft, PanelRight, RefreshCw, Settings } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ProjectFile, ProjectSummary } from "../shared/projects";
 import { formatAge } from "../ui/format";
 import { Problem, ProjectChat } from "./Conversation";
 import { type ProjectView, ProjectViewContext } from "./context";
 import { Dashboard, type DashboardTab } from "./Dashboard";
-import { projects, useLoad, useProject } from "./data";
+import { projects, useLoad, usePaneFocused, useProject } from "./data";
 import { Overlay, type OverlayTarget } from "./Overlay";
 import { ThreadPane } from "./ThreadPane";
 import { threadSection } from "./threads";
 
 const LIST_REFRESH_MS = 60_000;
-const WIDE = "(min-width: 880px)";
+const WIDE = "(min-width: 600px)";
 
-function useWide() {
+const ROOMY = "(min-width: 900px)";
+
+function useMedia(media: string) {
   return useSyncExternalStore(
     (notify) => {
-      const query = window.matchMedia(WIDE);
+      const query = window.matchMedia(media);
       query.addEventListener("change", notify);
       return () => query.removeEventListener("change", notify);
     },
-    () => window.matchMedia(WIDE).matches,
+    () => window.matchMedia(media).matches,
   );
 }
 
@@ -30,12 +32,16 @@ function Project({
   project,
   refresh,
   now,
+  focused,
+  onSidebar,
 }: {
   project: ProjectSummary;
   refresh: number;
   now: number;
+  focused: boolean;
+  onSidebar: (() => void) | null;
 }) {
-  const wide = useWide();
+  const wide = useMedia(WIDE);
   const [pane, setPane] = useState<Pane>(() =>
     window.matchMedia(WIDE).matches ? { kind: "dashboard" } : { kind: "closed" },
   );
@@ -56,8 +62,8 @@ function Project({
     [data.threads],
   );
   const view = useMemo<ProjectView>(
-    () => ({ project, data, threadsById, now, openThread, openOutput }),
-    [project, data, threadsById, now, openThread, openOutput],
+    () => ({ project, data, threadsById, now, focused, openThread, openOutput }),
+    [project, data, threadsById, now, focused, openThread, openOutput],
   );
   const waiting = data.threadsLoaded
     ? data.threads.filter((thread) => thread.isThread && threadSection(thread, now) === "needs")
@@ -67,15 +73,20 @@ function Project({
   const newestId = data.chat.at(-1)?.id ?? null;
   const { markRead } = data.actions;
   useEffect(() => {
-    if (project.hasUnread && newestId !== null && document.hasFocus()) {
+    if (focused && project.hasUnread && newestId !== null) {
       markRead(null, newestId, false);
     }
-  }, [project.hasUnread, newestId, markRead]);
+  }, [focused, project.hasUnread, newestId, markRead]);
 
   const showChat = wide || pane.kind === "closed";
   return (
     <ProjectViewContext.Provider value={view}>
       <header className="project-head">
+        {onSidebar && (
+          <button type="button" className="icon-button" title="Projects" onClick={onSidebar}>
+            <PanelLeft size={15} />
+          </button>
+        )}
         <span className="project-title">{project.name}</span>
         {project.topic && <span className="project-topic dim">{project.topic}</span>}
         <span className="spacer" />
@@ -143,6 +154,9 @@ export function App() {
   const [refresh, setRefresh] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<string | null>(null);
+  const focused = usePaneFocused();
+  const roomy = useMedia(ROOMY);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const list = useLoad("projects", () => projects().call("list", {}), refresh);
   const reload = useCallback(() => {
     setRefresh((value) => value + 1);
@@ -175,7 +189,10 @@ export function App() {
       type="button"
       className={candidate.id === project?.id ? "project project-on" : "project"}
       title={`Open project ${candidate.name}`}
-      onClick={() => setSelected(candidate.id)}
+      onClick={() => {
+        setSelected(candidate.id);
+        setSidebarOpen(false);
+      }}
     >
       <span className="project-name">
         {candidate.hasUnread && <span className="unread-dot" title="Unread" />}
@@ -198,30 +215,41 @@ export function App() {
 
   return (
     <div className="app">
-      <nav className="sidebar">
-        <div className="sidebar-head">
-          <span>Projects</span>
-          <button
-            type="button"
-            className={list.loading ? "icon-button spinning" : "icon-button"}
-            title="Refresh"
-            onClick={reload}
-          >
-            <RefreshCw size={14} />
-          </button>
-        </div>
-        {open.map(row)}
-        {closed.length > 0 && <div className="sidebar-label">Archived</div>}
-        {closed.map(row)}
-        <div className="sidebar-note dim">Experimental. Uses an undocumented API.</div>
-      </nav>
+      {(roomy || sidebarOpen || project === null) && (
+        <nav className={roomy ? "sidebar" : "sidebar sidebar-over"}>
+          <div className="sidebar-head">
+            <span>Projects</span>
+            <button
+              type="button"
+              className={list.loading ? "icon-button spinning" : "icon-button"}
+              title="Refresh"
+              onClick={reload}
+            >
+              <RefreshCw size={14} />
+            </button>
+          </div>
+          {open.map(row)}
+          {closed.length > 0 && <div className="sidebar-label">Archived</div>}
+          {closed.map(row)}
+          <div className="sidebar-note dim">Experimental. Uses an undocumented API.</div>
+        </nav>
+      )}
       <main className="main">
         {list.error && <Problem text={list.error} />}
         {list.data === null && list.loading && <div className="empty">Loading your projects…</div>}
         {list.data !== null && all.length === 0 && (
           <div className="empty">You have no Claude Code Projects yet.</div>
         )}
-        {project && <Project key={project.id} project={project} refresh={refresh} now={now} />}
+        {project && (
+          <Project
+            key={project.id}
+            project={project}
+            refresh={refresh}
+            now={now}
+            focused={focused}
+            onSidebar={roomy ? null : () => setSidebarOpen((value) => !value)}
+          />
+        )}
       </main>
     </div>
   );

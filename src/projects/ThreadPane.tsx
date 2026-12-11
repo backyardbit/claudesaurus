@@ -80,15 +80,15 @@ export function ThreadMenu({ thread }: { thread: ProjectMessage }) {
 }
 
 export function ThreadPane({ threadId, onClose }: { threadId: string; onClose: () => void }) {
-  const { data, threadsById, now } = useProjectView();
+  const { data, threadsById, now, focused } = useProjectView();
   const thread = threadsById.get(threadId) ?? data.threadMessages.find((m) => m.id === threadId);
   const working = data.working[threadId] === true;
   const { markRead } = data.actions;
   const unread = thread?.hasUnread === true;
 
   useEffect(() => {
-    if (unread && document.hasFocus()) markRead(threadId, null, false);
-  }, [unread, threadId, markRead]);
+    if (unread && focused) markRead(threadId, null, false);
+  }, [unread, focused, threadId, markRead]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

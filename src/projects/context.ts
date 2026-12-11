@@ -7,6 +7,7 @@ export type ProjectView = {
   data: ProjectData;
   threadsById: Map<string, ProjectMessage>;
   now: number;
+  focused: boolean;
   openThread: (threadId: string) => void;
   openOutput: (file: ProjectFile) => void;
 };

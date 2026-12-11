@@ -97,15 +97,15 @@ export function ChecklistCard({ checklist, working }: { checklist: Checklist; wo
         step.state === "active" ? { ...step, state: "pending" as const } : step,
       );
   return (
-    <div className="card checklist">
-      <div className="card-head">
+    <details className="card checklist" open={working}>
+      <summary className="card-head">
         <span className="card-title">{checklist.title}</span>
         <span className="dim">
           {done} of {checklist.steps.length}
         </span>
-      </div>
+      </summary>
       <Steps steps={steps} />
-    </div>
+    </details>
   );
 }
 

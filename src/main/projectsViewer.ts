@@ -1,6 +1,11 @@
 import path from "node:path";
 import { z } from "zod";
-import { PROJECTS_CHANNEL, PROJECTS_EVENT_CHANNEL, PROJECTS_METHODS } from "../shared/projects";
+import {
+  PROJECTS_CHANNEL,
+  PROJECTS_EVENT_CHANNEL,
+  PROJECTS_FOCUS_CHANNEL,
+  PROJECTS_METHODS,
+} from "../shared/projects";
 import { startDebugCapture } from "./debug";
 import { openPage } from "./page";
 import { createProjectsClient, ProjectsRequestError } from "./projects/api";
@@ -10,6 +15,14 @@ import { watchProject } from "./projects/stream";
 
 const MethodSchema = z.enum(PROJECTS_METHODS);
 const WatchedSchema = z.string().nullable();
+const WRITES: ReadonlySet<string> = new Set([
+  "send",
+  "choose",
+  "press",
+  "updateThread",
+  "markRead",
+]);
+const readOnly = process.env.CLAUDESAURUS_PROJECTS_READ_ONLY === "1";
 
 function main() {
   let watched: { projectId: string; stop(): void } | null = null;
@@ -35,6 +48,9 @@ function main() {
     name: "Claude Projects",
     html: path.join("projects", "index.html"),
     onQuit: close,
+    onFocus(focused) {
+      if (!view.webContents.isDestroyed()) view.webContents.send(PROJECTS_FOCUS_CHANNEL, focused);
+    },
   });
   root.setTitle("Claude Projects");
   const debugDir = process.env.CLAUDESAURUS_DEBUG_DIR;
@@ -49,6 +65,9 @@ function main() {
     }
     if (operation !== "call") throw new Error(`No such request: ${operation}`);
     const method = MethodSchema.parse(args[0]);
+    if (readOnly && WRITES.has(method)) {
+      throw new ProjectsRequestError("This pane was opened read-only, so nothing was sent.");
+    }
     const input = PROJECTS_INPUTS[method].safeParse(args[1]);
     if (!input.success) throw new ProjectsRequestError(`That is not a request ${method} takes.`);
     // SAFETY: the input was just parsed by this method's own schema, which TypeScript cannot
