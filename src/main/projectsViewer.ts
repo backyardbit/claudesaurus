@@ -1,15 +1,36 @@
 import path from "node:path";
 import { z } from "zod";
-import { PROJECTS_CHANNEL, PROJECTS_METHODS } from "../shared/projects";
+import { PROJECTS_CHANNEL, PROJECTS_EVENT_CHANNEL, PROJECTS_METHODS } from "../shared/projects";
 import { startDebugCapture } from "./debug";
 import { openPage } from "./page";
-import { createProjectsClient } from "./projects/api";
+import { createProjectsClient, ProjectsRequestError } from "./projects/api";
+import { PROJECTS_INPUTS } from "./projects/inputs";
 import { readClaudeSignIn } from "./projects/signIn";
+import { watchProject } from "./projects/stream";
 
 const MethodSchema = z.enum(PROJECTS_METHODS);
+const WatchedSchema = z.string().nullable();
 
 function main() {
-  const close = () => root.stop();
+  let watched: { projectId: string; stop(): void } | null = null;
+  const watch = (projectId: string | null) => {
+    if (watched?.projectId === projectId) return;
+    watched?.stop();
+    watched = null;
+    if (projectId === null) return;
+    const stream = watchProject({
+      projectId,
+      signIn: readClaudeSignIn,
+      onEvent(event) {
+        if (!webContents.isDestroyed()) webContents.send(PROJECTS_EVENT_CHANNEL, event);
+      },
+    });
+    watched = { projectId, stop: stream.stop };
+  };
+  const close = () => {
+    watch(null);
+    root.stop();
+  };
   const { root, view } = openPage({
     name: "Claude Projects",
     html: path.join("projects", "index.html"),
@@ -28,16 +49,26 @@ function main() {
     }
     if (operation !== "call") throw new Error(`No such request: ${operation}`);
     const method = MethodSchema.parse(args[0]);
-    // SAFETY: the page's preload sends each method its own input type, and the client checks
-    // every project and thread id in it before it reaches a URL.
-    return client[method](args[1] as never);
+    const input = PROJECTS_INPUTS[method].safeParse(args[1]);
+    if (!input.success) throw new ProjectsRequestError(`That is not a request ${method} takes.`);
+    // SAFETY: the input was just parsed by this method's own schema, which TypeScript cannot
+    // pair with the method across the union. The client checks every id before it reaches a URL.
+    return client[method](input.data as never);
   });
 
   webContents.ipc.on(PROJECTS_CHANNEL, (event, operation: string, text) => {
     if (event.senderFrame !== webContents.mainFrame) return;
     if (operation === "copy") root.setClipboard(z.string().parse(text));
     if (operation === "quit") close();
+    if (operation === "watch") {
+      const projectId = WatchedSchema.safeParse(text);
+      if (!projectId.success) return;
+      try {
+        watch(projectId.data);
+      } catch {}
+    }
   });
+  webContents.once("destroyed", () => watch(null));
 }
 
 try {

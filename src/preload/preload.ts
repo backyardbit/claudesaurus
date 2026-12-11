@@ -1,7 +1,12 @@
 import type {} from "@zenbu-labs/pixel/preload";
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from "electron";
 import { PR_CHANNEL, type PrBridge } from "../shared/pr";
-import { PROJECTS_CHANNEL, type ProjectsBridge } from "../shared/projects";
+import {
+  PROJECTS_CHANNEL,
+  PROJECTS_EVENT_CHANNEL,
+  type ProjectEvent,
+  type ProjectsBridge,
+} from "../shared/projects";
 import { type Bridge, MAIN_CHANNEL, type MainMessage, UI_CHANNEL } from "../shared/protocol";
 
 const bridge: Bridge = {
@@ -25,6 +30,12 @@ const prBridge: PrBridge = {
 
 const projectsBridge: ProjectsBridge = {
   call: (method, input) => ipcRenderer.invoke(PROJECTS_CHANNEL, "call", method, input),
+  watch: (projectId) => ipcRenderer.send(PROJECTS_CHANNEL, "watch", projectId),
+  subscribe(listener) {
+    const handler = (_event: IpcRendererEvent, event: ProjectEvent) => listener(event);
+    ipcRenderer.on(PROJECTS_EVENT_CHANNEL, handler);
+    return () => ipcRenderer.removeListener(PROJECTS_EVENT_CHANNEL, handler);
+  },
   copy: (text) => ipcRenderer.send(PROJECTS_CHANNEL, "copy", text),
   quit: () => ipcRenderer.send(PROJECTS_CHANNEL, "quit"),
 };
