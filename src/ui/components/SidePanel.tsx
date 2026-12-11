@@ -41,6 +41,7 @@ import type { BackgroundCommand, SubagentInfo, SubagentStatus } from "../../shar
 import { isLive } from "../../shared/subagents";
 import { formatCompactDuration } from "../format";
 import { prKey, rootOf, type SidePanelTab, useActions, useAppState } from "../store";
+import { deriveSwarms, isLiveMember, type Swarm } from "../swarms";
 import {
   currentTerminalTheme,
   encodeThemeParam,
@@ -48,6 +49,7 @@ import {
   type TerminalTheme,
 } from "../theme";
 import { AgentMark } from "./Subagents";
+import { SwarmsView } from "./Swarms";
 
 declare global {
   interface Window {
@@ -65,9 +67,13 @@ const PR_MIN_WIDTH = 360;
 const CHAT_MIN_WIDTH = 280;
 const PR_OVERLAY_MAX_WIDTH = 720;
 const ACTIVITY_OVERLAY_MAX_WIDTH = 560;
+const SWARMS_DEFAULT_WIDTH = 400;
+const SWARMS_MIN_WIDTH = 320;
+const SWARMS_MAX_WIDTH = 720;
 
 const STORAGE_ACTIVITY_WIDTH = "claudesaurus:side-panel:activity-width";
 const STORAGE_PR_WIDTH = "claudesaurus:side-panel:pr-width";
+const STORAGE_SWARMS_WIDTH = "claudesaurus:side-panel:swarms-width";
 
 const IS_MAC = /mac/i.test(globalThis.navigator?.platform ?? "");
 const SHORTCUT_LABEL = IS_MAC ? "⌘." : "Ctrl+.";
@@ -76,9 +82,30 @@ function defaultPrWidth() {
   return Math.max(PR_MIN_WIDTH, Math.min(760, Math.round(window.innerWidth * 0.52)));
 }
 
+const TAB_ORDER: SidePanelTab[] = ["activity", "swarms", "pr"];
+const MIN_WIDTHS = {
+  activity: ACTIVITY_MIN_WIDTH,
+  swarms: SWARMS_MIN_WIDTH,
+  pr: PR_MIN_WIDTH,
+} satisfies Record<SidePanelTab, number>;
+const DEFAULT_WIDTHS = {
+  activity: () => ACTIVITY_DEFAULT_WIDTH,
+  swarms: () => SWARMS_DEFAULT_WIDTH,
+  pr: defaultPrWidth,
+} satisfies Record<SidePanelTab, () => number>;
+const STORAGE_WIDTHS = {
+  activity: STORAGE_ACTIVITY_WIDTH,
+  swarms: STORAGE_SWARMS_WIDTH,
+  pr: STORAGE_PR_WIDTH,
+} satisfies Record<SidePanelTab, string>;
+
 function clampWidth(tab: SidePanelTab, width: number) {
   if (tab === "activity") {
     return Math.max(ACTIVITY_MIN_WIDTH, Math.min(ACTIVITY_MAX_WIDTH, width));
+  }
+  if (tab === "swarms") {
+    const viewportMax = Math.max(SWARMS_MIN_WIDTH, window.innerWidth - CHAT_MIN_WIDTH);
+    return Math.max(SWARMS_MIN_WIDTH, Math.min(SWARMS_MAX_WIDTH, viewportMax, width));
   }
   const viewportMax = Math.max(PR_MIN_WIDTH, window.innerWidth - CHAT_MIN_WIDTH);
   return Math.max(PR_MIN_WIDTH, Math.min(viewportMax, width));
@@ -124,6 +151,7 @@ export function deriveSidePanel(
   background: BackgroundCommand[],
   openPrs: PullRequestRef[],
   tab: SidePanelTab,
+  swarms: Swarm[],
 ) {
   const urgentSubagents = subagents.filter((s) => s.status === "blocked" || s.status === "asking");
   const runningSubagents = subagents.filter(
@@ -131,11 +159,23 @@ export function deriveSidePanel(
   );
   const finishedSubagents = subagents.filter((s) => !isLive(s));
   const liveBackground = background.filter((c) => c.endedAt === null);
-  const activeCount = urgentSubagents.length + runningSubagents.length + liveBackground.length;
+  const liveRuns = swarms.filter((s) => s.source !== "subagents" && isLiveMember(s));
+  const activeCount =
+    urgentSubagents.length + runningSubagents.length + liveBackground.length + liveRuns.length;
   const hasActivity = subagents.length > 0 || liveBackground.length > 0;
+  const hasSwarms = swarms.length > 0;
   const hasPr = openPrs.length > 0;
-  const canOpen = hasActivity || hasPr;
-  const effectiveTab: SidePanelTab = hasPr && (tab === "pr" || !hasActivity) ? "pr" : "activity";
+  const canOpen = hasActivity || hasSwarms || hasPr;
+  const available = {
+    activity: hasActivity,
+    swarms: hasSwarms,
+    pr: hasPr,
+  } satisfies Record<SidePanelTab, boolean>;
+  const effectiveTab: SidePanelTab = available[tab]
+    ? tab
+    : (TAB_ORDER.find((t) => available[t]) ?? "activity");
+  const swarmStatus = swarms.find((s) => s.status === "blocked" || s.status === "asking")?.status;
+  const swarmIndicator = swarmStatus ?? (swarms.some(isLiveMember) ? "working" : null);
 
   const blockedCount = urgentSubagents.filter((s) => s.status === "blocked").length;
   const askingCount = urgentSubagents.length - blockedCount;
@@ -172,6 +212,9 @@ export function deriveSidePanel(
     liveBackground,
     activeCount,
     hasActivity,
+    hasSwarms,
+    swarmIndicator,
+    liveSwarmCount: swarms.filter(isLiveMember).length,
     hasPr,
     canOpen,
     effectiveTab,
@@ -496,17 +539,29 @@ function PrFrame({ reference, onEscape }: { reference: PullRequestRef; onEscape:
   );
 }
 
+function useSwarms() {
+  const items = useAppState((s) => s.items);
+  const subagents = useAppState((s) => s.subagents);
+  const workflows = useAppState((s) => s.workflows);
+  const agent = useAppState((s) => s.agent);
+  return useMemo(
+    () => deriveSwarms(items, subagents, workflows, agent),
+    [items, subagents, workflows, agent],
+  );
+}
+
 export function SidePanelToggle() {
   const subagents = useAppState((s) => s.subagents);
   const background = useAppState((s) => s.background);
   const openPrs = useAppState((s) => s.openPrs);
   const sidePanelOpen = useAppState((s) => s.sidePanelOpen);
   const sidePanelTab = useAppState((s) => s.sidePanelTab);
+  const swarms = useSwarms();
   const actions = useActions();
 
   const derived = useMemo(
-    () => deriveSidePanel(subagents, background, openPrs, sidePanelTab),
-    [subagents, background, openPrs, sidePanelTab],
+    () => deriveSidePanel(subagents, background, openPrs, sidePanelTab, swarms),
+    [subagents, background, openPrs, sidePanelTab, swarms],
   );
 
   if (!derived.canOpen || sidePanelOpen) return null;
@@ -558,23 +613,27 @@ export function SidePanel() {
   const prStates = useAppState((s) => s.prStates);
   const sidePanelOpen = useAppState((s) => s.sidePanelOpen);
   const sidePanelTab = useAppState((s) => s.sidePanelTab);
+  const selectedSwarm = useAppState((s) => s.swarm);
+  const swarms = useSwarms();
   const actions = useActions();
 
-  const [activityWidth, setActivityWidth] = useState(() =>
-    readStoredWidth(STORAGE_ACTIVITY_WIDTH, ACTIVITY_DEFAULT_WIDTH),
-  );
-  const [prWidth, setPrWidth] = useState(() => readStoredWidth(STORAGE_PR_WIDTH, defaultPrWidth()));
+  const [widths, setWidths] = useState<Record<SidePanelTab, number>>(() => ({
+    activity: readStoredWidth(STORAGE_ACTIVITY_WIDTH, ACTIVITY_DEFAULT_WIDTH),
+    swarms: readStoredWidth(STORAGE_SWARMS_WIDTH, SWARMS_DEFAULT_WIDTH),
+    pr: readStoredWidth(STORAGE_PR_WIDTH, defaultPrWidth()),
+  }));
   const [dragging, setDragging] = useState(false);
 
   const derived = useMemo(
-    () => deriveSidePanel(subagents, background, openPrs, sidePanelTab),
-    [subagents, background, openPrs, sidePanelTab],
+    () => deriveSidePanel(subagents, background, openPrs, sidePanelTab, swarms),
+    [subagents, background, openPrs, sidePanelTab, swarms],
   );
 
   const hasRunning =
     sidePanelOpen &&
-    derived.effectiveTab === "activity" &&
-    (derived.runningSubagents.length > 0 || derived.liveBackground.length > 0);
+    ((derived.effectiveTab === "activity" &&
+      (derived.runningSubagents.length > 0 || derived.liveBackground.length > 0)) ||
+      (derived.effectiveTab === "swarms" && derived.liveSwarmCount > 0));
   const now = useNow(hasRunning);
 
   const closeIfNarrow = useCallback(() => {
@@ -616,21 +675,13 @@ export function SidePanel() {
   if (!derived.canOpen) return null;
   if (!sidePanelOpen && openPr === null) return null;
 
-  const width = clampWidth(
-    derived.effectiveTab,
-    derived.effectiveTab === "pr" ? prWidth : activityWidth,
-  );
+  const width = clampWidth(derived.effectiveTab, widths[derived.effectiveTab]);
   const style: PanelStyle = { "--panel-width": `${width}px` };
 
   function updateWidth(tab: SidePanelTab, next: number) {
     const clamped = clampWidth(tab, next);
-    if (tab === "pr") {
-      setPrWidth(clamped);
-      writeStoredWidth(STORAGE_PR_WIDTH, clamped);
-    } else {
-      setActivityWidth(clamped);
-      writeStoredWidth(STORAGE_ACTIVITY_WIDTH, clamped);
-    }
+    setWidths((current) => ({ ...current, [tab]: clamped }));
+    writeStoredWidth(STORAGE_WIDTHS[tab], clamped);
   }
 
   function startResize(event: PointerEvent<HTMLHRElement>) {
@@ -645,12 +696,11 @@ export function SidePanel() {
 
     const onMove = (moveEvent: globalThis.PointerEvent) => {
       latest = clampWidth(tab, startWidth + (startX - moveEvent.clientX));
-      if (tab === "pr") setPrWidth(latest);
-      else setActivityWidth(latest);
+      setWidths((current) => ({ ...current, [tab]: latest }));
     };
     const stop = () => {
       setDragging(false);
-      writeStoredWidth(tab === "pr" ? STORAGE_PR_WIDTH : STORAGE_ACTIVITY_WIDTH, latest);
+      writeStoredWidth(STORAGE_WIDTHS[tab], latest);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", stop);
       window.removeEventListener("pointercancel", stop);
@@ -686,7 +736,9 @@ export function SidePanel() {
   const maxWidth =
     derived.effectiveTab === "pr"
       ? Math.max(PR_MIN_WIDTH, window.innerWidth - CHAT_MIN_WIDTH)
-      : ACTIVITY_MAX_WIDTH;
+      : derived.effectiveTab === "swarms"
+        ? clampWidth("swarms", SWARMS_MAX_WIDTH)
+        : ACTIVITY_MAX_WIDTH;
 
   return (
     <>
@@ -713,14 +765,13 @@ export function SidePanel() {
           className="side-panel-resizer"
           aria-orientation="vertical"
           aria-label="Resize side panel"
-          aria-valuemin={derived.effectiveTab === "pr" ? PR_MIN_WIDTH : ACTIVITY_MIN_WIDTH}
+          aria-valuemin={MIN_WIDTHS[derived.effectiveTab]}
           aria-valuemax={maxWidth}
           aria-valuenow={Math.round(width)}
           onPointerDown={startResize}
           onKeyDown={onResizerKeyDown}
           onDoubleClick={() => {
-            const reset = derived.effectiveTab === "pr" ? defaultPrWidth() : ACTIVITY_DEFAULT_WIDTH;
-            updateWidth(derived.effectiveTab, reset);
+            updateWidth(derived.effectiveTab, DEFAULT_WIDTHS[derived.effectiveTab]());
           }}
         />
         <div className="side-panel-header">
@@ -740,6 +791,21 @@ export function SidePanel() {
                 {derived.hasPr && derived.activeCount > 0 && (
                   <span className="side-panel-badge">{derived.activeCount}</span>
                 )}
+              </button>
+            )}
+            {derived.hasSwarms && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={derived.effectiveTab === "swarms"}
+                className="side-panel-tab"
+                data-active={derived.effectiveTab === "swarms" ? "" : undefined}
+                data-status={derived.swarmIndicator ?? undefined}
+                onClick={() => actions.setSidePanelTab("swarms")}
+              >
+                {derived.swarmIndicator && <span className="status-dot" />}
+                <span>Swarms</span>
+                {swarms.length > 1 && <span className="side-panel-badge">{swarms.length}</span>}
               </button>
             )}
             {openPrs.map((pr) => {
@@ -855,6 +921,15 @@ export function SidePanel() {
                 </section>
               )}
             </div>
+          )}
+
+          {derived.hasSwarms && derived.effectiveTab === "swarms" && (
+            <SwarmsView
+              swarms={swarms}
+              selected={selectedSwarm}
+              now={now}
+              onJump={jumpToBackground}
+            />
           )}
 
           {openPr && (

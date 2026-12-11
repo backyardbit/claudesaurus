@@ -1,5 +1,5 @@
-import { isMessageCall, isSpawnCall } from "./components/Subagents";
 import { writtenPage } from "./components/ToolCall";
+import { isMessageCall, isSpawnCall } from "./spawnCalls";
 import type { Item } from "./store";
 
 export type Run = [Item, ...Item[]];

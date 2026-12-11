@@ -1,8 +1,9 @@
 import { expect, test } from "vitest";
 import { type Subagent, updateMessage } from "../../main/subagents";
 import { ToolOutputSchema } from "../../shared/meta";
+import { isMessageCall, isSpawnCall } from "../spawnCalls";
 import type { ToolState } from "../store";
-import { isMessageCall, isSpawnCall, isSubagentUpdate, updateRows } from "./Subagents";
+import { isSubagentUpdate, updateRows } from "./Subagents";
 
 function subagent(id: string, title: string, status: Subagent["status"]): Subagent {
   return {
