@@ -1,6 +1,7 @@
 import type {} from "@zenbu-labs/pixel/preload";
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from "electron";
 import { PR_CHANNEL, type PrBridge } from "../shared/pr";
+import { PROJECTS_CHANNEL, type ProjectsBridge } from "../shared/projects";
 import { type Bridge, MAIN_CHANNEL, type MainMessage, UI_CHANNEL } from "../shared/protocol";
 
 const bridge: Bridge = {
@@ -22,9 +23,16 @@ const prBridge: PrBridge = {
   quit: () => ipcRenderer.send(PR_CHANNEL, "quit"),
 };
 
+const projectsBridge: ProjectsBridge = {
+  call: (method, input) => ipcRenderer.invoke(PROJECTS_CHANNEL, "call", method, input),
+  copy: (text) => ipcRenderer.send(PROJECTS_CHANNEL, "copy", text),
+  quit: () => ipcRenderer.send(PROJECTS_CHANNEL, "quit"),
+};
+
 if (window === window.top) {
   contextBridge.exposeInMainWorld("claudesaurus", bridge);
   contextBridge.exposeInMainWorld("claudesaurusPr", prBridge);
+  contextBridge.exposeInMainWorld("claudesaurusProjects", projectsBridge);
   contextBridge.exposeInMainWorld("pixel", {
     theme: () => pixel.theme(),
     onTheme: (subscriber: Parameters<typeof pixel.onTheme>[0]) => pixel.onTheme(subscriber),

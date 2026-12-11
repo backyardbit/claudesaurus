@@ -26,6 +26,13 @@ await esbuild({
 
 await esbuild({
   ...node,
+  entryPoints: ["src/main/projectsViewer.ts"],
+  outfile: "dist/projects.cjs",
+  external: ["electron", "@zenbu-labs/pixel"],
+});
+
+await esbuild({
+  ...node,
   entryPoints: ["src/main/mcpServer.ts"],
   outfile: "dist/mcp.cjs",
 });
@@ -39,3 +46,4 @@ await esbuild({
 
 await vite();
 await vite({ configFile: "vite.pr.config.mts" });
+await vite({ configFile: "vite.projects.config.mts" });
