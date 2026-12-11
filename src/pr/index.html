@@ -4,6 +4,50 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Pull request</title>
+    <script>
+      (() => {
+        try {
+          const params = new URLSearchParams(location.search);
+          const raw = params.get("theme");
+          const theme = raw
+            ? JSON.parse(raw)
+            : params.has("dark")
+              ? { background: [25, 23, 36], foreground: [224, 222, 244], ansi: [] }
+              : null;
+          if (!theme) return;
+          const css = (c) => `rgb(${c[0] ?? 0} ${c[1] ?? 0} ${c[2] ?? 0})`;
+          const root = document.documentElement;
+          const style = root.style;
+          if (Array.isArray(theme.background)) {
+            style.setProperty("--bg", css(theme.background));
+            const [r = 0, g = 0, b = 0] = theme.background;
+            const scheme = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5 ? "dark" : "light";
+            root.dataset.scheme = scheme;
+            style.colorScheme = scheme;
+          }
+          if (Array.isArray(theme.foreground)) {
+            style.setProperty("--fg", css(theme.foreground));
+          }
+          if (Array.isArray(theme.ansi)) {
+            for (const [i, variable] of [
+              [1, "--red"],
+              [2, "--green"],
+              [3, "--yellow"],
+              [4, "--blue"],
+            ]) {
+              if (Array.isArray(theme.ansi[i])) style.setProperty(variable, css(theme.ansi[i]));
+            }
+          }
+        } catch {}
+      })();
+    </script>
+    <style>
+      html,
+      body {
+        background: var(--bg);
+        color: var(--fg);
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

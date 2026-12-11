@@ -13,6 +13,7 @@ import {
 import type { openPage } from "./page";
 import { createGitHub } from "./pr/github";
 import { openChatPane } from "./rexPanes";
+import type { TerminalTheme } from "./theme";
 
 const run = promisify(execFile);
 
@@ -93,6 +94,7 @@ type PageWebContents = ReturnType<typeof openPage>["view"]["webContents"];
 export function attachPrIpc(options: {
   webContents: PageWebContents;
   cwd: string;
+  theme?: () => TerminalTheme | null;
   target?: () => PrContext;
   sendDraft?: (text: string) => Promise<boolean> | boolean;
   onCopy: (text: string) => void;
@@ -126,7 +128,7 @@ export function attachPrIpc(options: {
           handoff.reference,
           handoff.checkout,
         );
-        await openChatPane(checkout.cwd, handoff.prompt);
+        await openChatPane(checkout.cwd, handoff.prompt, options.theme?.() ?? null);
         return { chat: "new", ...checkout };
       }
       if (options.sendDraft && handoff.prompt !== null) {
@@ -140,7 +142,7 @@ export function attachPrIpc(options: {
           };
         }
       }
-      await openChatPane(options.cwd, handoff.prompt);
+      await openChatPane(options.cwd, handoff.prompt, options.theme?.() ?? null);
       return { chat: "new", cwd: options.cwd, branch: null, isOnPullRequestHead: true };
     }
     throw new Error(`No such request: ${operation}`);

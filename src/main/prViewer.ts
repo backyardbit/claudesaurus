@@ -64,7 +64,7 @@ async function main() {
     root.stop();
   };
 
-  const { root, view } = openPage({
+  const { root, view, theme } = openPage({
     name: target,
     html: path.join("pr", "index.html"),
     onQuit: close,
@@ -76,6 +76,7 @@ async function main() {
   attachPrIpc({
     webContents: view.webContents,
     cwd,
+    theme,
     target: () => ({ reference, openedFromChat: chat !== null }),
     sendDraft: chat
       ? async (text) => {

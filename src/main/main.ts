@@ -49,6 +49,7 @@ import {
   sessionFile,
 } from "./subagents";
 import { SUBAGENT_PROMPT_APPEND, SYSTEM_PROMPT_APPEND } from "./systemPrompt";
+import { THEME_ENV } from "./theme";
 import { type ReadyUpdate, startAutoUpdater } from "./updater";
 import { clip, writeToTerminal } from "./util";
 
@@ -211,6 +212,7 @@ const subagents = createSubagents({
   currentModel: () => currentModel,
   modeCeiling: () => (currentMode === null ? null : modeRank(currentMode)),
   chatTitle: () => (sessionId ? (sessionStore.get(sessionId)?.title ?? null) : null),
+  theme: () => page.theme(),
   onChange(list) {
     subagentList = list;
     if (sessionId) saveSubagents(sessionId, list);
@@ -263,17 +265,19 @@ const resume = createResumeReporter({
 process.on("SIGCONT", () => resume.rereport());
 const sessionStore = createSessionStore();
 
-const { root, view } = openPage({
+const page = openPage({
   name: "Claudesaurus",
   html: path.join("ui", "index.html"),
   onQuit: () => quit(),
   onResize: (size) => debug?.note("resize", size),
+  onTheme: (theme) => subagents.retheme(theme),
   onFocus(focused) {
     debug?.note("focus", focused);
     status.focus(focused);
     autoClose?.focus(focused);
   },
 });
+const { root, view } = page;
 
 const send = (message: MainMessage) => view.webContents.send(MAIN_CHANNEL, message);
 
@@ -462,8 +466,13 @@ function startAgent(
 ): Agent {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (key !== OSC7577_TOKEN_ENV && !RUNTIME_ENV_PREFIXES.some((p) => key.startsWith(p)))
+    if (
+      key !== OSC7577_TOKEN_ENV &&
+      key !== THEME_ENV &&
+      !RUNTIME_ENV_PREFIXES.some((p) => key.startsWith(p))
+    ) {
       env[key] = value;
+    }
   }
   const started = createAgent({
     cwd,
@@ -696,6 +705,7 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
 attachPrIpc({
   webContents: view.webContents,
   cwd,
+  theme: page.theme,
   sendDraft(text) {
     if (pageReady) send({ type: "draft", text });
     else draft = text;

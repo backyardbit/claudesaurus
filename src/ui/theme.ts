@@ -36,9 +36,12 @@ function apply(theme: TerminalTheme) {
   for (const [i, variable] of ANSI) {
     const color = theme.ansi[i];
     if (color) style.setProperty(variable, css(color));
+    else style.removeProperty(variable);
   }
   const [r = 0, g = 0, b = 0] = theme.background;
-  dataset.scheme = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5 ? "dark" : "light";
+  const scheme = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5 ? "dark" : "light";
+  dataset.scheme = scheme;
+  style.colorScheme = scheme;
 }
 
 export function encodeThemeParam(theme: TerminalTheme): string {
@@ -55,12 +58,15 @@ function parseThemeParam(raw: string | null): TerminalTheme | null {
   }
 }
 
-export function currentTerminalTheme(): TerminalTheme | null {
-  if (window.pixel) return window.pixel.theme();
+function urlTheme(): TerminalTheme | null {
   const params = new URLSearchParams(location.search);
   const fromUrl = parseThemeParam(params.get("theme"));
   if (fromUrl) return fromUrl;
   return params.has("dark") ? DARK_FALLBACK : null;
+}
+
+export function currentTerminalTheme(): TerminalTheme | null {
+  return window.pixel?.theme() ?? urlTheme();
 }
 
 export function onTerminalTheme(listener: (theme: TerminalTheme) => void): () => void {
@@ -68,12 +74,10 @@ export function onTerminalTheme(listener: (theme: TerminalTheme) => void): () =>
 }
 
 export function followTerminalTheme() {
+  const fromUrl = urlTheme();
+  if (fromUrl) apply(fromUrl);
   const pixel = window.pixel;
   if (!pixel) {
-    const params = new URLSearchParams(location.search);
-    const fromUrl = parseThemeParam(params.get("theme"));
-    if (fromUrl) apply(fromUrl);
-    else if (params.has("dark")) apply(DARK_FALLBACK);
     if (window !== window.top) {
       window.addEventListener("message", (event) => {
         if (event.source !== window.parent) return;
