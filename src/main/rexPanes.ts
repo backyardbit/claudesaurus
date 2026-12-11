@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
+import { rexSetThemeArgs, type TerminalTheme, THEME_ENV } from "./theme";
 
 const run = promisify(execFile);
 
@@ -16,6 +17,24 @@ export async function rexJson<S extends z.ZodType>(args: string[], schema: S): P
   return schema.parse(JSON.parse(stdout));
 }
 
+export function themeEnvArgs(theme: TerminalTheme | null): string[] {
+  return theme ? ["--env", `${THEME_ENV}=${JSON.stringify(theme)}`] : [];
+}
+
+export async function setBlockTheme(block: string, theme: TerminalTheme | null) {
+  if (!theme) return;
+  await rex([
+    "block",
+    "call",
+    "-s",
+    block,
+    "-b",
+    block,
+    "set_theme",
+    JSON.stringify(rexSetThemeArgs(theme)),
+  ]).catch(() => {});
+}
+
 export function claudesaurusCommand() {
   const parsed = z
     .array(z.string())
@@ -26,7 +45,12 @@ export function claudesaurusCommand() {
   return parsed.data;
 }
 
-async function splitWithClaudesaurus(cwd: string, label: string, args: string[]) {
+async function splitWithClaudesaurus(
+  cwd: string,
+  label: string,
+  args: string[],
+  theme: TerminalTheme | null,
+) {
   if (!rexBlock) throw new Error("Opening a pane needs Rex.");
   const parsed = await rexJson(
     [
@@ -37,6 +61,7 @@ async function splitWithClaudesaurus(cwd: string, label: string, args: string[])
       cwd,
       "--label",
       label,
+      ...themeEnvArgs(theme),
       "--json",
       "--",
       ...claudesaurusCommand(),
@@ -44,7 +69,9 @@ async function splitWithClaudesaurus(cwd: string, label: string, args: string[])
     ],
     z.object({ block_ids: z.array(z.string()) }),
   );
-  return parsed.block_ids[0] ?? null;
+  const block = parsed.block_ids[0] ?? null;
+  if (block) void setBlockTheme(block, theme);
+  return block;
 }
 
 export const openInRexClient = (url: string) => rex(["open", url]);
@@ -70,7 +97,11 @@ export async function focusPane(block: string) {
   } catch {}
 }
 
-export async function openChatPane(cwd: string, draft: string | null) {
+export async function openChatPane(
+  cwd: string,
+  draft: string | null,
+  theme: TerminalTheme | null = null,
+) {
   const args: string[] = [];
   if (draft !== null) {
     const file = path.join(
@@ -80,7 +111,7 @@ export async function openChatPane(cwd: string, draft: string | null) {
     fs.writeFileSync(file, draft);
     args.push("--draft-file", file);
   }
-  await splitWithClaudesaurus(cwd, "Claudesaurus", args);
+  await splitWithClaudesaurus(cwd, "Claudesaurus", args, theme);
 }
 
 export function takeDraftFile(file: string | undefined) {

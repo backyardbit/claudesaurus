@@ -9,8 +9,17 @@ import type { SubagentInfo, SubagentStatus } from "../shared/protocol";
 import { isLive, parentMessage, UPDATE_TAG } from "../shared/subagents";
 import { sendToChat, socketOf } from "./chatSocket";
 import { agentName, isSupported, resolveAgentId, unsupportedAgent } from "./registry";
-import { claudesaurusCommand, focusPane, rex, rexBlock, rexJson } from "./rexPanes";
+import {
+  claudesaurusCommand,
+  focusPane,
+  rex,
+  rexBlock,
+  rexJson,
+  setBlockTheme,
+  themeEnvArgs,
+} from "./rexPanes";
 import { statusApp } from "./status";
+import type { TerminalTheme } from "./theme";
 import { clip, statePath } from "./util";
 
 const run = promisify(execFile);
@@ -277,6 +286,7 @@ export function createSubagents(options: {
   currentModel(): string | null;
   modeCeiling(): number | null;
   chatTitle(): string | null;
+  theme?: () => TerminalTheme | null;
   onChange(subagents: Subagent[]): void;
   onFinished(message: string): void;
 }) {
@@ -436,6 +446,8 @@ export function createSubagents(options: {
     if (!rexBlock) throw new Error("Subagents need Claudesaurus running in Rex.");
     opening += 1;
     try {
+      const theme = options.theme?.() ?? null;
+      const envArgs = themeEnvArgs(theme);
       const session = rexSession && (await sessionWindows(rexSession)) !== null ? rexSession : null;
       let block: string | undefined;
       if (session) {
@@ -450,6 +462,7 @@ export function createSubagents(options: {
             title,
             "--cwd",
             cwd,
+            ...envArgs,
             "--",
             ...args,
           ],
@@ -461,13 +474,26 @@ export function createSubagents(options: {
         block = result.block_ids[0];
       } else {
         const created = await rexJson(
-          ["session", "new", label(), "--window", title, "--cwd", cwd, "--json", "--", ...args],
+          [
+            "session",
+            "new",
+            label(),
+            "--window",
+            title,
+            "--cwd",
+            cwd,
+            ...envArgs,
+            "--json",
+            "--",
+            ...args,
+          ],
           NewSessionSchema,
         );
         rexSession = created.session_id;
         block = created.initial_windows[0]?.block_ids[0];
       }
       if (!block) throw new Error("Rex opened no pane for the subagent.");
+      void setBlockTheme(block, theme);
       return block;
     } finally {
       opening -= 1;
@@ -655,6 +681,11 @@ export function createSubagents(options: {
     },
     retitle() {
       if (rexSession) void rex(["session", "rename", rexSession, label()]).catch(() => {});
+    },
+    retheme(theme: TerminalTheme) {
+      for (const s of subagents) {
+        if (isLive(s)) void setBlockTheme(paneOf(s), theme);
+      }
     },
     focus(id: string) {
       const subagent = byId(id);
