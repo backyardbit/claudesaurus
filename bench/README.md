@@ -11,7 +11,9 @@ results compare directly. The final comparison is run on one machine, one engine
 ## Corpus (`bench/corpus/`)
 
 Every page loads its libraries from `corpus/vendor/`, never the network, and sets
-`document.title = "ready"` once it has rendered.
+`document.title = "ready"` once it has rendered, web fonts included (`katex.html` waits for
+`document.fonts.ready`). An engine without JavaScript can't see the title: for it, ready means no
+resources are pending and a frame has been painted.
 
 | Page | Tests |
 |---|---|
