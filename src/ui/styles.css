@@ -103,7 +103,7 @@ kbd {
   display: inline-flex;
   align-items: center;
 }
-:is(.status-button, .subagent-status, .subagent-open, .subagent-branch) {
+:is(.status-button, .subagent-status, .subagent-branch) {
   display: inline-flex;
   align-items: center;
 }
@@ -167,8 +167,8 @@ kbd {
 :is(.icon-button, .thought-row, .run-more, .turn-fold button, .more, .status-button):hover {
   color: var(--fg);
 }
-.subagent-card:not(:disabled):hover .subagent-open {
-  color: var(--fg);
+.subagent-card:not(:disabled):is(:hover, :focus-visible) .subagent-open {
+  opacity: 1;
 }
 :is(.page-preview, .html-frame, .svg-preview) {
   background: white;
@@ -1479,9 +1479,8 @@ kbd {
   gap: 0.6rem;
   width: 100%;
   min-width: 0;
-  padding: 0.4rem 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  padding: 0.45rem 0.65rem;
+  border-radius: 9px;
   background: var(--well);
   font-size: 0.85rem;
   text-align: left;
@@ -1511,18 +1510,17 @@ kbd {
   border-radius: 50%;
   background: var(--status);
 }
-:is(.subagent-open, .subagent-branch) {
+.subagent-open {
+  flex-shrink: 0;
+  color: var(--faint);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.subagent-branch {
   border: 1px solid var(--line);
   border-radius: 999px;
   color: var(--muted);
   white-space: nowrap;
-}
-.subagent-open {
-  gap: 0.15rem;
-  padding: 0.05rem 0.5rem;
-  font-size: 0.76rem;
-}
-.subagent-branch {
   gap: 0.2rem;
   padding: 0 0.4rem;
   font-size: 0.72rem;
