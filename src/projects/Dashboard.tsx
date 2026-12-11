@@ -288,7 +288,7 @@ function PullRequestsTab({
         const { threadId } = pullRequest;
         const thread = threadId === null ? undefined : threadsById.get(threadId);
         return (
-          <div key={pullRequest.url} className="list-row list-row-tall">
+          <div key={pullRequest.url} className="list-row list-row-stacked">
             <button
               type="button"
               className="list-row-main"
@@ -312,7 +312,11 @@ function PullRequestsTab({
               </span>
             </button>
             {threadId && (
-              <button type="button" className="link" onClick={() => openThread(threadId)}>
+              <button
+                type="button"
+                className="link list-row-sub"
+                onClick={() => openThread(threadId)}
+              >
                 {thread ? threadTitle(thread) : "View thread"}
               </button>
             )}
