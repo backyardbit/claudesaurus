@@ -237,3 +237,73 @@ test("a workflow call is a run that the end of the turn does not fail", () => {
   expect(swarm?.phases.map((p) => p.title)).toEqual(["Review", "Verify", "Report"]);
   expect(swarm?.members).toHaveLength(3);
 });
+
+test("a workflow launched in the background runs until its report ends it", () => {
+  const session: MainMessage = {
+    type: "session",
+    session: {
+      sessionId: "s",
+      cwd: "/w",
+      agent: { id: "claude-acp", name: "Claude" },
+      agentVersion: "1",
+      features: { resume: true, steer: true, systemPrompt: true, embeddedContext: true },
+      configOptions: [],
+      loadingHistory: false,
+    },
+  };
+  const launched: MainMessage = {
+    type: "update",
+    update: {
+      sessionUpdate: "tool_call",
+      toolCallId: "wf",
+      title: "Workflow",
+      status: "completed",
+      rawInput: { script: "export const meta = { name: 'count', phases: [{ title: 'Count' }] }" },
+      content: [
+        {
+          type: "content",
+          content: { type: "text", text: "Workflow launched in background. Task ID: t1" },
+        },
+      ],
+      _meta: { claudeCode: { toolName: "Workflow" } },
+    },
+  };
+  const report = (status: "running" | "completed", endedAt: number | null): MainMessage => ({
+    type: "workflowRun",
+    toolCallId: "wf",
+    report: {
+      status,
+      name: null,
+      description: null,
+      phases: ["Count"],
+      startedAt: 1500,
+      endedAt,
+      agents: [
+        {
+          label: "count:ui",
+          phase: "Count",
+          state: endedAt === null ? "working" : "done",
+          startedAt: 2000,
+          endedAt,
+          tokens: null,
+          toolCalls: null,
+          activity: null,
+          attempt: 1,
+        },
+      ],
+    },
+  });
+  const swarmAfter = (messages: MainMessage[]) => {
+    const state = messages.reduce<State>((s, m, i) => reduce(s, m, 1000 * (i + 1)), initialState);
+    return deriveSwarms(state.items, [], state.workflows, state.agent)[0];
+  };
+  expect(swarmAfter([session, launched])).toMatchObject({ status: "working", title: "count" });
+  expect(swarmAfter([session, launched, report("running", null)])).toMatchObject({
+    status: "working",
+    endedAt: null,
+    members: [expect.objectContaining({ label: "count:ui", phase: 0, status: "working" })],
+  });
+  expect(
+    swarmAfter([session, launched, report("running", null), report("completed", 9000)]),
+  ).toMatchObject({ status: "done", startedAt: 1500, endedAt: 9000 });
+});

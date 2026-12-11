@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { WorkflowReport, WorkflowStatus } from "../shared/protocol";
 import type { ToolState } from "./store";
 
 export type WorkflowPhase = { index: number; title: string };
@@ -27,6 +28,9 @@ export type WorkflowRun = {
   toolCalls: number | null;
   phases: WorkflowPhase[];
   members: WorkflowMember[];
+  status: WorkflowStatus | null;
+  startedAt: number | null;
+  endedAt: number | null;
 };
 
 type Snapshot = {
@@ -63,6 +67,8 @@ const STATES = new Map<string, WorkflowAgentState>([
 ]);
 
 const count = (text: string) => Number(text.replaceAll(",", ""));
+const LAUNCHED = /^Workflow launched in background\./m;
+const EMPTY: Snapshot = { summary: null, tokens: null, toolCalls: null, phases: [], agents: [] };
 
 export const isWorkflowCall = (tool: ToolState) =>
   tool.toolName === "Workflow" || /^Workflow(?::|$)/.test(tool.title);
@@ -197,7 +203,9 @@ export function advanceWorkflow(
 ): WorkflowRun {
   const input = WorkflowInputSchema.parse(tool.rawInput);
   const meta = scriptMeta(input.script ?? "");
-  const snapshot = parseWorkflowText(contentText(tool));
+  const text = contentText(tool);
+  const launched = LAUNCHED.test(text);
+  const snapshot = launched ? EMPTY : parseWorkflowText(text);
   const byKey = new Map(previous?.members.map((m) => [m.key, m]));
   const seen = snapshot.agents.map((agent) => advanceMember(byKey.get(agent.key), agent, now));
   const seenKeys = new Set(seen.map((m) => m.key));
@@ -216,5 +224,51 @@ export function advanceWorkflow(
     toolCalls: snapshot.toolCalls ?? previous?.toolCalls ?? null,
     phases,
     members: members.sort((a, b) => (a.phase ?? -1) - (b.phase ?? -1)),
+    status: previous?.status ?? (launched ? "running" : null),
+    startedAt: previous?.startedAt ?? null,
+    endedAt: previous?.endedAt ?? null,
+  };
+}
+
+export function applyReport(
+  previous: WorkflowRun | undefined,
+  report: WorkflowReport,
+): WorkflowRun {
+  const titles = previous?.phases.map((p) => p.title) ?? [];
+  for (const title of report.phases) if (!titles.includes(title)) titles.push(title);
+  const phaseOf = (title: string | null) => {
+    const index = title === null ? -1 : titles.indexOf(title);
+    return index === -1 ? null : index;
+  };
+  const members = report.agents.map(
+    (a): WorkflowMember => ({
+      key: `${a.phase ?? "-"}:${a.label}`,
+      label: a.label,
+      state: a.state,
+      phase: phaseOf(a.phase),
+      attempt: a.attempt,
+      tokens: a.tokens,
+      toolCalls: a.toolCalls,
+      durationMs: a.startedAt !== null && a.endedAt !== null ? a.endedAt - a.startedAt : null,
+      activity: a.activity,
+      startedAt: a.startedAt ?? report.startedAt ?? 0,
+      endedAt: a.endedAt,
+    }),
+  );
+  const sum = (values: (number | null)[]) =>
+    values.some((v) => v !== null)
+      ? values.reduce<number>((total, v) => total + (v ?? 0), 0)
+      : null;
+  return {
+    name: previous?.name ?? report.name,
+    description: previous?.description ?? report.description,
+    summary: previous?.summary ?? null,
+    tokens: sum(members.map((m) => m.tokens)) ?? previous?.tokens ?? null,
+    toolCalls: sum(members.map((m) => m.toolCalls)) ?? previous?.toolCalls ?? null,
+    phases: titles.map((title, index) => ({ index, title })),
+    members: members.sort((a, b) => (a.phase ?? -1) - (b.phase ?? -1)),
+    status: report.status,
+    startedAt: report.startedAt ?? previous?.startedAt ?? null,
+    endedAt: report.endedAt,
   };
 }

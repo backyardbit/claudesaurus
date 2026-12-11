@@ -52,6 +52,7 @@ import { SUBAGENT_PROMPT_APPEND, SYSTEM_PROMPT_APPEND } from "./systemPrompt";
 import { THEME_ENV } from "./theme";
 import { type ReadyUpdate, startAutoUpdater } from "./updater";
 import { clip, writeToTerminal } from "./util";
+import { createWorkflowRuns } from "./workflowRuns";
 
 const cwd = process.cwd();
 const resumeToken = takeResumeToken();
@@ -185,6 +186,8 @@ function deliverUpdates() {
     void agent.prompt(text, []);
   }
 }
+
+const workflowRuns = createWorkflowRuns((message) => emit(message));
 
 const background = createBackgroundWork({
   emit: (message) => emit(message),
@@ -399,6 +402,7 @@ function emit(original: MainMessage) {
 
   if (!TRANSIENT.has(message.type)) history.push(message);
   background.observe(message);
+  workflowRuns.observe(message);
   if (pageReady) send(message);
 
   switch (message.type) {
