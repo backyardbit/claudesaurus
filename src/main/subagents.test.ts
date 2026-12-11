@@ -184,7 +184,12 @@ test("pickStatusRecord prefers the matching agent app record or the latest updat
   ).toMatchObject({ app: "newer", state: "done" });
 });
 
-afterEach(() => vi.unstubAllEnvs());
+const scratches: string[] = [];
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  for (const folder of scratches.splice(0)) fs.rmSync(folder, { recursive: true, force: true });
+});
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
@@ -198,6 +203,7 @@ function commit(cwd: string, file: string, text = "") {
 
 function scratch() {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "claudesaurus-pool-")));
+  scratches.push(base);
   vi.stubEnv("XDG_STATE_HOME", path.join(base, "state"));
   return base;
 }
