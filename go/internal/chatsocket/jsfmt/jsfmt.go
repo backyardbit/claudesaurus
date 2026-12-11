@@ -160,3 +160,17 @@ func Clip(text string, max int) string {
 	}
 	return text
 }
+
+// SafeName is text.replace(/[^\w-]/g, "_"): what is left can be a file name.
+func SafeName(text string) string {
+	var b strings.Builder
+	for _, r := range text {
+		switch {
+		case r == '_' || r == '-' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z':
+			b.WriteRune(r)
+		default:
+			b.WriteString(strings.Repeat("_", units(r)))
+		}
+	}
+	return b.String()
+}
