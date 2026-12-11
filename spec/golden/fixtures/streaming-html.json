@@ -1,0 +1,37 @@
+{
+  "description": "An answer still streaming whose last block is an unclosed ```html fence: CodeBlock shows the 'Writing HTML… N lines' placeholder instead of the source, and the Working row runs under it.",
+  "messages": [
+    {
+      "$include": "session.json"
+    },
+    [
+      0,
+      {
+        "type": "userMessage",
+        "text": "Preview the buttons.",
+        "images": []
+      }
+    ],
+    [
+      0,
+      {
+        "type": "turnStarted",
+        "sessionId": "golden"
+      }
+    ],
+    [
+      2600,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "messageId": "md",
+          "content": {
+            "type": "text",
+            "text": "Here are the two buttons:\n\n```html\n<div style=\"display:flex;gap:8px\">\n  <button>One</button>\n  <button>Two</button>\n"
+          }
+        }
+      }
+    ]
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "description": "Before a session: the agent is downloading. The welcome screen shows the connecting detail and the composer says 'Starting Codex…'.",
+  "messages": [
+    [
+      0,
+      {
+        "type": "connecting",
+        "agent": {
+          "id": "codex-acp",
+          "name": "Codex"
+        },
+        "detail": null
+      }
+    ],
+    [
+      300,
+      {
+        "type": "connecting",
+        "agent": {
+          "id": "codex-acp",
+          "name": "Codex"
+        },
+        "detail": "Downloading Codex 0.61.0… 45%"
+      }
+    ]
+  ]
+}

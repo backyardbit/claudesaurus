@@ -1,0 +1,64 @@
+{
+  "description": "An idle chat after a turn, with the agent's next-prompt suggestion in the composer placeholder ('Run the tests   (Tab to use)').",
+  "messages": [
+    {
+      "$include": "session.json"
+    },
+    [
+      0,
+      {
+        "type": "userMessage",
+        "text": "Fix the typo in the README.",
+        "images": []
+      }
+    ],
+    [
+      0,
+      {
+        "type": "turnStarted",
+        "sessionId": "golden"
+      }
+    ],
+    [
+      900,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "messageId": "s1",
+          "content": {
+            "type": "text",
+            "text": "Fixed: *recieve* is now *receive*."
+          }
+        }
+      }
+    ],
+    [
+      100,
+      {
+        "type": "turnEnded",
+        "sessionId": "golden",
+        "stopReason": "end_turn"
+      }
+    ],
+    [
+      100,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "prompt_suggestions_update",
+          "suggestions": [
+            {
+              "prompt": [
+                {
+                  "type": "text",
+                  "text": "Run the tests"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  ]
+}

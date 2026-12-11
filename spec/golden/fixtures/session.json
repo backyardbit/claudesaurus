@@ -1,0 +1,129 @@
+{
+  "description": "The opening every chat fixture shares: an account, a Claude session in /home/you/work/my-app with mock.ts's config options, and the agent's slash commands.",
+  "messages": [
+    [0, { "type": "account", "account": { "label": "Claude Max", "email": null } }],
+    [
+      0,
+      {
+        "type": "session",
+        "session": {
+          "sessionId": "golden",
+          "cwd": "/home/you/work/my-app",
+          "agent": { "id": "claude-acp", "name": "Claude" },
+          "agentVersion": "0.110.0",
+          "features": {
+            "resume": true,
+            "steer": true,
+            "systemPrompt": true,
+            "embeddedContext": true
+          },
+          "loadingHistory": false,
+          "configOptions": [
+            {
+              "id": "model",
+              "name": "Model",
+              "category": "model",
+              "type": "select",
+              "currentValue": "opus",
+              "options": [
+                {
+                  "value": "opus",
+                  "name": "Opus 5.5",
+                  "description": "For complex work and everyday tasks"
+                },
+                {
+                  "value": "fable",
+                  "name": "Fable 5.2",
+                  "description": "For your toughest challenges"
+                },
+                {
+                  "value": "sonnet",
+                  "name": "Sonnet 5.5",
+                  "description": "Most efficient for simpler tasks"
+                },
+                {
+                  "value": "haiku",
+                  "name": "Haiku 5.5",
+                  "description": "Fastest for quick answers"
+                }
+              ]
+            },
+            {
+              "id": "effort",
+              "name": "Effort",
+              "category": "thought_level",
+              "type": "select",
+              "currentValue": "high",
+              "options": [
+                { "value": "default", "name": "Default" },
+                { "value": "low", "name": "Low" },
+                { "value": "medium", "name": "Medium" },
+                { "value": "high", "name": "High" },
+                { "value": "xhigh", "name": "Xhigh" },
+                { "value": "max", "name": "Max" }
+              ]
+            },
+            {
+              "id": "mode",
+              "name": "Mode",
+              "category": "mode",
+              "type": "select",
+              "currentValue": "default",
+              "options": [
+                {
+                  "value": "default",
+                  "name": "Manual",
+                  "description": "Always ask before making changes"
+                },
+                {
+                  "value": "acceptEdits",
+                  "name": "Accept edits",
+                  "description": "Automatically accept all file edits"
+                },
+                {
+                  "value": "plan",
+                  "name": "Plan",
+                  "description": "Create a plan before making changes"
+                },
+                {
+                  "value": "auto",
+                  "name": "Auto",
+                  "description": "Claude handles permission decisions"
+                }
+              ]
+            },
+            {
+              "id": "fast",
+              "name": "Fast mode",
+              "category": "speed",
+              "type": "select",
+              "currentValue": "off",
+              "options": [{ "value": "on", "name": "On" }, { "value": "off", "name": "Off" }]
+            }
+          ]
+        }
+      }
+    ],
+    [
+      0,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "available_commands_update",
+          "availableCommands": [
+            { "name": "compact", "description": "Summarize the conversation to free up context" },
+            { "name": "review", "description": "Review the current changes" },
+            { "name": "init", "description": "Create a CLAUDE.md for this project" }
+          ]
+        }
+      }
+    ],
+    [
+      0,
+      {
+        "type": "update",
+        "update": { "sessionUpdate": "usage_update", "used": 152000, "size": 200000 }
+      }
+    ]
+  ]
+}

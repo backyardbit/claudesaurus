@@ -1,0 +1,388 @@
+{
+  "description": "One finished turn that uses every kind of tool card ToolCall.tsx draws: a thought, Read, Grep (with a result count), Glob, WebFetch, WebSearch, TodoWrite, Skill, Bash (passing, failing, and with a description), a non-Claude shell call, a generic MCP tool with JSON input and output, a fetch by kind, a failed tool, an Agent (Task) call with nested steps and a subagent_type badge, an Edit with a diff, and a Write of an .html page, then an answer.",
+  "messages": [
+    { "$include": "session.json" },
+    [
+      0,
+      {
+        "type": "userMessage",
+        "text": "Why does the build fail on CI but not locally? Check everything.",
+        "images": []
+      }
+    ],
+    [0, { "type": "turnStarted", "sessionId": "golden" }],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_thought_chunk",
+          "content": {
+            "type": "text",
+            "text": "CI runs **Node 22**; locally it may be newer. Check the lockfile and the workflow."
+          }
+        }
+      }
+    ],
+    [
+      1400,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "read",
+          "title": "Read package.json",
+          "kind": "read",
+          "status": "completed",
+          "rawInput": { "file_path": "/home/you/work/my-app/package.json" },
+          "rawOutput": "{\n  \"name\": \"my-app\",\n  \"engines\": { \"node\": \">=22\" }\n}",
+          "_meta": { "claudeCode": { "toolName": "Read" } }
+        }
+      }
+    ],
+    [
+      300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "grep",
+          "title": "grep \"node-version\"",
+          "kind": "search",
+          "status": "completed",
+          "rawInput": { "pattern": "node-version" },
+          "rawOutput": ".github/workflows/ci.yml\n.nvmrc",
+          "_meta": { "claudeCode": { "toolName": "Grep", "toolResponse": { "numFiles": 2 } } }
+        }
+      }
+    ],
+    [
+      300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "glob",
+          "title": "Find **/*.yml",
+          "kind": "search",
+          "status": "completed",
+          "rawInput": { "pattern": "**/*.yml" },
+          "_meta": { "claudeCode": { "toolName": "Glob", "toolResponse": { "numFiles": 1 } } }
+        }
+      }
+    ],
+    [
+      300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "fetch",
+          "title": "Fetch https://nodejs.org/en/about/previous-releases",
+          "kind": "fetch",
+          "status": "completed",
+          "rawInput": { "url": "https://nodejs.org/en/about/previous-releases" },
+          "rawOutput": "Node.js 22 is in maintenance LTS.",
+          "_meta": { "claudeCode": { "toolName": "WebFetch" } }
+        }
+      }
+    ],
+    [
+      300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "search",
+          "title": "Web search",
+          "kind": "fetch",
+          "status": "completed",
+          "rawInput": { "query": "pnpm frozen-lockfile patch hash mismatch" },
+          "_meta": { "claudeCode": { "toolName": "WebSearch" } }
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "todo",
+          "title": "Update todos",
+          "kind": "think",
+          "status": "completed",
+          "rawInput": {
+            "todos": [
+              { "content": "Read the workflow", "status": "completed" },
+              { "content": "Compare Node versions", "status": "completed" },
+              { "content": "Fix the lockfile", "status": "in_progress" }
+            ]
+          },
+          "_meta": { "claudeCode": { "toolName": "TodoWrite" } }
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "skill",
+          "title": "Skill",
+          "kind": "other",
+          "status": "completed",
+          "rawInput": { "skill": "diagnosing-bugs" },
+          "_meta": { "claudeCode": { "toolName": "Skill" } }
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "bash-ok",
+          "title": "node --version",
+          "kind": "execute",
+          "status": "in_progress",
+          "rawInput": {
+            "command": "node --version && pnpm --version",
+            "description": "Show the local Node and pnpm versions"
+          },
+          "_meta": { "claudeCode": { "toolName": "Bash" } }
+        }
+      }
+    ],
+    [
+      1250,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "bash-ok",
+          "status": "completed",
+          "rawOutput": "v26.13.1\n10.4.0",
+          "_meta": { "claudeCode": { "toolName": "Bash" } }
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "bash-fail",
+          "title": "pnpm install --frozen-lockfile",
+          "kind": "execute",
+          "status": "in_progress",
+          "rawInput": { "command": "pnpm install --frozen-lockfile" },
+          "_meta": { "claudeCode": { "toolName": "Bash" } }
+        }
+      }
+    ],
+    [
+      3400,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "bash-fail",
+          "status": "failed",
+          "rawOutput": "ERR_PNPM_LOCKFILE_CONFIG_MISMATCH  Cannot proceed with the frozen installation.\nThe current \"patchedDependencies\" configuration doesn't match the value found in the lockfile\n\nUpdate your lockfile using \"pnpm install --no-frozen-lockfile\"",
+          "_meta": { "claudeCode": { "toolName": "Bash" } }
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "shell",
+          "title": "git log -1 --format=%H pnpm-lock.yaml",
+          "kind": "execute",
+          "status": "completed",
+          "rawInput": { "command": "git log -1 --format=%H pnpm-lock.yaml" },
+          "rawOutput": "7e62f0c1b2d3"
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "mcp",
+          "title": "linear: list_issues",
+          "kind": "other",
+          "status": "completed",
+          "rawInput": { "team": "INFRA", "query": "CI node" },
+          "rawOutput": "[{\"id\":\"INFRA-212\",\"title\":\"Pin Node on CI\"}]",
+          "_meta": { "claudeCode": { "toolName": "mcp__linear__list_issues" } }
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "kfetch",
+          "title": "Fetch release notes",
+          "kind": "fetch",
+          "status": "completed",
+          "rawInput": { "url": "https://github.com/pnpm/pnpm/releases/tag/v10.0.0" }
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "broken",
+          "title": "Read .nvmrc",
+          "kind": "read",
+          "status": "failed",
+          "rawInput": { "file_path": "/home/you/work/my-app/.nvmrc" },
+          "rawOutput": "EACCES: permission denied, open '/home/you/work/my-app/.nvmrc'"
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "agent",
+          "title": "Check other workflows",
+          "kind": "think",
+          "status": "in_progress",
+          "rawInput": { "description": "Check other workflows", "subagent_type": "Explore" },
+          "_meta": { "claudeCode": { "toolName": "Agent" } }
+        }
+      }
+    ],
+    [
+      300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "agent-1",
+          "title": "grep pnpm/action-setup",
+          "kind": "search",
+          "status": "completed",
+          "rawInput": { "pattern": "pnpm/action-setup" },
+          "_meta": {
+            "claudeCode": {
+              "toolName": "Grep",
+              "parentToolUseId": "agent",
+              "toolResponse": { "numFiles": 1 }
+            }
+          }
+        }
+      }
+    ],
+    [
+      300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "agent-2",
+          "title": "Read release.yml",
+          "kind": "read",
+          "status": "completed",
+          "rawInput": { "file_path": "/home/you/work/my-app/.github/workflows/release.yml" },
+          "_meta": { "claudeCode": { "toolName": "Read", "parentToolUseId": "agent" } }
+        }
+      }
+    ],
+    [
+      400,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "agent",
+          "status": "completed",
+          "_meta": { "claudeCode": { "toolName": "Agent" } }
+        }
+      }
+    ],
+    [
+      300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "edit",
+          "title": "Edit ci.yml",
+          "kind": "edit",
+          "status": "completed",
+          "rawInput": { "file_path": "/home/you/work/my-app/.github/workflows/ci.yml" },
+          "content": [
+            {
+              "type": "diff",
+              "path": "/home/you/work/my-app/.github/workflows/ci.yml",
+              "oldText": "      - uses: pnpm/action-setup@v4\n        with:\n          version: 9.15.4\n      - uses: actions/setup-node@v4\n        with:\n          node-version: 22",
+              "newText": "      - uses: pnpm/action-setup@v4\n        with:\n          version: 10.4.0\n      - uses: actions/setup-node@v4\n        with:\n          node-version: 26\n          cache: pnpm"
+            }
+          ],
+          "_meta": { "claudeCode": { "toolName": "Edit" } }
+        }
+      }
+    ],
+    [
+      300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "write",
+          "title": "Write report.html",
+          "kind": "edit",
+          "status": "completed",
+          "rawInput": {
+            "file_path": "/home/you/work/my-app/report.html",
+            "content": "<h2 style=\"font:600 18px system-ui;margin:0 0 8px\">CI versions</h2>\n<table style=\"font:14px system-ui;border-collapse:collapse\">\n<tr><td style=\"padding:4px 12px 4px 0\">Node</td><td>22 → 26</td></tr>\n<tr><td style=\"padding:4px 12px 4px 0\">pnpm</td><td>9.15.4 → 10.4.0</td></tr>\n</table>"
+          },
+          "content": [
+            {
+              "type": "diff",
+              "path": "/home/you/work/my-app/report.html",
+              "oldText": null,
+              "newText": "<h2 style=\"font:600 18px system-ui;margin:0 0 8px\">CI versions</h2>\n<table style=\"font:14px system-ui;border-collapse:collapse\">\n<tr><td style=\"padding:4px 12px 4px 0\">Node</td><td>22 → 26</td></tr>\n<tr><td style=\"padding:4px 12px 4px 0\">pnpm</td><td>9.15.4 → 10.4.0</td></tr>\n</table>"
+            }
+          ],
+          "_meta": { "claudeCode": { "toolName": "Write" } }
+        }
+      }
+    ],
+    [
+      300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "messageId": "m1",
+          "content": {
+            "type": "text",
+            "text": "CI pins **pnpm 9.15.4** and **Node 22**, while your machine runs pnpm 10, which hashes patches differently. I moved CI to the same versions; `report.html` sums it up."
+          }
+        }
+      }
+    ],
+    [300, { "type": "turnEnded", "sessionId": "golden", "stopReason": "end_turn" }]
+  ]
+}

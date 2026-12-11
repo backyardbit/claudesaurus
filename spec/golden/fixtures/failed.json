@@ -1,0 +1,31 @@
+{
+  "description": "A fatal error: the agent exited. The page shows '<agent> stopped' with the message and how to recover.",
+  "messages": [
+    {
+      "$include": "session.json"
+    },
+    [
+      0,
+      {
+        "type": "userMessage",
+        "text": "Run the migration.",
+        "images": []
+      }
+    ],
+    [
+      0,
+      {
+        "type": "turnStarted",
+        "sessionId": "golden"
+      }
+    ],
+    [
+      900,
+      {
+        "type": "error",
+        "fatal": true,
+        "message": "Claude exited (code 1).\nError: ENOSPC: no space left on device, write\n    at writeSync (node:fs:927:3)"
+      }
+    ]
+  ]
+}
