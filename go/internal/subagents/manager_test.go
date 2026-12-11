@@ -697,3 +697,91 @@ func TestOnChangeMayCallBackIntoTheManager(t *testing.T) {
 		t.Errorf("described = %q", described)
 	}
 }
+
+func TestTheChatSocketsMessagesGoToTheManagerOrTheChat(t *testing.T) {
+	b := newBench(t)
+	var celebrated []*int64
+	var got []string
+	asked := 0
+	chat := Chat{
+		Celebrate: func(pr *int64) { celebrated = append(celebrated, pr) },
+		WaitForBackground: func(ids []string, waiting bool) (string, error) {
+			return fmt.Sprintf("Waiting on %s (%v).", strings.Join(ids, ", "), waiting), nil
+		},
+		Asked:         func() { asked++ },
+		ParentMessage: func(wrapped string) { got = append(got, wrapped) },
+		Draft:         func(text string) { got = append(got, "draft: "+text) },
+	}
+	socket := chatsocket.New(b.manager.Handler(chat))
+	t.Cleanup(socket.Close)
+	path, err := socket.Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(message chatsocket.Message) string {
+		t.Helper()
+		answer, err := chatsocket.Send(path, message)
+		switch {
+		case err != nil:
+			return "refused: " + err.Error()
+		case answer == nil:
+			return "ok"
+		}
+		return *answer
+	}
+	pr := int64(64)
+	cases := []struct {
+		message chatsocket.Message
+		want    string
+	}{
+		{chatsocket.Message{Type: chatsocket.Celebrate, PR: &pr}, "ok"},
+		{chatsocket.Message{Type: chatsocket.Draft, Text: "Look at this"}, "ok"},
+		{chatsocket.Message{Type: chatsocket.ParentMessage, Text: "The second."}, "Delivered."},
+		{chatsocket.Message{Type: chatsocket.ListSubagents}, "This chat has started no subagents."},
+		{chatsocket.Message{Type: chatsocket.WaitForBackground, IDs: []string{"a", "b"}, Waiting: true}, "Waiting on a, b (true)."},
+		{chatsocket.Message{Type: chatsocket.CancelSubagent, ID: "block:9"}, "refused: This chat started no subagent block:9."},
+		{chatsocket.Message{Type: chatsocket.MessageSubagent, ID: "block:9", Text: "x"}, "refused: This chat started no subagent block:9."},
+		{
+			chatsocket.Message{Type: chatsocket.SubagentQuestion, From: "block:9", Question: "Which?"},
+			"refused: The agent that started you no longer lists you as its subagent.",
+		},
+		{chatsocket.Message{Type: chatsocket.AskParent, Question: "Which?"}, "refused: You were not started as a subagent."},
+		{
+			chatsocket.Message{Type: chatsocket.SpawnSubagent, Agent: text("codex"), Title: "One", Task: "x", Isolation: "shared"},
+			`Started subagent block:1: Codex is working on "One" in its own Rex pane. When it finishes, the chat sends you its reply in a <subagent-update> message. Do not wait for it, sleep or poll list_subagents: carry on with other work, and end your turn when none is left.`,
+		},
+		{chatsocket.Message{Type: chatsocket.ListSubagents}, "- One (Codex, starting) block:1"},
+	}
+	for _, c := range cases {
+		if got := send(c.message); got != c.want {
+			t.Errorf("%s answered %q, want %q", c.message.Encode(), got, c.want)
+		}
+	}
+	if len(celebrated) != 1 || *celebrated[0] != 64 {
+		t.Errorf("celebrated %v", celebrated)
+	}
+	if !reflect.DeepEqual(got, []string{"draft: Look at this", "<parent-message>\nThe second.\n</parent-message>"}) {
+		t.Errorf("the chat got %q", got)
+	}
+
+	// A subagent's question goes to the chat that started it, here this same chat.
+	chat.ParentBlock = "block:me"
+	b.manager.options.Rex.Block = "block:1"
+	chatsocket.Publish("block:me", path)
+	child := chatsocket.New(b.manager.Handler(chat))
+	t.Cleanup(child.Close)
+	childPath, err := child.Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, err := chatsocket.Send(childPath, chatsocket.Message{Type: chatsocket.AskParent, Question: "Which file?"})
+	if err != nil || answer == nil || !strings.HasPrefix(*answer, "Your question went to the agent that started you.") {
+		t.Errorf("ask_parent answered %v, %v", answer, err)
+	}
+	if asked != 1 {
+		t.Errorf("asked = %d", asked)
+	}
+	if got := b.subagent("block:1"); got.Status != Asking || got.Question == nil || *got.Question != "Which file?" {
+		t.Errorf("the subagent that asked = %+v", got)
+	}
+}

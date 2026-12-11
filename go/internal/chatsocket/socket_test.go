@@ -96,7 +96,7 @@ func TestTheSocketIsChatSockInItsOwnTemporaryFolder(t *testing.T) {
 	again, _ := socket.Path()
 	folder := filepath.Dir(path)
 	if again != path || filepath.Base(path) != "chat.sock" || filepath.Dir(folder) != filepath.Clean(os.TempDir()) ||
-		!strings.HasPrefix(filepath.Base(folder), "claudesaurus-chat-") {
+		!strings.HasPrefix(filepath.Base(folder), "claudesaurus-chat-") || len(filepath.Base(folder)) != len("claudesaurus-chat-")+6 {
 		t.Errorf("path = %q, then %q", path, again)
 	}
 	socket.Close()

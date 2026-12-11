@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math/rand/v2"
 	"net"
 	"os"
 	"path/filepath"
@@ -41,7 +42,7 @@ func (s *Socket) Path() (string, error) {
 	if s.path != "" {
 		return s.path, nil
 	}
-	folder, err := os.MkdirTemp("", "claudesaurus-chat-")
+	folder, err := makeFolder()
 	if err != nil {
 		return "", err
 	}
@@ -54,6 +55,25 @@ func (s *Socket) Path() (string, error) {
 	s.path, s.listener = path, listener
 	go s.accept(listener)
 	return path, nil
+}
+
+const suffixChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+// makeFolder makes the socket's folder, claudesaurus-chat- and six characters as Node's mkdtemp
+// names it. os.MkdirTemp would add up to ten, and a socket's path may only be 104 bytes long on
+// macOS, where the temporary folder's own path is long already.
+func makeFolder() (string, error) {
+	for attempt := 0; ; attempt++ {
+		suffix := make([]byte, 6)
+		for i := range suffix {
+			suffix[i] = suffixChars[rand.IntN(len(suffixChars))]
+		}
+		folder := filepath.Join(os.TempDir(), "claudesaurus-chat-"+string(suffix))
+		err := os.Mkdir(folder, 0o700)
+		if err == nil || !os.IsExist(err) || attempt == 100 {
+			return folder, err
+		}
+	}
 }
 
 // Close stops listening and removes the socket's folder.
