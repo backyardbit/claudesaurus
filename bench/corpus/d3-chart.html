@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><script src="vendor/d3.min.js"></script>
+<style>body{font:13px system-ui,sans-serif;margin:20px;background:#fff;color:#222}</style>
+<h3>Requests per minute</h3><svg id="c" width="760" height="420"></svg>
+<script>
+const svg=d3.select("#c"),W=760,H=420,m={t:10,r:10,b:30,l:40};
+const data=d3.range(120).map(i=>({x:i,y:50+40*Math.sin(i/9)+20*Math.cos(i/4)+i/3}));
+const x=d3.scaleLinear([0,119],[m.l,W-m.r]),y=d3.scaleLinear([0,d3.max(data,d=>d.y)],[H-m.b,m.t]);
+svg.append("g").attr("transform",`translate(0,${H-m.b})`).call(d3.axisBottom(x));
+svg.append("g").attr("transform",`translate(${m.l},0)`).call(d3.axisLeft(y));
+svg.append("path").datum(data).attr("fill","#c7d2fe").attr("d",d3.area().x(d=>x(d.x)).y0(y(0)).y1(d=>y(d.y)));
+svg.append("path").datum(data).attr("fill","none").attr("stroke","#4f46e5").attr("stroke-width",2).attr("d",d3.line().x(d=>x(d.x)).y(d=>y(d.y)));
+svg.selectAll("circle").data(data.filter((d,i)=>i%10==0)).join("circle").attr("cx",d=>x(d.x)).attr("cy",d=>y(d.y)).attr("r",4).attr("fill","#4f46e5");
+document.title="ready";
+</script>
