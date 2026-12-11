@@ -1,0 +1,10 @@
+#!/bin/bash
+# bench/cef-osr/run --page <abs .html> --width 800 --height 600 --scale 2 --out <dir> [--seconds 5] [--mode iosurface|cpu]
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+bin="$here/out/cefbench.app/Contents/MacOS/cefbench"
+if [ ! -x "$bin" ]; then
+  echo "cef-osr: not built; run $here/build.sh" >&2
+  exit 1
+fi
+exec "$bin" "$@"
