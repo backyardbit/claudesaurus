@@ -1,239 +1,160 @@
-import { ArrowLeft, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import type { ProjectMessage, ProjectSummary, ProjectThreadSection } from "../shared/projects";
+import { PanelRight, RefreshCw, Settings } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import type { ProjectFile, ProjectSummary } from "../shared/projects";
 import { formatAge } from "../ui/format";
-import { projects, useLoad, useTimeline } from "./data";
-import { MessageRow, OpenThreadContext, SessionCard, STATUS_LABELS, StatusBadge } from "./Message";
+import { Problem, ProjectChat } from "./Conversation";
+import { type ProjectView, ProjectViewContext } from "./context";
+import { Dashboard, type DashboardTab } from "./Dashboard";
+import { projects, useLoad, useProject } from "./data";
+import { Overlay, type OverlayTarget } from "./Overlay";
+import { ThreadPane } from "./ThreadPane";
+import { threadSection } from "./threads";
 
-const REFRESH_MS = 20_000;
-type View = { kind: "messages" } | { kind: "threads" } | { kind: "thread"; threadId: string };
+const LIST_REFRESH_MS = 60_000;
+const WIDE = "(min-width: 880px)";
 
-function Problem({ text }: { text: string }) {
-  return <div className="problem">{text}</div>;
-}
-
-function Messages({ project, tick, now }: { project: ProjectSummary; tick: number; now: number }) {
-  const timeline = useTimeline(project.id, tick);
-  return (
-    <div className="scroller scroller-latest">
-      {timeline.error && <Problem text={timeline.error} />}
-      {timeline.loaded && timeline.messages.length === 0 && (
-        <div className="empty">No messages in this project yet.</div>
-      )}
-      {timeline.messages.map((message) => (
-        <MessageRow
-          key={message.id}
-          message={message}
-          coordinatorSessionId={project.coordinatorSessionId}
-          now={now}
-          inThread={false}
-        />
-      ))}
-      {timeline.hasEarlier && (
-        <button
-          type="button"
-          className="button earlier"
-          disabled={timeline.loadingEarlier}
-          onClick={timeline.loadEarlier}
-        >
-          {timeline.loadingEarlier ? "Loading…" : "Load earlier messages"}
-        </button>
-      )}
-      {!timeline.loaded && timeline.loading && <div className="empty">Loading messages…</div>}
-    </div>
+function useWide() {
+  return useSyncExternalStore(
+    (notify) => {
+      const query = window.matchMedia(WIDE);
+      query.addEventListener("change", notify);
+      return () => query.removeEventListener("change", notify);
+    },
+    () => window.matchMedia(WIDE).matches,
   );
 }
 
-const firstLine = (body: string) => body.split("\n").find((line) => line.trim()) ?? "";
+type Pane = { kind: "closed" } | { kind: "dashboard" } | { kind: "thread"; threadId: string };
 
-function ThreadRow({ thread, now }: { thread: ProjectMessage; now: number }) {
-  return (
-    <div className="thread-row-body">
-      <div className="thread-row-title">{firstLine(thread.body)}</div>
-      <div className="thread-row-meta dim">
-        {thread.replyCount} {thread.replyCount === 1 ? "reply" : "replies"} · started{" "}
-        {formatAge(thread.createdAt, now)}
-        {thread.files.length > 0 &&
-          ` · ${thread.files.length} ${thread.files.length === 1 ? "file" : "files"}`}
-      </div>
-      {thread.sessions.map((session) => (
-        <SessionCard key={session.id} session={session} />
-      ))}
-    </div>
-  );
-}
-
-function Threads({
-  sections,
-  error,
-  now,
-  onOpen,
-}: {
-  sections: ProjectThreadSection[] | null;
-  error: string | null;
-  now: number;
-  onOpen: (threadId: string) => void;
-}) {
-  const shown = (sections ?? []).filter((section) => section.threads.length > 0);
-  return (
-    <div className="scroller">
-      {error && <Problem text={error} />}
-      {sections === null && !error && <div className="empty">Loading threads…</div>}
-      {sections !== null && shown.length === 0 && (
-        <div className="empty">This project has no threads yet.</div>
-      )}
-      {shown.map((section) => (
-        <section key={section.status} className="thread-section">
-          <h2>
-            {STATUS_LABELS[section.status]} <span className="dim">{section.count}</span>
-          </h2>
-          {section.threads.map((thread) => (
-            <button
-              key={thread.id}
-              type="button"
-              className="thread-row"
-              onClick={() => onOpen(thread.id)}
-            >
-              <ThreadRow thread={thread} now={now} />
-            </button>
-          ))}
-          {section.count > section.threads.length && (
-            <div className="dim thread-more">
-              {section.count - section.threads.length} more not shown
-            </div>
-          )}
-        </section>
-      ))}
-    </div>
-  );
-}
-
-function Thread({
+function Project({
   project,
-  threadId,
-  tick,
+  refresh,
   now,
 }: {
   project: ProjectSummary;
-  threadId: string;
-  tick: number;
+  refresh: number;
   now: number;
 }) {
-  const thread = useLoad(
-    `thread:${project.id}:${threadId}`,
-    () => projects().call("thread", { projectId: project.id, threadId }),
-    tick,
+  const wide = useWide();
+  const [pane, setPane] = useState<Pane>(() =>
+    window.matchMedia(WIDE).matches ? { kind: "dashboard" } : { kind: "closed" },
   );
-  return (
-    <div className="scroller">
-      {thread.error && <Problem text={thread.error} />}
-      {thread.data === null && thread.loading && <div className="empty">Loading the thread…</div>}
-      {thread.data?.map((message) => (
-        <MessageRow
-          key={message.id}
-          message={message}
-          coordinatorSessionId={project.coordinatorSessionId}
-          now={now}
-          inThread
-        />
-      ))}
-    </div>
-  );
-}
+  const [tab, setTab] = useState<DashboardTab>("threads");
+  const [overlay, setOverlay] = useState<OverlayTarget | null>(null);
+  const openThreadId = pane.kind === "thread" ? pane.threadId : null;
+  const data = useProject(project, refresh, openThreadId);
 
-function Project({ project, tick, now }: { project: ProjectSummary; tick: number; now: number }) {
-  const [view, setView] = useState<View>({ kind: "messages" });
-  const [back, setBack] = useState<"messages" | "threads">("messages");
-  const sections = useLoad(
-    `threads:${project.id}`,
-    () => projects().call("threads", { projectId: project.id }),
-    tick,
-  );
-  const openThread = useCallback(
-    (threadId: string) =>
-      setView((current) => {
-        if (current.kind !== "thread") setBack(current.kind);
-        return { kind: "thread", threadId };
-      }),
+  const openThread = useCallback((threadId: string) => setPane({ kind: "thread", threadId }), []);
+  const openOutput = useCallback(
+    (file: ProjectFile) => setOverlay({ kind: "output", id: file.id, filename: file.filename }),
     [],
   );
-  const leaveThread = useCallback(() => setView({ kind: back }), [back]);
+  const closeThread = useCallback(() => setPane({ kind: "dashboard" }), []);
+  const closeOverlay = useCallback(() => setOverlay(null), []);
+  const threadsById = useMemo(
+    () => new Map(data.threads.map((thread) => [thread.id, thread])),
+    [data.threads],
+  );
+  const view = useMemo<ProjectView>(
+    () => ({ project, data, threadsById, now, openThread, openOutput }),
+    [project, data, threadsById, now, openThread, openOutput],
+  );
+  const waiting = data.threadsLoaded
+    ? data.threads.filter((thread) => thread.isThread && threadSection(thread, now) === "needs")
+        .length
+    : project.waitingCount;
 
+  const newestId = data.chat.at(-1)?.id ?? null;
+  const { markRead } = data.actions;
   useEffect(() => {
-    if (view.kind !== "thread") return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") leaveThread();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [view.kind, leaveThread]);
+    if (project.hasUnread && newestId !== null && document.hasFocus()) {
+      markRead(null, newestId, false);
+    }
+  }, [project.hasUnread, newestId, markRead]);
 
-  const threads = sections.data?.flatMap((section) => section.threads) ?? [];
-  const open = view.kind === "thread" ? threads.find((t) => t.id === view.threadId) : undefined;
-  const active = (sections.data ?? [])
-    .filter((section) => section.status === "needs_input" || section.status === "working")
-    .reduce((sum, section) => sum + section.count, 0);
-
+  const showChat = wide || pane.kind === "closed";
   return (
-    <OpenThreadContext.Provider value={openThread}>
+    <ProjectViewContext.Provider value={view}>
       <header className="project-head">
-        {view.kind === "thread" ? (
-          <>
-            <button type="button" className="icon-button" title="Back (Esc)" onClick={leaveThread}>
-              <ArrowLeft size={16} />
-            </button>
-            <span className="project-title">{open ? firstLine(open.body) : "Thread"}</span>
-            {open?.threadStatus && <StatusBadge status={open.threadStatus} />}
-          </>
-        ) : (
-          <>
-            <span className="project-title">{project.name}</span>
-            <div className="tabs">
-              <button
-                type="button"
-                className={view.kind === "messages" ? "tab tab-on" : "tab"}
-                onClick={() => setView({ kind: "messages" })}
-              >
-                Messages
-              </button>
-              <button
-                type="button"
-                className={view.kind === "threads" ? "tab tab-on" : "tab"}
-                onClick={() => setView({ kind: "threads" })}
-              >
-                Threads{active > 0 && <span className="tab-count">{active}</span>}
-              </button>
-            </div>
-          </>
-        )}
+        <span className="project-title">{project.name}</span>
+        {project.topic && <span className="project-topic dim">{project.topic}</span>}
+        <span className="spacer" />
+        <span
+          className={data.live ? "live live-on" : "live"}
+          title={
+            data.live
+              ? "Live: new messages appear as they are sent"
+              : "Not live: checking for new messages every minute"
+          }
+        />
+        <button
+          type="button"
+          className="icon-button"
+          title="Settings"
+          onClick={() => setOverlay({ kind: "settings" })}
+        >
+          <Settings size={15} />
+        </button>
+        <button
+          type="button"
+          className={pane.kind === "closed" ? "toggle" : "toggle toggle-on"}
+          title={
+            waiting > 0
+              ? `${waiting} ${waiting === 1 ? "thread" : "threads"} waiting on you`
+              : "Threads"
+          }
+          onClick={() =>
+            setPane(pane.kind === "closed" ? { kind: "dashboard" } : { kind: "closed" })
+          }
+        >
+          <PanelRight size={15} />
+          Threads
+          {waiting > 0 && <span className="tab-count">{waiting}</span>}
+        </button>
       </header>
-      {view.kind === "messages" && <Messages project={project} tick={tick} now={now} />}
-      {view.kind === "threads" && (
-        <Threads sections={sections.data} error={sections.error} now={now} onOpen={openThread} />
-      )}
-      {view.kind === "thread" && (
-        <Thread project={project} threadId={view.threadId} tick={tick} now={now} />
-      )}
-    </OpenThreadContext.Provider>
+      <div className="panes">
+        {showChat && (
+          <section className="pane pane-chat">
+            <ProjectChat />
+          </section>
+        )}
+        {pane.kind !== "closed" && (
+          <section className="pane pane-side">
+            {pane.kind === "thread" ? (
+              <ThreadPane key={pane.threadId} threadId={pane.threadId} onClose={closeThread} />
+            ) : (
+              <Dashboard
+                tab={tab}
+                onTab={setTab}
+                refresh={refresh}
+                waiting={waiting}
+                onOpenFile={(path) => setOverlay({ kind: "file", path })}
+              />
+            )}
+          </section>
+        )}
+      </div>
+      {overlay && <Overlay target={overlay} onClose={closeOverlay} />}
+    </ProjectViewContext.Provider>
   );
 }
 
 export function App() {
-  const [tick, setTick] = useState(0);
+  const [refresh, setRefresh] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<string | null>(null);
-  const list = useLoad("projects", () => projects().call("list", {}), tick);
-  const refresh = useCallback(() => {
-    setTick((value) => value + 1);
+  const list = useLoad("projects", () => projects().call("list", {}), refresh);
+  const reload = useCallback(() => {
+    setRefresh((value) => value + 1);
     setNow(Date.now());
   }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") refresh();
-    }, REFRESH_MS);
+      if (document.visibilityState === "visible") reload();
+    }, LIST_REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [refresh]);
+  }, [reload]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -244,7 +165,36 @@ export function App() {
   }, []);
 
   const all = list.data ?? [];
-  const project = all.find((candidate) => candidate.id === selected) ?? all[0] ?? null;
+  const open = all.filter((candidate) => !candidate.closed);
+  const closed = all.filter((candidate) => candidate.closed);
+  const project = all.find((candidate) => candidate.id === selected) ?? open[0] ?? all[0] ?? null;
+
+  const row = (candidate: ProjectSummary) => (
+    <button
+      key={candidate.id}
+      type="button"
+      className={candidate.id === project?.id ? "project project-on" : "project"}
+      title={`Open project ${candidate.name}`}
+      onClick={() => setSelected(candidate.id)}
+    >
+      <span className="project-name">
+        {candidate.hasUnread && <span className="unread-dot" title="Unread" />}
+        <span>{candidate.name}</span>
+      </span>
+      {candidate.waitingCount > 0 ? (
+        <span
+          className="tab-count"
+          title={`${candidate.waitingCount} ${candidate.waitingCount === 1 ? "thread" : "threads"} waiting on you`}
+        >
+          {candidate.waitingCount}
+        </span>
+      ) : (
+        <span className="dim project-age">
+          {candidate.lastActivityAt ? formatAge(candidate.lastActivityAt, now) : ""}
+        </span>
+      )}
+    </button>
+  );
 
   return (
     <div className="app">
@@ -255,32 +205,15 @@ export function App() {
             type="button"
             className={list.loading ? "icon-button spinning" : "icon-button"}
             title="Refresh"
-            onClick={refresh}
+            onClick={reload}
           >
             <RefreshCw size={14} />
           </button>
         </div>
-        {all.map((candidate) => (
-          <button
-            key={candidate.id}
-            type="button"
-            className={candidate.id === project?.id ? "project project-on" : "project"}
-            onClick={() => setSelected(candidate.id)}
-          >
-            <span className="project-name">
-              {candidate.hasUnread && <span className="unread-dot" title="Unread" />}
-              {candidate.name}
-            </span>
-            <span className="dim project-age">
-              {candidate.closed
-                ? "closed"
-                : candidate.lastActivityAt
-                  ? formatAge(candidate.lastActivityAt, now)
-                  : ""}
-            </span>
-          </button>
-        ))}
-        <div className="sidebar-note dim">Experimental and read-only.</div>
+        {open.map(row)}
+        {closed.length > 0 && <div className="sidebar-label">Archived</div>}
+        {closed.map(row)}
+        <div className="sidebar-note dim">Experimental. Uses an undocumented API.</div>
       </nav>
       <main className="main">
         {list.error && <Problem text={list.error} />}
@@ -288,7 +221,7 @@ export function App() {
         {list.data !== null && all.length === 0 && (
           <div className="empty">You have no Claude Code Projects yet.</div>
         )}
-        {project && <Project key={project.id} project={project} tick={tick} now={now} />}
+        {project && <Project key={project.id} project={project} refresh={refresh} now={now} />}
       </main>
     </div>
   );
