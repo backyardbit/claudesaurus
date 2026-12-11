@@ -24,6 +24,7 @@ test("keeps a mode at or under the parent's", () => {
   expect(modeWithin(modes("acceptEdits", claude), modeRank("auto"))).toBeNull();
   expect(modeWithin(modes("agent", codex), modeRank("auto"))).toBeNull();
   expect(modeWithin(modes("auto_edit", antigravity), modeRank("auto"))).toBeNull();
+  expect(modeWithin(modes("yolo", antigravity), modeRank("auto"))).toBeNull();
 });
 
 test("lowers a broader mode to the broadest one the parent allows", () => {
@@ -39,9 +40,13 @@ test("lowers a broader mode to the broadest one the parent allows", () => {
     configId: "mode",
     value: "agent",
   });
-  expect(modeWithin(modes("yolo", antigravity), modeRank("auto"))).toEqual({
+  expect(modeWithin(modes("yolo", antigravity), modeRank("acceptEdits"))).toEqual({
     configId: "mode",
     value: "auto_edit",
+  });
+  expect(modeWithin(modes("bypassPermissions", claude), modeRank("yolo"))).toEqual({
+    configId: "mode",
+    value: "auto",
   });
 });
 
@@ -68,6 +73,10 @@ test("respects a subagent mode ceiling when choosing an auto mode", () => {
     value: "yolo",
   });
   expect(autoMode(modes("default", antigravity), modeRank("auto"))).toEqual({
+    configId: "mode",
+    value: "yolo",
+  });
+  expect(autoMode(modes("default", antigravity), modeRank("acceptEdits"))).toEqual({
     configId: "mode",
     value: "auto_edit",
   });

@@ -11,10 +11,10 @@ const RANKS = new Map([
   ["workspace-write", 2],
   ["auto", 3],
   ["agent", 3],
+  ["yolo", 3],
   ["bypassPermissions", 4],
   ["agent-full-access", 4],
   ["full-access", 4],
-  ["yolo", 4],
 ]);
 
 export const modeRank = (value: string) => RANKS.get(value) ?? 1;
