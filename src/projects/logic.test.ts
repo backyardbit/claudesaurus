@@ -103,6 +103,7 @@ describe("where a thread goes on the project home", () => {
       message("busy", { sessions: [session("working")] }),
       message("closed", { resolvedAt: "2026-12-01" }),
       message("plain", { isThread: false }),
+      message("card", { notice: { kind: "text", text: "A card’s button presses" } }),
     ];
     const groups = groupThreads(threads, NOW, "");
     expect(
@@ -165,7 +166,13 @@ describe("the rows of a conversation", () => {
     const decision = { question: "Go?", options: [], recommended: null, reason: null };
     const { rows } = buildRows([
       notice("d", { kind: "decision", decision, outcome: null }),
-      notice("c", { kind: "card", text: "Card", blocks: [{ type: "divider" }], open: true }),
+      notice("c", {
+        kind: "card",
+        text: "Card",
+        blocks: [{ type: "divider" }],
+        open: true,
+        decisionThreadId: null,
+      }),
       notice("t", { kind: "thread-started", threadId: "t1" }),
       notice("e", { kind: "error", text: "Thread couldn’t start" }),
       notice("x", { kind: "text", text: "Note" }),

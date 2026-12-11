@@ -43,6 +43,8 @@ const projectsBridge: ProjectsBridge = {
     ipcRenderer.on(PROJECTS_FOCUS_CHANNEL, handler);
     return () => ipcRenderer.removeListener(PROJECTS_FOCUS_CHANNEL, handler);
   },
+  report: (status) => ipcRenderer.send(PROJECTS_CHANNEL, "report", status),
+  open: (url) => ipcRenderer.send(PROJECTS_CHANNEL, "open", url),
   copy: (text) => ipcRenderer.send(PROJECTS_CHANNEL, "copy", text),
   quit: () => ipcRenderer.send(PROJECTS_CHANNEL, "quit"),
 };

@@ -13,9 +13,17 @@ import { claudeIconFontUrl } from "./projects/iconFont";
 import { PROJECTS_INPUTS } from "./projects/inputs";
 import { readClaudeSignIn } from "./projects/signIn";
 import { watchProject } from "./projects/stream";
+import { openInRexClient } from "./rexPanes";
+import { CLEAR_STATUS, encodeStatus } from "./status";
+import { writeToTerminal } from "./util";
 
 const MethodSchema = z.enum(PROJECTS_METHODS);
 const WatchedSchema = z.string().nullable();
+const StatusSchema = z.object({
+  state: z.enum(["idle", "working", "blocked"]),
+  message: z.string().nullable(),
+});
+const LinkSchema = z.string().regex(/^https:\/\/[^\s]+$/);
 const PROJECT_ARG = /^chan_[A-Za-z0-9_-]{1,120}$/;
 const WRITES: ReadonlySet<string> = new Set([
   "send",
@@ -44,6 +52,7 @@ function main() {
   };
   const close = () => {
     watch(null);
+    writeToTerminal(CLEAR_STATUS);
     root.stop();
   };
   const { root, view } = openPage({
@@ -85,6 +94,24 @@ function main() {
     if (event.senderFrame !== webContents.mainFrame) return;
     if (operation === "copy") root.setClipboard(z.string().parse(text));
     if (operation === "quit") close();
+    if (operation === "report") {
+      const status = StatusSchema.safeParse(text);
+      if (!status.success) return;
+      const { state, message } = status.data;
+      writeToTerminal(
+        encodeStatus(
+          state === "idle"
+            ? { state }
+            : state === "working"
+              ? { state, message }
+              : { state, message: message ?? "A thread is waiting on you" },
+        ),
+      );
+    }
+    if (operation === "open") {
+      const link = LinkSchema.safeParse(text);
+      if (link.success) void openInRexClient(link.data).catch(() => root.setClipboard(link.data));
+    }
     if (operation === "watch") {
       const projectId = WatchedSchema.safeParse(text);
       if (!projectId.success) return;

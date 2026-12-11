@@ -1,11 +1,29 @@
-import { ChevronDown, ChevronRight, FileText, Folder, GitPullRequest, Search } from "lucide-react";
+import {
+  CalendarClock,
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  GitMerge,
+  GitPullRequest,
+  GitPullRequestClosed,
+  GitPullRequestDraft,
+  Inbox,
+  LibraryBig,
+  type LucideIcon,
+  MessageSquare,
+  MessagesSquare,
+  Pause,
+  Play,
+  Search,
+  Sparkles,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import type { ProjectMessage, ProjectPullRequest } from "../shared/projects";
 import { formatAge } from "../ui/format";
 import { Problem } from "./Conversation";
 import { useProjectView } from "./context";
 import { projects, useLoad } from "./data";
-import { StatusIcon } from "./Message";
+import { FileIcon, formatSize, StatusIcon } from "./Message";
 import { ThreadMenu } from "./ThreadPane";
 import {
   groupThreads,
@@ -18,18 +36,34 @@ import {
 } from "./threads";
 
 export const DASHBOARD_TABS = [
-  { id: "threads", label: "Threads" },
-  { id: "library", label: "Library" },
-  { id: "prs", label: "Pull requests" },
-  { id: "routines", label: "Scheduled tasks" },
+  { id: "threads", label: "Threads", icon: MessagesSquare },
+  { id: "library", label: "Library", icon: LibraryBig },
+  { id: "prs", label: "Pull requests", icon: GitPullRequest },
+  { id: "routines", label: "Scheduled tasks", icon: CalendarClock },
 ] as const;
 export type DashboardTab = (typeof DASHBOARD_TABS)[number]["id"];
 
-function PullRequestChip({ pullRequest }: { pullRequest: ProjectPullRequest }) {
+function Empty({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
   return (
-    <span className="chip" title={pullRequest.title}>
-      <GitPullRequest size={12} />#{pullRequest.number}
-      <span className="dim">{pullRequest.state}</span>
+    <div className="empty empty-tall">
+      <Icon size={22} />
+      <span>{text}</span>
+    </div>
+  );
+}
+
+const PR_ICONS = new Map<string, LucideIcon>([
+  ["open", GitPullRequest],
+  ["draft", GitPullRequestDraft],
+  ["merged", GitMerge],
+  ["closed", GitPullRequestClosed],
+]);
+
+function PullRequestIcon({ state, size }: { state: string; size: number }) {
+  const Icon = PR_ICONS.get(state) ?? GitPullRequest;
+  return (
+    <span className={`pr pr-${state}`} title={state}>
+      <Icon size={size} />
     </span>
   );
 }
@@ -47,26 +81,43 @@ function ThreadRow({
   return (
     <div className={section === "done" ? "thread-row thread-row-done" : "thread-row"}>
       <button type="button" className="thread-row-main" onClick={() => openThread(thread.id)}>
-        <span className="thread-row-title">
-          <StatusIcon section={section} />
-          <span>{threadTitle(thread)}</span>
+        <StatusIcon section={section} />
+        <span className="thread-row-text">
+          <span className="thread-row-title">{threadTitle(thread)}</span>
+          <span className="thread-row-summary">{threadSummary(thread, section)}</span>
+          {(pullRequests.length > 0 || thread.replyCount > 0 || thread.files.length > 0) && (
+            <span className="thread-row-meta">
+              {thread.replyCount > 0 && (
+                <span className="count" title={`${thread.replyCount} replies`}>
+                  <MessageSquare size={12} />
+                  {thread.replyCount}
+                </span>
+              )}
+              {thread.files.length > 0 && (
+                <span className="count" title={`${thread.files.length} files`}>
+                  <FileIcon name="" size={12} />
+                  {thread.files.length}
+                </span>
+              )}
+              {pullRequests.map((pullRequest) => (
+                <span
+                  key={pullRequest.url}
+                  className="count"
+                  title={`${pullRequest.title} (${pullRequest.state})`}
+                >
+                  <PullRequestIcon state={pullRequest.state} size={12} />
+                  {pullRequest.number}
+                </span>
+              ))}
+            </span>
+          )}
         </span>
-        <span className="thread-row-summary dim">{threadSummary(thread, section)}</span>
-        {pullRequests.length > 0 && (
-          <span className="chips">
-            {pullRequests.map((pullRequest) => (
-              <PullRequestChip key={pullRequest.url} pullRequest={pullRequest} />
-            ))}
-          </span>
-        )}
       </button>
       <span className="thread-row-side">
         {thread.hasUnread ? (
           <span className="unread-dot" title="Unread" />
         ) : (
-          <span className="dim thread-row-time">
-            {formatAge(new Date(threadActivityAt(thread)).toISOString(), now)}
-          </span>
+          <time>{formatAge(new Date(threadActivityAt(thread)).toISOString(), now)}</time>
         )}
         <ThreadMenu thread={thread} />
       </span>
@@ -84,12 +135,13 @@ function Section({
   const [collapsed, setCollapsed] = useState(false);
   const [shown, setShown] = useState<number>(group.firstRows);
   const visible = group.threads.slice(0, shown);
+  const all = shown >= group.threads.length;
   return (
     <section className="section">
       <button type="button" className="section-head" onClick={() => setCollapsed((v) => !v)}>
         {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-        {group.heading}
-        <span className="dim">{group.threads.length}</span>
+        <span>{group.heading}</span>
+        <span className="section-count">{group.threads.length}</span>
       </button>
       {!collapsed &&
         visible.map((thread) => (
@@ -103,14 +155,11 @@ function Section({
       {!collapsed && group.threads.length > group.firstRows && (
         <button
           type="button"
-          className="link section-more"
-          onClick={() =>
-            setShown((count) =>
-              count >= group.threads.length ? group.firstRows : count + MORE_ROWS,
-            )
-          }
+          className="section-more"
+          onClick={() => setShown((count) => (all ? group.firstRows : count + MORE_ROWS))}
         >
-          {shown >= group.threads.length ? "Show less" : "Show more"}
+          {all ? <ChevronDown size={13} className="flip" /> : <ChevronDown size={13} />}
+          {all ? "Show less" : "Show more"}
         </button>
       )}
     </section>
@@ -132,7 +181,6 @@ function ThreadsTab({ pullRequests }: { pullRequests: ProjectPullRequest[] }) {
     }
     return byThread;
   }, [pullRequests]);
-  const working = groups.some((group) => group.id !== "done");
 
   return (
     <div className="scroller">
@@ -148,13 +196,10 @@ function ThreadsTab({ pullRequests }: { pullRequests: ProjectPullRequest[] }) {
       {data.threadsError && <Problem text="Couldn’t load threads right now." />}
       {!data.threadsLoaded && !data.threadsError && <div className="empty">Loading…</div>}
       {data.threadsLoaded && data.threads.length === 0 && (
-        <div className="empty">No threads yet. Ask for some work and it will show up here.</div>
+        <Empty icon={Inbox} text="No threads yet. Ask for some work and it will show up here." />
       )}
       {data.threadsLoaded && data.threads.length > 0 && groups.length === 0 && (
-        <div className="empty">No threads match your search.</div>
-      )}
-      {data.threadsLoaded && query === "" && groups.length > 0 && !working && (
-        <div className="empty">All caught up</div>
+        <Empty icon={Search} text="No threads match your search." />
       )}
       {groups.map((group) => (
         <Section key={group.id} group={group} pullRequestsByThread={pullRequestsByThread} />
@@ -163,11 +208,6 @@ function ThreadsTab({ pullRequests }: { pullRequests: ProjectPullRequest[] }) {
     </div>
   );
 }
-
-const formatSize = (bytes: number) =>
-  bytes >= 1_000_000
-    ? `${(bytes / 1_000_000).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(bytes / 1000))} kB`;
 
 function LibraryTab({
   refresh,
@@ -192,78 +232,91 @@ function LibraryTab({
     () => [...(files.data?.entries ?? [])].sort((a, b) => a.path.localeCompare(b.path)),
     [files.data],
   );
+  const nothing = artifacts.data?.length === 0 && files.data !== null && entries.length === 0;
   return (
     <div className="scroller">
-      <section className="section">
-        <div className="section-head">Artifacts</div>
-        {artifacts.error && <Problem text={artifacts.error} />}
-        {artifacts.data?.length === 0 && <div className="empty">No artifacts yet</div>}
-        {artifacts.data?.map((artifact) => {
-          const threadId = artifact.threadIds[0];
-          return (
-            <div key={artifact.id} className="list-row">
-              <button
-                type="button"
-                className="list-row-main"
-                title={`${artifact.url} (click to copy)`}
-                onClick={() => projects().copy(artifact.url)}
-              >
-                <FileText size={14} />
-                <span className="list-row-title">{artifact.title}</span>
-              </button>
-              {artifact.updatedAt && (
-                <span className="dim list-row-meta">{formatAge(artifact.updatedAt, now)}</span>
-              )}
-              {threadId && (
-                <button type="button" className="link" onClick={() => openThread(threadId)}>
-                  View thread
+      {artifacts.error && <Problem text={artifacts.error} />}
+      {files.error && <Problem text={files.error} />}
+      {nothing && (
+        <Empty
+          icon={LibraryBig}
+          text="Nothing here yet. Files and artifacts Claude makes land here."
+        />
+      )}
+      {(artifacts.data?.length ?? 0) > 0 && (
+        <section className="section">
+          <div className="section-head">
+            <Sparkles size={14} />
+            <span>Artifacts</span>
+            <span className="section-count">{artifacts.data?.length}</span>
+          </div>
+          {artifacts.data?.map((artifact) => {
+            const threadId = artifact.threadIds[0];
+            return (
+              <div key={artifact.id} className="list-row">
+                <button
+                  type="button"
+                  className="list-row-main"
+                  title="Open the artifact"
+                  onClick={() => projects().open(artifact.url)}
+                >
+                  <FileIcon name=".md" />
+                  <span className="list-row-title">{artifact.title}</span>
                 </button>
-              )}
-            </div>
-          );
-        })}
-      </section>
-      <section className="section">
-        <div className="section-head">Files</div>
-        {files.error && <Problem text={files.error} />}
-        {files.data && entries.length === 0 && <div className="empty">No files yet</div>}
-        {entries.map((entry) => {
-          const depth = entry.path.split("/").length - 1;
-          const name = entry.path.split("/").at(-1) ?? entry.path;
-          return entry.isDirectory ? (
-            <div
-              key={entry.path}
-              className="list-row file-row"
-              style={{ paddingLeft: `${depth}rem` }}
-            >
-              <span className="list-row-main">
-                <Folder size={14} />
-                <span className="list-row-title">{name}</span>
-              </span>
-            </div>
-          ) : (
-            <div
-              key={entry.path}
-              className="list-row file-row"
-              style={{ paddingLeft: `${depth}rem` }}
-            >
-              <button
-                type="button"
-                className="list-row-main"
-                title={entry.path}
-                onClick={() => onOpenFile(entry.path)}
-              >
-                <FileText size={14} />
-                <span className="list-row-title">{name}</span>
-              </button>
-              {entry.sizeBytes !== null && (
-                <span className="dim list-row-meta">{formatSize(entry.sizeBytes)}</span>
-              )}
-            </div>
-          );
-        })}
-        {files.data?.truncated && <div className="empty">More files aren’t shown.</div>}
-      </section>
+                {artifact.updatedAt && <time>{formatAge(artifact.updatedAt, now)}</time>}
+                {threadId && (
+                  <button
+                    type="button"
+                    className="icon-button icon-button-small"
+                    title="View thread"
+                    onClick={() => openThread(threadId)}
+                  >
+                    <ChevronRight size={14} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      )}
+      {entries.length > 0 && (
+        <section className="section">
+          <div className="section-head">
+            <Folder size={14} />
+            <span>Files</span>
+            <span className="section-count">
+              {entries.filter((entry) => !entry.isDirectory).length}
+            </span>
+          </div>
+          {entries.map((entry) => {
+            const depth = entry.path.split("/").length - 1;
+            const name = entry.path.split("/").at(-1) ?? entry.path;
+            const indent = { paddingLeft: `${0.5 + depth * 1.1}rem` };
+            return entry.isDirectory ? (
+              <div key={entry.path} className="list-row list-row-folder" style={indent}>
+                <span className="list-row-main">
+                  <Folder size={14} />
+                  <span className="list-row-title">{name}</span>
+                </span>
+              </div>
+            ) : (
+              <div key={entry.path} className="list-row" style={indent}>
+                <button
+                  type="button"
+                  className="list-row-main"
+                  title={`Preview ${entry.path}`}
+                  onClick={() => onOpenFile(entry.path)}
+                >
+                  <FileIcon name={name} />
+                  <span className="list-row-title">{name}</span>
+                </button>
+                {entry.sizeBytes !== null && <time>{formatSize(entry.sizeBytes)}</time>}
+              </div>
+            );
+          })}
+          {files.data?.truncated && <div className="empty">More files aren’t shown.</div>}
+        </section>
+      )}
     </div>
   );
 }
@@ -275,49 +328,51 @@ function PullRequestsTab({
   pullRequests: ProjectPullRequest[] | null;
   error: string | null;
 }) {
-  const { now, openThread, threadsById } = useProjectView();
+  const { now, openThread } = useProjectView();
   return (
     <div className="scroller">
       {error && <Problem text={error} />}
       {pullRequests?.length === 0 && (
-        <div className="empty">
-          No pull requests yet. Pull requests come from the thread that made the changes.
-        </div>
+        <Empty
+          icon={GitPullRequest}
+          text="No pull requests yet. They come from the thread that made the changes."
+        />
       )}
       {pullRequests?.map((pullRequest) => {
         const { threadId } = pullRequest;
-        const thread = threadId === null ? undefined : threadsById.get(threadId);
         return (
-          <div key={pullRequest.url} className="list-row list-row-stacked">
+          <div key={pullRequest.url} className="list-row list-row-tall">
             <button
               type="button"
               className="list-row-main"
-              title={`${pullRequest.url} (click to copy)`}
-              onClick={() => projects().copy(pullRequest.url)}
+              title="Open the pull request"
+              onClick={() => projects().open(pullRequest.url)}
             >
-              <GitPullRequest size={14} />
+              <PullRequestIcon state={pullRequest.state} size={15} />
               <span className="list-row-text">
                 <span className="list-row-title">{pullRequest.title}</span>
-                <span className="dim">
-                  {pullRequest.repository}#{pullRequest.number} · {pullRequest.state}
+                <span className="list-row-meta">
+                  <span className="mono">
+                    {pullRequest.repository.split("/").at(-1)}#{pullRequest.number}
+                  </span>
                   {pullRequest.additions !== null && pullRequest.deletions !== null && (
-                    <>
-                      {" · "}
+                    <span className="mono">
                       <span className="added">+{pullRequest.additions}</span>{" "}
                       <span className="removed">−{pullRequest.deletions}</span>
-                    </>
+                    </span>
                   )}
-                  {pullRequest.updatedAt && ` · ${formatAge(pullRequest.updatedAt, now)}`}
+                  {pullRequest.updatedAt && <time>{formatAge(pullRequest.updatedAt, now)}</time>}
                 </span>
               </span>
             </button>
             {threadId && (
               <button
                 type="button"
-                className="link list-row-sub"
+                className="icon-button icon-button-small"
+                title="View thread"
                 onClick={() => openThread(threadId)}
               >
-                {thread ? threadTitle(thread) : "View thread"}
+                <MessagesSquare size={14} />
               </button>
             )}
           </div>
@@ -339,25 +394,36 @@ function RoutinesTab({ refresh }: { refresh: number }) {
     <div className="scroller">
       {routines.error && <Problem text={routines.error} />}
       {routines.data?.length === 0 && (
-        <div className="empty">
-          No scheduled tasks yet. Ask Claude in the project chat to set one up.
-        </div>
+        <Empty
+          icon={CalendarClock}
+          text="No scheduled tasks yet. Ask Claude in the project chat to set one up."
+        />
       )}
       {routines.data?.map((routine) => (
         <div key={routine.id} className="list-row list-row-tall">
           <span className="list-row-main">
+            <span
+              className={routine.enabled ? "status status-running" : "status status-idle"}
+              title={routine.enabled ? "On" : "Paused"}
+            >
+              {routine.enabled ? <Play size={14} /> : <Pause size={14} />}
+            </span>
             <span className="list-row-text">
               <span className="list-row-title">{routine.name}</span>
-              <span className="dim">
-                {routine.schedule}
-                {routine.nextRunAt &&
-                  ` · next ${new Date(routine.nextRunAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`}
-                {routine.lastRunAt && ` · last ran ${formatAge(routine.lastRunAt, now)}`}
+              <span className="list-row-meta">
+                <span className="mono">{routine.schedule}</span>
+                {routine.nextRunAt && (
+                  <span>
+                    next{" "}
+                    {new Date(routine.nextRunAt).toLocaleString(undefined, {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })}
+                  </span>
+                )}
+                {routine.lastRunAt && <time>ran {formatAge(routine.lastRunAt, now)}</time>}
               </span>
             </span>
-          </span>
-          <span className={routine.enabled ? "badge badge-running" : "badge"}>
-            {routine.enabled ? "On" : "Paused"}
           </span>
         </div>
       ))}
@@ -388,22 +454,17 @@ export function Dashboard({
   return (
     <>
       <header className="pane-head pane-tabs">
-        {DASHBOARD_TABS.map((item) => (
+        {DASHBOARD_TABS.map(({ id, label, icon: Icon }) => (
           <button
-            key={item.id}
+            key={id}
             type="button"
-            className={item.id === tab ? "tab tab-on" : "tab"}
-            onClick={() => onTab(item.id)}
+            className={id === tab ? "tab tab-on" : "tab"}
+            title={label}
+            onClick={() => onTab(id)}
           >
-            {item.label}
-            {item.id === "threads" && waiting > 0 && (
-              <span
-                className="tab-count"
-                title={`${waiting} ${waiting === 1 ? "thread" : "threads"} waiting on you`}
-              >
-                {waiting}
-              </span>
-            )}
+            <Icon size={16} />
+            {id === tab && <span>{label}</span>}
+            {id === "threads" && waiting > 0 && <span className="pip">{waiting}</span>}
           </button>
         ))}
       </header>

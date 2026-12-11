@@ -40,13 +40,12 @@ export function Conversation({
     <>
       <div className="scroller scroller-latest">
         {working && (
-          <div className="working">
+          <div className="working" title="Claude is working">
             <span className="working-dots">
               <span />
               <span />
               <span />
             </span>
-            Claude is working
           </div>
         )}
         {inThread && checklist && <ChecklistCard checklist={checklist} working={working} />}

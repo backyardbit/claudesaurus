@@ -1,15 +1,21 @@
-import { Ellipsis, X } from "lucide-react";
+import {
+  CircleCheck,
+  Ellipsis,
+  Link2,
+  MailCheck,
+  MailOpen,
+  PencilLine,
+  RotateCcw,
+  X,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ProjectMessage } from "../shared/projects";
 import { Conversation } from "./Conversation";
 import { useProjectView } from "./context";
 import { projects } from "./data";
-import { StatusBadge } from "./Message";
+import { threadLink } from "./links";
+import { StatusIcon } from "./Message";
 import { threadSection, threadTitle } from "./threads";
-
-export function threadLink(projectId: string, threadId: string) {
-  return `https://claude.ai/code/project/${projectId}?thread=${threadId}`;
-}
 
 export function ThreadMenu({ thread }: { thread: ProjectMessage }) {
   const { project, data } = useProjectView();
@@ -31,9 +37,11 @@ export function ThreadMenu({ thread }: { thread: ProjectMessage }) {
     setOpen(false);
     action.then(setProblem);
   };
-  const rename = () => {
-    const name = window.prompt("Rename thread", threadTitle(thread))?.trim();
-    if (name) run(data.actions.rename(thread.id, name));
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const saveName = () => {
+    const name = renaming?.trim();
+    setRenaming(null);
+    if (name && name !== threadTitle(thread)) run(data.actions.rename(thread.id, name));
     else setOpen(false);
   };
 
@@ -50,7 +58,33 @@ export function ThreadMenu({ thread }: { thread: ProjectMessage }) {
       >
         <Ellipsis size={16} className={problem ? "status-needs" : undefined} />
       </button>
-      {open && (
+      {open && renaming !== null && (
+        <form
+          className="menu-items menu-rename"
+          onSubmit={(event) => {
+            event.preventDefault();
+            saveName();
+          }}
+        >
+          <input
+            // biome-ignore lint/a11y/noAutofocus: the field opens because the user asked to rename
+            autoFocus
+            aria-label="Thread name"
+            value={renaming}
+            onChange={(event) => setRenaming(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              event.stopPropagation();
+              setRenaming(null);
+              setOpen(false);
+            }}
+          />
+          <button type="submit" className="icon-button icon-button-small" title="Save the name">
+            <CircleCheck size={15} />
+          </button>
+        </form>
+      )}
+      {open && renaming === null && (
         <div className="menu-items">
           <button
             type="button"
@@ -59,18 +93,28 @@ export function ThreadMenu({ thread }: { thread: ProjectMessage }) {
               setOpen(false);
             }}
           >
+            <Link2 size={14} />
             Copy link
           </button>
           <button
             type="button"
-            onClick={() => run(data.actions.markRead(thread.id, null, !thread.hasUnread))}
+            onClick={() =>
+              run(
+                thread.hasUnread
+                  ? data.actions.markRead(thread.id, null, false)
+                  : data.actions.markRead(thread.id, thread.id, true),
+              )
+            }
           >
+            {thread.hasUnread ? <MailCheck size={14} /> : <MailOpen size={14} />}
             {thread.hasUnread ? "Mark as read" : "Mark as unread"}
           </button>
-          <button type="button" onClick={rename}>
+          <button type="button" onClick={() => setRenaming(threadTitle(thread))}>
+            <PencilLine size={14} />
             Rename
           </button>
           <button type="button" onClick={() => run(data.actions.resolve(thread.id, !resolved))}>
+            {resolved ? <RotateCcw size={14} /> : <CircleCheck size={14} />}
             {resolved ? "Reopen" : "Resolve"}
           </button>
         </div>
@@ -104,12 +148,12 @@ export function ThreadPane({ threadId, onClose }: { threadId: string; onClose: (
   return (
     <>
       <header className="pane-head">
-        <span className="pane-title">{thread ? threadTitle(thread) : "Thread"}</span>
         {thread && (
-          <StatusBadge
+          <StatusIcon
             section={working && thread.resolvedAt === null ? "running" : threadSection(thread, now)}
           />
         )}
+        <span className="pane-title">{thread ? threadTitle(thread) : "Thread"}</span>
         <span className="spacer" />
         {thread && <ThreadMenu thread={thread} />}
         <button type="button" className="icon-button" title="Close thread (Esc)" onClick={onClose}>

@@ -79,7 +79,13 @@ export type ProjectNotice =
   | { kind: "decision"; decision: ProjectDecision; outcome: string | null }
   | { kind: "routed"; threadId: string | null; messageIds: string[] }
   | { kind: "thread-started"; threadId: string | null }
-  | { kind: "card"; text: string; blocks: ProjectCardBlock[]; open: boolean }
+  | {
+      kind: "card";
+      text: string;
+      blocks: ProjectCardBlock[];
+      open: boolean;
+      decisionThreadId: string | null;
+    }
   | { kind: "error"; text: string }
   | { kind: "text"; text: string }
   | { kind: "hidden" };
@@ -242,6 +248,8 @@ export type ProjectEvent = { projectId: string } & (
 
 export type ProjectsStart = { projectId: string | null; iconFont: string | null };
 
+export type ProjectsStatus = { state: "idle" | "working" | "blocked"; message: string | null };
+
 export type ProjectsBridge = {
   start(): Promise<ProjectsStart>;
   call<M extends ProjectsMethod>(
@@ -251,6 +259,8 @@ export type ProjectsBridge = {
   watch(projectId: string | null): void;
   subscribe(listener: (event: ProjectEvent) => void): () => void;
   onFocus(listener: (focused: boolean) => void): () => void;
+  report(status: ProjectsStatus): void;
+  open(url: string): void;
   copy(text: string): void;
   quit(): void;
 };
