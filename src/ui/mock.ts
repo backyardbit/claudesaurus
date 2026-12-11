@@ -1,6 +1,6 @@
 import type { SessionConfigOption, ToolCallStatus, ToolKind } from "@agentclientprotocol/sdk";
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
-import type { Bridge, MainMessage, Question, UiMessage } from "../shared/protocol";
+import type { Bridge, MainMessage, Question, SubagentInfo, UiMessage } from "../shared/protocol";
 
 type Opt = [value: string, name: string, description?: string];
 const sel = (
@@ -201,6 +201,147 @@ const script = (): Step[] => [
   [100, { type: "turnEnded", sessionId: "mock", stopReason: "end_turn" }],
 ];
 
+type MockAgent = [
+  label: string,
+  phase: number,
+  start: number,
+  end: number | null,
+  outcome: string,
+  activity: string,
+];
+
+const WORKFLOW_SCRIPT = `export const meta = {
+  name: 'review-changes',
+  description: 'Review the changed files along four dimensions, verify each finding, then write one report',
+  phases: [{ title: 'Review' }, { title: 'Verify' }, { title: 'Synthesize' }],
+}`;
+
+const PHASES = ["Review", "Verify", "Synthesize"];
+const SWARM_TICKS = 18;
+const MOCK_AGENTS: MockAgent[] = [
+  ["review:bugs", 0, 0, 6, "done", "Read: src/main/agentQuestions.ts"],
+  ["review:perf", 0, 0, 9, "done", "Grep: useMemo"],
+  ["review:security", 0, 0, 7, "done", "Read: src/main/install.ts"],
+  ["review:tests", 0, 0, 12, "done", "Bash: pnpm vitest --run"],
+  ["verify:grokReply", 1, 6, 11, "done", "Read: src/main/agentQuestions.ts"],
+  ["verify:updateRows", 1, 6, null, "done", "Read: src/ui/components/Subagents.tsx"],
+  ["verify:SPAWNED_ID", 1, 6, 15, "done", "Grep: SPAWNED_ID"],
+  ["verify:SidePanel", 1, 9, 14, "done", "Read: src/ui/components/SidePanel.tsx"],
+  ["verify:op-agent", 1, 7, 13, "failed", "Read: src/main/install.ts"],
+  ["verify:asking→done", 1, 12, null, "done", "Bash: pnpm vitest Subagents"],
+  ["verify:fold-order", 1, 14, null, "done", "Read: src/ui/components/Timeline.tsx"],
+];
+
+function workflowText(tick: number) {
+  const seen = MOCK_AGENTS.filter(([, , start]) => start <= tick);
+  const line = ([label, , start, end, outcome, activity]: MockAgent) => {
+    const finished = end !== null && tick >= end;
+    const seconds = (finished ? end : tick) - start;
+    const tokens = (seconds * 3100 + label.length * 230).toLocaleString("en-US");
+    const state = finished ? outcome : "running";
+    return `- ${label}: ${state} · ${tokens} tokens · ${seconds * 2} tool calls · ${seconds}s${finished ? "" : ` · ${activity}`}`;
+  };
+  const total = seen.reduce(
+    (sum, [, , start, end]) => sum + (Math.min(end ?? tick, tick) - start),
+    0,
+  );
+  return [
+    "Review the changed files along four dimensions",
+    `${(total * 3100).toLocaleString("en-US")} tokens · ${total * 2} tool calls · ${tick}s`,
+    ...PHASES.map((title, phase) => {
+      const agents = seen.filter((a) => a[1] === phase);
+      return [`**${title}**`, ...(agents.length > 0 ? agents.map(line) : ["- not started"])].join(
+        "\n",
+      );
+    }),
+  ].join("\n\n");
+}
+
+const workflowStep = (delay: number, tick: number) =>
+  upd(delay, {
+    sessionUpdate: "tool_call_update",
+    toolCallId: "wf1",
+    title: "Workflow: Verify findings",
+    content: [{ type: "content", content: { type: "text", text: workflowText(tick) } }],
+    _meta: { claudeCode: { toolName: "Workflow" } },
+  });
+
+function mockSwarm(): Step[] {
+  const begin = Date.now();
+  const at = (tick: number) => begin + tick * 1000;
+  const spawn = (delay: number, id: string, agent: string, title: string, block: string) =>
+    tc(delay, id, "mcp__claudesaurus__spawn_subagent", "other", "completed", "spawn", {
+      rawInput: { agent, title },
+      rawOutput: `Started subagent ${block}`,
+    });
+  const sub = (
+    id: string,
+    agentId: string,
+    agentName: string,
+    title: string,
+    status: SubagentInfo["status"],
+    activity: string | null,
+    ended: number | null = null,
+  ): SubagentInfo => ({
+    id,
+    agentId,
+    agentName,
+    title,
+    status,
+    activity,
+    startedAt: at(2),
+    endedAt: ended === null ? null : at(ended),
+    branch: agentId === "codex-acp" ? "claudesaurus/port-pr-tab" : null,
+  });
+  const subagents = (codex: string, grok: SubagentInfo["status"], gemini: number | null): Step => [
+    0,
+    {
+      type: "subagents",
+      subagents: [
+        sub("block:mock-codex", "codex-acp", "Codex", "Port PR tab", "working", codex),
+        sub(
+          "block:mock-grok",
+          "grok-build",
+          "Grok",
+          "Theme audit",
+          grok,
+          grok === "asking"
+            ? "Should dark mode follow the terminal or the OS?"
+            : "Read src/ui/theme.ts",
+        ),
+        sub(
+          "block:mock-gemini",
+          "antigravity-acp",
+          "Antigravity",
+          "Docs pass",
+          gemini === null ? "working" : "done",
+          gemini === null ? "Edit README.md" : null,
+          gemini,
+        ),
+      ],
+    },
+  ];
+  const ticks = Array.from({ length: SWARM_TICKS + 1 }, (_, tick): Step[] => [
+    workflowStep(tick === 0 ? 0 : 1000, tick),
+    ...(tick === 2
+      ? [
+          spawn(0, "sp1", "codex", "Port PR tab", "block:mock-codex"),
+          spawn(0, "sp2", "grok", "Theme audit", "block:mock-grok"),
+          spawn(0, "sp3", "antigravity", "Docs pass", "block:mock-gemini"),
+          subagents("Read src/pr/App.tsx", "working", null),
+        ]
+      : []),
+    ...(tick === 10 ? [subagents("Edit src/pr/App.tsx", "working", 10)] : []),
+    ...(tick === 13 ? [subagents("Bash: pnpm check", "asking", 10)] : []),
+  ]);
+  return [
+    tc(0, "wf1", "Workflow", "other", "in_progress", "Workflow", {
+      rawInput: { script: WORKFLOW_SCRIPT },
+    }),
+    ...ticks.flat(),
+  ];
+}
+
 const mockLink = (): Question => ({
   kind: "link",
   requestId: `l${Date.now()}`,
@@ -341,7 +482,8 @@ export function createMockBridge(): Bridge {
           },
         });
         if (params.has("update")) emit({ type: "updateReady", version: "0.4.0" });
-        if (!params.has("empty")) void play(script());
+        if (params.has("swarm")) void play(mockSwarm());
+        else if (!params.has("empty")) void play(script());
         break;
       case "prompt": {
         const extra: Step[] = [];
@@ -352,6 +494,7 @@ export function createMockBridge(): Bridge {
           extra.push([0, { type: "question", question: mockLink() }]);
         if (/\bplan\b/i.test(message.text)) extra.push(...mockPlanApproval());
         if (/compact/i.test(message.text)) extra.push(...mockCompaction());
+        if (/swarm/i.test(message.text)) extra.push(...mockSwarm());
         void play([
           [0, { type: "userMessage", text: message.text, images: message.images }],
           [0, { type: "turnStarted", sessionId: "mock" }],
