@@ -64,6 +64,8 @@ describe("the Claude Projects client's reads", () => {
         id: PROJECT,
         name: "Reports",
         topic: null,
+        icon: null,
+        color: null,
         coordinatorSessionId: "cse_1",
         viewerAccountId: "user_1",
         lastActivityAt: "2026-12-11T22:30:57Z",
@@ -75,6 +77,8 @@ describe("the Claude Projects client's reads", () => {
         id: "chan_02",
         name: "Old",
         topic: null,
+        icon: null,
+        color: null,
         coordinatorSessionId: null,
         viewerAccountId: null,
         lastActivityAt: null,
@@ -815,6 +819,7 @@ describe("a server notice", () => {
       outcome: "answered",
     });
     expect(notice(asked, state({ type: "skipped" }))).toMatchObject({ outcome: "closed" });
+    expect(notice(asked, state({ type: "open" }))).toMatchObject({ outcome: null });
     expect(notice({ ...asked, decision: { question: "No options" } })).toEqual({
       kind: "text",
       text: "Asked a question",

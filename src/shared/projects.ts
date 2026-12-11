@@ -14,6 +14,8 @@ export type ProjectSummary = {
   id: string;
   name: string;
   topic: string | null;
+  icon: string | null;
+  color: string | null;
   coordinatorSessionId: string | null;
   viewerAccountId: string | null;
   lastActivityAt: string | null;
@@ -238,7 +240,10 @@ export type ProjectEvent = { projectId: string } & (
   | { type: "live"; live: boolean }
 );
 
+export type ProjectsStart = { projectId: string | null; iconFont: string | null };
+
 export type ProjectsBridge = {
+  start(): Promise<ProjectsStart>;
   call<M extends ProjectsMethod>(
     method: M,
     input: Parameters<ProjectsApi[M]>[0],

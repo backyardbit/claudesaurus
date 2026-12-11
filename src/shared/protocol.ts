@@ -7,6 +7,7 @@ import type {
   ToolCallUpdate,
 } from "@agentclientprotocol/sdk";
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
+import type { ProjectChoice } from "./projectIcons";
 
 export type Drawing = "tiles" | "patches";
 
@@ -134,6 +135,8 @@ export type UiMessage =
   | { type: "listSessions" }
   | { type: "resume"; sessionId: string }
   | { type: "listAgents" }
+  | { type: "listProjects" }
+  | { type: "openProject"; projectId: string }
   | { type: "switchAgent"; agentId: string }
   | { type: "authenticate"; methodId: string }
   | { type: "retryAuth" }
@@ -149,6 +152,12 @@ export type MainMessage =
   | { type: "connecting"; agent: AgentIdentity; detail: string | null }
   | { type: "auth"; auth: AuthRequest }
   | { type: "agents"; agents: AgentChoice[] }
+  | {
+      type: "projects";
+      projects: ProjectChoice[] | null;
+      problem: string | null;
+      iconFont: string | null;
+    }
   | { type: "session"; session: SessionInfo }
   | { type: "account"; account: AccountInfo }
   | { type: "historyLoaded" }

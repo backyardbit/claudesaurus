@@ -9,12 +9,14 @@ import {
 import { startDebugCapture } from "./debug";
 import { openPage } from "./page";
 import { createProjectsClient, ProjectsRequestError } from "./projects/api";
+import { claudeIconFontUrl } from "./projects/iconFont";
 import { PROJECTS_INPUTS } from "./projects/inputs";
 import { readClaudeSignIn } from "./projects/signIn";
 import { watchProject } from "./projects/stream";
 
 const MethodSchema = z.enum(PROJECTS_METHODS);
 const WatchedSchema = z.string().nullable();
+const PROJECT_ARG = /^chan_[A-Za-z0-9_-]{1,120}$/;
 const WRITES: ReadonlySet<string> = new Set([
   "send",
   "choose",
@@ -62,6 +64,10 @@ function main() {
   webContents.ipc.handle(PROJECTS_CHANNEL, (event, operation: string, ...args) => {
     if (event.senderFrame !== webContents.mainFrame) {
       throw new Error("Only the viewer page may ask.");
+    }
+    if (operation === "start") {
+      const asked = process.argv.slice(2).find((arg) => PROJECT_ARG.test(arg)) ?? null;
+      return { projectId: asked, iconFont: claudeIconFontUrl() };
     }
     if (operation !== "call") throw new Error(`No such request: ${operation}`);
     const method = MethodSchema.parse(args[0]);

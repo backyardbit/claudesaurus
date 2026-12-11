@@ -26,6 +26,9 @@ import { agentChoices, openRexPane, prepareLaunch } from "./launch";
 import { approvesEverything, modeOption, modeRank } from "./modes";
 import { openPage } from "./page";
 import { attachPrIpc } from "./prIpc";
+import { createProjectsClient } from "./projects/api";
+import { claudeIconFontUrl } from "./projects/iconFont";
+import { readClaudeSignIn } from "./projects/signIn";
 import { agentName, resolveAgentId } from "./registry";
 import { createReplayAgent } from "./replay";
 import {
@@ -36,7 +39,7 @@ import {
   resumeCommand,
   takeResumeToken,
 } from "./resume";
-import { openInRexClient, rexBlock, takeDraftFile } from "./rexPanes";
+import { openInRexClient, openProjectsPane, rexBlock, takeDraftFile } from "./rexPanes";
 import { createSessionStore } from "./sessionStore";
 import { loadSettings, saveSettings } from "./settings";
 import { createStatusReporter } from "./status";
@@ -60,6 +63,7 @@ const RUNTIME_ENV_PREFIXES = ["ELECTRON_", "PIXEL_", "CHROME_"];
 const TRANSIENT = new Set([
   "sessions",
   "agents",
+  "projects",
   "celebrate",
   "subagents",
   "background",
@@ -666,6 +670,38 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       void agentChoices(String(version)).then((agents) => emit({ type: "agents", agents }));
       break;
     }
+    case "listProjects":
+      if (currentAgentId !== "claude") break;
+      void createProjectsClient({ signIn: readClaudeSignIn })
+        .list({})
+        .then(
+          (projects) =>
+            emit({
+              type: "projects",
+              projects: projects
+                .filter((project) => !project.closed)
+                .map(({ id, name, icon, color, hasUnread, waitingCount, lastActivityAt }) => ({
+                  id,
+                  name,
+                  icon,
+                  color,
+                  hasUnread,
+                  waitingCount,
+                  lastActivityAt,
+                })),
+              problem: null,
+              iconFont: claudeIconFontUrl(),
+            }),
+          (error: Error) =>
+            emit({ type: "projects", projects: null, problem: error.message, iconFont: null }),
+        );
+      break;
+    case "openProject":
+      if (currentAgentId !== "claude") break;
+      void openProjectsPane(cwd, message.projectId, page.theme()).catch((error: Error) =>
+        send({ type: "toast", text: error.message }),
+      );
+      break;
     case "switchAgent":
       agent.dispose();
       pendingResumeId = null;

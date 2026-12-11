@@ -22,6 +22,7 @@ import {
 } from "../shared/meta";
 import { type PullRequestRef, parsePullRequestUrl } from "../shared/pr";
 import type { PrTabState } from "../shared/prFrame";
+import type { ProjectChoice } from "../shared/projectIcons";
 import type {
   AccountInfo,
   AgentChoice,
@@ -39,6 +40,7 @@ import type {
   SubagentInfo,
   UiMessage,
 } from "../shared/protocol";
+import { loadProjectIconFont } from "./components/ProjectLogo";
 import { hasSwarms } from "./swarms";
 import { advanceWorkflow, applyReport, isWorkflowCall, type WorkflowRun } from "./workflow";
 
@@ -114,6 +116,8 @@ export type State = {
   commands: AvailableCommand[];
   pastSessions: PastSession[] | null;
   agents: AgentChoice[] | null;
+  projects: ProjectChoice[] | null;
+  projectsProblem: string | null;
   replaying: boolean;
   updateVersion: string | null;
   updateDismissed: boolean;
@@ -154,6 +158,8 @@ export const initialState: State = {
   commands: [],
   pastSessions: null,
   agents: null,
+  projects: null,
+  projectsProblem: null,
   replaying: false,
   updateVersion: null,
   updateDismissed: false,
@@ -504,6 +510,9 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       return { ...state, phase: "auth", auth: message.auth };
     case "agents":
       return { ...state, agents: message.agents };
+    case "projects":
+      loadProjectIconFont(message.iconFont);
+      return { ...state, projects: message.projects ?? [], projectsProblem: message.problem };
     case "session":
       return {
         ...initialState,
@@ -744,6 +753,11 @@ export function createStore(bridge: Bridge) {
       send({ type: "listSessions" });
     },
     resume: (sessionId: string) => switchTo({ type: "resume", sessionId }),
+    listProjects() {
+      patch({ projects: null, projectsProblem: null });
+      send({ type: "listProjects" });
+    },
+    openProject: (projectId: string) => send({ type: "openProject", projectId }),
     listAgents() {
       patch({ agents: null });
       send({ type: "listAgents" });
