@@ -138,8 +138,12 @@ export function workflowSwarm(
   run: WorkflowRun | undefined,
   agent: AgentIdentity | null,
 ): Swarm {
-  const settled = tool.status === "completed" || tool.status === "failed";
-  const finish: MemberStatus = tool.status === "failed" ? "failed" : "done";
+  const settled = run?.status
+    ? run.status !== "running"
+    : tool.status === "completed" || tool.status === "failed";
+  const outcome = run?.status ?? (tool.status === "failed" ? "failed" : "completed");
+  const finish: MemberStatus =
+    outcome === "failed" ? "failed" : outcome === "stopped" ? "stopped" : "done";
   const members = (run?.members ?? []).map(
     (m): SwarmMember => ({
       key: m.key,
@@ -150,7 +154,7 @@ export function workflowSwarm(
       activity: m.activity,
       phase: m.phase,
       startedAt: m.startedAt,
-      endedAt: m.endedAt ?? (settled ? tool.endedAt : null),
+      endedAt: m.endedAt ?? (settled ? (run?.endedAt ?? tool.endedAt) : null),
       tokens: m.tokens,
       toolCalls: m.toolCalls,
       attempt: m.attempt,
@@ -167,8 +171,13 @@ export function workflowSwarm(
     title: run?.name ?? (tool.title.replace(/^Workflow:?\s*/, "") || "Workflow"),
     description: run?.description ?? run?.summary ?? null,
     status: settled && status === "working" ? finish : status,
-    startedAt: Math.min(tool.startedAt, bounds(members, tool.startedAt).startedAt),
-    endedAt: live ? null : (tool.endedAt ?? bounds(members, tool.startedAt).endedAt),
+    startedAt: Math.min(
+      run?.startedAt ?? tool.startedAt,
+      bounds(members, tool.startedAt).startedAt,
+    ),
+    endedAt: live
+      ? null
+      : (run?.endedAt ?? bounds(members, tool.startedAt).endedAt ?? tool.endedAt),
     tokens: run?.tokens ?? sumTokens(members),
     phases: run?.phases ?? [],
     members,

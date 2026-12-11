@@ -40,7 +40,7 @@ import type {
   UiMessage,
 } from "../shared/protocol";
 import { hasSwarms } from "./swarms";
-import { advanceWorkflow, isWorkflowCall, type WorkflowRun } from "./workflow";
+import { advanceWorkflow, applyReport, isWorkflowCall, type WorkflowRun } from "./workflow";
 
 export type ToolState = {
   toolCallId: string;
@@ -621,6 +621,14 @@ export function reduce(state: State, message: MainMessage, now: number): State {
               { kind: "error", id: localId("error"), message: message.message },
             ],
           };
+    case "workflowRun":
+      return {
+        ...state,
+        workflows: {
+          ...state.workflows,
+          [message.toolCallId]: applyReport(state.workflows[message.toolCallId], message.report),
+        },
+      };
     case "toast":
     case "backgroundTask":
     case "backgroundTaskEnded":

@@ -86,6 +86,32 @@ export type SubagentInfo = {
   branch: string | null;
 };
 
+export type WorkflowState = "working" | "done" | "failed" | "stopped";
+
+export type WorkflowStatus = "running" | "completed" | "failed" | "stopped";
+
+export type WorkflowAgentReport = {
+  label: string;
+  phase: string | null;
+  state: WorkflowState;
+  startedAt: number | null;
+  endedAt: number | null;
+  tokens: number | null;
+  toolCalls: number | null;
+  activity: string | null;
+  attempt: number;
+};
+
+export type WorkflowReport = {
+  status: WorkflowStatus;
+  name: string | null;
+  description: string | null;
+  phases: string[];
+  startedAt: number | null;
+  endedAt: number | null;
+  agents: WorkflowAgentReport[];
+};
+
 export type BackgroundCommand = {
   id: string;
   command: string | null;
@@ -132,6 +158,7 @@ export type MainMessage =
   | { type: "celebrate"; pr: number | null }
   | { type: "subagents"; subagents: SubagentInfo[] }
   | { type: "background"; commands: BackgroundCommand[] }
+  | { type: "workflowRun"; toolCallId: string; report: WorkflowReport }
   | { type: "backgroundTask"; toolCallId: string; taskId: string; command: string | null }
   | { type: "backgroundTaskEnded"; taskId: string; exitCode: number | null; output: string | null }
   | { type: "selfTurnEnded" }
