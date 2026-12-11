@@ -38,13 +38,7 @@ export function barConfigOptions(options: SessionConfigOption[]) {
   return { primary, rest: options.filter((o) => !models.has(o) && !primarySet.has(o)) };
 }
 
-type SelectChipProps = {
-  option: SessionConfigOption;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-};
-
-export function SelectChip({ option, open, onOpenChange }: SelectChipProps) {
+export function SelectChip({ option }: { option: SessionConfigOption }) {
   const actions = useActions();
   const list = choices(option);
   const label =
@@ -55,8 +49,6 @@ export function SelectChip({ option, open, onOpenChange }: SelectChipProps) {
       : (list.find((c) => c.value === option.currentValue)?.name ?? option.currentValue);
   return (
     <Popover
-      open={open}
-      onOpenChange={onOpenChange}
       trigger={(toggle) => (
         <button
           type="button"

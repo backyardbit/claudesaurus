@@ -1,7 +1,9 @@
+import type { SessionConfigOption } from "@agentclientprotocol/sdk";
 import { expect, test } from "vitest";
 import type { AgentChoice, PastSession } from "../../shared/protocol";
 import { formatAge } from "../format";
-import { matchAgents, matchCommands, matchSessions, moveInGrid } from "./Composer";
+import { matchAgents, matchCommands, matchModels, matchSessions, moveInGrid } from "./Composer";
+import { choices, modelOptions } from "./ConfigChips";
 
 const sessions: PastSession[] = [
   { sessionId: "aaaa-1", title: "Fix the scroll jump", updatedAt: "2026-11-23T10:00:00Z" },
@@ -45,6 +47,47 @@ test("finds agents by name, id or description", () => {
   expect(names("GROK")).toEqual(["grok-build"]);
   expect(names("openai")).toEqual(["codex-acp"]);
   expect(names("acp")).toEqual(["claude-acp", "codex-acp"]);
+});
+
+const modelOption: SessionConfigOption = {
+  id: "model",
+  name: "Model",
+  category: "model",
+  type: "select",
+  currentValue: "sonnet",
+  options: [
+    { value: "opus", name: "Opus 5.5", description: "For complex work and everyday tasks" },
+    { value: "sonnet", name: "Sonnet 5.5", description: "Most efficient for simpler tasks" },
+    { value: "haiku", name: "Haiku 5.5", description: "Fastest for quick answers" },
+    { value: "fast-preview", name: "Fast Preview", description: "Experimental low-latency" },
+  ],
+};
+
+function models(query: string) {
+  return matchModels(choices(modelOption), query).map((model) => model.value);
+}
+
+test("lists every model when nothing is typed", () => {
+  expect(models("")).toEqual(["opus", "sonnet", "haiku", "fast-preview"]);
+  expect(models("   ")).toEqual(["opus", "sonnet", "haiku", "fast-preview"]);
+});
+
+test("finds models by name, value or description, words in any order", () => {
+  expect(models("SONNET")).toEqual(["sonnet"]);
+  expect(models("5.5 complex")).toEqual(["opus"]);
+  expect(models("answers quick")).toEqual(["haiku"]);
+  expect(models("opus haiku")).toEqual([]);
+});
+
+test("ranks name and value matches ahead of description-only ones, so Enter picks them", () => {
+  expect(models("fast")).toEqual(["fast-preview", "haiku"]);
+  expect(models("opus")[0]).toBe("opus");
+});
+
+test("offers no /model when the agent has no model option", () => {
+  const effort: SessionConfigOption = { ...modelOption, id: "effort", category: "thought_level" };
+  expect(modelOptions([effort])).toEqual([]);
+  expect(matchCommands([], "/model", true, null, false)).toEqual([]);
 });
 
 test("moves through the agent tiles by row and column", () => {
