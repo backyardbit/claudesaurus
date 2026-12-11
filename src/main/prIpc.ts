@@ -49,14 +49,17 @@ export async function checkOutPullRequest(
   const holder = checkoutErr?.match(/already (?:used by worktree|checked out) at '([^']+)'/)?.[1];
   if (mode === "worktree" && holder && path.dirname(holder) === worktreePool()) {
     release(where);
-    where = holder;
+    where = path.join(path.dirname(where), path.basename(holder));
     checkoutErr = await checkOut(where);
   }
   const branch = await output("git", ["branch", "--show-current"], where).then(
     (b) => b || null,
     () => null,
   );
-  if (checkoutErr !== null && branch === null) throw new Error(checkoutErr);
+  if (checkoutErr !== null && branch === null) {
+    if (where !== root) release(where);
+    throw new Error(checkoutErr);
+  }
   const isOnPullRequestHead = await Promise.all([
     output("git", ["rev-parse", "HEAD"], where),
     output(
