@@ -9,10 +9,13 @@ import {
   applyPaneClosed,
   applyPaneStatus,
   blockExists,
+  claimWorktree,
   loadSubagents,
+  occupy,
   paneFile,
   pickStatusRecord,
   reclaimWorktree,
+  release,
   type Subagent,
   sessionName,
   takeWorktree,
@@ -377,4 +380,53 @@ test("a pane counts as gone only when Rex says its block is not found", async ()
   git(second.worktree.path, "checkout", "-q", "-b", "someone-else");
   await expect(reclaimWorktree(repo, subagent, rexDown)).rejects.toThrow("cannot be reopened now");
   expect(git(second.worktree.path, "branch", "--show-current")).toBe("someone-else");
+});
+
+test("a pull request checkout is detached in the pool, held by every chat in it, and freed when they close", async () => {
+  const repo = repository();
+  const checkout = await claimWorktree(repo, "pr-7-abcd", null, closed);
+  expect(path.dirname(checkout)).toBe(
+    fs.realpathSync(path.join(process.env.XDG_STATE_HOME ?? "", "claudesaurus", "worktrees")),
+  );
+  expect(git(checkout, "branch", "--show-current")).toBe("");
+  expect(git(checkout, "rev-parse", "HEAD")).toBe(git(repo, "rev-parse", "HEAD"));
+  occupy(checkout, "block:1");
+  occupy(checkout, "block:2");
+
+  const second = await takeWorktree(repo, "Task", async (pane) => pane === "block:2");
+  expect(second.worktree.path).not.toBe(checkout);
+
+  fs.writeFileSync(paneFile(second.worktree.path), "block:3");
+  const third = await takeWorktree(repo, "Task", async (pane) => pane === "block:3");
+  expect(third.worktree.path).toBe(checkout);
+  expect(git(checkout, "branch", "--show-current")).toBe(third.worktree.branch);
+});
+
+test("a detached worktree is not reused while its commit is on no branch, and a released claim is", async () => {
+  const repo = repository();
+  const checkout = await claimWorktree(repo, "pr-8-abcd", null, closed);
+  occupy(checkout, "block:1");
+  commit(checkout, "fix");
+  const lost = git(checkout, "rev-parse", "HEAD");
+  const other = await claimWorktree(repo, "pr-9-abcd", null, closed);
+  expect(other).not.toBe(checkout);
+  expect(git(checkout, "rev-parse", "HEAD")).toBe(lost);
+
+  release(other);
+  expect(await claimWorktree(repo, "pr-10-abcd", null, closed)).toBe(other);
+});
+
+test("a treehouse slot inside the pool folder is never reused or removed", async () => {
+  const repo = repository();
+  const pool = path.join(process.env.XDG_STATE_HOME ?? "", "claudesaurus", "worktrees");
+  const slot = path.join(pool, ".treehouse", "app-1a2b3c", "1", "app");
+  fs.mkdirSync(path.dirname(slot), { recursive: true });
+  git(repo, "worktree", "add", "-q", "-b", "slot-work", slot);
+  fs.writeFileSync(paneFile(slot), "block:1");
+  for (let spawn = 0; spawn < 5; spawn += 1) {
+    const taken = await takeWorktree(repo, "Task", closed);
+    expect(taken.worktree.path).not.toBe(slot);
+    fs.writeFileSync(paneFile(taken.worktree.path), `block:${spawn + 2}`);
+  }
+  expect(git(slot, "branch", "--show-current")).toBe("slot-work");
 });

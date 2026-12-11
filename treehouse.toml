@@ -1,3 +1,6 @@
-# The pool of worktrees agents take with `treehouse get` (see AGENTS.md). Each costs about 1 GB
-# once installed, so the pool is small on purpose: return a worktree rather than raise this.
+# The pool of worktrees agents take with `treehouse get` (see AGENTS.md). Treehouse reads this file
+# from the main checkout. Its pool sits in a `.treehouse` folder inside the one folder for every
+# worktree of this repo, which Claudesaurus's own pool shares. Each worktree costs about 1 GB once
+# installed, so the pool is small on purpose: return a worktree rather than raise this.
+root = "$HOME/.local/state/claudesaurus/worktrees"
 max_trees = 3

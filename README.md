@@ -238,8 +238,11 @@ reading and writing GitHub through the `gh` CLI and its login:
   in a chat's composer, for you to read over and send. When a chat opened the viewer from a link,
   the task goes to that chat, after anything already typed, and the focus moves there; otherwise
   a new chat opens beside the viewer.
-- **Check out** puts the branch in a worktree beside this checkout (`<repo>-worktrees/pr-N`) or
-  checks it out here, and opens a chat there.
+- **Check out** puts the branch in a worktree from the same pool as worktree subagents, under
+  `~/.local/state/claudesaurus/worktrees/`, or checks it out here, and opens a chat there. Checking
+  out the same pull request again opens the chat in the worktree that already has its branch. The
+  worktree goes back to the pool once every chat opened in it has closed and nothing in it is
+  uncommitted; the pull request's branch keeps any commits.
 
 ## Other agents
 

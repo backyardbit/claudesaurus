@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
@@ -13,6 +12,7 @@ import {
 import type { openPage } from "./page";
 import { createGitHub } from "./pr/github";
 import { openChatPane } from "./rexPanes";
+import { blockExists, claimWorktree, occupy, release, worktreePool } from "./subagents";
 import type { TerminalTheme } from "./theme";
 
 const run = promisify(execFile);
@@ -36,23 +36,22 @@ export async function checkOutPullRequest(
   if (repo?.toLowerCase() !== reference.repository.toLowerCase()) {
     throw new Error(`This folder is not a checkout of ${reference.repository}.`);
   }
-  let where = root;
-  if (mode === "worktree") {
-    where = path.join(
-      path.dirname(root),
-      `${path.basename(root)}-worktrees`,
-      `pr-${reference.number}`,
+  const checkOut = (cwd: string) =>
+    run("gh", ["pr", "checkout", String(reference.number), "-R", reference.repository], {
+      cwd,
+    }).then(
+      () => null,
+      (error: Error & { stderr?: string }) => error.stderr?.trim() || error.message,
     );
-    if (!fs.existsSync(where)) await output("git", ["worktree", "add", "--detach", where], root);
+  const name = `pr-${reference.number}-${Math.random().toString(36).slice(2, 6)}`;
+  let where = mode === "worktree" ? await claimWorktree(root, name, null, blockExists) : root;
+  let checkoutErr = await checkOut(where);
+  const holder = checkoutErr?.match(/already (?:used by worktree|checked out) at '([^']+)'/)?.[1];
+  if (mode === "worktree" && holder && path.dirname(holder) === worktreePool()) {
+    release(where);
+    where = holder;
+    checkoutErr = await checkOut(where);
   }
-  const checkoutErr = await run(
-    "gh",
-    ["pr", "checkout", String(reference.number), "-R", reference.repository],
-    { cwd: where },
-  ).then(
-    () => null,
-    (error: Error & { stderr?: string }) => error.stderr?.trim() || error.message,
-  );
   const branch = await output("git", ["branch", "--show-current"], where).then(
     (b) => b || null,
     () => null,
@@ -128,7 +127,8 @@ export function attachPrIpc(options: {
           handoff.reference,
           handoff.checkout,
         );
-        await openChatPane(checkout.cwd, handoff.prompt, options.theme?.() ?? null);
+        const pane = await openChatPane(checkout.cwd, handoff.prompt, options.theme?.() ?? null);
+        if (handoff.checkout === "worktree" && pane) occupy(checkout.cwd, pane);
         return { chat: "new", ...checkout };
       }
       if (options.sendDraft && handoff.prompt !== null) {
