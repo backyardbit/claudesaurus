@@ -12,7 +12,14 @@ import {
 import type { AgentChoice, PastSession, PromptImage } from "../../shared/protocol";
 import { formatAge, shortPath } from "../format";
 import { useActions, useAppState } from "../store";
-import { ConfigChips, ContextChip, modelOptions, SelectChip } from "./ConfigChips";
+import {
+  type Choice,
+  ConfigChips,
+  ContextChip,
+  choices,
+  modelOptions,
+  SelectChip,
+} from "./ConfigChips";
 import { AgentMark } from "./Subagents";
 
 const MAX_ITEMS = 10;
@@ -21,6 +28,7 @@ const CONSUMED_KEY_WINDOW_MS = 100;
 const TYPED_INPUT = new Set(["insertText", "insertLineBreak", "insertParagraph"]);
 const RESUME_PATTERN = /^\/resume\s+(.*)$/s;
 const AGENT_PATTERN = /^\/agent\s+(.*)$/s;
+const MODEL_PATTERN = /^\/model\s+(.*)$/s;
 const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const LOCAL_COMMANDS: AvailableCommand[] = [
@@ -42,6 +50,7 @@ type MenuEntry = {
   detail: string;
   mono: boolean;
   typed: boolean;
+  current?: boolean;
   pick(): void;
   fill(): void;
 };
@@ -92,8 +101,24 @@ export function matchSessions(sessions: PastSession[], query: string, currentId:
     .slice(0, MAX_ITEMS);
 }
 
+function matchNamed<T extends { name: string; description: string | null }>(
+  items: T[],
+  query: string,
+  id: (item: T) => string,
+) {
+  const named = items.filter((i) => matchesWords(`${i.name} ${id(i)}`, query));
+  const described = items.filter(
+    (i) => !named.includes(i) && matchesWords(`${i.name} ${id(i)} ${i.description ?? ""}`, query),
+  );
+  return [...named, ...described];
+}
+
 export function matchAgents(agents: AgentChoice[], query: string) {
-  return agents.filter((a) => matchesWords(`${a.name} ${a.id} ${a.description ?? ""}`, query));
+  return matchNamed(agents, query, (a) => a.id);
+}
+
+export function matchModels(models: Choice[], query: string) {
+  return matchNamed(models, query, (m) => m.value);
 }
 
 export function moveInGrid(selected: number, key: string, count: number, columns: number) {
@@ -143,13 +168,13 @@ export function Composer() {
   const canResume = session?.features.resume ?? false;
   const agentName = agent?.name ?? "the agent";
   const models = modelOptions(configOptions);
-  const canPickModel = models.length > 0;
+  const model = models[0];
+  const canPickModel = model !== undefined;
 
   const [text, setText] = useState("");
   const [images, setImages] = useState<PromptImage[]>([]);
   const [selected, setSelected] = useState(0);
   const [menuDismissed, setMenuDismissed] = useState(false);
-  const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const consumedKeyAt = useRef(Number.NEGATIVE_INFINITY);
 
@@ -165,7 +190,9 @@ export function Composer() {
   const resuming = resumeQuery !== null;
   const agentQuery = AGENT_PATTERN.exec(text)?.[1] ?? null;
   const choosingAgent = agentQuery !== null;
-  const picking = resuming || choosingAgent;
+  const modelQuery = canPickModel ? (MODEL_PATTERN.exec(text)?.[1] ?? null) : null;
+  const choosingModel = modelQuery !== null;
+  const picking = resuming || choosingAgent || choosingModel;
 
   const matches = useMemo(
     () =>
@@ -177,6 +204,11 @@ export function Composer() {
   const agentMatches = useMemo(
     () => (agentQuery === null || menuDismissed ? [] : matchAgents(agents ?? [], agentQuery)),
     [agents, agentQuery, menuDismissed],
+  );
+  const modelMatches = useMemo(
+    () =>
+      modelQuery === null || menuDismissed || !model ? [] : matchModels(choices(model), modelQuery),
+    [model, modelQuery, menuDismissed],
   );
   const sessionMatches = useMemo(
     () =>
@@ -196,25 +228,36 @@ export function Composer() {
         pick: () => pickWith(() => actions.switchAgent(c.id)),
         fill: () => pickWith(() => actions.switchAgent(c.id)),
       }))
-    : resuming
-      ? sessionMatches.map((p) => ({
-          key: p.sessionId,
-          name: p.title ?? "Untitled chat",
-          detail: p.updatedAt ? formatAge(p.updatedAt, Date.now()) : "",
+    : choosingModel && model
+      ? modelMatches.map((c) => ({
+          key: c.value,
+          name: c.name,
+          detail: c.description ?? "",
           mono: false,
           typed: true,
-          pick: () => pickWith(() => actions.resume(p.sessionId)),
-          fill: () => pickWith(() => actions.resume(p.sessionId)),
+          current: c.value === model.currentValue,
+          pick: () => pickWith(() => actions.setConfig(model.id, c.value)),
+          fill: () => pickWith(() => actions.setConfig(model.id, c.value)),
         }))
-      : matches.map((c) => ({
-          key: c.name,
-          name: `/${c.name}`,
-          detail: c.description ?? "",
-          mono: true,
-          typed: `/${c.name}`.toLowerCase().startsWith(text.toLowerCase()),
-          pick: () => (c.input ? complete(c) : submit(false, `/${c.name}`)),
-          fill: () => complete(c),
-        }));
+      : resuming
+        ? sessionMatches.map((p) => ({
+            key: p.sessionId,
+            name: p.title ?? "Untitled chat",
+            detail: p.updatedAt ? formatAge(p.updatedAt, Date.now()) : "",
+            mono: false,
+            typed: true,
+            pick: () => pickWith(() => actions.resume(p.sessionId)),
+            fill: () => pickWith(() => actions.resume(p.sessionId)),
+          }))
+        : matches.map((c) => ({
+            key: c.name,
+            name: `/${c.name}`,
+            detail: c.description ?? "",
+            mono: true,
+            typed: `/${c.name}`.toLowerCase().startsWith(text.toLowerCase()),
+            pick: () => (c.input ? complete(c) : submit(false, `/${c.name}`)),
+            fill: () => complete(c),
+          }));
 
   const active = entries[Math.min(selected, entries.length - 1)];
   const menuTitle = menuDismissed
@@ -233,7 +276,11 @@ export function Composer() {
           : entries.length > 0
             ? "Switch agent: a new chat starts on the one you pick"
             : "No agents match"
-        : null;
+        : choosingModel
+          ? entries.length > 0
+            ? "Choose a model"
+            : "No models match"
+          : null;
   const menuOpen = entries.length > 0 || menuTitle !== null;
   const canSend = phase === "ready" && (text.trim() !== "" || images.length > 0);
 
@@ -321,7 +368,8 @@ export function Composer() {
     if (command === "/quit" || command === "/exit") return actions.quit();
     if (phase !== "ready" || (command === "" && images.length === 0)) return;
     if (command === "/resume" && canResume) return openMenu("/resume ");
-    if (command === "/model" && canPickModel) return pickWith(() => setModelMenuOpen(true));
+    if (command === "/model" && canPickModel) return openMenu("/model ");
+    if (choosingModel) return;
     if (resuming) {
       const id = resumeQuery.trim();
       if (SESSION_ID_PATTERN.test(id)) pickWith(() => actions.resume(id));
@@ -448,7 +496,7 @@ export function Composer() {
         </div>
       )}
       {menuOpen && (
-        <div className={`command-menu ${picking ? "sessions" : ""}`}>
+        <div className={`command-menu ${resuming || choosingAgent ? "sessions" : ""}`}>
           {menuTitle !== null && <div className="menu-title">{menuTitle}</div>}
           {choosingAgent ? (
             <div
@@ -479,12 +527,16 @@ export function Composer() {
                 type="button"
                 key={entry.key}
                 className={`menu-item ${entry === active ? "selected" : ""}`}
+                ref={entry === active ? (el) => el?.scrollIntoView({ block: "nearest" }) : null}
                 onClick={() => {
                   entry.pick();
                   input.current?.focus();
                 }}
               >
-                <span className={`menu-name ${entry.mono ? "mono" : ""}`}>{entry.name}</span>
+                <span className={`menu-name ${entry.mono ? "mono" : ""}`}>
+                  {entry.name}
+                  {entry.current && <span className="agent-tile-current"> Current</span>}
+                </span>
                 <span className="menu-description">{entry.detail}</span>
               </button>
             ))
@@ -568,12 +620,8 @@ export function Composer() {
             <AgentMark agentId={agent.id} name={agent.name} />
           </button>
         )}
-        {models.map((option, index) => (
-          <SelectChip
-            key={option.id}
-            option={option}
-            {...(index === 0 && { open: modelMenuOpen, onOpenChange: setModelMenuOpen })}
-          />
+        {models.map((option) => (
+          <SelectChip key={option.id} option={option} />
         ))}
         <ConfigChips options={configOptions} />
         <span className="status-cwd mono" title={session?.cwd}>
