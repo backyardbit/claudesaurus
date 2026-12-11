@@ -25,6 +25,7 @@ import { clip, statePath } from "./util";
 const run = promisify(execFile);
 
 const WorktreeSchema = z.object({ path: z.string(), branch: z.string() });
+type Worktree = z.infer<typeof WorktreeSchema>;
 const StoredSubagentSchema = z.object({
   id: z.string(),
   agentId: z.string(),
@@ -216,7 +217,7 @@ function updatePart({ subagent, reply }: Update) {
     return `${head}${question} Only the user can answer it, in the subagent's pane, so tell them that "${subagent.title}" needs them; the chat shows them where, so do not give its id.`;
   }
   const where = subagent.worktree
-    ? ` It works in the git worktree ${subagent.worktree.path}, on branch ${subagent.worktree.branch}: its changes are there, not in your checkout.`
+    ? ` Its commits are on branch ${subagent.worktree.branch}, not in your checkout. It works in the git worktree ${subagent.worktree.path}, which a later subagent reuses on another branch once nothing there is uncommitted.`
     : "";
   const body = reply ? ` Its last reply:\n\n${reply}` : " It sent no reply.";
   return `${head}${where}${body}`;
@@ -225,13 +226,81 @@ function updatePart({ subagent, reply }: Update) {
 export const updateMessage = (updates: Update[]) =>
   `${UPDATE_TAG}\n${updates.map(updatePart).join("\n\n---\n\n")}\n</subagent-update>`;
 
-async function createWorktree(cwd: string, title: string) {
-  let top: string;
+const SPARE_WORKTREES = 2;
+const CLAIM_MS = 60_000;
+const LOCK_WAIT_MS = 30_000;
+
+type PaneCheck = (pane: string) => Promise<boolean>;
+
+const git = async (cwd: string, ...args: string[]) =>
+  (await run("git", ["-C", cwd, ...args])).stdout.trim();
+
+export const paneFile = (worktree: string) => `${worktree}.pane`;
+
+async function locked<T>(folder: string, work: () => Promise<T>) {
+  const lock = path.join(folder, ".lock");
+  const giveUp = Date.now() + LOCK_WAIT_MS;
+  for (;;) {
+    try {
+      fs.mkdirSync(lock);
+      break;
+    } catch {
+      if (Date.now() > giveUp) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
   try {
-    top = (await run("git", ["-C", cwd, "rev-parse", "--show-toplevel"])).stdout.trim();
+    return await work();
+  } finally {
+    fs.rmSync(lock, { recursive: true, force: true });
+  }
+}
+
+function occupant(worktree: string) {
+  try {
+    return fs.readFileSync(paneFile(worktree), "utf8");
+  } catch {
+    return null;
+  }
+}
+
+async function isFree(worktree: string, branch: string | null, paneExists: PaneCheck) {
+  const pane = occupant(worktree);
+  if (pane === null) return false;
+  const held = pane
+    ? await paneExists(pane)
+    : Date.now() - fs.statSync(paneFile(worktree)).mtimeMs < CLAIM_MS;
+  if (held || !branch) return false;
+  return git(worktree, "status", "--porcelain", "-unormal").then(
+    (changes) => changes === "",
+    () => false,
+  );
+}
+
+async function dropMerged(top: string, branch: string | null, head: string) {
+  if (!branch?.startsWith("claudesaurus/")) return;
+  await git(top, "merge-base", "--is-ancestor", branch, head)
+    .then(() => git(top, "branch", "-D", branch))
+    .catch(() => {});
+}
+
+async function discard(top: string, worktree: string, branch: string | null, head: string) {
+  await git(top, "worktree", "remove", worktree).catch(() => {});
+  if (fs.existsSync(worktree)) return;
+  fs.rmSync(paneFile(worktree), { force: true });
+  await dropMerged(top, branch, head);
+}
+
+async function repository(cwd: string) {
+  try {
+    return await git(cwd, "rev-parse", "--show-toplevel");
   } catch {
     throw new Error("isolation: worktree needs the chat's folder to be in a git repository.");
   }
+}
+
+export async function takeWorktree(cwd: string, title: string, paneExists: PaneCheck) {
+  const top = await repository(cwd);
   const slug =
     title
       .toLowerCase()
@@ -241,13 +310,65 @@ async function createWorktree(cwd: string, title: string) {
   const name = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
   const branch = `claudesaurus/${name}`;
   const folder = statePath(["worktrees"]);
-  const worktree = path.join(folder, `${path.basename(top)}-${name}`);
   fs.mkdirSync(folder, { recursive: true });
-  await run("git", ["-C", top, "worktree", "add", "-b", branch, worktree, "HEAD"]);
+  const pool = fs.realpathSync(folder);
+  const worktree = await locked(folder, async () => {
+    const head = await git(top, "rev-parse", "HEAD");
+    const free: { path: string; branch: string | null }[] = [];
+    for (const entry of (await git(top, "worktree", "list", "--porcelain")).split("\n\n")) {
+      const listed = entry.match(/^worktree (.*)$/m)?.[1];
+      const on = entry.match(/^branch refs\/heads\/(.*)$/m)?.[1] ?? null;
+      if (!listed || listed === top || path.dirname(listed) !== pool) continue;
+      if (!fs.existsSync(listed)) await discard(top, listed, on, head);
+      else if (await isFree(listed, on, paneExists)) free.push({ path: listed, branch: on });
+    }
+    const [reused, ...spare] = free;
+    const switched =
+      reused !== undefined &&
+      (await git(reused.path, "checkout", "-q", "--no-track", "-b", branch, head).then(
+        () => true,
+        () => false,
+      ));
+    const taken = switched ? reused.path : path.join(folder, `${path.basename(top)}-${name}`);
+    if (switched) await dropMerged(top, reused.branch, head);
+    else await git(top, "worktree", "add", "-b", branch, taken, head);
+    fs.writeFileSync(paneFile(taken), "");
+    for (const extra of spare.slice(SPARE_WORKTREES)) {
+      await discard(top, extra.path, extra.branch, head);
+    }
+    return taken;
+  });
   return {
     worktree: { path: worktree, branch },
     cwd: path.join(worktree, path.relative(top, cwd)),
   };
+}
+
+export async function reclaimWorktree(
+  cwd: string,
+  subagent: Subagent & { worktree: Worktree },
+  paneExists: PaneCheck,
+) {
+  const top = await repository(cwd);
+  const { path: worktree, branch } = subagent.worktree;
+  fs.mkdirSync(path.dirname(worktree), { recursive: true });
+  await locked(path.dirname(worktree), async () => {
+    const head = await git(top, "rev-parse", "HEAD");
+    await git(top, "branch", "--no-track", branch, head).catch(() => {});
+    if (!fs.existsSync(worktree)) {
+      await git(top, "worktree", "add", "-f", worktree, branch);
+    } else {
+      const on = await git(worktree, "branch", "--show-current");
+      const own = on === branch || occupant(worktree) === paneOf(subagent);
+      if (!own && !(await isFree(worktree, on || null, paneExists))) {
+        throw new Error(
+          `"${subagent.title}" cannot be reopened now: another subagent is using its git worktree ${worktree}, or left uncommitted changes there. Its commits are on branch ${branch}. Message it again once that worktree is free, or start a new subagent and point it at the branch.`,
+        );
+      }
+      if (!own) await git(worktree, "checkout", "-q", branch);
+    }
+    fs.writeFileSync(paneFile(worktree), "");
+  });
 }
 
 const WatchedCommandSchema = z.object({ kind: z.literal("command") });
@@ -550,7 +671,10 @@ export function createSubagents(options: {
           : []),
       ];
       watch();
+      const { worktree } = subagent;
+      if (worktree) await reclaimWorktree(options.cwd, { ...subagent, worktree }, paneExists);
       const pane = await openPane(subagent.title, subagent.cwd ?? options.cwd, args);
+      if (worktree) fs.writeFileSync(paneFile(worktree.path), pane);
       update(subagent.id, (c) => ({ ...c, pane }), false);
       return pane;
     } finally {
@@ -587,10 +711,13 @@ export function createSubagents(options: {
         ...(model ? ["--model", model] : []),
       ];
       const isolated =
-        request.isolation === "worktree" ? await createWorktree(options.cwd, request.title) : null;
+        request.isolation === "worktree"
+          ? await takeWorktree(options.cwd, request.title, paneExists)
+          : null;
       watch();
       const cwd = isolated?.cwd ?? options.cwd;
       const id = await openPane(request.title, cwd, args);
+      if (isolated) fs.writeFileSync(paneFile(isolated.worktree.path), id);
       thisTurn.add(id);
       const name = agentName(agentId, null);
       const created: Subagent = {

@@ -1,6 +1,25 @@
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 
 export const rex = (...args) => execFileSync("rex", args, { encoding: "utf8" });
+
+export function repairElectron() {
+  if (process.platform !== "darwin") return;
+  const pixel = fs.realpathSync(
+    fileURLToPath(new URL("../../node_modules/@zenbu-labs/pixel", import.meta.url)),
+  );
+  const verify = (stdio) =>
+    execFileSync("codesign", ["--verify", "--deep", `${pixel}/electron/dist/Electron.app`], {
+      stdio,
+    });
+  try {
+    verify("ignore");
+  } catch {
+    execFileSync(process.execPath, ["scripts/postinstall.mjs"], { cwd: pixel, stdio: "inherit" });
+    verify("inherit");
+  }
+}
 
 export function appPid(block) {
   const { foreground } = JSON.parse(rex("block", "call", "-b", block, "process"));
