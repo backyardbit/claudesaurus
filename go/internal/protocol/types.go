@@ -189,16 +189,16 @@ func (a QuestionAnswer) MarshalJSON() ([]byte, error) {
 // and anything else is empty.
 func (a QuestionAnswer) Values(key string) []string {
 	value := Field(a.Content, key)
-	if text, ok := stringOf(value); ok {
+	if text, ok := AsString(value); ok {
 		return []string{text}
 	}
-	items, ok := arrayOf(value)
+	items, ok := AsArray(value)
 	if !ok {
 		return []string{}
 	}
 	values := make([]string, 0, len(items))
 	for _, item := range items {
-		text, ok := stringOf(item)
+		text, ok := AsString(item)
 		if !ok {
 			return []string{}
 		}
@@ -309,7 +309,7 @@ func (v ConfigValue) MarshalJSON() ([]byte, error) {
 }
 
 func (v *ConfigValue) UnmarshalJSON(data []byte) error {
-	if text, ok := stringOf(data); ok {
+	if text, ok := AsString(data); ok {
 		*v = TextValue(text)
 		return nil
 	}

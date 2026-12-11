@@ -186,14 +186,14 @@ func Field(data []byte, key string) json.RawMessage {
 	return nil
 }
 
-// isNull reports whether a value is missing or JSON null: what TypeScript's ?? treats as absent.
-func isNull(data []byte) bool {
+// IsNull reports whether a value is missing or JSON null: what TypeScript's ?? treats as absent.
+func IsNull(data []byte) bool {
 	trimmed := bytes.TrimSpace(data)
 	return len(trimmed) == 0 || string(trimmed) == "null"
 }
 
-// stringOf reads a JSON string, and reports false for any other value.
-func stringOf(data []byte) (string, bool) {
+// AsString reads a JSON string, and reports false for any other value.
+func AsString(data []byte) (string, bool) {
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 || trimmed[0] != '"' {
 		return "", false
@@ -205,8 +205,8 @@ func stringOf(data []byte) (string, bool) {
 	return text, true
 }
 
-// numberOf reads a JSON number, and reports false for any other value.
-func numberOf(data []byte) (float64, bool) {
+// AsNumber reads a JSON number, and reports false for any other value.
+func AsNumber(data []byte) (float64, bool) {
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 || !(trimmed[0] == '-' || (trimmed[0] >= '0' && trimmed[0] <= '9')) {
 		return 0, false
@@ -218,28 +218,33 @@ func numberOf(data []byte) (float64, bool) {
 	return number, true
 }
 
-func optionalString(data []byte) *string {
-	text, ok := stringOf(data)
+// OptionalString reads a JSON string, and is nil for any other value: a field that zod reads
+// with z.string().optional().catch(undefined).
+func OptionalString(data []byte) *string {
+	text, ok := AsString(data)
 	if !ok {
 		return nil
 	}
 	return &text
 }
 
-func optionalNumber(data []byte) *float64 {
-	number, ok := numberOf(data)
+// OptionalNumber reads a JSON number, and is nil for any other value.
+func OptionalNumber(data []byte) *float64 {
+	number, ok := AsNumber(data)
 	if !ok {
 		return nil
 	}
 	return &number
 }
 
-func isObject(data []byte) bool {
+// IsObject reports whether a value is a JSON object.
+func IsObject(data []byte) bool {
 	trimmed := bytes.TrimSpace(data)
 	return len(trimmed) > 0 && trimmed[0] == '{' && json.Valid(trimmed)
 }
 
-func arrayOf(data []byte) ([]json.RawMessage, bool) {
+// AsArray reads the items of a JSON array, and reports false for any other value.
+func AsArray(data []byte) ([]json.RawMessage, bool) {
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 || trimmed[0] != '[' {
 		return nil, false
@@ -262,9 +267,20 @@ func clone(data []byte) json.RawMessage {
 }
 
 func typeOf(data []byte) (string, error) {
-	kind, ok := stringOf(Field(data, "type"))
+	kind, ok := AsString(Field(data, "type"))
 	if !ok {
 		return "", fmt.Errorf("protocol: message has no type")
 	}
 	return kind, nil
+}
+
+// AsBool reads a JSON boolean, and reports false for any other value.
+func AsBool(data []byte) (value bool, ok bool) {
+	switch string(bytes.TrimSpace(data)) {
+	case "true":
+		return true, true
+	case "false":
+		return false, true
+	}
+	return false, false
 }

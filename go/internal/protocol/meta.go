@@ -57,7 +57,7 @@ func ParseToolInput(raw json.RawMessage) ToolInput {
 	var input ToolInput
 	var commandLine, commandLineSnake *string
 	for _, member := range members {
-		value := optionalString(member.Value)
+		value := OptionalString(member.Value)
 		switch member.Key {
 		case "file_path":
 			input.FilePath = value
@@ -97,16 +97,16 @@ func ParseToolInput(raw json.RawMessage) ToolInput {
 }
 
 func parseTodos(raw json.RawMessage) []Todo {
-	items, ok := arrayOf(raw)
+	items, ok := AsArray(raw)
 	if !ok {
 		return nil
 	}
 	todos := make([]Todo, 0, len(items))
 	for _, item := range items {
-		if !isObject(item) {
+		if !IsObject(item) {
 			return nil
 		}
-		todos = append(todos, Todo{Status: optionalString(Field(item, "status"))})
+		todos = append(todos, Todo{Status: OptionalString(Field(item, "status"))})
 	}
 	return todos
 }
@@ -114,16 +114,16 @@ func parseTodos(raw json.RawMessage) []Todo {
 // contentText joins the text of a list of text content blocks, and reports false when the value
 // is not such a list.
 func contentText(raw json.RawMessage) (string, bool) {
-	items, ok := arrayOf(raw)
+	items, ok := AsArray(raw)
 	if !ok {
 		return "", false
 	}
 	parts := make([]string, 0, len(items))
 	for _, item := range items {
-		if kind, _ := stringOf(Field(item, "type")); kind != "text" {
+		if kind, _ := AsString(Field(item, "type")); kind != "text" {
 			return "", false
 		}
-		text, ok := stringOf(Field(item, "text"))
+		text, ok := AsString(Field(item, "text"))
 		if !ok {
 			return "", false
 		}
@@ -135,10 +135,10 @@ func contentText(raw json.RawMessage) (string, bool) {
 // ParseToolOutput reads the text of a tool call's rawOutput, in whichever of the shapes agents
 // use for it, and nil when it is in none of them.
 func ParseToolOutput(raw json.RawMessage) *string {
-	if text, ok := stringOf(raw); ok {
+	if text, ok := AsString(raw); ok {
 		return &text
 	}
-	if !isObject(raw) {
+	if !IsObject(raw) {
 		return nil
 	}
 	if text, ok := contentText(Field(Field(raw, "result"), "content")); ok {
@@ -148,7 +148,7 @@ func ParseToolOutput(raw json.RawMessage) *string {
 		return &text
 	}
 	for _, key := range []string{"formatted_output", "result", "output"} {
-		if text, ok := stringOf(Field(raw, key)); ok {
+		if text, ok := AsString(Field(raw, key)); ok {
 			return &text
 		}
 	}
@@ -174,24 +174,24 @@ type TerminalMeta struct {
 // ParseTerminalMeta reads the terminal fields of a tool call's _meta.
 func ParseTerminalMeta(raw json.RawMessage) TerminalMeta {
 	var meta TerminalMeta
-	if !isObject(raw) {
+	if !IsObject(raw) {
 		return meta
 	}
-	meta.Info = isObject(Field(raw, "terminal_info"))
+	meta.Info = IsObject(Field(raw, "terminal_info"))
 	data := func(key string) *string {
 		value := Field(raw, key)
-		if !isObject(value) {
+		if !IsObject(value) {
 			return nil
 		}
-		return optionalString(Field(value, "data"))
+		return OptionalString(Field(value, "data"))
 	}
 	meta.Output = data("terminal_output")
 	meta.OutputDelta = data("terminal_output_delta")
-	if exit := Field(raw, "terminal_exit"); isObject(exit) {
+	if exit := Field(raw, "terminal_exit"); IsObject(exit) {
 		code := Field(exit, "exit_code")
-		if number, ok := numberOf(code); ok {
+		if number, ok := AsNumber(code); ok {
 			meta.Exit = &TerminalExit{ExitCode: &number}
-		} else if isNull(code) {
+		} else if IsNull(code) {
 			meta.Exit = &TerminalExit{}
 		}
 	}
@@ -209,41 +209,41 @@ type ClaudeCodeMeta struct {
 func ParseClaudeCodeMeta(raw json.RawMessage) ClaudeCodeMeta {
 	var meta ClaudeCodeMeta
 	claude := Field(raw, "claudeCode")
-	if !isObject(claude) {
+	if !IsObject(claude) {
 		return meta
 	}
-	meta.ToolName = optionalString(Field(claude, "toolName"))
-	meta.ParentToolUseID = optionalString(Field(claude, "parentToolUseId"))
+	meta.ToolName = OptionalString(Field(claude, "toolName"))
+	meta.ParentToolUseID = OptionalString(Field(claude, "parentToolUseId"))
 	response := Field(claude, "toolResponse")
-	if !isObject(response) {
+	if !IsObject(response) {
 		return meta
 	}
 	meta.ToolResponse = &ToolResponse{
-		Stdout:          optionalString(Field(response, "stdout")),
-		Stderr:          optionalString(Field(response, "stderr")),
-		NumFiles:        optionalNumber(Field(response, "numFiles")),
-		NumLines:        optionalNumber(Field(response, "numLines")),
+		Stdout:          OptionalString(Field(response, "stdout")),
+		Stderr:          OptionalString(Field(response, "stderr")),
+		NumFiles:        OptionalNumber(Field(response, "numFiles")),
+		NumLines:        OptionalNumber(Field(response, "numLines")),
 		StructuredPatch: parsePatch(Field(response, "structuredPatch")),
 	}
 	return meta
 }
 
 func parsePatch(raw json.RawMessage) []PatchHunk {
-	items, ok := arrayOf(raw)
+	items, ok := AsArray(raw)
 	if !ok {
 		return nil
 	}
 	hunks := make([]PatchHunk, 0, len(items))
 	for _, item := range items {
-		oldStart, okOld := numberOf(Field(item, "oldStart"))
-		newStart, okNew := numberOf(Field(item, "newStart"))
-		lines, okLines := arrayOf(Field(item, "lines"))
+		oldStart, okOld := AsNumber(Field(item, "oldStart"))
+		newStart, okNew := AsNumber(Field(item, "newStart"))
+		lines, okLines := AsArray(Field(item, "lines"))
 		if !okOld || !okNew || !okLines {
 			return nil
 		}
 		hunk := PatchHunk{OldStart: oldStart, NewStart: newStart, Lines: make([]string, 0, len(lines))}
 		for _, line := range lines {
-			text, ok := stringOf(line)
+			text, ok := AsString(line)
 			if !ok {
 				return nil
 			}
@@ -258,7 +258,7 @@ func parsePatch(raw json.RawMessage) []PatchHunk {
 // value that is not a list reads as empty.
 func DecodeConfigOptions(raw json.RawMessage) []SessionConfigOption {
 	options := []SessionConfigOption{}
-	items, _ := arrayOf(raw)
+	items, _ := AsArray(raw)
 	for _, item := range items {
 		var option SessionConfigOption
 		if option.UnmarshalJSON(item) == nil {

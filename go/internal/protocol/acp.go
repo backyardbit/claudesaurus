@@ -58,19 +58,19 @@ func (u *SessionUpdate) UnmarshalJSON(data []byte) error {
 	for _, member := range members {
 		switch member.Key {
 		case "sessionUpdate":
-			kind, ok := stringOf(member.Value)
+			kind, ok := AsString(member.Value)
 			if !ok {
 				return fmt.Errorf("protocol: a session update names its kind")
 			}
 			next.SessionUpdate = kind
 		case "toolCallId":
-			next.ToolCallID, _ = stringOf(member.Value)
+			next.ToolCallID, _ = AsString(member.Value)
 		case "title":
-			next.Title = optionalString(member.Value)
+			next.Title = OptionalString(member.Value)
 		case "kind":
-			next.Kind = optionalString(member.Value)
+			next.Kind = OptionalString(member.Value)
 		case "status":
-			next.Status = optionalString(member.Value)
+			next.Status = OptionalString(member.Value)
 		case "content":
 			next.Content = present(member.Value)
 		case "rawInput":
@@ -78,13 +78,13 @@ func (u *SessionUpdate) UnmarshalJSON(data []byte) error {
 		case "rawOutput":
 			next.RawOutput = member.Value
 		case "used":
-			next.Used = optionalNumber(member.Value)
+			next.Used = OptionalNumber(member.Value)
 		case "size":
-			next.Size = optionalNumber(member.Value)
+			next.Size = OptionalNumber(member.Value)
 		case "cost":
 			next.Cost = present(member.Value)
 		case "messageId":
-			next.MessageID = optionalString(member.Value)
+			next.MessageID = OptionalString(member.Value)
 		case "_meta":
 			next.Meta = present(member.Value)
 		}
@@ -138,16 +138,16 @@ func (u SessionUpdate) TitleText() string {
 // and content that is not text.
 func (u SessionUpdate) ContentTexts() []string {
 	texts := []string{}
-	items, _ := arrayOf(u.Content)
+	items, _ := AsArray(u.Content)
 	for _, item := range items {
-		if kind, _ := stringOf(Field(item, "type")); kind != "content" {
+		if kind, _ := AsString(Field(item, "type")); kind != "content" {
 			continue
 		}
 		block := Field(item, "content")
-		if kind, _ := stringOf(Field(block, "type")); kind != "text" {
+		if kind, _ := AsString(Field(block, "type")); kind != "text" {
 			continue
 		}
-		if text, ok := stringOf(Field(block, "text")); ok {
+		if text, ok := AsString(Field(block, "text")); ok {
 			texts = append(texts, text)
 		}
 	}
@@ -156,15 +156,15 @@ func (u SessionUpdate) ContentTexts() []string {
 
 // ChunkText is the text of a message or thought chunk, and false when its content is not text.
 func (u SessionUpdate) ChunkText() (string, bool) {
-	if kind, _ := stringOf(Field(u.Content, "type")); kind != "text" {
+	if kind, _ := AsString(Field(u.Content, "type")); kind != "text" {
 		return "", false
 	}
-	return stringOf(Field(u.Content, "text"))
+	return AsString(Field(u.Content, "text"))
 }
 
 // CostAmount is a usage update's cost, and false when it reports none.
 func (u SessionUpdate) CostAmount() (float64, bool) {
-	return numberOf(Field(u.Cost, "amount"))
+	return AsNumber(Field(u.Cost, "amount"))
 }
 
 // ToolCallUpdate is the tool call of a permission request.
@@ -177,17 +177,17 @@ type ToolCallUpdate struct {
 }
 
 func (t *ToolCallUpdate) UnmarshalJSON(data []byte) error {
-	if !isObject(data) {
+	if !IsObject(data) {
 		return fmt.Errorf("protocol: a tool call is an object")
 	}
-	id, ok := stringOf(Field(data, "toolCallId"))
+	id, ok := AsString(Field(data, "toolCallId"))
 	if !ok {
 		return fmt.Errorf("protocol: a tool call has an id")
 	}
 	*t = ToolCallUpdate{
 		raw:        clone(data),
 		ToolCallID: id,
-		Title:      optionalString(Field(data, "title")),
+		Title:      OptionalString(Field(data, "title")),
 		Meta:       present(Field(data, "_meta")),
 	}
 	return nil
@@ -275,7 +275,7 @@ func (c *ConfigChoice) UnmarshalJSON(data []byte) error {
 	*c = ConfigChoice{
 		Value:       *fields.Value,
 		Name:        *fields.Name,
-		Description: optionalString(fields.Description),
+		Description: OptionalString(fields.Description),
 		Meta:        present(fields.Meta),
 	}
 	return nil
@@ -312,15 +312,15 @@ func (e *ConfigEntry) UnmarshalJSON(data []byte) error {
 		*e = ConfigEntry{}
 		return e.ConfigChoice.UnmarshalJSON(data)
 	}
-	name, ok := stringOf(Field(data, "name"))
+	name, ok := AsString(Field(data, "name"))
 	if !ok {
 		return fmt.Errorf("protocol: a config group has a name")
 	}
-	group, _ := stringOf(Field(data, "group"))
+	group, _ := AsString(Field(data, "group"))
 	next := ConfigEntry{IsGroup: true, Group: group, Options: []ConfigChoice{}}
 	next.Name = name
 	next.Meta = present(Field(data, "_meta"))
-	items, _ := arrayOf(options)
+	items, _ := AsArray(options)
 	for _, item := range items {
 		var choice ConfigChoice
 		if choice.UnmarshalJSON(item) == nil {
@@ -374,8 +374,8 @@ func (o *SessionConfigOption) UnmarshalJSON(data []byte) error {
 		raw:          clone(data),
 		ID:           *fields.ID,
 		Name:         *fields.Name,
-		Description:  optionalString(fields.Description),
-		Category:     optionalString(fields.Category),
+		Description:  OptionalString(fields.Description),
+		Category:     OptionalString(fields.Category),
 		Type:         fields.Type,
 		CurrentValue: fields.CurrentValue,
 		Meta:         present(fields.Meta),
@@ -385,7 +385,7 @@ func (o *SessionConfigOption) UnmarshalJSON(data []byte) error {
 		if next.CurrentValue.IsBool {
 			return fmt.Errorf("protocol: a select option's value is a string")
 		}
-		items, ok := arrayOf(fields.Options)
+		items, ok := AsArray(fields.Options)
 		if !ok {
 			return fmt.Errorf("protocol: a select option lists its choices")
 		}
@@ -460,7 +460,7 @@ func (o SessionConfigOption) CategoryText() string {
 
 // present keeps a value that is there and not null.
 func present(data json.RawMessage) json.RawMessage {
-	if isNull(data) {
+	if IsNull(data) {
 		return nil
 	}
 	return data
