@@ -232,6 +232,20 @@ const LOCK_WAIT_MS = 30_000;
 
 type PaneCheck = (pane: string) => Promise<boolean>;
 
+const MissingBlockSchema = z.object({
+  code: z.literal(3),
+  stderr: z.string().includes("not found"),
+});
+
+export async function blockExists(id: string, inspect = rex) {
+  try {
+    await inspect(["block", "inspect", "-s", id, id]);
+    return true;
+  } catch (error) {
+    return !MissingBlockSchema.safeParse(error).success;
+  }
+}
+
 const git = async (cwd: string, ...args: string[]) =>
   (await run("git", ["-C", cwd, ...args])).stdout.trim();
 
@@ -545,13 +559,9 @@ export function createSubagents(options: {
 
   async function paneExists(id: string) {
     if (gone.has(id)) return false;
-    try {
-      await rex(["block", "inspect", "-s", id, id]);
-      return true;
-    } catch {
-      gone.add(id);
-      return false;
-    }
+    const exists = await blockExists(id);
+    if (!exists) gone.add(id);
+    return exists;
   }
 
   async function sessionWindows(session: string) {

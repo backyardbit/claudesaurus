@@ -1,12 +1,14 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { afterEach, expect, test, vi } from "vitest";
 import { isLive } from "../shared/subagents";
 import {
   applyPaneClosed,
   applyPaneStatus,
+  blockExists,
   loadSubagents,
   paneFile,
   pickStatusRecord,
@@ -345,4 +347,34 @@ test("a reopened subagent gets its worktree back on its branch, unless another h
   await reclaimWorktree(repo, subagent, closed);
   expect(git(first.path, "branch", "--show-current")).toBe(first.branch);
   expect(fs.existsSync(path.join(first.path, "work"))).toBe(true);
+});
+
+const failing = (code: number, message: string) => () =>
+  promisify(execFile)("sh", ["-c", `echo '${message}' >&2; exit ${code}`]);
+
+test("a pane counts as gone only when Rex says its block is not found", async () => {
+  const missing = failing(3, 'Error: block target "block:1" not found');
+  const unreachable = failing(4, "Error: no Rex server is running at /tmp/rex.sock.");
+  expect(await blockExists("block:1", missing)).toBe(false);
+  expect(await blockExists("block:1", unreachable)).toBe(true);
+
+  const repo = repository();
+  const first = await finished(repo, "Fix the tests", "block:1");
+  const spares = [
+    await finished(repo, "Spare", "block:2"),
+    await finished(repo, "Spare", "block:3"),
+    await finished(repo, "Spare", "block:4"),
+  ];
+  const rexDown = (pane: string) => blockExists(pane, unreachable);
+  const taken = await takeWorktree(repo, "Next", rexDown);
+  expect([first, ...spares].map((worktree) => worktree.path)).not.toContain(taken.worktree.path);
+  expect([first, ...spares].every((worktree) => fs.existsSync(worktree.path))).toBe(true);
+  expect(git(first.path, "branch", "--show-current")).toBe(first.branch);
+
+  const second = await takeWorktree(repo, "Write the docs", closed);
+  fs.writeFileSync(paneFile(second.worktree.path), "block:5");
+  const subagent = { ...started, worktree: second.worktree, pane: "block:9" };
+  git(second.worktree.path, "checkout", "-q", "-b", "someone-else");
+  await expect(reclaimWorktree(repo, subagent, rexDown)).rejects.toThrow("cannot be reopened now");
+  expect(git(second.worktree.path, "branch", "--show-current")).toBe("someone-else");
 });
