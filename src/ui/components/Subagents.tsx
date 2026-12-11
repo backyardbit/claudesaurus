@@ -110,11 +110,7 @@ export function SubagentCard({ tool }: { tool: ToolState }) {
         <span className="status-dot" />
         {statusLabel(status, subagent)}
       </span>
-      {reachable && (
-        <span className="subagent-open">
-          Open <ArrowUpRight size={12} />
-        </span>
-      )}
+      {reachable && <ArrowUpRight size={13} className="subagent-open" />}
     </button>
   );
 }

@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
 import type { MainMessage, SubagentInfo } from "../shared/protocol";
-import { axisTicks } from "./components/Swarms";
 import { type Item, initialState, reduce, type State, type ToolState } from "./store";
 import { deriveSwarms } from "./swarms";
 import { advanceWorkflow, parseWorkflowText, scriptMeta } from "./workflow";
@@ -237,10 +236,4 @@ test("a workflow call is a run that the end of the turn does not fail", () => {
   expect(swarm).toMatchObject({ id: "workflow:wf", title: "probe", status: "working" });
   expect(swarm?.phases.map((p) => p.title)).toEqual(["Review", "Verify", "Report"]);
   expect(swarm?.members).toHaveLength(3);
-});
-
-test("the time axis keeps to about four ticks", () => {
-  expect(axisTicks(10_000)).toEqual([0, 5000, 10000]);
-  expect(axisTicks(250_000).length).toBeLessThanOrEqual(5);
-  expect(axisTicks(3 * 3_600_000).at(-1)).toBe(3 * 3_600_000);
 });

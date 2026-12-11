@@ -1,15 +1,15 @@
 import {
   ArrowUpRight,
-  Bot,
-  ChevronDown,
+  Check,
+  ChevronRight,
   CircleHelp,
   CornerDownRight,
-  GitBranch,
   Hand,
-  Network,
+  Minus,
   Workflow,
+  X,
 } from "lucide-react";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { formatCompactDuration, formatTokens } from "../format";
 import { type ToolState, useActions, useAppState } from "../store";
 import {
@@ -23,21 +23,12 @@ import {
 } from "../swarms";
 import { AgentMark } from "./Subagents";
 
-type Percent = CSSProperties & Record<"--at" | "--span", string>;
-type TrackStyle = CSSProperties & Record<"--at", string>;
+type Fraction = CSSProperties & Record<"--at", string>;
+type Span = CSSProperties & Record<"--at" | "--span", string>;
 
-const SHOWN_RUNS = 4;
-const STEPS_S = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400];
+const SHOWN_RUNS = 5;
 
-const STATUS_LABELS = {
-  queued: "Queued",
-  working: "Working",
-  asking: "Asking",
-  blocked: "Needs you",
-  done: "Done",
-  failed: "Failed",
-  stopped: "Stopped",
-} satisfies Record<MemberStatus, string>;
+const FLAGS = { asking: "Asking", blocked: "Needs you" } as const;
 
 const SOURCE_LABELS = {
   workflow: "Workflow",
@@ -45,472 +36,336 @@ const SOURCE_LABELS = {
   subagents: "Subagents",
 } satisfies Record<SwarmSource, string>;
 
-function SourceIcon({ source }: { source: SwarmSource }) {
-  if (source === "workflow") return <Workflow size={14} />;
-  if (source === "agents") return <Bot size={14} />;
-  return <Network size={14} />;
+const percent = (value: number) => `${(Math.min(1, Math.max(0, value)) * 100).toFixed(1)}%`;
+const elapsed = (from: number, to: number) => formatCompactDuration(Math.max(0, to - from));
+const settledCount = (members: SwarmMember[]) => members.filter(isSettledMember).length;
+const failedCount = (members: SwarmMember[]) => members.filter((m) => m.status === "failed").length;
+const waiting = (members: SwarmMember[]) =>
+  members.find(
+    (m): m is SwarmMember & { status: keyof typeof FLAGS } =>
+      m.status === "blocked" || m.status === "asking",
+  )?.status ?? null;
+
+function phaseMembers(swarm: Swarm, index: number) {
+  return swarm.members.filter((m) => m.phase === index);
 }
 
-function tickLabel(ms: number) {
-  const s = Math.round(ms / 1000);
-  if (s === 0) return "0";
-  if (s < 60) return `${s}s`;
-  if (s < 3600) {
-    const rest = s % 60;
-    return rest === 0
-      ? `${Math.floor(s / 60)}m`
-      : `${Math.floor(s / 60)}:${String(rest).padStart(2, "0")}`;
-  }
-  const minutes = Math.floor((s % 3600) / 60);
-  return minutes === 0 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 3600)}h${minutes}`;
-}
-
-export function axisTicks(span: number) {
-  const step = (STEPS_S.find((s) => span / (s * 1000) <= 4) ?? STEPS_S.at(-1) ?? 1) * 1000;
-  return Array.from({ length: Math.floor(span / step) + 1 }, (_, i) => i * step);
-}
-
-function settledCount(members: SwarmMember[]) {
-  return members.filter(isSettledMember).length;
-}
-
-function runTime(swarm: Swarm, now: number) {
-  return formatCompactDuration(Math.max(0, (swarm.endedAt ?? now) - swarm.startedAt));
-}
-
-function progressText(swarm: Swarm) {
-  const total = swarm.members.length;
-  if (total === 0) return swarm.phases[0] ? `${swarm.phases[0].title} · starting` : "Starting";
-  const live = swarm.phases.findLast((p) => swarm.members.some((m) => m.phase === p.index));
-  const scope = live ? swarm.members.filter((m) => m.phase === live.index) : swarm.members;
-  const prefix = live && isLiveMember(swarm) ? `${live.title} · ` : "";
-  return `${prefix}${settledCount(scope)}/${scope.length} done`;
-}
-
-function MarkStack({ members }: { members: SwarmMember[] }) {
-  const seen = new Map<string, SwarmMember>();
-  for (const m of members) seen.set(m.agentId ?? m.agentName, m);
-  const kinds = [...seen.values()].slice(0, 4);
+function currentPhase(swarm: Swarm) {
   return (
-    <span className="swarm-marks">
-      {kinds.map((m) => (
-        <AgentMark key={m.agentId ?? m.agentName} agentId={m.agentId} name={m.agentName} />
-      ))}
-    </span>
-  );
-}
-
-function RunCard({
-  swarm,
-  now,
-  selected,
-  onSelect,
-}: {
-  swarm: Swarm;
-  now: number;
-  selected: boolean;
-  onSelect: (id: string) => void;
-}) {
-  const total = swarm.members.length;
-  const fraction = total === 0 ? 0 : settledCount(swarm.members) / total;
-  const live = isLiveMember(swarm);
-  const style: TrackStyle = { "--at": `${Math.round(fraction * 100)}%` };
-  return (
-    <button
-      type="button"
-      className="swarm-run"
-      data-status={swarm.status}
-      data-selected={selected ? "" : undefined}
-      onClick={() => onSelect(swarm.id)}
-    >
-      <span className="swarm-run-head">
-        <span className="status-dot" />
-        <span className="swarm-run-title">{swarm.title}</span>
-        <span className="panel-row-time">
-          {live ? runTime(swarm, now) : `${STATUS_LABELS[swarm.status]} · ${runTime(swarm, now)}`}
-        </span>
-      </span>
-      <span className="swarm-run-meta">
-        <MarkStack members={swarm.members} />
-        <span className="swarm-run-source">{SOURCE_LABELS[swarm.source]}</span>
-        <span className="swarm-run-progress-text">{progressText(swarm)}</span>
-      </span>
-      <span className="swarm-run-bar" style={style} />
-    </button>
-  );
-}
-
-function PhaseStrip({ swarm }: { swarm: Swarm }) {
-  if (swarm.phases.length < 2) return null;
-  return (
-    <div className="swarm-phases">
-      {swarm.phases.map((phase) => {
-        const members = swarm.members.filter((m) => m.phase === phase.index);
-        const done = settledCount(members);
-        const failed = members.filter((m) => m.status === "failed").length;
-        const state =
-          members.length === 0 ? "waiting" : done === members.length ? "done" : "working";
-        const style: TrackStyle = {
-          "--at": `${members.length === 0 ? 0 : Math.round((done / members.length) * 100)}%`,
-          flexGrow: Math.max(2, members.length),
-        };
-        return (
-          <div key={phase.index} className="swarm-phase" data-state={state} style={style}>
-            <span className="swarm-phase-bar" />
-            <span className="swarm-phase-label">
-              <span className="swarm-phase-title">{phase.title}</span>
-              {members.length > 0 && (
-                <span className="swarm-phase-count">
-                  {done}/{members.length}
-                </span>
-              )}
-              {failed > 0 && <span className="swarm-phase-failed">{failed} failed</span>}
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function Attention({ members }: { members: SwarmMember[] }) {
-  const actions = useActions();
-  const waiting = members.filter((m) => m.status === "asking" || m.status === "blocked");
-  if (waiting.length === 0) return null;
-  return (
-    <div className="swarm-attention">
-      {waiting.map((m) => (
-        <button
-          key={m.key}
-          type="button"
-          className="panel-card-urgent"
-          data-status={m.status}
-          disabled={m.subagentId === null}
-          onClick={() => m.subagentId && actions.focusSubagent(m.subagentId)}
-        >
-          <div className="panel-row-head">
-            {m.status === "blocked" ? <Hand size={13} /> : <CircleHelp size={13} />}
-            <span className="panel-item-title">{m.label}</span>
-            <span className="panel-urgent-label">{STATUS_LABELS[m.status]}</span>
-            <ArrowUpRight size={12} className="panel-item-action" />
-          </div>
-          {m.activity && <div className="panel-urgent-detail">{m.activity}</div>}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-type Group = { key: string; title: string | null; members: SwarmMember[] };
-
-function groups(swarm: Swarm): Group[] {
-  const unphased = swarm.members.filter(
-    (m) => m.phase === null || !swarm.phases.some((p) => p.index === m.phase),
-  );
-  const phased = swarm.phases.map((p) => ({
-    key: `phase-${p.index}`,
-    title: p.title,
-    members: swarm.members.filter((m) => m.phase === p.index),
-  }));
-  return unphased.length > 0 || phased.length === 0
-    ? [{ key: "unphased", title: null, members: unphased }, ...phased]
-    : phased;
-}
-
-function Timeline({
-  swarm,
-  now,
-  shown,
-  onHover,
-  onPick,
-}: {
-  swarm: Swarm;
-  now: number;
-  shown: string | null;
-  onHover: (key: string | null) => void;
-  onPick: (member: SwarmMember) => void;
-}) {
-  const live = isLiveMember(swarm);
-  const start = swarm.startedAt;
-  const lastEnd = Math.max(
-    swarm.endedAt ?? now,
-    ...swarm.members.map((m) => m.endedAt ?? (m.startedAt === null ? 0 : now)),
-  );
-  const span = Math.max(10_000, lastEnd - start);
-  const at = (t: number) => `${(((t - start) / span) * 100).toFixed(2)}%`;
-  const ticks = axisTicks(span);
-  const nowStyle: TrackStyle = { "--at": at(Math.min(now, start + span)) };
-  return (
-    <div className="swarm-timeline">
-      <div className="swarm-axis" aria-hidden="true">
-        <span />
-        <span className="swarm-axis-track">
-          {ticks.map((t) => {
-            const style: TrackStyle = { "--at": at(start + t) };
-            return (
-              <span key={t} className="swarm-tick" style={style}>
-                {tickLabel(t)}
-              </span>
-            );
-          })}
-        </span>
-      </div>
-      <div className="swarm-rows">
-        <div className="swarm-grid" aria-hidden="true">
-          {ticks.map((t) => {
-            const style: TrackStyle = { "--at": at(start + t) };
-            return <span key={t} className="swarm-gridline" style={style} />;
-          })}
-          {live && <span className="swarm-now" style={nowStyle} />}
-        </div>
-        {groups(swarm).map((group) => (
-          <div key={group.key} className="swarm-group">
-            {group.title !== null && (
-              <div className="swarm-group-title">
-                <span>{group.title}</span>
-                {group.members.length > 0 && (
-                  <span className="swarm-group-count">
-                    {settledCount(group.members)}/{group.members.length}
-                  </span>
-                )}
-              </div>
-            )}
-            {group.members.length === 0 && (
-              <div className="swarm-row-empty">{live ? "Not started" : "Skipped"}</div>
-            )}
-            {group.members.map((m) => {
-              const end = m.endedAt ?? now;
-              const bar: Percent | null =
-                m.startedAt === null
-                  ? null
-                  : {
-                      "--at": at(m.startedAt),
-                      "--span": `${Math.max(0.8, ((end - m.startedAt) / span) * 100).toFixed(2)}%`,
-                    };
-              return (
-                <button
-                  key={m.key}
-                  type="button"
-                  className="swarm-row"
-                  data-status={m.status}
-                  data-shown={shown === m.key ? "" : undefined}
-                  onMouseEnter={() => onHover(m.key)}
-                  onMouseLeave={() => onHover(null)}
-                  onFocus={() => onHover(m.key)}
-                  onBlur={() => onHover(null)}
-                  onClick={() => onPick(m)}
-                >
-                  <span className="swarm-row-label">
-                    <span className="agent-mark-wrap">
-                      <AgentMark agentId={m.agentId} name={m.agentName} />
-                      <span className="status-dot" />
-                    </span>
-                    <span className="swarm-row-name">{m.label}</span>
-                  </span>
-                  <span className="swarm-row-track">
-                    {bar ? (
-                      <span className="swarm-bar" style={bar} />
-                    ) : (
-                      <span className="swarm-queued" style={nowStyle}>
-                        queued
-                      </span>
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Inspector({
-  member,
-  now,
-  onJump,
-}: {
-  member: SwarmMember;
-  now: number;
-  onJump: (toolCallId: string) => void;
-}) {
-  const actions = useActions();
-  const facts = [
-    member.agentName,
-    member.startedAt === null
-      ? null
-      : formatCompactDuration(Math.max(0, (member.endedAt ?? now) - member.startedAt)),
-    member.tokens === null ? null : `${formatTokens(member.tokens)} tokens`,
-    member.toolCalls === null
-      ? null
-      : `${member.toolCalls} tool ${member.toolCalls === 1 ? "call" : "calls"}`,
-    member.attempt > 1 ? `attempt ${member.attempt}` : null,
-  ].filter((f) => f !== null);
-  return (
-    <div className="swarm-inspector" data-status={member.status}>
-      <div className="swarm-inspector-head">
-        <AgentMark agentId={member.agentId} name={member.agentName} />
-        <span className="swarm-inspector-title">{member.label}</span>
-        <span className="swarm-inspector-status">
-          <span className="status-dot" />
-          {STATUS_LABELS[member.status]}
-        </span>
-      </div>
-      <div className="swarm-inspector-facts">{facts.join(" · ")}</div>
-      {member.activity && <div className="swarm-inspector-activity mono">{member.activity}</div>}
-      {(member.subagentId || member.toolCallId || member.branch) && (
-        <div className="swarm-inspector-actions">
-          {member.branch && (
-            <span className="panel-branch mono" title={`Works on branch ${member.branch}`}>
-              <GitBranch size={10} />
-              <span>{member.branch.replace(/^claudesaurus\//, "")}</span>
-            </span>
-          )}
-          <span className="swarm-spacer" />
-          {member.toolCallId && (
-            <button
-              type="button"
-              className="swarm-action"
-              onClick={() => member.toolCallId && onJump(member.toolCallId)}
-            >
-              Show in chat <CornerDownRight size={12} />
-            </button>
-          )}
-          {member.subagentId && (
-            <button
-              type="button"
-              className="swarm-action"
-              onClick={() => member.subagentId && actions.focusSubagent(member.subagentId)}
-            >
-              Open pane <ArrowUpRight size={12} />
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function defaultMember(members: SwarmMember[]) {
-  return (
-    members.find((m) => m.status === "asking" || m.status === "blocked") ??
-    members.findLast((m) => m.status === "working") ??
-    members.find((m) => m.status === "failed") ??
-    members.at(-1) ??
+    swarm.phases.find((p) => phaseMembers(swarm, p.index).some(isLiveMember)) ??
+    swarm.phases.findLast((p) => phaseMembers(swarm, p.index).length > 0) ??
     null
   );
 }
 
-function RunDetail({
-  swarm,
-  now,
-  onJump,
-}: {
-  swarm: Swarm;
-  now: number;
-  onJump: (toolCallId: string) => void;
-}) {
-  const [hovered, setHovered] = useState<string | null>(null);
-  const [pinned, setPinned] = useState<string | null>(null);
-  const shownKey = hovered ?? pinned;
-  const member =
-    swarm.members.find((m) => m.key === shownKey) ??
-    swarm.members.find((m) => m.key === pinned) ??
-    defaultMember(swarm.members);
-  const total = swarm.members.length;
-  const live = isLiveMember(swarm);
+export function progressText(swarm: Swarm) {
+  const phase = currentPhase(swarm);
+  const scope = phase ? phaseMembers(swarm, phase.index) : swarm.members;
+  if (scope.length === 0) return phase ? phase.title : "Starting";
+  return `${phase ? `${phase.title} ` : ""}${settledCount(scope)}/${scope.length}`;
+}
+
+function Flag({ members }: { members: SwarmMember[] }) {
+  const ask = waiting(members);
+  if (ask) {
+    return (
+      <span className="swarm-flag" data-status={ask}>
+        {FLAGS[ask]}
+      </span>
+    );
+  }
+  const failed = failedCount(members);
+  if (failed === 0) return null;
   return (
-    <section className="swarm-detail" data-status={swarm.status}>
-      <header className="swarm-head">
-        <div className="swarm-head-top">
-          <span className="swarm-source" title={SOURCE_LABELS[swarm.source]}>
-            <SourceIcon source={swarm.source} />
-          </span>
-          <h3 className="swarm-title">{swarm.title}</h3>
-          <span className="swarm-state">
-            <span className="status-dot" />
-            {live && swarm.status === "working" ? "Running" : STATUS_LABELS[swarm.status]}
-          </span>
-        </div>
-        {swarm.description && <p className="swarm-desc">{swarm.description}</p>}
-        <dl className="swarm-stats">
-          <div>
-            <dt>Agents</dt>
-            <dd>
-              {settledCount(swarm.members)}
-              <span className="swarm-stat-of">/{total}</span>
-            </dd>
-          </div>
-          {swarm.tokens !== null && (
-            <div>
-              <dt>Tokens</dt>
-              <dd>{formatTokens(swarm.tokens)}</dd>
-            </div>
-          )}
-          <div>
-            <dt>{live ? "Running" : "Took"}</dt>
-            <dd>{runTime(swarm, now)}</dd>
-          </div>
-          {swarm.toolCallId && (
-            <button
-              type="button"
-              className="swarm-action swarm-head-jump"
-              onClick={() => swarm.toolCallId && onJump(swarm.toolCallId)}
-            >
-              Show in chat <CornerDownRight size={12} />
-            </button>
-          )}
-        </dl>
-        <PhaseStrip swarm={swarm} />
-      </header>
-      <Attention members={swarm.members} />
-      {total === 0 ? (
-        <div className="swarm-empty">
-          {live ? "Waiting for the first agent to start…" : "No agents ran."}
-        </div>
-      ) : (
-        <Timeline
-          swarm={swarm}
-          now={now}
-          shown={member?.key ?? null}
-          onHover={setHovered}
-          onPick={(m) => setPinned((current) => (current === m.key ? null : m.key))}
-        />
-      )}
-      {member && <Inspector member={member} now={now} onJump={onJump} />}
-    </section>
+    <span className="swarm-flag" data-status="failed">
+      {failed} failed
+    </span>
   );
 }
 
-export function WorkflowCard({ tool }: { tool: ToolState }) {
-  const run = useAppState((s) => s.workflows[tool.toolCallId]);
-  const agent = useAppState((s) => s.agent);
-  const actions = useActions();
-  const swarm = workflowSwarm(tool, run, agent);
-  const live = isLiveMember(swarm);
+export function PhaseTrack({ swarm }: { swarm: Swarm }) {
+  const segments =
+    swarm.phases.length > 0
+      ? swarm.phases.map((p) => ({ key: p.index, members: phaseMembers(swarm, p.index) }))
+      : [{ key: -1, members: swarm.members }];
+  return (
+    <span className="swarm-track" aria-hidden="true">
+      {segments.map(({ key, members }) => {
+        const done = settledCount(members);
+        const state =
+          members.length === 0 ? "pending" : done === members.length ? "done" : "working";
+        const style: Fraction = {
+          "--at": percent(members.length === 0 ? 0 : done / members.length),
+          flexGrow: Math.max(1, members.length),
+        };
+        return <span key={key} data-state={state} style={style} />;
+      })}
+    </span>
+  );
+}
+
+function StatusGlyph({ status }: { status: MemberStatus }) {
+  switch (status) {
+    case "done":
+      return <Check size={12} strokeWidth={2.25} />;
+    case "failed":
+      return <X size={12} strokeWidth={2.25} />;
+    case "asking":
+      return <CircleHelp size={13} />;
+    case "blocked":
+      return <Hand size={13} />;
+    case "stopped":
+      return <Minus size={12} />;
+    default:
+      return <span className="swarm-glyph-dot" />;
+  }
+}
+
+function IconButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"
-      className="subagent-card"
-      data-status={swarm.status}
-      title="Show this workflow in the Swarms panel"
-      onClick={() => actions.selectSwarm(swarm.id)}
+      className="swarm-icon-button"
+      title={label}
+      aria-label={label}
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick();
+      }}
     >
-      <span className="agent-mark">
-        <Workflow size={13} />
-      </span>
-      <span className="subagent-title">{swarm.title}</span>
-      <span className="subagent-agent dim">Workflow</span>
-      <span className="subagent-activity mono">{progressText(swarm)}</span>
-      <span className="subagent-status">
-        <span className="status-dot" />
-        {live && swarm.status === "working" ? "Running" : STATUS_LABELS[swarm.status]}
-      </span>
-      <span className="subagent-open">
-        Open <ArrowUpRight size={12} />
-      </span>
+      {children}
     </button>
+  );
+}
+
+function MemberRow({
+  member,
+  logos,
+  span,
+  now,
+  onJump,
+}: {
+  member: SwarmMember;
+  logos: boolean;
+  span: { start: number; length: number };
+  now: number;
+  onJump: (toolCallId: string) => void;
+}) {
+  const actions = useActions();
+  const { subagentId, toolCallId } = member;
+  const primary = subagentId
+    ? () => actions.focusSubagent(subagentId)
+    : toolCallId
+      ? () => onJump(toolCallId)
+      : null;
+  const live = isLiveMember(member);
+  const showSub = member.activity !== null && (live || member.status === "failed");
+  const spark: Span | null =
+    member.startedAt === null
+      ? null
+      : {
+          "--at": percent((member.startedAt - span.start) / span.length),
+          "--span": percent(((member.endedAt ?? now) - member.startedAt) / span.length),
+        };
+  const details = [
+    member.agentName,
+    member.toolCalls === null ? null : `${member.toolCalls} tool calls`,
+    member.attempt > 1 ? `attempt ${member.attempt}` : null,
+    member.branch,
+  ].filter((part) => part !== null);
+  const trail = [
+    member.tokens === null ? null : formatTokens(member.tokens),
+    member.startedAt === null ? "queued" : elapsed(member.startedAt, member.endedAt ?? now),
+  ].filter((part) => part !== null);
+  return (
+    <div
+      className="swarm-row"
+      data-status={member.status}
+      data-clickable={primary ? "" : undefined}
+      title={details.join(" · ")}
+    >
+      {primary && (
+        <button
+          type="button"
+          className="swarm-row-hit"
+          aria-label={subagentId ? `Go to ${member.label}` : `Show ${member.label} in chat`}
+          onClick={primary}
+        />
+      )}
+      <span className="swarm-glyph">
+        {logos ? (
+          <span className="agent-mark-wrap">
+            <AgentMark agentId={member.agentId} name={member.agentName} />
+            {member.status !== "done" && <span className="status-dot" />}
+          </span>
+        ) : (
+          <StatusGlyph status={member.status} />
+        )}
+      </span>
+      <span className="swarm-row-name">{member.label}</span>
+      <span className="swarm-row-end">
+        {spark && (
+          <span className="swarm-spark" aria-hidden="true">
+            <span style={spark} />
+          </span>
+        )}
+        <span className="swarm-trail">{trail.join(" · ")}</span>
+        {(subagentId || toolCallId) && (
+          <span className="swarm-row-actions">
+            {toolCallId && (
+              <IconButton label="Show in chat" onClick={() => onJump(toolCallId)}>
+                <CornerDownRight size={13} />
+              </IconButton>
+            )}
+            {subagentId && (
+              <IconButton
+                label={`Go to ${member.agentName}'s pane`}
+                onClick={() => actions.focusSubagent(subagentId)}
+              >
+                <ArrowUpRight size={13} />
+              </IconButton>
+            )}
+          </span>
+        )}
+      </span>
+      {showSub && <span className="swarm-row-sub">{member.activity}</span>}
+    </div>
+  );
+}
+
+function Phase({
+  swarm,
+  index,
+  title,
+  rows,
+}: {
+  swarm: Swarm;
+  index: number;
+  title: string;
+  rows: (members: SwarmMember[]) => ReactNode;
+}) {
+  const members = phaseMembers(swarm, index);
+  const live = isLiveMember(swarm);
+  const busy = members.some(isLiveMember);
+  const [open, setOpen] = useState<boolean | null>(null);
+  const shown = open ?? (busy || (!live && failedCount(members) > 0));
+  const starts = members.flatMap((m) => (m.startedAt === null ? [] : [m.startedAt]));
+  const ends = members.map((m) => m.endedAt ?? Number.POSITIVE_INFINITY);
+  if (members.length === 0) {
+    return (
+      <div className="swarm-phase" data-empty="">
+        <div className="swarm-phase-head">
+          <span className="swarm-chevron" />
+          <span className="swarm-phase-title">{title}</span>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="swarm-phase" data-open={shown ? "" : undefined}>
+      <button
+        type="button"
+        className="swarm-phase-head"
+        aria-expanded={shown}
+        onClick={() => setOpen(!shown)}
+      >
+        <ChevronRight size={12} className="swarm-chevron" />
+        <span className="swarm-phase-title">{title}</span>
+        <span className="swarm-phase-count">
+          {settledCount(members)}/{members.length}
+        </span>
+        <Flag members={members} />
+        <span className="swarm-trail">
+          {starts.length > 0 && !busy
+            ? elapsed(Math.min(...starts), Math.max(...ends.filter(Number.isFinite)))
+            : null}
+        </span>
+      </button>
+      {shown && <div className="swarm-members">{rows(members)}</div>}
+    </div>
+  );
+}
+
+function Run({
+  swarm,
+  open,
+  now,
+  onToggle,
+  onJump,
+}: {
+  swarm: Swarm;
+  open: boolean;
+  now: number;
+  onToggle: () => void;
+  onJump: (toolCallId: string) => void;
+}) {
+  const live = isLiveMember(swarm);
+  const total = swarm.members.length;
+  const kinds = new Set(swarm.members.map((m) => m.agentId ?? m.agentName));
+  const logos = swarm.source === "subagents" || kinds.size > 1;
+  const end = Math.max(
+    swarm.endedAt ?? now,
+    ...swarm.members.map((m) => m.endedAt ?? (m.startedAt === null ? 0 : now)),
+  );
+  const span = { start: swarm.startedAt, length: Math.max(1000, end - swarm.startedAt) };
+  const meta = [
+    SOURCE_LABELS[swarm.source],
+    total > 0 ? `${settledCount(swarm.members)}/${total} agents` : null,
+    swarm.tokens === null ? null : `${formatTokens(swarm.tokens)} tokens`,
+  ].filter((part) => part !== null);
+  const rows = (members: SwarmMember[]) =>
+    members.map((m) => (
+      <MemberRow key={m.key} member={m} logos={logos} span={span} now={now} onJump={onJump} />
+    ));
+  const unphased = swarm.members.filter(
+    (m) => m.phase === null || !swarm.phases.some((p) => p.index === m.phase),
+  );
+  const { toolCallId } = swarm;
+  return (
+    <section className="swarm" data-open={open ? "" : undefined} data-live={live ? "" : undefined}>
+      <div className="swarm-run-wrap">
+        <button
+          type="button"
+          className="swarm-run"
+          aria-expanded={open}
+          title={swarm.description ?? undefined}
+          onClick={onToggle}
+        >
+          <ChevronRight size={13} className="swarm-chevron" />
+          <span className="swarm-run-title">{swarm.title}</span>
+          <Flag members={swarm.members} />
+          <span className="swarm-trail">{elapsed(swarm.startedAt, swarm.endedAt ?? now)}</span>
+          <span className="swarm-run-meta">{meta.join(" · ")}</span>
+        </button>
+        {toolCallId && (
+          <span className="swarm-row-actions swarm-run-actions">
+            <IconButton label="Show in chat" onClick={() => onJump(toolCallId)}>
+              <CornerDownRight size={13} />
+            </IconButton>
+          </span>
+        )}
+      </div>
+      {live && <PhaseTrack swarm={swarm} />}
+      {open && (
+        <div className="swarm-body">
+          {total === 0 && swarm.phases.length === 0 && (
+            <div className="swarm-starting">Starting…</div>
+          )}
+          {unphased.length > 0 && <div className="swarm-members">{rows(unphased)}</div>}
+          {swarm.phases.map((p) => (
+            <Phase key={p.index} swarm={swarm} index={p.index} title={p.title} rows={rows} />
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -534,44 +389,58 @@ export function SwarmsView({
   now: number;
   onJump: (toolCallId: string) => void;
 }) {
-  const actions = useActions();
+  const [open, setOpen] = useState<string | null>(() => pickSwarm(swarms, selected)?.id ?? null);
   const [expanded, setExpanded] = useState(false);
-  const current = pickSwarm(swarms, selected);
-  if (!current) return null;
+  useEffect(() => {
+    if (selected) setOpen(selected);
+  }, [selected]);
   const listed = expanded ? swarms : swarms.slice(0, SHOWN_RUNS);
   return (
     <div className="side-panel-swarms">
-      {swarms.length > 1 && (
-        <section className="panel-section">
-          <div className="panel-section-title">
-            <span>Runs</span>
-            <span className="panel-section-count">{swarms.length}</span>
-          </div>
-          <div className="swarm-runs">
-            {listed.map((s) => (
-              <RunCard
-                key={s.id}
-                swarm={s}
-                now={now}
-                selected={s.id === current.id}
-                onSelect={actions.selectSwarm}
-              />
-            ))}
-            {swarms.length > SHOWN_RUNS && (
-              <button
-                type="button"
-                className="swarm-more"
-                data-expanded={expanded ? "" : undefined}
-                onClick={() => setExpanded((e) => !e)}
-              >
-                {expanded ? "Show fewer" : `${swarms.length - SHOWN_RUNS} earlier`}
-                <ChevronDown size={12} />
-              </button>
-            )}
-          </div>
-        </section>
+      {listed.map((s) => (
+        <Run
+          key={s.id}
+          swarm={s}
+          open={s.id === open}
+          now={now}
+          onToggle={() => setOpen((current) => (current === s.id ? null : s.id))}
+          onJump={onJump}
+        />
+      ))}
+      {swarms.length > SHOWN_RUNS && (
+        <button type="button" className="swarm-more" onClick={() => setExpanded((e) => !e)}>
+          {expanded ? "Show fewer" : `${swarms.length - SHOWN_RUNS} earlier`}
+        </button>
       )}
-      <RunDetail key={current.id} swarm={current} now={now} onJump={onJump} />
     </div>
+  );
+}
+
+export function WorkflowCard({ tool }: { tool: ToolState }) {
+  const run = useAppState((s) => s.workflows[tool.toolCallId]);
+  const agent = useAppState((s) => s.agent);
+  const actions = useActions();
+  const swarm = workflowSwarm(tool, run, agent);
+  const live = isLiveMember(swarm);
+  const done = swarm.endedAt === null ? null : elapsed(swarm.startedAt, swarm.endedAt);
+  return (
+    <button
+      type="button"
+      className="subagent-card workflow-card"
+      data-status={swarm.status}
+      title="Show this workflow in the side panel"
+      onClick={() => actions.selectSwarm(swarm.id)}
+    >
+      <Workflow size={14} className="workflow-card-glyph" />
+      <span className="subagent-title">{swarm.title}</span>
+      <span className="subagent-agent dim">Workflow</span>
+      <span className="workflow-card-fill" />
+      {live && <PhaseTrack swarm={swarm} />}
+      <Flag members={swarm.members} />
+      <span className="workflow-card-state">
+        {live ? progressText(swarm) : `${swarm.status === "failed" ? "Failed" : "Done"} · ${done}`}
+      </span>
+      <ArrowUpRight size={13} className="subagent-open" />
+    </button>
   );
 }
