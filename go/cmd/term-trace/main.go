@@ -3,9 +3,12 @@
 //
 //	term-trace -o trace.bin -- program args...
 //	term-trace -dump trace.bin            # print the records, escapes made visible
+//	term-trace -replay trace.bin -compare frame.bgra -png pane.png
 //
 // Each record is: direction byte ('>' program to terminal, '<' terminal to program, 'W' window
-// size), int64 nanoseconds since start, uint32 length, then the bytes.
+// size, 'S' a shared memory snapshot), int64 nanoseconds since start, uint32 length, then the
+// bytes. With -shm the recorder copies every kitty t=s object the program names before the
+// terminal can read and unlink it, so -replay can rebuild exactly what the terminal was shown.
 package main
 
 import (
@@ -28,7 +31,18 @@ func main() {
 	out := flag.String("o", "trace.bin", "where to write the trace")
 	dump := flag.String("dump", "", "print a trace instead of recording one")
 	max := flag.Int("max", 160, "with -dump, bytes of each record to show")
+	shm := flag.Bool("shm", false, "snapshot kitty shared memory objects into the trace")
+	replayPath := flag.String("replay", "", "rebuild the pane's graphics from a trace")
+	compare := flag.String("compare", "", "with -replay, a frame from term-demo -dump to compare against")
+	png := flag.String("png", "", "with -replay, write the rebuilt pane here")
 	flag.Parse()
+	if *replayPath != "" {
+		if err := replay(*replayPath, *compare, *png); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *dump != "" {
 		if err := dumpTrace(*dump, *max); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -40,7 +54,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: term-trace -o FILE -- PROGRAM ARGS...")
 		os.Exit(2)
 	}
-	os.Exit(record(*out, flag.Args()))
+	os.Exit(record(*out, flag.Args(), *shm))
 }
 
 type recorder struct {
@@ -60,7 +74,7 @@ func (r *recorder) add(dir byte, data []byte) {
 	r.w.Write(data)
 }
 
-func record(path string, argv []string) int {
+func record(path string, argv []string, snapshot bool) int {
 	f, err := os.Create(path)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -129,12 +143,25 @@ func record(path string, argv []string) int {
 		}
 	}()
 	done := make(chan struct{})
+	var scan shmScanner
 	go func() {
 		defer close(done)
 		buf := make([]byte, 1<<20)
 		for {
 			n, err := master.Read(buf)
 			if n > 0 {
+				if snapshot {
+					// Copy shared memory before the terminal sees the command naming it.
+					for _, name := range scan.names(buf[:n]) {
+						data, err := term.PeekSharedMemory(name)
+						if err != nil {
+							data, err = os.ReadFile(name) // a t=t temp file
+						}
+						if err == nil {
+							rec.add('S', append(append(binary.LittleEndian.AppendUint16(nil, uint16(len(name))), name...), data...))
+						}
+					}
+				}
 				rec.add('>', buf[:n])
 				os.Stdout.Write(buf[:n])
 			}
@@ -175,6 +202,11 @@ func dumpTrace(path string, max int) error {
 			return err
 		}
 		at := time.Duration(binary.LittleEndian.Uint64(hdr[1:]))
+		if hdr[0] == 'S' {
+			nl := binary.LittleEndian.Uint16(data)
+			fmt.Printf("%10.3fms S %s %d bytes\n", float64(at)/1e6, data[2:2+nl], len(data)-2-int(nl))
+			continue
+		}
 		if hdr[0] == 'W' {
 			fmt.Printf("%10.3fms W %dx%d cells %dx%d px\n", float64(at)/1e6,
 				binary.LittleEndian.Uint16(data[0:]), binary.LittleEndian.Uint16(data[2:]),

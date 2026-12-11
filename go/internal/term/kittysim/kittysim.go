@@ -26,6 +26,8 @@ type Screen struct {
 	CellW, CellH int
 	// ReadShm reads and unlinks a shared memory object, as a terminal does for t=s.
 	ReadShm func(name string) ([]byte, error)
+	// ReadFile reads and deletes a t=t temp file; by default from disk.
+	ReadFile func(path string) ([]byte, error)
 	// Reply receives what the terminal would answer. Nil discards answers.
 	Reply func([]byte)
 
@@ -276,8 +278,14 @@ func (s *Screen) data(keys map[string]string, payload string, w, h int) ([]byte,
 			}
 			raw, err = s.ReadShm(string(name))
 		} else {
-			raw, err = os.ReadFile(string(name))
-			os.Remove(string(name))
+			read := s.ReadFile
+			if read == nil {
+				read = func(path string) ([]byte, error) {
+					defer os.Remove(path)
+					return os.ReadFile(path)
+				}
+			}
+			raw, err = read(string(name))
 		}
 		if err != nil {
 			return nil, fmt.Errorf("EBADF: %v", err)

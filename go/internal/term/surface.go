@@ -93,6 +93,7 @@ type Surface struct {
 	damage  []Rect
 	whole   bool
 	reset   bool
+	sending bool
 	wake    chan struct{}
 	quit    chan struct{}
 	done    chan struct{}
@@ -174,6 +175,24 @@ func (s *Surface) Present(f Frame, damage ...Rect) {
 	select {
 	case s.wake <- struct{}{}:
 	default:
+	}
+}
+
+// Flush waits until every queued frame has been written to the terminal, or the timeout passes.
+// It reports whether the surface caught up.
+func (s *Surface) Flush(timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		s.mu.Lock()
+		idle := s.pending == nil && !s.sending
+		s.mu.Unlock()
+		if idle {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
@@ -277,6 +296,7 @@ func (s *Surface) run() {
 			s.shownW, s.shownH, s.reset = 0, 0, false
 		}
 		s.pending, s.damage, s.whole = nil, nil, false
+		s.sending = f != nil
 		s.mu.Unlock()
 		if f == nil {
 			continue
@@ -284,6 +304,9 @@ func (s *Surface) run() {
 		last = time.Now()
 		s.send(f, damage, whole)
 		f.release()
+		s.mu.Lock()
+		s.sending = false
+		s.mu.Unlock()
 	}
 }
 
