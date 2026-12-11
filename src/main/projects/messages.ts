@@ -252,7 +252,7 @@ function statusOf(body: string): ProjectNotice {
 }
 
 function outcomeOf(state: NoticeState["decision"], options: { label: string }[]): string | null {
-  if (state === null) return null;
+  if (state === null || state.type === "open") return null;
   if (state.type === "closed") return state.reason ?? "closed";
   if (state.type === "chosen") {
     const chosen = state.option_index === null ? undefined : options[state.option_index];

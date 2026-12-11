@@ -114,6 +114,10 @@ export async function openChatPane(
   return splitWithClaudesaurus(cwd, "Claudesaurus", args, theme);
 }
 
+export function openProjectsPane(cwd: string, projectId: string, theme: TerminalTheme | null) {
+  return splitWithClaudesaurus(cwd, "Claude Projects", ["projects", projectId], theme);
+}
+
 export function takeDraftFile(file: string | undefined) {
   if (!file) return null;
   try {

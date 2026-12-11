@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { ProjectChoice } from "../../shared/projectIcons";
 import type { AgentChoice, PastSession, PromptImage } from "../../shared/protocol";
 import { formatAge, shortPath } from "../format";
 import { useActions, useAppState } from "../store";
@@ -20,6 +21,7 @@ import {
   modelOptions,
   SelectChip,
 } from "./ConfigChips";
+import { ProjectLogo } from "./ProjectLogo";
 import { AgentMark } from "./Subagents";
 
 const MAX_ITEMS = 10;
@@ -29,6 +31,7 @@ const TYPED_INPUT = new Set(["insertText", "insertLineBreak", "insertParagraph"]
 const RESUME_PATTERN = /^\/resume\s+(.*)$/s;
 const AGENT_PATTERN = /^\/agent\s+(.*)$/s;
 const MODEL_PATTERN = /^\/model\s+(.*)$/s;
+const PROJECT_PATTERN = /^\/project\s+(.*)$/s;
 const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const LOCAL_COMMANDS: AvailableCommand[] = [
@@ -38,6 +41,7 @@ const LOCAL_COMMANDS: AvailableCommand[] = [
   { name: "restart", description: "Restart Claudesaurus and resume this chat" },
   { name: "agent", description: "Switch to another agent, such as Codex, Grok or Cursor" },
   { name: "model", description: "Choose the model" },
+  { name: "project", description: "Open one of your Claude Code Projects" },
   { name: "patches", description: "Draw only the areas that change: much less data to send" },
   { name: "tiles", description: "Draw in tiles, PixelGUI's usual way in Rex" },
   { name: "quit", description: "Close Claudesaurus" },
@@ -46,6 +50,7 @@ const LOCAL_NAMES = new Set(LOCAL_COMMANDS.map((c) => c.name));
 
 type MenuEntry = {
   key: string;
+  logo?: ProjectChoice;
   name: string;
   detail: string;
   mono: boolean;
@@ -70,12 +75,16 @@ export function matchCommands(
   canResume: boolean,
   updateVersion: string | null = null,
   canPickModel = false,
+  canOpenProjects = false,
 ) {
   const match = /^\/(\S*)$/.exec(text);
   if (!match) return [];
   const query = (match[1] ?? "").toLowerCase();
   const local = LOCAL_COMMANDS.filter(
-    (c) => (canResume || c.name !== "resume") && (canPickModel || c.name !== "model"),
+    (c) =>
+      (canResume || c.name !== "resume") &&
+      (canPickModel || c.name !== "model") &&
+      (canOpenProjects || c.name !== "project"),
   ).map((c) =>
     c.name === "restart" && updateVersion
       ? { ...c, description: `Apply update v${updateVersion} and resume this chat` }
@@ -162,6 +171,9 @@ export function Composer() {
   const updateVersion = useAppState((s) => s.updateVersion);
   const agent = useAppState((s) => s.agent);
   const agents = useAppState((s) => s.agents);
+  const projects = useAppState((s) => s.projects);
+  const projectsProblem = useAppState((s) => s.projectsProblem);
+  const canOpenProjects = agent?.id === "claude";
   const auth = useAppState((s) => (s.phase === "auth" ? s.auth : null));
   const draft = useAppState((s) => s.draft);
   const suggestion = useAppState((s) => (s.running ? null : s.suggestion));
@@ -192,14 +204,32 @@ export function Composer() {
   const choosingAgent = agentQuery !== null;
   const modelQuery = canPickModel ? (MODEL_PATTERN.exec(text)?.[1] ?? null) : null;
   const choosingModel = modelQuery !== null;
-  const picking = resuming || choosingAgent || choosingModel;
+  const projectQuery = canOpenProjects ? (PROJECT_PATTERN.exec(text)?.[1] ?? null) : null;
+  const choosingProject = projectQuery !== null;
+  const picking = resuming || choosingAgent || choosingModel || choosingProject;
 
   const matches = useMemo(
     () =>
       menuDismissed || picking
         ? []
-        : matchCommands(commands, text, canResume, updateVersion, canPickModel),
-    [commands, text, menuDismissed, picking, canResume, updateVersion, canPickModel],
+        : matchCommands(commands, text, canResume, updateVersion, canPickModel, canOpenProjects),
+    [
+      commands,
+      text,
+      menuDismissed,
+      picking,
+      canResume,
+      updateVersion,
+      canPickModel,
+      canOpenProjects,
+    ],
+  );
+  const projectMatches = useMemo(
+    () =>
+      projectQuery === null || menuDismissed
+        ? []
+        : (projects ?? []).filter((p) => matchesWords(p.name, projectQuery)).slice(0, MAX_ITEMS),
+    [projects, projectQuery, menuDismissed],
   );
   const agentMatches = useMemo(
     () => (agentQuery === null || menuDismissed ? [] : matchAgents(agents ?? [], agentQuery)),
@@ -218,46 +248,62 @@ export function Composer() {
     [pastSessions, resumeQuery, menuDismissed, session],
   );
 
-  const entries: MenuEntry[] = choosingAgent
-    ? agentMatches.map((c) => ({
-        key: c.id,
-        name: c.name,
-        detail: "",
+  const entries: MenuEntry[] = choosingProject
+    ? projectMatches.map((p) => ({
+        key: p.id,
+        logo: p,
+        name: p.name,
+        detail:
+          p.waitingCount > 0
+            ? `${p.waitingCount} waiting on you`
+            : p.lastActivityAt
+              ? formatAge(p.lastActivityAt, Date.now())
+              : "",
         mono: false,
         typed: true,
-        pick: () => pickWith(() => actions.switchAgent(c.id)),
-        fill: () => pickWith(() => actions.switchAgent(c.id)),
+        pick: () => pickWith(() => actions.openProject(p.id)),
+        fill: () => pickWith(() => actions.openProject(p.id)),
       }))
-    : choosingModel && model
-      ? modelMatches.map((c) => ({
-          key: c.value,
+    : choosingAgent
+      ? agentMatches.map((c) => ({
+          key: c.id,
           name: c.name,
-          detail: c.description ?? "",
+          detail: "",
           mono: false,
           typed: true,
-          current: c.value === model.currentValue,
-          pick: () => pickWith(() => actions.setConfig(model.id, c.value)),
-          fill: () => pickWith(() => actions.setConfig(model.id, c.value)),
+          pick: () => pickWith(() => actions.switchAgent(c.id)),
+          fill: () => pickWith(() => actions.switchAgent(c.id)),
         }))
-      : resuming
-        ? sessionMatches.map((p) => ({
-            key: p.sessionId,
-            name: p.title ?? "Untitled chat",
-            detail: p.updatedAt ? formatAge(p.updatedAt, Date.now()) : "",
+      : choosingModel && model
+        ? modelMatches.map((c) => ({
+            key: c.value,
+            name: c.name,
+            detail: c.description ?? "",
             mono: false,
             typed: true,
-            pick: () => pickWith(() => actions.resume(p.sessionId)),
-            fill: () => pickWith(() => actions.resume(p.sessionId)),
+            current: c.value === model.currentValue,
+            pick: () => pickWith(() => actions.setConfig(model.id, c.value)),
+            fill: () => pickWith(() => actions.setConfig(model.id, c.value)),
           }))
-        : matches.map((c) => ({
-            key: c.name,
-            name: `/${c.name}`,
-            detail: c.description ?? "",
-            mono: true,
-            typed: `/${c.name}`.toLowerCase().startsWith(text.toLowerCase()),
-            pick: () => (c.input ? complete(c) : submit(false, `/${c.name}`)),
-            fill: () => complete(c),
-          }));
+        : resuming
+          ? sessionMatches.map((p) => ({
+              key: p.sessionId,
+              name: p.title ?? "Untitled chat",
+              detail: p.updatedAt ? formatAge(p.updatedAt, Date.now()) : "",
+              mono: false,
+              typed: true,
+              pick: () => pickWith(() => actions.resume(p.sessionId)),
+              fill: () => pickWith(() => actions.resume(p.sessionId)),
+            }))
+          : matches.map((c) => ({
+              key: c.name,
+              name: `/${c.name}`,
+              detail: c.description ?? "",
+              mono: true,
+              typed: `/${c.name}`.toLowerCase().startsWith(text.toLowerCase()),
+              pick: () => (c.input ? complete(c) : submit(false, `/${c.name}`)),
+              fill: () => complete(c),
+            }));
 
   const active = entries[Math.min(selected, entries.length - 1)];
   const menuTitle = menuDismissed
@@ -280,7 +326,17 @@ export function Composer() {
           ? entries.length > 0
             ? "Choose a model"
             : "No models match"
-          : null;
+          : choosingProject
+            ? projects === null
+              ? "Listing your projects…"
+              : projectsProblem !== null
+                ? projectsProblem
+                : entries.length > 0
+                  ? "Open a project"
+                  : projectQuery.trim()
+                    ? "No projects match"
+                    : "You have no Claude Code Projects yet"
+            : null;
   const menuOpen = entries.length > 0 || menuTitle !== null;
   const canSend = phase === "ready" && (text.trim() !== "" || images.length > 0);
 
@@ -315,6 +371,10 @@ export function Composer() {
   useEffect(() => {
     if (resuming) actions.listSessions();
   }, [resuming, actions]);
+
+  useEffect(() => {
+    if (choosingProject) actions.listProjects();
+  }, [choosingProject, actions]);
 
   useEffect(() => {
     if (choosingAgent) actions.listAgents();
@@ -369,7 +429,8 @@ export function Composer() {
     if (phase !== "ready" || (command === "" && images.length === 0)) return;
     if (command === "/resume" && canResume) return openMenu("/resume ");
     if (command === "/model" && canPickModel) return openMenu("/model ");
-    if (choosingModel) return;
+    if (command === "/project" && canOpenProjects) return openMenu("/project ");
+    if (choosingModel || choosingProject) return;
     if (resuming) {
       const id = resumeQuery.trim();
       if (SESSION_ID_PATTERN.test(id)) pickWith(() => actions.resume(id));
@@ -496,7 +557,9 @@ export function Composer() {
         </div>
       )}
       {menuOpen && (
-        <div className={`command-menu ${resuming || choosingAgent ? "sessions" : ""}`}>
+        <div
+          className={`command-menu ${resuming || choosingAgent || choosingProject ? "sessions" : ""}`}
+        >
           {menuTitle !== null && <div className="menu-title">{menuTitle}</div>}
           {choosingAgent ? (
             <div
@@ -534,6 +597,10 @@ export function Composer() {
                 }}
               >
                 <span className={`menu-name ${entry.mono ? "mono" : ""}`}>
+                  {entry.logo && (
+                    <ProjectLogo icon={entry.logo.icon} color={entry.logo.color} size={22} />
+                  )}
+                  {entry.logo?.hasUnread && <span className="project-unread" title="Unread" />}
                   {entry.name}
                   {entry.current && <span className="agent-tile-current"> Current</span>}
                 </span>

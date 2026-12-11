@@ -30,6 +30,7 @@ const prBridge: PrBridge = {
 };
 
 const projectsBridge: ProjectsBridge = {
+  start: () => ipcRenderer.invoke(PROJECTS_CHANNEL, "start"),
   call: (method, input) => ipcRenderer.invoke(PROJECTS_CHANNEL, "call", method, input),
   watch: (projectId) => ipcRenderer.send(PROJECTS_CHANNEL, "watch", projectId),
   subscribe(listener) {
