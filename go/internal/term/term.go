@@ -20,8 +20,8 @@ import (
 
 // Options configure Open.
 type Options struct {
-	// In and Out are the terminal. By default Open reads a fresh descriptor of /dev/tty (so it
-	// can be closed and made non-blocking without touching the shell's stdin) and writes stdout.
+	// In and Out are the terminal. By default Open reads a fresh descriptor of /dev/tty, so
+	// nothing it does to its descriptor touches the shell's stdin, and writes stdout.
 	In, Out *os.File
 	// KeyEventTypes asks for key releases and repeats, all keys as escape codes, and associated
 	// text (kitty flags 27), as Claudesaurus does. Otherwise only disambiguation (flags 1).
@@ -42,6 +42,7 @@ type Caps struct {
 	Graphics      bool   // the kitty graphics protocol answered
 	Medium        Medium // best way to send pixels
 	FrameEdits    bool   // a=f edits a rectangle of a shown image
+	Compose       bool   // a=c copies a rectangle within an image (used to scroll)
 	KittyKeyboard bool
 	KeyboardFlags int  // flags the terminal reports active after our push
 	PixelMouse    bool // SGR pixel mouse (1016)
@@ -74,6 +75,8 @@ type Terminal struct {
 	probing  atomic.Pointer[chan Event] // set while Open is probing
 	stopRead chan struct{}
 	readDone chan struct{}
+	wakeR    *os.File // Close writes to wakeW to stop the reader
+	wakeW    *os.File
 
 	surfaces   sync.Map // id -> *Surface
 	nextImage  atomic.Int32
@@ -112,7 +115,7 @@ func Open(opts Options) (*Terminal, error) {
 		t.out = os.Stdout
 	}
 	if t.in == nil {
-		f, err := os.OpenFile("/dev/tty", os.O_RDWR|syscall.O_NONBLOCK|syscall.O_NOCTTY, 0)
+		f, err := os.OpenFile("/dev/tty", os.O_RDWR|syscall.O_NOCTTY, 0)
 		if err != nil {
 			return nil, fmt.Errorf("open /dev/tty: %w", err)
 		}
@@ -132,6 +135,10 @@ func Open(opts Options) (*Terminal, error) {
 
 	probing := make(chan Event, 256)
 	t.probing.Store(&probing)
+	if t.wakeR, t.wakeW, err = os.Pipe(); err != nil {
+		restore()
+		return nil, err
+	}
 	go t.readLoop()
 	t.installSignals()
 	t.writeString(modesOn + t.keyboardPush())
@@ -256,9 +263,12 @@ func (t *Terminal) Close() error {
 			err = t.restore()
 		}
 		close(t.stopRead)
+		t.wakeW.Write([]byte{0})
+		<-t.readDone
+		t.wakeW.Close()
+		t.wakeR.Close()
 		if t.ownIn {
 			t.in.Close()
-			<-t.readDone
 		}
 	})
 	return err
@@ -269,27 +279,7 @@ func (t *Terminal) Close() error {
 func (t *Terminal) readLoop() {
 	defer close(t.readDone)
 	chunks := make(chan []byte, 64)
-	go func() {
-		defer close(chunks)
-		buf := make([]byte, 64<<10)
-		for {
-			n, err := t.in.Read(buf)
-			if n > 0 {
-				select {
-				case chunks <- append([]byte(nil), buf[:n]...):
-				case <-t.stopRead:
-					return
-				}
-			}
-			if err != nil {
-				if errors.Is(err, syscall.EAGAIN) || errors.Is(err, syscall.EINTR) {
-					time.Sleep(5 * time.Millisecond)
-					continue
-				}
-				return // closed, or the terminal went away
-			}
-		}
-	}()
+	go t.readInput(chunks)
 	flush := time.NewTimer(time.Hour)
 	flush.Stop()
 	defer close(t.events)
@@ -376,6 +366,44 @@ func (t *Terminal) route(e Event) {
 	}
 	t.emit(e)
 }
+
+// readInput waits for the terminal with select(2), alongside a pipe that Close writes to, so
+// waiting costs nothing and Close can always interrupt it (closing a descriptor doesn't wake a
+// blocked read on macOS, and Go doesn't poll ttys there).
+func (t *Terminal) readInput(chunks chan<- []byte) {
+	defer close(chunks)
+	fd := int(t.in.Fd())
+	wake := int(t.wakeR.Fd())
+	buf := make([]byte, 64<<10)
+	for {
+		var set syscall.FdSet
+		fdSet(&set, fd)
+		fdSet(&set, wake)
+		if err := syscall.Select(max(fd, wake)+1, &set, nil, nil, nil); err != nil {
+			if err == syscall.EINTR {
+				continue
+			}
+			return
+		}
+		if fdIsSet(&set, wake) {
+			return
+		}
+		n, err := syscall.Read(fd, buf)
+		if n > 0 {
+			select {
+			case chunks <- append([]byte(nil), buf[:n]...):
+			case <-t.stopRead:
+				return
+			}
+		}
+		if err != nil && err != syscall.EAGAIN && err != syscall.EINTR || n == 0 && err == nil {
+			return // the terminal went away
+		}
+	}
+}
+
+func fdSet(s *syscall.FdSet, fd int)        { s.Bits[fd/32] |= 1 << (uint(fd) % 32) }
+func fdIsSet(s *syscall.FdSet, fd int) bool { return s.Bits[fd/32]&(1<<(uint(fd)%32)) != 0 }
 
 // readSize takes the size from TIOCGWINSZ.
 func (t *Terminal) readSize() {

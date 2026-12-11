@@ -12,6 +12,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -30,6 +32,7 @@ func main() {
 	width := flag.Int("width", 1600, "with -bench, frame width")
 	height := flag.Int("height", 1200, "with -bench, frame height")
 	out := flag.String("out", "", "with -bench, write the results here too")
+	phase := flag.String("phase", "all", "with -bench: all, idle, full, damage, strip, scroll or same")
 	flag.Parse()
 
 	opts := term.Options{KeyEventTypes: true}
@@ -57,7 +60,7 @@ func main() {
 		sopts.Strategy = term.StrategyTiles
 	}
 	if *bench {
-		report := runBench(t, sopts, *frames, *width, *height)
+		report := runBench(t, sopts, *frames, *width, *height, *phase)
 		t.Close()
 		fmt.Print(report)
 		if *out != "" {
@@ -88,6 +91,7 @@ type demo struct {
 	box     term.Rect
 	vx, vy  int
 	hue     int
+	scrollY int
 	started time.Time
 }
 
@@ -133,28 +137,18 @@ func (d *demo) set(x, y int, r, g, b byte) {
 	d.f.Pix[i], d.f.Pix[i+1], d.f.Pix[i+2], d.f.Pix[i+3] = b, g, r, 255
 }
 
-func (d *demo) background() {
-	for y := 0; y < d.f.Height; y++ {
-		for x := 0; x < d.f.Width; x++ {
-			r := byte(x * 255 / max(d.f.Width, 1))
-			g := byte(y * 255 / max(d.f.Height, 1))
-			b := byte(d.hue)
-			if x%64 == 0 || y%64 == 0 {
-				r, g, b = 255, 255, 255
-			}
-			d.set(x, y, r, g, b)
-		}
-	}
-}
+func (d *demo) background() { d.restore(term.Rect{W: d.f.Width, H: d.f.Height}) }
 
-// restore repaints the background under r.
+// restore repaints the background under r. The background scrolls with the wheel.
 func (d *demo) restore(r term.Rect) {
+	r = r.Intersect(term.Rect{W: d.f.Width, H: d.f.Height})
 	for y := r.Y; y < r.Y+r.H; y++ {
+		v := y + d.scrollY
 		for x := r.X; x < r.X+r.W; x++ {
 			r8 := byte(x * 255 / max(d.f.Width, 1))
-			g := byte(y * 255 / max(d.f.Height, 1))
+			g := byte(v)
 			b := byte(d.hue)
-			if x%64 == 0 || y%64 == 0 {
+			if x%64 == 0 || v%64 == 0 {
 				r8, g, b = 255, 255, 255
 			}
 			d.set(x, y, r8, g, b)
@@ -208,8 +202,8 @@ func (d *demo) drawLog() {
 	first := max(d.size.Rows-logRows, 0)
 	var b strings.Builder
 	b.WriteString("\x1b7")
-	fmt.Fprintf(&b, "\x1b[%d;1H\x1b[2K\x1b[7m frames %d (coalesced %d) | sends %d acked %d errors %d | %s via %s | %d KB pixels, %d KB tty | events %d \x1b[0m",
-		first+1, st.Presented, st.Coalesced, st.Transmits, st.Acks, st.Errors, st.Strategy, st.Medium,
+	fmt.Fprintf(&b, "\x1b[%d;1H\x1b[2K\x1b[7m frames %d (coalesced %d) | sends %d acked %d errors %d | scrolls %d | %s via %s | %d KB pixels, %d KB tty | events %d \x1b[0m",
+		first+1, st.Presented, st.Coalesced, st.Transmits, st.Acks, st.Errors, st.Scrolls, st.Strategy, st.Medium,
 		st.PixelBytes/1024, st.TTYBytes/1024, d.events)
 	if st.LastError != "" {
 		fmt.Fprintf(&b, " last error: %s", st.LastError)
@@ -327,6 +321,13 @@ func (d *demo) run(duration time.Duration, fps int) {
 					d.fill(dot, 0, 0, 255)
 					d.s.Present(d.copy(), dot)
 				}
+			case term.WheelEvent:
+				// Scroll the background and send the whole frame without damage: the surface
+				// finds the shift itself and moves the rows inside the terminal.
+				d.scrollY += int(e.DeltaY) * 2
+				d.background()
+				d.fill(d.box, 255, byte(d.tick*8), 40)
+				d.s.Present(d.copy())
 			case term.ResizeEvent:
 				d.layout(e)
 			case term.ColorsEvent:
@@ -346,62 +347,105 @@ func (d *demo) dump(path string) {
 
 // runBench presents full frames, then frames with one 64x64 damaged region, at 30 per second, and
 // reports bytes written and CPU used per frame.
-func runBench(t *term.Terminal, opts term.SurfaceOptions, n, w, h int) string {
+func runBench(t *term.Terminal, opts term.SurfaceOptions, n, w, h int, phase string) string {
 	opts.Quiet = term.QuietErrors
 	s := t.NewSurface(opts)
 	a, b := benchFrame(w, h, 0), benchFrame(w, h, 1)
 	s.Present(a)
-	waitFor(s, 1)
+	s.Flush(2 * time.Second)
 	time.Sleep(200 * time.Millisecond)
 
 	measure := func(name string, present func(i int)) string {
 		st0 := s.Stats()
 		bytes0 := t.BytesWritten()
+		rex0 := terminalCPU()
 		cpu0 := cpuTime()
 		start := time.Now()
+		// Present at 30 a second without polling, so waiting costs no CPU; each frame is sent
+		// long before the next (Presented == frames below shows none coalesced).
 		for i := range n {
 			present(i)
-			waitFor(s, st0.Presented+int64(i)+1)
 			time.Sleep(time.Second/30 - time.Since(start)%(time.Second/30))
 		}
+		s.Flush(2 * time.Second)
 		cpu := cpuTime() - cpu0
+		rex := terminalCPU() - rex0
 		st := s.Stats()
-		frames := st.Presented - st0.Presented
-		return fmt.Sprintf("%-28s frames %3d  tty %8.0f B/frame  pixels %10.0f B/frame  transmits %.1f/frame  cpu %6.3f ms/frame  encode %6.3f ms/frame  errors %d\n",
-			name, frames,
+		frames := int64(n)
+		return fmt.Sprintf("%-28s frames %3d (sent %3d)  tty %8.0f B/frame  pixels %10.0f B/frame  transmits %.1f/frame  cpu %6.3f ms/frame  encode %6.3f ms/frame  terminal cpu %6.2f ms/frame  errors %d\n",
+			name, frames, st.Presented-st0.Presented,
 			float64(t.BytesWritten()-bytes0)/float64(frames),
 			float64(st.PixelBytes-st0.PixelBytes)/float64(frames),
 			float64(st.Transmits-st0.Transmits)/float64(frames),
 			float64(cpu.Microseconds())/1000/float64(frames),
 			float64((st.EncodeTime-st0.EncodeTime).Microseconds())/1000/float64(frames),
+			rex*1000/float64(frames),
 			st.Errors-st0.Errors)
 	}
 	var report strings.Builder
 	fmt.Fprintf(&report, "term-demo bench %dx%d, %s via %s, terminal %q\n", w, h, s.Stats().Strategy, s.Stats().Medium, t.Caps().Version)
-	report.WriteString(measure("full frame", func(i int) {
-		if i%2 == 0 {
-			s.Present(b)
-		} else {
-			s.Present(a)
-		}
-	}))
+	run := func(name string) bool { return phase == "all" || phase == name }
+	if run("idle") {
+		cpu0 := cpuTime()
+		time.Sleep(time.Duration(n) * time.Second / 30)
+		fmt.Fprintf(&report, "%-28s %d frame times  cpu %6.3f ms/frame time\n", "idle", n,
+			float64((cpuTime()-cpu0).Microseconds())/1000/float64(n))
+	}
+	if run("full") {
+		report.WriteString(measure("full frame", func(i int) {
+			if i%2 == 0 {
+				s.Present(b)
+			} else {
+				s.Present(a)
+			}
+		}))
+	}
 	cur := benchFrame(w, h, 0)
-	report.WriteString(measure("64x64 damage", func(i int) {
-		// The surface copies the damaged pixels out when it sends, and each frame waits for the
-		// previous one, so painting the same buffer in place is safe and keeps renderer-side
-		// copying out of the measurement.
-		r := term.Rect{X: 200 + (i%16)*80, Y: 300, W: 64, H: 64}
-		for y := r.Y; y < r.Y+r.H; y++ {
-			for x := r.X; x < r.X+r.W; x++ {
-				cur.Pix[(y*w+x)*4] = byte(i * 40)
+	if run("damage") {
+		report.WriteString(measure("64x64 damage", func(i int) {
+			// The surface copies the damaged pixels out when it sends, and each frame waits for the
+			// previous one, so painting the same buffer in place is safe and keeps renderer-side
+			// copying out of the measurement.
+			r := term.Rect{X: 200 + (i%16)*80, Y: 300, W: 64, H: 64}
+			for y := r.Y; y < r.Y+r.H; y++ {
+				for x := r.X; x < r.X+r.W; x++ {
+					cur.Pix[(y*w+x)*4] = byte(i * 40)
+				}
+			}
+			s.Present(cur, r)
+		}))
+	}
+	if run("strip") {
+		report.WriteString(measure("1600x40 strip damage", func(i int) {
+			r := term.Rect{X: 0, Y: 600 + (i%10)*40, W: w, H: 40}
+			for y := r.Y; y < r.Y+r.H; y++ {
+				for x := r.X; x < r.X+r.W; x++ {
+					cur.Pix[(y*w+x)*4+1] = byte(i * 40)
+				}
+			}
+			s.Present(cur, r)
+		}))
+	}
+	if run("scroll") {
+		// A window sliding 40px a frame over a tall document, as a chat transcript scrolls. The
+		// frame points into the document (Stride), so the renderer copies nothing.
+		doc := benchFrame(w, h+n*40, 2)
+		for y := 0; y < doc.Height; y += 24 {
+			for x := 40; x < w-40; x++ {
+				doc.Pix[(y*w+x)*4+2] = byte(y)
 			}
 		}
-		s.Present(cur, r)
-	}))
-	report.WriteString(measure("1600x40 strip damage", func(i int) {
-		r := term.Rect{X: 0, Y: 600 + (i%10)*40, W: w, H: 40}
-		s.Present(cur, r)
-	}))
+		s.Present(term.Frame{Pix: doc.Pix, Width: w, Height: h})
+		s.Flush(2 * time.Second)
+		report.WriteString(measure("scroll 40px", func(i int) {
+			top := (i + 1) * 40
+			s.Present(term.Frame{Pix: doc.Pix[top*w*4:], Width: w, Height: h, Stride: w * 4})
+		}))
+		fmt.Fprintf(&report, "%-28s %d of %d frames moved inside the terminal\n", "", s.Stats().Scrolls, n)
+	}
+	if run("same") {
+		report.WriteString(measure("whole damage, no change", func(int) { s.Present(cur) }))
+	}
 	return report.String()
 }
 
@@ -416,10 +460,28 @@ func benchFrame(w, h, seed int) term.Frame {
 	return term.Frame{Pix: pix, Width: w, Height: h}
 }
 
-func waitFor(s *term.Surface, n int64) {
-	for s.Stats().Presented < n {
-		time.Sleep(200 * time.Microsecond)
+// terminalCPU is the CPU seconds used so far by the processes in TERMINAL_PIDS (comma-separated),
+// so a bench can say what the terminal spent drawing; 0 without it.
+func terminalCPU() float64 {
+	pids := os.Getenv("TERMINAL_PIDS")
+	if pids == "" {
+		return 0
 	}
+	out, err := exec.Command("ps", "-o", "cputime=", "-p", pids).Output()
+	if err != nil {
+		return 0
+	}
+	total := 0.0
+	for _, line := range strings.Fields(string(out)) {
+		parts := strings.Split(line, ":")
+		secs := 0.0
+		for _, p := range parts {
+			v, _ := strconv.ParseFloat(p, 64)
+			secs = secs*60 + v
+		}
+		total += secs
+	}
+	return total
 }
 
 func cpuTime() time.Duration {

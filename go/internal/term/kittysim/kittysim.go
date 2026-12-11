@@ -4,7 +4,7 @@
 // it can stand in for one in tests.
 //
 // It understands cursor moves (CSI H, ESC 7/8), tmux passthrough, and the graphics commands
-// a=t/T/p/f/d/q with t=d (chunked, zlib), t=s, t=t, and f=24/32. Everything else is skipped.
+// a=t/T/p/f/c/d/q with t=d (chunked, zlib), t=s, t=t, and f=24/32. Everything else is skipped.
 package kittysim
 
 import (
@@ -378,6 +378,30 @@ func (s *Screen) run(keys map[string]string, payload string) error {
 			} else {
 				blend(dst, src)
 			}
+		}
+	case "c":
+		// Compose a rectangle of the root frame onto itself, refusing overlap as Rex does.
+		img := s.Images[id]
+		if img == nil {
+			return fmt.Errorf("ENOENT: no image %d", id)
+		}
+		if num(keys, "r", 1) != 1 || num(keys, "c", 1) != 1 {
+			return fmt.Errorf("EINVAL: only the root frame is modelled")
+		}
+		at := image.Pt(num(keys, "x", 0), num(keys, "y", 0))
+		src := image.Rectangle{Min: at, Max: at.Add(image.Pt(num(keys, "w", img.W), num(keys, "h", img.H)))}
+		dst := src.Sub(src.Min).Add(image.Pt(num(keys, "X", 0), num(keys, "Y", 0)))
+		bounds := image.Rect(0, 0, img.W, img.H)
+		if !src.In(bounds) || !dst.In(bounds) {
+			return fmt.Errorf("EINVAL: compose outside the image")
+		}
+		if src.Overlaps(dst) {
+			return fmt.Errorf("EINVAL: source and destination rectangles overlap")
+		}
+		rowBytes := src.Dx() * 4
+		for row := 0; row < src.Dy(); row++ {
+			copy(img.Pix[((dst.Min.Y+row)*img.W+dst.Min.X)*4:][:rowBytes],
+				img.Pix[((src.Min.Y+row)*img.W+src.Min.X)*4:][:rowBytes])
 		}
 	case "d":
 		switch keys["d"] {

@@ -10,9 +10,10 @@ import (
 
 // Image ids the probe uses, out of the way of surfaces (PixelGUI uses 299 and 4207).
 const (
-	probeShmID   = 4201
-	probeFileID  = 4202
-	probeFrameID = 4203
+	probeShmID     = 4201
+	probeFileID    = 4202
+	probeFrameID   = 4203
+	probeComposeID = 4204
 )
 
 // probe asks everything at once and reads the answers until the DA1 reply, which every terminal
@@ -43,6 +44,11 @@ func (t *Terminal) probe() error {
 	fmt.Fprintf(&q, "\x1b_Gi=%d,a=t,t=d,f=32,s=1,v=1,q=2;%s\x1b\\", probeFrameID, pixel)
 	fmt.Fprintf(&q, "\x1b_Gi=%d,a=f,r=1,X=1,x=0,y=0,s=1,v=1,t=d,f=32;%s\x1b\\", probeFrameID, pixel)
 	fmt.Fprintf(&q, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", probeFrameID)
+	// Compose (a=c) copies a rectangle inside the image; scrolling uses it.
+	two := b64(string(make([]byte, 8)))
+	fmt.Fprintf(&q, "\x1b_Gi=%d,a=t,t=d,f=32,s=2,v=1,q=2;%s\x1b\\", probeComposeID, two)
+	fmt.Fprintf(&q, "\x1b_Gi=%d,a=c,r=1,c=1,x=0,y=0,X=1,Y=0,w=1,h=1\x1b\\", probeComposeID)
+	fmt.Fprintf(&q, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", probeComposeID)
 
 	q.WriteString("\x1b[>0q")
 	q.WriteString(colorQuery())
@@ -89,6 +95,8 @@ func (t *Terminal) probe() error {
 					fileOK = e.OK()
 				case probeFrameID:
 					t.caps.FrameEdits = e.OK()
+				case probeComposeID:
+					t.caps.Compose = e.OK()
 				}
 				t.caps.Graphics = t.caps.Graphics || e.OK()
 			case VersionReport:

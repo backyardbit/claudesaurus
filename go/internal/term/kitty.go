@@ -160,6 +160,24 @@ func (g *graphicsWriter) editFrame(id int, r Rect, medium Medium, data []byte, q
 	g.command(&k, medium, data, quiet)
 }
 
+// compose copies a rectangle of the image's root frame onto itself (a=c). The terminal refuses
+// overlapping rectangles, so callers move content in bands no taller than the shift.
+func (g *graphicsWriter) compose(id int, src Rect, dstX, dstY int) {
+	var k kittyCmd
+	k.keyByte('a', 'c')
+	k.key('i', id)
+	k.key('r', 1)
+	k.key('c', 1)
+	k.key('x', src.X)
+	k.key('y', src.Y)
+	k.key('w', src.W)
+	k.key('h', src.H)
+	k.key('X', dstX)
+	k.key('Y', dstY)
+	k.key('q', QuietErrors)
+	g.emit(k.buf, nil)
+}
+
 // deleteImage removes an image and frees its data (d=I).
 func (g *graphicsWriter) deleteImage(id int) {
 	var k kittyCmd

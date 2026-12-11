@@ -1,6 +1,8 @@
 package term
 
 import (
+	"bytes"
+	"encoding/binary"
 	"fmt"
 	"os"
 	"sync"
@@ -60,6 +62,9 @@ type SurfaceOptions struct {
 	// FullFraction: when the damage covers more than this fraction of the frame, send it whole.
 	// Default 0.5.
 	FullFraction float64
+	// NoDiff trusts the damage as given. By default the surface keeps a copy of what it sent
+	// and trims damage to the pixels that changed, skipping presents that changed nothing.
+	NoDiff bool
 }
 
 // SurfaceStats count what a surface did.
@@ -67,6 +72,8 @@ type SurfaceStats struct {
 	Submitted  int64         // Present calls
 	Coalesced  int64         // frames replaced by a newer one before they were sent
 	Presented  int64         // frames sent
+	Unchanged  int64         // frames skipped because no pixel in their damage changed
+	Scrolls    int64         // shifts done inside the terminal instead of resending rows
 	Transmits  int64         // graphics commands carrying pixels
 	PixelBytes int64         // RGBA bytes handed to the terminal (in shm, a file, or inline)
 	TTYBytes   int64         // bytes written to the tty
@@ -105,6 +112,7 @@ type Surface struct {
 	shownAt        [2]int // col, row the image was placed at
 	tiles          int    // number of tile images placed
 	leftovers      []string
+	shadow         []byte // BGRA copy of what the terminal shows, for trimming damage
 	g              graphicsWriter
 	stage          []byte
 }
@@ -313,26 +321,44 @@ func (s *Surface) run() {
 // send encodes one frame and writes it in a single synchronized update.
 func (s *Surface) send(f *Frame, damage []Rect, whole bool) {
 	start := time.Now()
+	moved := s.shownAt != [2]int{s.opts.Col, s.opts.Row}
+	fresh := f.Width != s.shownW || f.Height != s.shownH || moved
+	full := Rect{0, 0, f.Width, f.Height}
+	if fresh || whole {
+		whole = true
+		damage = []Rect{full}
+	}
 	g := &s.g
 	g.out = append(g.out[:0], "\x1b[?2026h\x1b7"...)
-	var pixels, transmits int64
-
-	moved := s.shownAt != [2]int{s.opts.Col, s.opts.Row}
-	if f.Width != s.shownW || f.Height != s.shownH || moved {
-		whole = true
+	scrolled := false
+	if !s.opts.NoDiff {
+		// Trim the damage to the pixels that really changed, as PixelGUI skips unchanged tiles:
+		// renderers often repaint more than changed (a whole layer for a blinking caret).
+		if fresh {
+			s.remember(f, full)
+		} else {
+			if s.opts.Strategy == StrategyFrameEdits && s.t.caps.Compose {
+				scrolled = s.tryScroll(g, f, damage)
+			}
+			damage = s.changed(f, damage)
+			whole = false
+		}
+		if len(damage) == 0 && !scrolled {
+			s.mu.Lock()
+			s.stats.Unchanged++
+			s.mu.Unlock()
+			return
+		}
 	}
-	area := f.Width * f.Height
-	if !whole {
+	if !fresh {
 		damage = mergeRects(damage)
 		total := 0
 		for _, d := range damage {
 			total += d.Area()
 		}
-		if float64(total) > s.opts.FullFraction*float64(area) {
-			whole = true
-		}
+		whole = float64(total) > s.opts.FullFraction*float64(f.Width*f.Height)
 	}
-	full := Rect{0, 0, f.Width, f.Height}
+	var pixels, transmits int64
 
 	switch s.opts.Strategy {
 	case StrategyFrameEdits:
@@ -342,23 +368,22 @@ func (s *Surface) send(f *Frame, damage []Rect, whole bool) {
 				g.deleteImage(s.id)
 			}
 			g.moveTo(s.opts.Col, s.opts.Row)
-			name, n := s.transmit(f, full, func(m Medium, data []byte) {
+			n := s.transmit(f, full, func(m Medium, data []byte) {
 				g.transmitAndPlace(s.id, 1, f.Width, f.Height, 0, 0, s.opts.Z, m, data, s.opts.Quiet)
 			})
-			_ = name
 			pixels += n
 			transmits++
 			s.shownW, s.shownH = f.Width, f.Height
 			s.shownAt = [2]int{s.opts.Col, s.opts.Row}
 		case whole:
-			_, n := s.transmit(f, full, func(m Medium, data []byte) {
+			n := s.transmit(f, full, func(m Medium, data []byte) {
 				g.editFrame(s.id, full, m, data, s.opts.Quiet)
 			})
 			pixels += n
 			transmits++
 		default:
 			for _, d := range damage {
-				_, n := s.transmit(f, d, func(m Medium, data []byte) {
+				n := s.transmit(f, d, func(m Medium, data []byte) {
 					g.editFrame(s.id, d, m, data, s.opts.Quiet)
 				})
 				pixels += n
@@ -383,7 +408,7 @@ func (s *Surface) send(f *Frame, damage []Rect, whole bool) {
 				}
 				id := s.id + 1 + ty*cols + tx
 				g.moveTo(s.opts.Col+tile.X/cw, s.opts.Row+tile.Y/ch)
-				_, n := s.transmit(f, tile, func(m Medium, data []byte) {
+				n := s.transmit(f, tile, func(m Medium, data []byte) {
 					g.transmitAndPlace(id, 1, tile.W, tile.H, tile.X%cw, tile.Y%ch, s.opts.Z, m, data, s.opts.Quiet)
 				})
 				pixels += n
@@ -414,7 +439,7 @@ func (s *Surface) send(f *Frame, damage []Rect, whole bool) {
 // transmit copies rectangle r of the frame out as RGBA through the terminal's medium and calls
 // emit with the medium and what to put in the command (a name, or the pixels). It falls back to
 // sending pixels inline when shared memory or a temp file can't be made.
-func (s *Surface) transmit(f *Frame, r Rect, emit func(Medium, []byte)) (string, int64) {
+func (s *Surface) transmit(f *Frame, r Rect, emit func(Medium, []byte)) int64 {
 	size := r.W * r.H * 4
 	switch s.t.caps.Medium {
 	case MediumShm:
@@ -423,9 +448,9 @@ func (s *Surface) transmit(f *Frame, r Rect, emit func(Medium, []byte)) (string,
 		if err == nil {
 			copyBGRAToRGBA(seg.data, f.Pix, f.stride(), r, f.Premultiplied)
 			seg.unmap()
-			s.remember(name)
+			s.keepName(name)
 			emit(MediumShm, []byte(name))
-			return name, int64(size)
+			return int64(size)
 		}
 	case MediumTempFile:
 		file, err := os.CreateTemp("", "tty-graphics-protocol-ct-*.rgba")
@@ -436,7 +461,7 @@ func (s *Surface) transmit(f *Frame, r Rect, emit func(Medium, []byte)) (string,
 			file.Close()
 			if werr == nil {
 				emit(MediumTempFile, []byte(file.Name()))
-				return file.Name(), int64(size)
+				return int64(size)
 			}
 			os.Remove(file.Name())
 		}
@@ -444,16 +469,89 @@ func (s *Surface) transmit(f *Frame, r Rect, emit func(Medium, []byte)) (string,
 	s.stage = grow(s.stage, size)
 	copyBGRAToRGBA(s.stage, f.Pix, f.stride(), r, f.Premultiplied)
 	emit(MediumDirect, s.stage)
-	return "", int64(size)
+	return int64(size)
 }
 
-// remember keeps the last shm names sent, so Close can unlink any the terminal never consumed.
-func (s *Surface) remember(name string) {
+// keepName keeps the last shm names sent, so Close can unlink any the terminal never consumed.
+func (s *Surface) keepName(name string) {
 	const keep = 64
 	if len(s.leftovers) >= keep {
 		s.leftovers = append(s.leftovers[:0], s.leftovers[1:]...)
 	}
 	s.leftovers = append(s.leftovers, name)
+}
+
+// remember copies rectangle r of the frame into the shadow of what the terminal shows.
+func (s *Surface) remember(f *Frame, r Rect) {
+	if len(s.shadow) != f.Width*f.Height*4 {
+		s.shadow = make([]byte, f.Width*f.Height*4)
+	}
+	stride := f.stride()
+	for y := r.Y; y < r.Y+r.H; y++ {
+		copy(s.shadow[(y*f.Width+r.X)*4:][:r.W*4], f.Pix[y*stride+r.X*4:][:r.W*4])
+	}
+}
+
+// changed compares each damaged rectangle with the shadow, returns the bounding boxes of runs of
+// changed rows, and brings the shadow up to date.
+func (s *Surface) changed(f *Frame, damage []Rect) []Rect { return s.diff(f, damage, true) }
+
+// diff is changed, optionally leaving the shadow alone.
+func (s *Surface) diff(f *Frame, damage []Rect, update bool) []Rect {
+	stride := f.stride()
+	var out []Rect
+	for _, r := range damage {
+		run := Rect{}
+		for y := r.Y; y < r.Y+r.H; y++ {
+			src := f.Pix[y*stride+r.X*4:][:r.W*4]
+			dst := s.shadow[(y*f.Width+r.X)*4:][:r.W*4]
+			lo, hi := diffSpan(src, dst)
+			if lo < 0 {
+				if !run.Empty() {
+					out = append(out, run)
+					run = Rect{}
+				}
+				continue
+			}
+			if update {
+				copy(dst[lo:hi], src[lo:hi])
+			}
+			row := Rect{r.X + lo/4, y, (hi - lo) / 4, 1}
+			if run.Empty() {
+				run = row
+			} else {
+				run = run.Union(row)
+			}
+		}
+		if !run.Empty() {
+			out = append(out, run)
+		}
+	}
+	return out
+}
+
+// diffSpan returns the byte range [lo, hi) of a and b that differs, rounded out to whole pixels,
+// or -1 if they are equal.
+func diffSpan(a, b []byte) (lo, hi int) {
+	if bytes.Equal(a, b) {
+		return -1, -1
+	}
+	n := len(a)
+	lo = 0
+	for lo+8 <= n && binary.LittleEndian.Uint64(a[lo:]) == binary.LittleEndian.Uint64(b[lo:]) {
+		lo += 8
+	}
+	for lo < n && a[lo] == b[lo] {
+		lo++
+	}
+	hi = n
+	for hi-8 >= lo && binary.LittleEndian.Uint64(a[hi-8:]) == binary.LittleEndian.Uint64(b[hi-8:]) {
+		hi -= 8
+	}
+	for hi > lo && a[hi-1] == b[hi-1] {
+		hi--
+	}
+	return lo &^ 3, (hi + 3) &^ 3
 }
 
 func grow(b []byte, n int) []byte {

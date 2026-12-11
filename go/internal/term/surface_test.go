@@ -229,7 +229,7 @@ func TestOpenProbesAndRestores(t *testing.T) {
 	term, ft := openFake(t, Options{KeyEventTypes: true})
 	defer ft.close()
 	caps := term.Caps()
-	if !caps.Graphics || caps.Medium != MediumShm || !caps.FrameEdits || !caps.KittyKeyboard ||
+	if !caps.Graphics || caps.Medium != MediumShm || !caps.FrameEdits || !caps.Compose || !caps.KittyKeyboard ||
 		!caps.PixelMouse || !caps.SyncOutput || caps.KittyPaste || caps.Version != "kittysim" {
 		t.Fatalf("caps %+v", caps)
 	}
@@ -272,7 +272,11 @@ func TestSurfaceStrategies(t *testing.T) {
 		{StrategyFrameEdits, MediumTempFile},
 		{StrategyTiles, MediumDirect},
 	} {
-		t.Run(fmt.Sprintf("%v %v", c.strategy, c.medium), func(t *testing.T) {
+		name := fmt.Sprintf("%v %v", c.strategy, c.medium)
+		if c.medium == 0 {
+			name = fmt.Sprintf("%v auto", c.strategy)
+		}
+		t.Run(name, func(t *testing.T) {
 			term, ft := openFake(t, Options{Medium: c.medium})
 			defer ft.close()
 			defer term.Close()
@@ -414,5 +418,97 @@ func TestTerminalEvents(t *testing.T) {
 	}
 	if !gotScheme {
 		t.Fatal("scheme event missing")
+	}
+}
+
+func TestSurfaceTrimsDamage(t *testing.T) {
+	term, ft := openFake(t, Options{})
+	defer ft.close()
+	defer term.Close()
+	s := term.NewSurface(SurfaceOptions{MaxFPS: 1000})
+	f := pattern(200, 100, 1)
+	s.Present(f)
+	s.Flush(time.Second)
+
+	// Damage over pixels that did not change sends nothing.
+	s.Present(f, Rect{0, 0, 200, 50})
+	s.Flush(time.Second)
+	if st := s.Stats(); st.Unchanged != 1 || st.Transmits != 1 {
+		t.Fatalf("unchanged damage: %+v", st)
+	}
+
+	// A whole-frame present where only a small square changed sends only that square.
+	g := Frame{Pix: append([]byte(nil), f.Pix...), Width: 200, Height: 100}
+	paint(g, Rect{50, 20, 7, 5}, 3)
+	before := s.Stats().PixelBytes
+	s.Present(g)
+	s.Flush(time.Second)
+	if sent := s.Stats().PixelBytes - before; sent != 7*5*4 {
+		t.Fatalf("sent %d bytes for a 7x5 change", sent)
+	}
+	ft.settle(term)
+	checkShown(t, ft, g, 0, 0)
+
+	// With NoDiff the damage is trusted.
+	s2 := term.NewSurface(SurfaceOptions{MaxFPS: 1000, NoDiff: true, Row: 10})
+	s2.Present(f)
+	s2.Flush(time.Second)
+	s2.Present(f, Rect{0, 0, 10, 10})
+	s2.Flush(time.Second)
+	if st := s2.Stats(); st.Transmits != 2 {
+		t.Fatalf("NoDiff: %+v", st)
+	}
+}
+
+func TestDiffSpan(t *testing.T) {
+	a := make([]byte, 40)
+	b := make([]byte, 40)
+	if lo, _ := diffSpan(a, b); lo != -1 {
+		t.Fatal("equal rows differ")
+	}
+	b[13] = 1
+	b[22] = 1
+	if lo, hi := diffSpan(a, b); lo != 12 || hi != 24 {
+		t.Fatalf("got %d..%d", lo, hi)
+	}
+}
+
+// scrolled draws a tall "document" and returns the window of it starting at top.
+func scrolled(doc Frame, top, h int) Frame {
+	f := Frame{Width: doc.Width, Height: h, Pix: make([]byte, doc.Width*h*4)}
+	copy(f.Pix, doc.Pix[top*doc.Width*4:][:doc.Width*h*4])
+	return f
+}
+
+func TestSurfaceScrolls(t *testing.T) {
+	term, ft := openFake(t, Options{})
+	defer ft.close()
+	defer term.Close()
+	s := term.NewSurface(SurfaceOptions{MaxFPS: 1000})
+	doc := pattern(240, 900, 5)
+	for y := 0; y < 900; y += 37 {
+		paint(doc, Rect{10, y, 200, 3}, y) // "text lines" so rows are distinct
+	}
+	shown := scrolled(doc, 100, 300)
+	s.Present(shown)
+	s.Flush(time.Second)
+	for _, top := range []int{140, 220, 160, 400, 395} { // down, down, up, far, up a little
+		before := s.Stats()
+		shown = scrolled(doc, top, 300)
+		s.Present(shown) // no damage given: the surface works it out
+		s.Flush(time.Second)
+		ft.settle(term)
+		checkShown(t, ft, shown, 0, 0)
+		st := s.Stats()
+		moved := top - (map[int]int{140: 100, 220: 140, 160: 220, 400: 160, 395: 400})[top]
+		sent := st.PixelBytes - before.PixelBytes
+		if abs(moved) < 300/2 && (st.Scrolls != before.Scrolls+1 || sent > int64(abs(moved)*240*4)) {
+			t.Fatalf("scroll by %d: scrolls %d, sent %d bytes (exposed rows are %d bytes)", moved, st.Scrolls-before.Scrolls, sent, abs(moved)*240*4)
+		}
+	}
+	ft.mu.Lock()
+	defer ft.mu.Unlock()
+	if len(ft.sim.Errors) != 0 {
+		t.Fatalf("terminal errors: %v", ft.sim.Errors)
 	}
 }
