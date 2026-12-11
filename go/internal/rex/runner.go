@@ -11,6 +11,7 @@ import (
 	"io"
 	"os/exec"
 	"strings"
+	"sync"
 )
 
 // Runner runs the rex command line. The real one is Exec; tests pass a fake, so that no test
@@ -79,10 +80,13 @@ func (e Exec) Stream(ctx context.Context, args []string) (io.ReadCloser, error) 
 type stream struct {
 	io.Reader
 	command *exec.Cmd
+	once    sync.Once
 }
 
 func (s *stream) Close() error {
-	_ = s.command.Process.Kill()
-	_ = s.command.Wait()
+	s.once.Do(func() {
+		_ = s.command.Process.Kill()
+		_ = s.command.Wait()
+	})
 	return nil
 }
