@@ -211,7 +211,7 @@ const DecisionStateSchema = z
   .nullable()
   .catch(null);
 const CardStateSchema = z
-  .object({ open: z.boolean().nullable().catch(null) })
+  .object({ open: z.boolean().nullable().catch(null), answers_decision_thread_root_id: text })
   .nullable()
   .catch(null);
 
@@ -305,6 +305,7 @@ export function noticeOf(body: string, state: NoticeState): ProjectNotice {
         text: decoded.text,
         blocks: usable,
         open: state.card?.open !== false,
+        decisionThreadId: state.card?.answers_decision_thread_root_id ?? null,
       };
     }
     case "error":

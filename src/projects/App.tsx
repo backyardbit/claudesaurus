@@ -1,7 +1,7 @@
-import { PanelLeft, PanelRight, RefreshCw, Settings } from "lucide-react";
+import { PanelRight, RefreshCw, Settings2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ProjectFile, ProjectSummary } from "../shared/projects";
-import { formatAge } from "../ui/format";
+import { loadProjectIconFont, ProjectLogo, projectColor } from "../ui/components/ProjectLogo";
 import { Problem, ProjectChat } from "./Conversation";
 import { type ProjectView, ProjectViewContext } from "./context";
 import { Dashboard, type DashboardTab } from "./Dashboard";
@@ -12,8 +12,6 @@ import { threadSection } from "./threads";
 
 const LIST_REFRESH_MS = 60_000;
 const WIDE = "(min-width: 600px)";
-
-const ROOMY = "(min-width: 900px)";
 
 function useMedia(media: string) {
   return useSyncExternalStore(
@@ -33,13 +31,11 @@ function Project({
   refresh,
   now,
   focused,
-  onSidebar,
 }: {
   project: ProjectSummary;
   refresh: number;
   now: number;
   focused: boolean;
-  onSidebar: (() => void) | null;
 }) {
   const wide = useMedia(WIDE);
   const [pane, setPane] = useState<Pane>(() =>
@@ -66,29 +62,46 @@ function Project({
     [project, data, threadsById, now, focused, openThread, openOutput],
   );
   const waiting = data.threadsLoaded
-    ? data.threads.filter((thread) => thread.isThread && threadSection(thread, now) === "needs")
-        .length
+    ? data.threads.filter(
+        (thread) =>
+          thread.isThread && thread.notice === null && threadSection(thread, now) === "needs",
+      ).length
     : project.waitingCount;
 
   const newestId = data.chat.at(-1)?.id ?? null;
   const { markRead } = data.actions;
   useEffect(() => {
-    if (focused && project.hasUnread && newestId !== null) {
-      markRead(null, newestId, false);
-    }
+    if (focused && project.hasUnread && newestId !== null) markRead(null, newestId, false);
   }, [focused, project.hasUnread, newestId, markRead]);
 
+  const busy =
+    Object.values(data.working).some(Boolean) ||
+    data.threads.some((thread) => thread.isThread && threadSection(thread, now) === "running");
+  const projectName = project.name;
+  useEffect(() => {
+    projects().report(
+      waiting > 0
+        ? {
+            state: "blocked",
+            message: `${waiting} ${waiting === 1 ? "thread" : "threads"} waiting on you in ${projectName}`,
+          }
+        : busy
+          ? { state: "working", message: `Working in ${projectName}` }
+          : { state: "idle", message: null },
+    );
+  }, [waiting, busy, projectName]);
+
   const showChat = wide || pane.kind === "closed";
+  const threadsLabel =
+    waiting > 0 ? `${waiting} ${waiting === 1 ? "thread" : "threads"} waiting on you` : "Threads";
   return (
     <ProjectViewContext.Provider value={view}>
       <header className="project-head">
-        {onSidebar && (
-          <button type="button" className="icon-button" title="Projects" onClick={onSidebar}>
-            <PanelLeft size={15} />
-          </button>
-        )}
-        <span className="project-title">{project.name}</span>
-        {project.topic && <span className="project-topic dim">{project.topic}</span>}
+        <ProjectLogo icon={project.icon} color={project.color} size={24} />
+        <div className="project-names">
+          <span className="project-title">{project.name}</span>
+          {project.topic && <span className="project-topic">{project.topic}</span>}
+        </div>
         <span className="spacer" />
         <span
           className={data.live ? "live live-on" : "live"}
@@ -101,26 +114,21 @@ function Project({
         <button
           type="button"
           className="icon-button"
-          title="Settings"
+          title="Project settings"
           onClick={() => setOverlay({ kind: "settings" })}
         >
-          <Settings size={15} />
+          <Settings2 size={16} />
         </button>
         <button
           type="button"
-          className={pane.kind === "closed" ? "toggle" : "toggle toggle-on"}
-          title={
-            waiting > 0
-              ? `${waiting} ${waiting === 1 ? "thread" : "threads"} waiting on you`
-              : "Threads"
-          }
+          className={pane.kind === "closed" ? "icon-button" : "icon-button icon-button-on"}
+          title={threadsLabel}
           onClick={() =>
             setPane(pane.kind === "closed" ? { kind: "dashboard" } : { kind: "closed" })
           }
         >
-          <PanelRight size={15} />
-          Threads
-          {waiting > 0 && <span className="tab-count">{waiting}</span>}
+          <PanelRight size={16} />
+          {waiting > 0 && <span className="pip">{waiting}</span>}
         </button>
       </header>
       <div className="panes">
@@ -155,12 +163,19 @@ export function App() {
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<string | null>(null);
   const focused = usePaneFocused();
-  const roomy = useMedia(ROOMY);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const list = useLoad("projects", () => projects().call("list", {}), refresh);
   const reload = useCallback(() => {
     setRefresh((value) => value + 1);
     setNow(Date.now());
+  }, []);
+
+  useEffect(() => {
+    projects()
+      .start()
+      .then((start) => {
+        loadProjectIconFont(start.iconFont);
+        setSelected((current) => current ?? start.projectId);
+      });
   }, []);
 
   useEffect(() => {
@@ -180,60 +195,53 @@ export function App() {
 
   const all = list.data ?? [];
   const open = all.filter((candidate) => !candidate.closed);
-  const closed = all.filter((candidate) => candidate.closed);
   const project = all.find((candidate) => candidate.id === selected) ?? open[0] ?? all[0] ?? null;
-
-  const row = (candidate: ProjectSummary) => (
-    <button
-      key={candidate.id}
-      type="button"
-      className={candidate.id === project?.id ? "project project-on" : "project"}
-      title={`Open project ${candidate.name}`}
-      onClick={() => {
-        setSelected(candidate.id);
-        setSidebarOpen(false);
-      }}
-    >
-      <span className="project-name">
-        {candidate.hasUnread && <span className="unread-dot" title="Unread" />}
-        <span>{candidate.name}</span>
-      </span>
-      {candidate.waitingCount > 0 ? (
-        <span
-          className="tab-count"
-          title={`${candidate.waitingCount} ${candidate.waitingCount === 1 ? "thread" : "threads"} waiting on you`}
-        >
-          {candidate.waitingCount}
-        </span>
-      ) : (
-        <span className="dim project-age">
-          {candidate.lastActivityAt ? formatAge(candidate.lastActivityAt, now) : ""}
-        </span>
-      )}
-    </button>
-  );
+  const accent = project?.color ? projectColor(project.color) : null;
+  useEffect(() => {
+    const { style } = document.documentElement;
+    if (accent === null) style.removeProperty("--accent");
+    else style.setProperty("--accent", accent);
+  }, [accent]);
 
   return (
     <div className="app">
-      {(roomy || sidebarOpen || project === null) && (
-        <nav className={roomy ? "sidebar" : "sidebar sidebar-over"}>
-          <div className="sidebar-head">
-            <span>Projects</span>
-            <button
-              type="button"
-              className={list.loading ? "icon-button spinning" : "icon-button"}
-              title="Refresh"
-              onClick={reload}
-            >
-              <RefreshCw size={14} />
-            </button>
-          </div>
-          {open.map(row)}
-          {closed.length > 0 && <div className="sidebar-label">Archived</div>}
-          {closed.map(row)}
-          <div className="sidebar-note dim">Experimental. Uses an undocumented API.</div>
-        </nav>
-      )}
+      <nav className="rail" aria-label="Projects">
+        {[...open, ...all.filter((candidate) => candidate.closed)].map((candidate) => (
+          <button
+            key={candidate.id}
+            type="button"
+            className={[
+              "rail-item",
+              candidate.id === project?.id ? "rail-item-on" : "",
+              candidate.closed ? "rail-item-closed" : "",
+            ].join(" ")}
+            title={
+              candidate.waitingCount > 0
+                ? `${candidate.name}: ${candidate.waitingCount} waiting on you`
+                : candidate.closed
+                  ? `${candidate.name} (archived)`
+                  : candidate.name
+            }
+            onClick={() => setSelected(candidate.id)}
+          >
+            <ProjectLogo icon={candidate.icon} color={candidate.color} size={30} />
+            {candidate.waitingCount > 0 ? (
+              <span className="pip">{candidate.waitingCount}</span>
+            ) : (
+              candidate.hasUnread && <span className="pip pip-dot" />
+            )}
+          </button>
+        ))}
+        <span className="spacer" />
+        <button
+          type="button"
+          className={list.loading ? "icon-button spinning" : "icon-button"}
+          title="Refresh"
+          onClick={reload}
+        >
+          <RefreshCw size={15} />
+        </button>
+      </nav>
       <main className="main">
         {list.error && <Problem text={list.error} />}
         {list.data === null && list.loading && <div className="empty">Loading your projects…</div>}
@@ -247,7 +255,6 @@ export function App() {
             refresh={refresh}
             now={now}
             focused={focused}
-            onSidebar={roomy ? null : () => setSidebarOpen((value) => !value)}
           />
         )}
       </main>

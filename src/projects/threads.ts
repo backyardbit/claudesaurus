@@ -87,6 +87,7 @@ export function groupThreads(threads: ProjectMessage[], now: number, query: stri
   const matching = threads.filter(
     (thread) =>
       thread.isThread &&
+      thread.notice === null &&
       (wanted === "" ||
         threadTitle(thread).toLowerCase().includes(wanted) ||
         thread.body.toLowerCase().includes(wanted)),

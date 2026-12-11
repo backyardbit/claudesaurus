@@ -5,7 +5,12 @@ import type {
   ProjectStep,
 } from "../shared/projects";
 
-export type ActivityItem = { text: string; detail: string | null; threadId: string | null };
+export type ActivityItem = {
+  tool: string | null;
+  text: string;
+  detail: string | null;
+  threadId: string | null;
+};
 export type Checklist = { title: string; steps: ProjectStep[]; at: string };
 
 export type Row =
@@ -16,6 +21,7 @@ export type Row =
       kind: "decision";
       id: string;
       at: string;
+      threadId: string;
       decision: ProjectDecision;
       outcome: string | null;
     }
@@ -26,6 +32,7 @@ export type Row =
       text: string;
       blocks: ProjectCardBlock[];
       open: boolean;
+      decisionThreadId: string | null;
     }
   | { kind: "note"; id: string; at: string; text: string; failed: boolean };
 
@@ -49,14 +56,26 @@ export function buildRows(oldestFirst: ProjectMessage[]): Conversation {
     } else if (notice.kind === "status") {
       checklist = { title: notice.title, steps: notice.steps, at };
     } else if (notice.kind === "activity") {
-      const item = { text: notice.text, detail: notice.detail, threadId: notice.threadId };
+      const item = {
+        tool: notice.tool,
+        text: notice.text,
+        detail: notice.detail,
+        threadId: notice.threadId,
+      };
       const last = rows.at(-1);
       if (last?.kind === "activity") last.items.push(item);
       else rows.push({ kind: "activity", id, at, items: [item] });
     } else if (notice.kind === "thread-started") {
       rows.push({ kind: "thread-started", id, at, threadId: notice.threadId });
     } else if (notice.kind === "decision") {
-      rows.push({ kind: "decision", id, at, decision: notice.decision, outcome: notice.outcome });
+      rows.push({
+        kind: "decision",
+        id,
+        at,
+        threadId: message.threadId,
+        decision: notice.decision,
+        outcome: notice.outcome,
+      });
     } else if (notice.kind === "card") {
       rows.push({
         kind: "card",
@@ -65,6 +84,7 @@ export function buildRows(oldestFirst: ProjectMessage[]): Conversation {
         text: notice.text,
         blocks: notice.blocks,
         open: notice.open,
+        decisionThreadId: notice.decisionThreadId,
       });
     } else if (notice.kind === "error" || notice.kind === "text") {
       rows.push({ kind: "note", id, at, text: notice.text, failed: notice.kind === "error" });

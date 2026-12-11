@@ -980,6 +980,7 @@ describe("a server notice", () => {
       kind: "card",
       text: "Deploy summary",
       open: true,
+      decisionThreadId: null,
       blocks: [
         { type: "header", text: "Deploy" },
         { type: "context", text: "Sent" },
