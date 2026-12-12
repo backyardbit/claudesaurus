@@ -110,8 +110,8 @@ func abs(n int) int {
 	return n
 }
 
-// tryScroll looks for a scroll when a large part of the frame changed, and does it.
-func (s *Surface) tryScroll(g *graphicsWriter, f *Frame, damage []Rect) bool {
+// tryScroll returns the region moved by compose, or an empty rectangle.
+func (s *Surface) tryScroll(g *graphicsWriter, f *Frame, damage []Rect) Rect {
 	spans := s.diff(f, damage, false)
 	var region Rect
 	area := 0
@@ -120,15 +120,15 @@ func (s *Surface) tryScroll(g *graphicsWriter, f *Frame, damage []Rect) bool {
 		area += r.Area()
 	}
 	if area*8 < f.Width*f.Height {
-		return false // under an eighth of the frame: just send it
+		return Rect{} // under an eighth of the frame: just send it
 	}
 	dy, ok := s.detectScroll(f, region)
 	if !ok {
-		return false
+		return Rect{}
 	}
 	s.scroll(g, f, region, dy)
 	s.mu.Lock()
 	s.stats.Scrolls++
 	s.mu.Unlock()
-	return true
+	return region
 }
