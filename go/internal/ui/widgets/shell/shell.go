@@ -15,6 +15,7 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code/icons"
@@ -226,7 +227,9 @@ func (a *App) Tree() *ui.Node {
 	a.follow(scroller)
 	dock := div("dock")
 	if v.Latest {
-		dock.Add(button("chip jump", func() { a.Chat.Scroll.Away = false; a.jump = true }, icons.New("arrow-down", 13, ""), t(" Latest")))
+		jump := button("chip jump", func() { a.Chat.Scroll.Away = false; a.jump = true }, icons.New("arrow-down", 13, ""), t(" Latest"))
+		jump.Content = paint.Layer(func(*ui.Node) bool { return true })
+		dock.Add(jump)
 	}
 	if len(v.Plan) > 0 {
 		if a.Slots.Plan != nil {
