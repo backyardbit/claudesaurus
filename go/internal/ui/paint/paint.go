@@ -180,7 +180,13 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 				p.s.FillRRect(rect(f.X, snap(y), f.W, max(1, snap(n.S.FontSize*layout.Zoom/16))), gfx.Radii{}, gfx.Color(n.S.Color.Float32()), false)
 			}
 			// Blink snaps each line's top to a whole pixel; the baseline keeps its offset.
-			p.text(&n.S, f.Text, f.X, snap(f.LineTop)+f.Baseline-f.LineTop, n.S.Color)
+			base := snap(f.LineTop) + f.Baseline - f.LineTop
+			// Decorated inline code snaps its box origin independently from
+			// the surrounding line. Keep wrapped text on its own line grid.
+			if parent := n.Parent; parent != nil && parent.Tag == "code" && parent.S.Padding[0] > 0 && len(n.Frags) == 1 && len(parent.Kids) == 1 {
+				base = snap(parent.Y) + snap(f.Baseline-parent.Y)
+			}
+			p.text(&n.S, f.Text, f.X, base, n.S.Color)
 		}
 		return
 	}

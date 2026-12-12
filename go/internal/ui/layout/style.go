@@ -259,7 +259,15 @@ func (s *Style) FontMetrics() (ascent, descent float64) {
 }
 
 func (s *Style) TextWidth(text string) float64 {
-	w := float64(s.Face.Font.Width(float32(s.fontPx()), float32(s.Weight), text, s.Features))
+	// Measure with the same hundredth-pixel font cache key as paint.
+	size := math.Floor(s.fontPx()*100+1e-6) / 100
+	w := float64(s.Face.Font.Width(float32(size), float32(s.Weight), text, s.Features))
+	// SkShaper accumulates fixed-point advances. Avoid rounding up an
+	// extra layout unit when the sum is within four float32 ULPs.
+	ulp := float64(math.Nextafter32(float32(w), math.MaxFloat32) - float32(w))
+	if snapped := LURound(w); math.Abs(w-snapped) <= min(1.0/16384, 4*ulp) {
+		w = snapped
+	}
 	if s.LetterSpacing != 0 {
 		w += s.letterPx() * float64(len([]rune(text)))
 	}
