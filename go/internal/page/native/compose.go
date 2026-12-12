@@ -16,6 +16,7 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/composer"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/markdown"
+	mathview "github.com/backyardbit/claudesaurus/go/internal/ui/widgets/math"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/panel"
 	prview "github.com/backyardbit/claudesaurus/go/internal/ui/widgets/pr"
 	projectview "github.com/backyardbit/claudesaurus/go/internal/ui/widgets/projects"
@@ -59,7 +60,7 @@ func Compose(o page.Options, b Bridge) View {
 		}
 	})
 	controls := &code.Controls{Chat: c}
-	md := markdown.Renderer{Controls: controls}
+	md := markdown.Renderer{Controls: controls, Media: markdown.Media{Math: mathview.Render}}
 	switch o.HTML {
 	case "pr/index.html":
 		d.PR = &prview.Viewer{Page: state.NewPR(b.channel(page.ChannelPR), nil), Markdown: md.Render}
@@ -96,6 +97,7 @@ func Compose(o page.Options, b Bridge) View {
 		prompt := &prompts.View{Chat: c, Controls: controls}
 		cards := &tools.Cards{Chat: c, Controls: controls}
 		slots := shell.Slots{
+			Media:       md.Media,
 			Schedule:    b.Schedule,
 			Capture:     []func(*ui.Event){prompt.Capture, d.Composer.Capture},
 			Composer:    d.Composer.Slot,
