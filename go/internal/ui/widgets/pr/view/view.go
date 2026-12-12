@@ -41,10 +41,12 @@ func Button(label string, fn func()) *ui.Node {
 	}
 	return n
 }
-func Document(content *ui.Node) *ui.Node {
+func Document(page string, content *ui.Node) *ui.Node {
 	root := ui.El("div", "", content)
 	root.Attr = map[string]string{"id": "root"}
-	return ui.El("html", "", ui.El("body", "", root))
+	html := ui.El("html", "", ui.El("body", "", root))
+	html.Attr = map[string]string{"data-native-page": page}
+	return html
 }
 
 // Field edits a controlled draft and accepts terminal paste.
