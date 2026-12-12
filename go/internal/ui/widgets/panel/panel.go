@@ -12,6 +12,7 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	a "github.com/backyardbit/claudesaurus/go/internal/ui/widgets/subagents"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -179,6 +180,14 @@ func (p Panel) Nodes(v state.PanelView) []*ui.Node {
 			key := state.PRKey(*v.OpenPR)
 			frame := el("iframe", "side-panel-pr-frame", p.PR(key))
 			frame.Key = key
+			// The embedded document rasterizes relative to the snapped iframe origin.
+			frame.BeforeScroll = func(n *ui.Node) {
+				if len(n.Kids) > 0 {
+					k := n.Kids[0]
+					k.S.TranslateX = layout.P((math.Round(n.X) - n.X) / layout.Zoom)
+					k.S.TranslateY = layout.P((math.Round(n.Y) - n.Y) / layout.Zoom)
+				}
+			}
 			frame.Attr = map[string]string{"data-ready": ""}
 			n.Add(el("div", "side-panel-pr-stage", frame))
 		}

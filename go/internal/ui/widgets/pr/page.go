@@ -28,7 +28,6 @@ type Viewer struct {
 	files    map[string]*fileView
 	folded   map[string]bool
 	target   api.Ref
-	mounted  map[string]bool
 }
 
 var box = view.Box
@@ -39,9 +38,9 @@ var button = view.Button
 var style = view.Style
 var fill = view.Fill
 
-func (p *Viewer) Tree() *ui.Node { return view.Document("pr", p.content()) }
+func (p *Viewer) Tree() *ui.Node { return view.Document("pr", p.content(false)) }
 func (p *Viewer) Content() *ui.Node {
-	n := p.content()
+	n := p.content(true)
 	n.Attr = map[string]string{"data-native-page": "pr"}
 	return n
 }
@@ -56,7 +55,7 @@ func (p *Viewer) md(id, s string) *ui.Node {
 	if p.Markdown != nil {
 		n := p.Markdown(id, s, false)
 		n.Cls = "chat-markdown w-full min-w-0 text-sm"
-		style(n, "font-size:13.125px;line-height:1.625")
+		style(n, "font-size:13.125px;line-height:1.625;color:color-mix(in srgb, var(--fg) 80%, transparent)")
 		for i, k := range n.Kids {
 			style(k, "margin:0")
 			if i > 0 {
@@ -89,12 +88,12 @@ func (p *Viewer) toggle(id string) {
 		p.Menu = id
 	}
 }
-func (p *Viewer) content() *ui.Node {
+func (p *Viewer) content(embedded bool) *ui.Node {
 	s := p.Page
 	v := s.View()
 	if p.drafts == nil || p.target != s.Reference {
 		p.target = s.Reference
-		p.mounted = map[string]bool{"summary": true}
+
 		p.drafts = map[string]string{}
 		p.files = map[string]*fileView{}
 		p.folded = map[string]bool{}
@@ -137,7 +136,11 @@ func (p *Viewer) content() *ui.Node {
 			}
 		}), "background:var(--claude);color:white;padding:0 7.5px;border:1px solid var(--claude)"))
 	}
-	head := box("flex:none;padding:0 15px 15px;border-bottom:1px solid color-mix(in oklab, var(--fg) 10%, var(--bg))", top)
+	if embedded {
+		style(top, "height:33.75px")
+		style(actions, "height:33.75px")
+	}
+	head := box("flex:none;padding:0 15px 15px;border-bottom:1px solid color-mix(in oklab, var(--line) 60%, transparent)", top)
 	title := ui.El("h1", "min-w-0 flex-1 text-base font-semibold leading-snug", ui.Text(v.Title))
 	style(title, "font-size:15px;font-weight:600;line-height:1.375;flex:1")
 	titleRow := style(row(title), "margin-top:11.25px;min-height:22.5px;align-items:flex-start;gap:3.75px")
@@ -157,14 +160,14 @@ func (p *Viewer) content() *ui.Node {
 	base.Kids = nil
 	base.Add(ui.Text(v.BaseBranch))
 	style(base, "max-width:180px")
-	files := asSpan(style(row(a.Icon("FileDiff", 13.125, ""), ui.Text(fmt.Sprintf("%d files", v.ChangedFiles))), "gap:5.625px;white-space:nowrap;color:var(--muted)"))
+	files := asSpan(style(row(a.Icon("FileDiff", 13.125, ""), ui.Text(fmt.Sprintf("%d files", v.ChangedFiles))), "gap:5.625px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums"))
 	counts := asSpan(style(row(files, stats(v.Additions, v.Deletions)), "flex:none;margin-left:auto"))
 	branches := style(row(base, style(a.Icon("TriangleAlert", 13.125, ""), "color:var(--yellow)"), a.Icon("ArrowLeft", 15, ""), branch(v.HeadBranch), counts), "margin-top:15px")
 	head.Add(titleRow, info, branches)
 	body := box("position:relative;flex:1;min-height:0;overflow:hidden")
-	p.mounted[v.Tab] = true
+
 	for _, tab := range []string{"summary", "timeline", "code"} {
-		if !p.mounted[tab] {
+		if !s.Mounted[tab] {
 			continue
 		}
 		page := box("height:100%;overflow:auto;scrollbar-width:none;font-size:13.125px;line-height:1.625")
@@ -185,11 +188,18 @@ func (p *Viewer) content() *ui.Node {
 	}
 	nav := style(row(), "flex:none;margin:7.5px 11.25px 11.25px;height:41.25px;background:var(--well);border-radius:18px;border:1px solid var(--line);padding:5.625px 15px 5.625px 5.625px;gap:1.875px")
 	nav.Tag = "nav"
+	if embedded {
+		nav = style(row(), "flex:none;gap:1.875px;height:36px;padding:0 11.25px;border-top:1px solid color-mix(in oklab, var(--line) 60%, transparent);background:var(--bg)")
+		nav.Tag = "nav"
+	}
 	for _, name := range []string{"Summary", "Timeline", "Code"} {
 		id := strings.ToLower(name)
 		b := style(button(name, func() { s.ShowTab(id); p.Menu = "" }), "height:26.25px;padding:0 11.25px;color:var(--muted);font-weight:400")
+		if embedded {
+			style(b, "height:22.5px;padding:0 9.375px;border-radius:11.5px")
+		}
 		if v.Tab == id {
-			style(b, "background:color-mix(in oklab, var(--fg) 12%, var(--bg));color:var(--fg)")
+			style(b, "background:color-mix(in oklab, var(--fg) 12%, transparent);color:var(--fg)")
 		}
 		nav.Add(b)
 	}
@@ -198,7 +208,11 @@ func (p *Viewer) content() *ui.Node {
 		if s.Oldest {
 			order = "Oldest first"
 		}
-		nav.Add(fill(), dim(fmt.Sprintf("%d  ·  %d", v.Activity.CommentCount, len(v.Commits))), button(order, func() { s.Oldest = !s.Oldest }))
+		info := asSpan(style(row(asSpan(style(row(a.Icon("MessageSquare", 11.25, ""), ui.Text(fmt.Sprint(v.Activity.CommentCount))), "gap:3.75px")), dim("·"), asSpan(style(row(a.Icon("GitCommitHorizontal", 11.25, ""), ui.Text(fmt.Sprint(len(v.Commits)))), "gap:3.75px"))), "gap:5.625px;font-size:11px;color:var(--muted)"))
+		orderButton := style(button("", func() { s.Oldest = !s.Oldest }), "height:26.25px;padding:0 7.5px;gap:3.75px;color:var(--muted);font-weight:400")
+		orderButton.Kids = nil
+		orderButton.Add(a.Icon("ArrowDownUp", 11.25, ""), ui.Text(order))
+		nav.Add(fill(), row(info, orderButton))
 	} else if v.Tab != "code" {
 		nav.Add(fill(), asSpan(style(row(style(a.Icon("CircleDot", 13.125, ""), "color:var(--yellow)"), ui.Text(v.ChecksSummary)), "gap:5.625px;color:var(--muted)")))
 	}
@@ -258,7 +272,7 @@ func (p *Viewer) menu(v state.PRView) *ui.Node {
 				style(b, "color:var(--destructive)")
 			}
 			if strings.HasPrefix(text, "✓ ") {
-				style(b, "background:var(--hover);border-radius:6px")
+				style(b, "background:color-mix(in oklab, var(--fg) 8%, transparent);border-radius:6px")
 				text = strings.TrimPrefix(text, "✓ ")
 			}
 			if slices.Contains(v.MergeMethods, text) {
@@ -379,7 +393,7 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 			color = "#" + strings.TrimPrefix(*l.Color, "#")
 		}
 		dot := asSpan(box("width:7.5px;height:7.5px;border-radius:4px;background:" + color))
-		labels.Add(asSpan(style(row(dot, label(l.Name)), "border:1px solid var(--line);border-radius:12px;padding:1.875px 5.625px;gap:5.625px")))
+		labels.Add(asSpan(style(row(dot, label(l.Name)), "border:1px solid color-mix(in oklab, var(--line) 70%, transparent);background:color-mix(in oklab, var(--well) 40%, transparent);border-radius:12px;padding:1.875px 7.5px 1.875px 5.625px;gap:5.625px")))
 	}
 	comments := field("Comments", "MessageSquare")
 	comments.Add(ui.Text(fmt.Sprintf("%d comments", v.Activity.CommentCount)))
@@ -397,7 +411,7 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 		if name == "Checks" {
 			heading.Add(style(dim(fmt.Sprint(len(v.Checks))), "font-size:11.25px;line-height:15px;font-weight:400;font-variant-numeric:tabular-nums"))
 		}
-		group.Add(style(row(heading), "border-top:1px solid color-mix(in oklab, var(--fg) 10%, var(--bg));padding-right:15px"))
+		group.Add(style(row(heading), "border-top:1px solid color-mix(in oklab, var(--line) 60%, transparent);padding-right:15px"))
 		if !p.folded[name] {
 			group.Add(box("", box("padding:0 15px 15px", content)))
 		}
