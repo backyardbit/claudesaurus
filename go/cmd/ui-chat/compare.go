@@ -256,7 +256,61 @@ func measure(file, name string, root *ui.Node, expected *oracle, got *image.NRGB
 			}
 		}
 	}
-	fmt.Printf("%s %d/%d %d/%d +%d %d %d %d\n", name, cts.exact, cts.boxes, cts.runs, cts.lines, cts.extra, text, other, strong)
+	fmt.Printf("%s %d/%d %d/%d +%d %d %d %d", name, cts.exact, cts.boxes, cts.runs, cts.lines, cts.extra, text, other, strong)
+	if os.Getenv("UI_GEOMETRY") == "1" {
+		boxes, total, runs, lines := geometryMatches(root, expected)
+		fmt.Printf(" %d/%d %d/%d", boxes, total, runs, lines)
+	}
+	fmt.Println()
+}
+
+// geometryMatches supplements the strict tree comparison with ui-viewers'
+// nonempty tag/rectangle metric. Each text fragment also needs its full
+// parent text and its index to agree. Consume each expected entry once.
+func geometryMatches(root *ui.Node, expected *oracle) (boxes, total, runs, lines int) {
+	type key struct {
+		tag, text string
+		index     int
+		rect      [4]float64
+	}
+	remaining := make(map[key]int)
+	var visit func(*oracle)
+	visit = func(o *oracle) {
+		if o.Tag != "" && o.Box[2]*o.Box[3] > 0 {
+			total++
+			remaining[key{tag: o.Tag, rect: o.Box}]++
+		}
+		if o.Tag == "" {
+			for i, r := range o.Lines {
+				lines++
+				remaining[key{text: o.Text, index: i, rect: r}]++
+			}
+		}
+		if o.Tag != "svg" {
+			for _, child := range o.Children {
+				visit(child)
+			}
+		}
+	}
+	visit(expected)
+	root.Walk(func(n *ui.Node) {
+		if !n.IsText {
+			k := key{tag: n.Tag, rect: [4]float64{n.X / 2, n.Y / 2, n.W / 2, n.H / 2}}
+			if remaining[k] > 0 {
+				remaining[k]--
+				boxes++
+			}
+			return
+		}
+		for i, f := range n.Frags {
+			k := key{text: n.Text, index: i, rect: [4]float64{f.X / 2, f.Y / 2, f.W / 2, f.H / 2}}
+			if remaining[k] > 0 {
+				remaining[k]--
+				runs++
+			}
+		}
+	})
+	return
 }
 
 func firstTable(root *ui.Node) *ui.Node {

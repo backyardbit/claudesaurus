@@ -1,6 +1,6 @@
 # Native integration
 
-The tagged macOS build defaults to the native renderer. The eight branches are integrated, including timeline 0926631, composer b804332, tools 34a36b3, panel a01b695 and media 66aff79. See [PARITY.md](PARITY.md) for both 68-state sweeps and the component locations for remaining differences.
+The tagged macOS build defaults to the native renderer. The eight branches are integrated, including timeline 0926631, composer b804332, tools 34a36b3, panel 6420e5c and media 66aff79. See [PARITY.md](PARITY.md) for both 68-state sweeps and the component locations for remaining differences.
 
 ## Run from the repository root
 
@@ -28,6 +28,6 @@ After media integration a second live Claude run reproduced pong, the agent pick
 
 ## Remaining coverage
 
-The largest differences involve timeline follow and reflow, live media sizing, the video failure card, notice and prompt positions, celebration timing, panel geometry and PR structure and diffs. The composer menus have small non-text differences. Projects has no golden in the manifest. Standalone PR and Projects were not exercised against live services.
+The largest differences involve timeline follow and reflow, live media sizing, the video failure card, notice and prompt positions, celebration timing, panel geometry and PR structure and diffs. The composer menus have small non-text differences. Projects has no golden in the manifest. The separate ui-viewers dashboard matched all 47 nonempty boxes with 9,957 differing pixels. Standalone PR and Projects were not exercised against live services.
 
 Frozen install and build, Go vet and tests with and without skia,native,cef, and pnpm check passed. The tagged linker reports duplicate system libraries.
