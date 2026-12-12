@@ -149,7 +149,6 @@ func Compose(o page.Options, b Bridge) View {
 			Timeline:    shell.TimelineSlots{Notice: tools.Notice, Tool: cards.ToolCall, Permission: prompt.Permission},
 		}
 		d.panel.Bind(&slots)
-		slots.Timeline.Background = tools.Background
 		d.app = shell.New(c, slots)
 	default:
 		return nil
