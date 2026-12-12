@@ -11,6 +11,7 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/style"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code"
 )
 
 func TestWrappedInlineSlices(t *testing.T) {
@@ -59,5 +60,29 @@ func TestAttachmentDataURL(t *testing.T) {
 	}
 	if n := r.Picture("data:image/svg+xml;base64,?", "invalid", ""); n.Replaced || n.Kids[0].Text != "invalid" {
 		t.Fatal("missing fallback")
+	}
+}
+
+func TestSVGAttachmentSlot(t *testing.T) {
+	const bg = `<rect width="100%" height="100%" fill="#0969da"/>`
+	calls := 0
+	r := Renderer{Controls: &code.Controls{Preview: func(key, lang, doc string) *ui.Node {
+		calls++
+		if key != "attachment:key" || lang != "svg" {
+			t.Fatal(key, lang)
+		}
+		n := ui.El("img", "")
+		n.Content = bitmap{}
+		return ui.El("div", "svg-preview", n)
+	}}}
+	for _, background := range []string{"", bg, `<rect width="1" height="1"/>`, `<rect width="100%" height="100%" opacity="0.5"/>`} {
+		doc := `<svg width="320" height="120">` + background + `<text>caption</text></svg>`
+		n := r.Attachment("key", "data:image/svg+xml,"+url.PathEscape(doc))
+		if _, ok := n.Content.(clippedImage); ok != (background == bg) {
+			t.Fatalf("slot for %q: %t", background, ok)
+		}
+	}
+	if calls != 1 {
+		t.Fatal(calls)
 	}
 }

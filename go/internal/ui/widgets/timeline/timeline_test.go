@@ -36,9 +36,12 @@ func TestCompactionDisclosure(t *testing.T) {
 	if frag.X-summary.X != 696.921875 {
 		t.Fatalf("summary offset %g, width %g", frag.X-summary.X, summary.W)
 	}
+	if details.H != summary.H || details.Kids[1].S.Visibility != "hidden" {
+		t.Fatal("closed details exposed its body")
+	}
 	summary.Handler(&ui.Event{Type: "click"})
 	row.Expanded = chat.Open[row.Key]
-	if d := r.row(row).Kids[1]; len(d.Kids) != 2 || d.Kids[1].Cls != "compaction-summary" {
+	if d := r.row(row).Kids[1]; !row.Expanded || len(d.Kids) != 2 || d.Kids[1].Inline["visibility"] == "hidden" || d.Kids[1].Cls != "compaction-summary" {
 		t.Fatal("summary did not expand")
 	}
 }

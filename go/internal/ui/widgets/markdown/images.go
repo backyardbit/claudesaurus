@@ -153,3 +153,74 @@ func (r Renderer) Picture(src, alt, title string) *ui.Node {
 	n.Attr = map[string]string{"src": src, "alt": alt, "title": title}
 	return n
 }
+
+// Attachment decodes locally. For opaque SVGs with text, let the existing SVG
+// image-document slot resolve system fonts, shaping and text anchors. Its
+// white background is unsuitable for transparent images, which stay in Skia.
+func (r Renderer) Attachment(key, src string) *ui.Node {
+	n := r.Picture(src, "Attachment", "")
+	v, ok := n.Content.(vector)
+	if !ok || r.Controls == nil || r.Preview == nil || !v.opaqueLabels() {
+		return n
+	}
+	view := r.Preview("attachment:"+key, "svg", v.doc)
+	if view != nil && len(view.Kids) == 1 && view.Kids[0].Tag == "img" {
+		if image, ok := view.Kids[0].Content.(paint.Content); ok {
+			n.Content = clippedImage{image}
+		}
+	}
+	return n
+}
+
+func (v vector) opaqueLabels() bool {
+	if !strings.Contains(v.doc, "<text") || strings.Contains(v.doc, "<style") {
+		return false
+	}
+	d := xml.NewDecoder(strings.NewReader(v.doc))
+	for {
+		t, err := d.Token()
+		if err != nil {
+			return false
+		}
+		start, ok := t.(xml.StartElement)
+		if !ok {
+			continue
+		}
+		if start.Name.Local != "svg" && start.Name.Local != "rect" {
+			return false
+		}
+		width, height := false, false
+		covers := func(s string, target float64) bool {
+			value, err := strconv.ParseFloat(strings.TrimSuffix(s, "px"), 64)
+			return s == "100%" || (err == nil && value >= target)
+		}
+		for _, a := range start.Attr {
+			switch a.Name.Local {
+			case "width":
+				width = covers(a.Value, v.w)
+			case "height":
+				height = covers(a.Value, v.h)
+			case "xmlns":
+			case "fill":
+				if len(a.Value) != 7 || a.Value[0] != '#' {
+					return false
+				}
+				if _, err := strconv.ParseUint(a.Value[1:], 16, 24); err != nil {
+					return false
+				}
+			default:
+				return false
+			}
+		}
+		if start.Name.Local == "rect" {
+			return width && height
+		}
+	}
+}
+
+type clippedImage struct{ image paint.Content }
+
+func (pic clippedImage) Paint(c paint.Canvas, n *ui.Node) {
+	imageBounds(c, n)
+	pic.image.Paint(c, n)
+}

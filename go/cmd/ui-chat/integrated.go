@@ -344,7 +344,7 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 		draw()
 	}
 	// Wait for offscreen browser frames and automatic height changes.
-	if target(scene.Root, ".html-frame", "", 0) != nil {
+	if target(scene.Root, ".html-frame", "", 0) != nil || target(scene.Root, ".bubble img", "", 0) != nil {
 		deadline := time.NewTimer(4 * time.Second)
 		defer deadline.Stop()
 		quiet := time.NewTimer(1100 * time.Millisecond)
