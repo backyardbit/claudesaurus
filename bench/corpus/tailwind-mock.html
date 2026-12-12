@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><script src="vendor/tailwind.js"></script>
+<div class="p-6 bg-white text-slate-800 font-sans">
+ <div class="grid grid-cols-3 gap-4">
+  <div class="col-span-2 rounded-xl border border-slate-200 shadow-sm p-5">
+   <div class="flex items-center justify-between"><h2 class="text-lg font-semibold">Deploys</h2><span class="rounded-full bg-emerald-100 text-emerald-700 text-xs px-2 py-0.5">healthy</span></div>
+   <table class="mt-4 w-full text-sm"><thead class="text-left text-slate-500"><tr><th class="py-1">Service</th><th>Region</th><th>Status</th><th class="text-right">Latency</th></tr></thead>
+   <tbody id="rows" class="divide-y divide-slate-100"></tbody></table>
+  </div>
+  <div class="space-y-4">
+   <div class="rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white p-5 shadow"><div class="text-sm opacity-80">p95 latency</div><div class="text-3xl font-bold mt-1">184 ms</div></div>
+   <div class="rounded-xl border border-slate-200 p-5"><div class="text-sm text-slate-500 mb-2">Error budget</div><div class="h-2 rounded bg-slate-100"><div class="h-2 rounded bg-amber-400" style="width:62%"></div></div></div>
+   <button class="w-full rounded-lg bg-slate-900 text-white py-2 text-sm hover:bg-slate-700 transition">Roll back</button>
+  </div>
+ </div>
+</div>
+<script>
+const S=["api","auth","billing","search","media","notify","ingest","export"],R=["us-east","eu-west","ap-south"];
+document.getElementById("rows").innerHTML=S.map((s,i)=>`<tr><td class="py-2 font-medium">${s}</td><td>${R[i%3]}</td><td><span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full ${i%4?"bg-emerald-500":"bg-rose-500"}"></span>${i%4?"ok":"degraded"}</span></td><td class="text-right tabular-nums">${90+i*17} ms</td></tr>`).join("");
+setTimeout(()=>document.title="ready",100);
+</script>

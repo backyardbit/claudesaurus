@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#0b1020}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas id="c"></canvas><script>
+const c=document.getElementById("c"),g=c.getContext("2d");
+function fit(){c.width=innerWidth*devicePixelRatio;c.height=innerHeight*devicePixelRatio;g.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0)}fit();addEventListener("resize",fit);
+const P=Array.from({length:400},(_,i)=>({a:i*2.399,r:3+i*0.9,s:0.002+((i*7919)%100)/40000}));
+let frames=0;window.__frames=()=>frames;
+function tick(t){frames++;g.fillStyle="rgba(11,16,32,0.25)";g.fillRect(0,0,innerWidth,innerHeight);
+for(const p of P){p.a+=p.s*16;const x=innerWidth/2+Math.cos(p.a)*p.r,y=innerHeight/2+Math.sin(p.a)*p.r*0.6;
+g.fillStyle=`hsl(${(p.r+t/20)%360},80%,60%)`;g.beginPath();g.arc(x,y,2.5,0,6.283);g.fill()}
+requestAnimationFrame(tick)}requestAnimationFrame(tick);document.title="ready";
+</script>

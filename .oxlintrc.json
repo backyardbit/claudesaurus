@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "ignorePatterns": [
+    "bench/corpus/**",
     ".agent/**",
     ".agents/**",
     ".claude/**",

@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<script src="vendor/katex/katex.min.js"></script>
+<script src="vendor/katex/auto-render.min.js"></script>
+<style>body{font:15px/1.6 -apple-system,system-ui,sans-serif;color:#1a1a1a;background:#fff;margin:24px;max-width:760px}</style>
+<h2>Fourier transform</h2>
+<p>For $f\in L^1(\mathbb{R})$ define $\hat f(\xi)=\int_{-\infty}^{\infty} f(x)\,e^{-2\pi i x\xi}\,dx$.</p>
+$$\int_{-\infty}^{\infty} e^{-x^2}\,dx=\sqrt{\pi}\qquad \sum_{n=1}^{\infty}\frac{1}{n^2}=\frac{\pi^2}{6}$$
+<p>Plancherel: $\|f\|_2=\|\hat f\|_2$. Matrix form:</p>
+$$A=\begin{pmatrix}a_{11}&\cdots&a_{1n}\\\vdots&\ddots&\vdots\\a_{m1}&\cdots&a_{mn}\end{pmatrix},\quad \det(A-\lambda I)=0$$
+$$\nabla\times\mathbf{B}=\mu_0\mathbf{J}+\mu_0\varepsilon_0\frac{\partial\mathbf{E}}{\partial t}$$
+<script>renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}]});document.body.offsetHeight;document.fonts.ready.then(()=>{document.title="ready"})</script>
