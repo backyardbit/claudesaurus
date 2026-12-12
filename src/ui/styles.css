@@ -2067,3 +2067,25 @@ kbd {
   color: var(--muted);
   font-size: 0.8rem;
 }
+
+.project-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 28%;
+  background: color-mix(in oklab, currentColor 16%, var(--bg));
+  line-height: 1;
+}
+.menu-name:has(.project-logo) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.project-unread {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--claude);
+}

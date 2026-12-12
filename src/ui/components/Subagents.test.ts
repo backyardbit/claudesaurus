@@ -21,6 +21,8 @@ function subagent(id: string, title: string, status: Subagent["status"]): Subage
     question: null,
     pane: null,
     cwd: null,
+    host: null,
+    link: null,
   };
 }
 

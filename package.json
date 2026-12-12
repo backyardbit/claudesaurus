@@ -1,6 +1,6 @@
 {
   "name": "claudesaurus",
-  "version": "0.13.0",
+  "version": "0.15.0",
   "description": "A graphical Claude Code chat for the Rex terminal, built on PixelGUI and ACP.",
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -9,6 +9,7 @@
     "dogfood": "node scripts/build.mjs && node scripts/dogfood-restart.mjs",
     "dev:ui": "vite",
     "dev:pr": "vite --config vite.pr.config.mts",
+    "dev:projects": "vite --config vite.projects.config.mts",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint .",
     "lint:slop": "oxlint",

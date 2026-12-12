@@ -18,6 +18,7 @@ import {
 
 const USAGE = `usage: claudesaurus [options]
        claudesaurus pr [PR]
+       claudesaurus projects
 
 Opens a graphical Claude Code chat in this terminal pane, working in the current directory.
 The terminal must draw images with the Kitty graphics protocol, as Rex, Ghostty and kitty do.
@@ -25,6 +26,10 @@ The terminal must draw images with the Kitty graphics protocol, as Rex, Ghostty 
 \`claudesaurus pr\` opens a GitHub pull request to read and review instead: PR is a number of
 this folder's repository, owner/repo#N, or the pull request's URL. Without PR it opens the pull
 request of the branch checked out here. It reads and writes GitHub through the gh CLI.
+
+\`claudesaurus projects\` is an experiment: it shows your Claude Code Projects (claude.ai/code),
+their messages and their threads, read-only. It uses Claude Code's own sign-in and an
+undocumented API, so a Claude Code release can break it.
 
 options:
   --agent NAME       chat with another agent for this run: codex, grok, cursor, antigravity,
@@ -121,13 +126,14 @@ if (args.includes("--setup")) {
   process.exit(0);
 }
 
+const VIEWERS = ["pr", "projects"];
 let currentRoot = initialRoot;
 let currentVersion = version;
 let currentArgs = resolveResumeFileArgs(args);
 
 while (true) {
-  const viewingPullRequest = currentArgs[0] === "pr";
-  const entry = path.join(currentRoot, "dist", viewingPullRequest ? "pr.cjs" : "main.cjs");
+  const viewer = VIEWERS.includes(currentArgs[0]) ? currentArgs[0] : null;
+  const entry = path.join(currentRoot, "dist", viewer ? `${viewer}.cjs` : "main.cjs");
   if (!existsSync(entry)) {
     console.error("claudesaurus: not built yet. Run `pnpm build` in the claudesaurus folder.");
     process.exit(1);
@@ -142,7 +148,7 @@ while (true) {
   const restartFile = path.join(os.tmpdir(), `claudesaurus-restart-${process.pid}.json`);
   rmSync(restartFile, { force: true });
 
-  const appArgs = viewingPullRequest ? currentArgs.slice(1) : currentArgs;
+  const appArgs = viewer ? currentArgs.slice(1) : currentArgs;
   const result = spawnSync(process.execPath, [pixelBin, entry, "--", ...appArgs], {
     stdio: "inherit",
     env: {

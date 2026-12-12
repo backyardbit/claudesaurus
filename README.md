@@ -203,6 +203,9 @@ drawn again in the terminal.
 |                          | reopen the current chat                                    |
 | `/agent`                 | Switch to another agent, starting a new chat; type to      |
 |                          | filter. Kept for later runs                                |
+| `/project`               | With Claude only: pick one of your Claude Code Projects    |
+|                          | and open it in a pane beside the chat. Experimental: it    |
+|                          | uses an undocumented API of Claude's servers               |
 | `/patches`, `/tiles`     | Choose how frames are drawn (see Drawing)                  |
 | 1–9                      | Answer a permission prompt (with an empty input)           |
 | Ctrl+C                   | Copy the selection, else stop Claude, else clear the input |

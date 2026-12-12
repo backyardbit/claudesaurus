@@ -77,6 +77,11 @@ const TOOLS: ToolDef[] = [
         description:
           "shared (the default) works in this folder. worktree gives the subagent its own git worktree and branch, made from HEAD without uncommitted changes, for work that edits code alongside you or other subagents.",
       },
+      host: {
+        type: "string",
+        description:
+          "Another of the user's machines to run it on: a host's label from `rex hosts`. Leave it out to run it on this machine. There it works in the same folder relative to the home folder, so it sees that machine's copy of the files, not your uncommitted or unpushed changes. First Claudesaurus makes sure Rex and Claudesaurus there are new enough, and updates them if not, which can take a few minutes; updating Rex restarts it there. isolation: worktree works only on this machine for now.",
+      },
     },
     ["title", "task"],
     false,
@@ -178,6 +183,7 @@ const SpawnInputSchema = z.object({
   task: nonEmpty,
   model: z.string().optional(),
   isolation: z.enum(["shared", "worktree"]).optional(),
+  host: nonEmpty.optional(),
 });
 const WaitInputSchema = z.object({
   ids: z.array(nonEmpty).min(1),
@@ -214,6 +220,7 @@ function chatMessage({
           agent: p.data.agent ?? null,
           model: p.data.model ?? null,
           isolation: p.data.isolation ?? "shared",
+          host: p.data.host ?? null,
         },
       };
     }

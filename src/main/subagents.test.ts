@@ -10,6 +10,7 @@ import {
   applyPaneStatus,
   blockExists,
   claimWorktree,
+  folderOnHost,
   loadSubagents,
   occupy,
   paneFile,
@@ -37,6 +38,8 @@ const started: Subagent = {
   question: null,
   pane: null,
   cwd: null,
+  host: null,
+  link: null,
 };
 
 function replay(steps: [string, string | null][]) {
@@ -165,6 +168,13 @@ test("done finishes a starting subagent even if the working event was missed", (
     seenWork: true,
     endedAt: 1,
   });
+});
+
+test("another machine finds the chat's folder by its path under the home folder", () => {
+  expect(folderOnHost("/Users/me/workspace/app", "/Users/me")).toBe("workspace/app");
+  expect(folderOnHost("/Users/me", "/Users/me")).toBe(".");
+  expect(folderOnHost("/opt/app", "/Users/me")).toBe("/opt/app");
+  expect(folderOnHost("/Users/meadow/app", "/Users/me")).toBe("/Users/meadow/app");
 });
 
 test("pickStatusRecord prefers the matching agent app record or the latest updated_at", () => {
