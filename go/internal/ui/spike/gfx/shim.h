@@ -9,7 +9,7 @@ extern "C" {
 
 typedef struct spk_surface spk_surface;
 
-// backend: 0 = CPU raster, 1 = Ganesh on Metal (offscreen).
+// backend: 0 = CPU raster, 1 = Ganesh or Graphite on Metal (offscreen).
 spk_surface* spk_surface_new(int width, int height, int backend);
 void spk_surface_free(spk_surface*);
 // Pass translucent colours to the GPU as float uniforms (default off: it also turns off
@@ -39,6 +39,7 @@ void spk_blur_rrect(spk_surface*, const float rect[4], const float radii[8], con
 void spk_path(spk_surface*, const char* svg_d, const float fill[4], const float stroke[4], float stroke_width,
               int cap, int join, float miter, const float* dash, int dash_count, float dash_phase, int aa);
 // Primitive shapes, as SVG draws them.
+float spk_circle_length(float cx, float cy, float radius);
 void spk_oval(spk_surface*, float cx, float cy, float rx, float ry, const float fill[4], const float stroke[4],
               float stroke_width, int cap, const float* dash, int dash_count, int aa);
 // Draws an SVG document (for CSS background images) into the rect.
@@ -55,7 +56,7 @@ void spk_font_metrics(int font, float size, float wght, spk_metrics* out);
 float spk_text_width(int font, float size, float wght, const char* utf8, size_t len, const char* features);
 // edging: 0 alias, 1 antialias, 2 subpixel (LCD). subpixel_pos: position glyphs at subpixel offsets.
 void spk_text(spk_surface*, int font, float size, float wght, const char* utf8, size_t len, const char* features,
-              float x, float baseline, const float rgba[4], int edging, int subpixel_pos, int hinting);
+              float x, float baseline, const float rgba[4], int edging, int subpixel_pos, int hinting, float letter_spacing);
 
 // Writes unpremultiplied RGBA8888 into the surface.
 int spk_surface_write(spk_surface*, const void* rgba);

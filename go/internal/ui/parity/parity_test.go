@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"image"
 	"image/png"
+	"math"
 	"os"
 	"os/exec"
 	"strings"
@@ -38,6 +39,9 @@ func read(t *testing.T, file string, v any) {
 }
 
 func TestParity(t *testing.T) {
+	if gfx.GPUName != "graphite" {
+		t.Skip("Chromium captures require Graphite")
+	}
 	env, err := style.Load("../../../../dist/ui/assets")
 	if err != nil {
 		t.Fatal(err)
@@ -109,14 +113,17 @@ func TestParity(t *testing.T) {
 			}
 			check(root.Kids[0], dump.Root)
 			t.Log(boxes, "boxes", lines, "lines")
-			s, err := paint.Metal(1600, 1200)
+			s, err := paint.Metal(1600, paint.TileHeight(1200))
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer s.Close()
-			s.Clear(gfx.Color{1, 1, 1, 1})
-			paint.Paint(s, root, paint.Options{BleedShrink: true, BlendText: true, NoText: true})
-			bare := s.Image()
+			bare := image.NewNRGBA(got.Bounds())
+			var tiles paint.TileCache
+			tiles.Raster(s, root, 1200, true, func(y, end, origin int) {
+				tile := s.Image()
+				copy(bare.Pix[y*bare.Stride:end*bare.Stride], tile.Pix[(y-origin)*tile.Stride:])
+			})
 			f, err := os.Open("testdata/" + name + ".png")
 			if err != nil {
 				t.Fatal(err)
@@ -129,6 +136,20 @@ func TestParity(t *testing.T) {
 			if got.Bounds() != ref.Bounds() {
 				t.Fatal(ref.Bounds())
 			}
+			// Restrict ink to measured text boxes. Suppressing text can change batching
+			// and AA far away from glyphs. Layout above checks line boxes exactly.
+			var linesOfText []image.Rectangle
+			mark := func(x, y, w, h float64) {
+				linesOfText = append(linesOfText, image.Rect(int(math.Floor(x)), int(math.Floor(y)), int(math.Ceil(x+w)), int(math.Ceil(y+h))))
+			}
+			root.Walk(func(n *node) {
+				for _, f := range n.Frags {
+					mark(f.X, f.Y, f.W, f.H)
+				}
+				if _, ok := n.Content.(*paint.Placeholder); ok {
+					mark(n.X, n.Y, n.W, n.H)
+				}
+			})
 			var b budget
 			for y := range 1200 {
 				for x := range 1600 {
@@ -146,7 +167,14 @@ func TestParity(t *testing.T) {
 							}
 						}
 					}
-					if ink {
+					inLine := false
+					for _, line := range linesOfText {
+						if image.Pt(x, y).In(line) {
+							inLine = true
+							break
+						}
+					}
+					if ink && inLine {
 						b.Text++
 						b.TextDelta = max(b.TextDelta, d)
 					} else {
