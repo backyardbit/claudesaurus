@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code/icons"
 )
@@ -119,9 +120,17 @@ func (c *Controls) Block(key, lang, source string, writing bool, pre *ui.Node) *
 		}
 		if c.Preview != nil {
 			if view := c.Preview(key, lang, source); view != nil {
+				// A rendered SVG is an image within the padded preview.
+				// Frame styling belongs only to embedded HTML documents.
+				if lang == "svg" && view.Cls == "svg-preview" && len(view.Kids) == 1 {
+					if img := view.Kids[0]; img.Tag == "img" && img.Cls == "html-frame" {
+						img.Cls = ""
+					}
+				}
 				return block.Add(view)
 			}
 		}
 	}
+	pre.Content = paint.Layer(func(n *ui.Node) bool { return n.MaxScrollX > 0 })
 	return block.Add(pre)
 }

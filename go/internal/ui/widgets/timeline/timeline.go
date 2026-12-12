@@ -72,9 +72,9 @@ func (r Renderer) row(row state.Row) *ui.Node {
 	switch row.Kind {
 	case "user":
 		bubble := div("bubble")
-		for _, image := range row.Images {
+		for i, image := range row.Images {
 			src := "data:" + image.MimeType + ";base64," + image.Data
-			attachment := r.Picture(src, "Attachment", "")
+			attachment := r.Attachment(row.ID+":"+strconv.Itoa(i), src)
 			// Apply the bubble's 16rem x 12rem limits before measuring
 			// shrink-to-fit width. Inline Markdown images keep intrinsic size.
 			if attachment.Replaced && attachment.IW > 0 && attachment.IH > 0 {
@@ -188,9 +188,15 @@ func (r Renderer) row(row state.Row) *ui.Node {
 			summary := click(el("summary", "", text(c.Label)), toggle)
 			summary.Content = disclosure(row.Expanded)
 			d := el("details", "", summary)
+			content := div("compaction-summary", r.Normalized(row.ID, c.Text, c.Streaming))
+			d.Add(content)
 			if row.Expanded {
 				d.Attr = map[string]string{"open": ""}
-				d.Add(div("compaction-summary", r.Normalized(row.ID, c.Text, c.Streaming)))
+			} else {
+				// Retain the hidden details subtree for reflow, but exclude it
+				// from scroll extent, interaction and the main flow.
+				d.Inline = map[string]string{"position": "relative", "overflow": "hidden"}
+				content.Inline = map[string]string{"position": "absolute", "visibility": "hidden", "width": "100%", "top": "calc(100% + 0.3rem)", "left": "0"}
 			}
 			n.Add(d)
 		}

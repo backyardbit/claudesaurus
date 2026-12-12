@@ -263,7 +263,29 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 		}
 		c.Word = 24
 	}
+	settle := func(limit time.Duration) {
+		deadline := time.NewTimer(limit)
+		defer deadline.Stop()
+		quiet := time.NewTimer(1100 * time.Millisecond)
+		defer quiet.Stop()
+		for {
+			select {
+			case <-deadline.C:
+				return
+			case <-quiet.C:
+				return
+			case <-wake:
+				draw()
+				quiet.Reset(400 * time.Millisecond)
+			}
+		}
+	}
 	draw()
+	// Chromium lets previews measure before scripted clicks and scrolling.
+	// Once a preview is offscreen, the media slot suspends its height updates.
+	if len(s.Steps) > 1 && target(scene.Root, ".html-frame", "", 0) != nil {
+		settle(1500 * time.Millisecond)
+	}
 	for i, step := range s.Steps {
 		if step.ScrollTop != nil && c != nil {
 			sc := find(scene.Root, "scroller")
@@ -371,23 +393,10 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 		}
 	}
 	// Wait for offscreen browser frames and automatic height changes.
-	if target(scene.Root, ".html-frame", "", 0) != nil {
-		deadline := time.NewTimer(4 * time.Second)
-		defer deadline.Stop()
-		quiet := time.NewTimer(1100 * time.Millisecond)
-		defer quiet.Stop()
-	settle:
-		for {
-			select {
-			case <-deadline.C:
-				break settle
-			case <-quiet.C:
-				break settle
-			case <-wake:
-				draw()
-				quiet.Reset(400 * time.Millisecond)
-			}
-		}
+	if target(scene.Root, ".html-frame", "", 0) != nil ||
+		target(scene.Root, ".bubble img", "", 0) != nil ||
+		target(scene.Root, ".svg-preview img", "", 0) != nil {
+		settle(4 * time.Second)
 	}
 	if dir := os.Getenv("UI_OUTPUT"); dir != "" {
 		f, err := os.Create(filepath.Join(dir, s.Name+".png"))

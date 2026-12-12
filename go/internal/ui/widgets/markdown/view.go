@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code"
 )
@@ -206,5 +207,29 @@ func (r Renderer) Normalized(key, text string, streaming bool) *ui.Node {
 	}
 	root := build(parse(text), "")
 	root.Cls = "markdown"
+	root.BeforeScroll = foregroundLayers
 	return root
+}
+
+// Blink promotes horizontally scrolling source to its own layer. From
+// that point, foreground runs compose over their backgrounds separately.
+// Resolve once per reflow, after all descendant scroll ranges are known.
+func foregroundLayers(root *ui.Node) {
+	active := false
+	for _, kid := range root.Kids {
+		if kid.Cls == "code-block" && len(kid.Kids) == 2 && kid.Kids[1].Tag == "pre" {
+			active = active || kid.Kids[1].MaxScrollX > 0
+			for _, k := range kid.Kids {
+				k.Content = foreground(active)
+			}
+		} else if kid.Tag == "p" {
+			kid.Content = foreground(active)
+		}
+	}
+}
+func foreground(active bool) any {
+	if !active {
+		return nil
+	}
+	return paint.Layer(func(*ui.Node) bool { return true })
 }
