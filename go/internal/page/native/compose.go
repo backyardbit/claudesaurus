@@ -45,8 +45,8 @@ type Document struct {
 	Projects      *projectview.Viewer
 	app           *shell.App
 	panel         panel.Panel
-	party         celebration.Party
-	celebrating   *state.Celebration
+	anim          celebration.View
+	scene         *ui.Scene
 	width, height int
 	dark          bool
 	timer         *time.Timer
@@ -85,23 +85,24 @@ func Compose(o page.Options, b Bridge) View {
 			d.PR.Dark = d.dark
 			return d.PR.Content()
 		}}
-		render := func(s string) *ui.Node { return md.Render(s, s, false) }
-		prompt := &prompts.View{Chat: c, Markdown: render}
-		cards := &tools.Cards{Chat: c, Markdown: render, Highlight: tools.Syntax, Controls: controls}
+		d.anim = celebration.View{Chat: c, Schedule: b.Schedule, Stage: func() celebration.Stage {
+			if d.scene == nil {
+				return celebration.Measure(nil, d.width, d.height, 1)
+			}
+			z := d.scene.Zoom
+			return celebration.Measure(d.scene.Root, int(float64(d.width)*z), int(float64(d.height)*z), z)
+		}}
+		prompt := &prompts.View{Chat: c, Controls: controls}
+		cards := &tools.Cards{Chat: c, Controls: controls}
 		d.app = shell.New(c, shell.Slots{
 			Schedule: b.Schedule, Capture: []func(*ui.Event){d.panel.Capture, prompt.Capture, d.Composer.Capture},
 			Composer:    func(state.ChatView) *ui.Node { return d.Composer.Tree() },
 			PanelToggle: func(v state.ChatView) *ui.Node { return d.panel.Toggle(v.Panel) },
 			Toast:       tools.Toast, UpdateToast: tools.UpdateToast, Plan: prompt.Plan, Question: prompt.Question,
-			Working: func(v state.ChatView) *ui.Node {
-				var ms int64
-				if c.TurnStartedAt != nil {
-					ms = c.Now() - *c.TurnStartedAt
-				}
-				return celebration.Working(v, ms, false)
-			},
-			Celebration: d.celebrate,
-			Timeline:    shell.TimelineSlots{Notice: tools.Notice, Background: tools.Background, Tool: cards.ToolCall, Permission: prompt.Permission, Agent: func(r state.Row) *ui.Node { return subagents.Row(c, r) }},
+			Working: d.anim.Working, Celebration: d.anim.Celebration,
+			Timeline: shell.TimelineSlots{Notice: tools.Notice, Background: tools.Background, SubagentUpdate: func(rows []state.AgentRow) *ui.Node {
+				return subagents.Row(c, state.Row{Kind: "subagent-update", Agents: rows})
+			}, Tool: cards.ToolCall, Permission: prompt.Permission, Agent: func(r state.Row) *ui.Node { return subagents.Row(c, r) }},
 		})
 	default:
 		return nil
@@ -109,20 +110,10 @@ func Compose(o page.Options, b Bridge) View {
 	return d
 }
 
-func (d *Document) celebrate(v state.ChatView) *ui.Node {
-	if d.celebrating != v.Celebration {
-		d.celebrating = v.Celebration
-		d.party = celebration.Party{PR: v.Celebration.PR}
-	}
-	w, h := float64(d.width), float64(d.height)
-	d.party.Stage = celebration.Stage{Ground: h - 120, Left: 20, Right: w - 20, Width: w, Height: h}
-	n, done := d.party.Frame(float64(d.Chat.Now()-v.Celebration.ID) / 1000)
-	if done {
-		d.Chat.EndCelebration()
-	}
-	return n
+func (d *Document) Attach(scene *ui.Scene) {
+	d.scene = scene
+	d.anim.Reduced = scene.Env.Reduced
 }
-
 func (d *Document) Viewport(w, h int, dark bool) {
 	d.width, d.height, d.dark = w, h, dark
 	if d.Chat != nil {
@@ -169,6 +160,7 @@ func (d *Document) Close() {
 		d.timer.Stop()
 	}
 	if d.app != nil {
+		d.anim.Close()
 		d.app.Close()
 		d.Composer.Close()
 	}

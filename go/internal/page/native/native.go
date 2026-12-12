@@ -202,6 +202,9 @@ func (r *rendered) Run(ctx context.Context, h page.Handler) error {
 	if r.view == nil {
 		return errors.New("native: unsupported page " + r.options.HTML)
 	}
+	if d, ok := r.view.(*Document); ok {
+		d.Attach(&r.scene)
+	}
 	if closer, ok := r.view.(interface{ Close() }); ok {
 		defer closer.Close()
 	}
@@ -247,6 +250,7 @@ func (r *rendered) Run(ctx context.Context, h page.Handler) error {
 					v.dark = agent.IsDarkBackground(th.Background)
 				}
 			}
+			r.scene.Zoom = scale * zoom
 			r.update()
 			if surface == nil || strategy != r.strategy {
 				if surface != nil {
@@ -256,7 +260,6 @@ func (r *rendered) Run(ctx context.Context, h page.Handler) error {
 				surface = r.terminal.NewSurface(term.SurfaceOptions{Z: 1, Strategy: strategy})
 				r.scene.Close()
 			}
-			r.scene.Zoom = scale * zoom
 			frame, damage, active, err := r.scene.Frame(size.Width, size.Height, time.Now())
 			if err != nil {
 				return err

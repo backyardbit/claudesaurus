@@ -1,0 +1,293 @@
+//go:build darwin && skia && native
+
+package main
+
+import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"image"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/backyardbit/claudesaurus/go/internal/page"
+	"github.com/backyardbit/claudesaurus/go/internal/page/fixture"
+	"github.com/backyardbit/claudesaurus/go/internal/page/native"
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
+	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/style"
+)
+
+// Incoming messages from src/ui/mock.ts, timestamped in milliseconds from
+// ready or prompt dispatch. Explicit golden fixtures use fixture.LoadChat.
+//
+//go:embed bridge.json
+var recorded []byte
+
+type scenario struct {
+	Name, Page, Query, Fixture, PR string
+	Viewport                       struct{ Width, Height int }
+	Steps                          []struct {
+		Run                                                 int64
+		Type, Press, Click, HasText, Scroll, ScrollIntoView string
+		Top                                                 any
+		Nth                                                 int
+		Paste                                               *p.PromptImage
+	}
+}
+
+func scenarios() []scenario {
+	var v struct{ States []scenario }
+	must(json.Unmarshal(read("../spec/golden/states.json"), &v))
+	return v.States
+}
+func goldenNames() []string {
+	var names []string
+	for _, s := range scenarios() {
+		names = append(names, s.Name)
+	}
+	return names
+}
+func sweep(dir string, env style.Env) {
+	for _, s := range scenarios() {
+		if filter := os.Getenv("UI_STATE"); filter != "" && !strings.Contains(","+filter+",", ","+s.Name+",") {
+			continue
+		}
+		file := filepath.Join(dir, s.Name)
+		var dump struct{ Root *oracle }
+		path := file + ".json"
+		if _, err := os.Stat(path); err != nil {
+			path = file + ".png.json"
+		}
+		must(json.Unmarshal(read(path), &dump))
+		s.run(env, func(root *ui.Node, got *image.NRGBA) { measure(file+".png", s.Name, root, dump.Root, got, nil) })
+	}
+}
+
+const fixtures = "../spec/golden/fixtures"
+
+var epoch = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+
+func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
+	w, h := s.Viewport.Width, s.Viewport.Height
+	if w == 0 {
+		w, h = 800, 600
+	}
+	env.Dark = strings.Contains(s.Query, "dark")
+	scene := ui.Scene{Zoom: 2, Env: env}
+	defer scene.Close()
+	var pending []func()
+	bridge := native.Bridge{}
+	if s.PR != "" {
+		pr, err := fixture.LoadPR(fixtures, s.PR)
+		must(err)
+		bridge.Typed = func(ch string, reply func(any, error), values ...any) {
+			var args []json.RawMessage
+			for _, v := range values {
+				raw, err := p.Marshal(v)
+				must(err)
+				args = append(args, raw)
+			}
+			res, err := pr.Answer(args, epoch)
+			if err != fixture.ErrPending {
+				pending = append(pending, func() { reply(res, err) })
+			}
+		}
+	}
+	d := native.Compose(page.Options{HTML: s.Page + "/index.html"}, bridge).(*native.Document)
+	defer d.Close()
+	d.Attach(&scene)
+	d.Viewport(w, h, env.Dark)
+	now := epoch.UnixMilli()
+	clock := func() int64 { return now }
+	if d.PR != nil {
+		d.PR.Now = clock
+	}
+	c := d.Chat
+	var data map[string][][2]json.RawMessage
+	must(json.Unmarshal(recorded, &data))
+	play := func(name string, limit int64) {
+		start := now
+		for _, pair := range data[name] {
+			var ms int64
+			must(json.Unmarshal(pair[0], &ms))
+			if ms > limit {
+				break
+			}
+			now = start + ms
+			d.Post(page.ChannelMain, pair[1])
+		}
+		now = start + limit
+	}
+	var f *fixture.Chat
+	load := func(steps []fixture.Step) {
+		for _, step := range steps {
+			now += step.Delay.Milliseconds()
+			d.Post(page.ChannelMain, fixture.Resolve(step.Message, epoch))
+		}
+	}
+	if c != nil {
+		c.Now = clock
+		switch {
+		case s.Fixture != "":
+			var err error
+			f, err = fixture.LoadChat(fixtures, s.Fixture)
+			must(err)
+			load(f.Messages)
+		case strings.Contains(s.Query, "empty"):
+			play("session", 0)
+			if strings.Contains(s.Query, "update") {
+				c.Apply(p.MainUpdateReady{Version: "0.4.0"})
+			}
+		default:
+			play("script", s.Steps[0].Run+799)
+		}
+		c.Word = 24
+	}
+	var got *image.NRGBA
+	draw := func() {
+		for {
+			for len(pending) > 0 {
+				batch := pending
+				pending = nil
+				for _, fn := range batch {
+					fn()
+				}
+			}
+			scene.Update(d.Tree())
+			frame, _, _, err := scene.Frame(w*2, h*2, time.UnixMilli(now))
+			must(err)
+			if len(pending) > 0 {
+				continue
+			}
+			got = image.NewNRGBA(image.Rect(0, 0, w*2, h*2))
+			for i := 0; i < len(frame.Pix); i += 4 {
+				got.Pix[i], got.Pix[i+1], got.Pix[i+2], got.Pix[i+3] = frame.Pix[i+2], frame.Pix[i+1], frame.Pix[i], frame.Pix[i+3]
+			}
+			break
+		}
+	}
+	draw()
+	for i, step := range s.Steps {
+		switch {
+		case step.Paste != nil:
+			d.Composer.PasteImages([]p.PromptImage{*step.Paste})
+		case step.Type != "":
+			c.Composer.Edit(c.State, step.Type)
+			if f != nil && strings.HasPrefix(step.Type, "/agent") {
+				load(f.Replies["listAgents"])
+			}
+			if step.Type == "/resume " {
+				play("resume", 0)
+			}
+		case step.Press != "":
+			c.Handle(state.Key{Key: step.Press})
+			if step.Press == "Enter" && f == nil {
+				play(s.Steps[i-1].Type, 1300)
+			}
+		case step.Click != "":
+			switch {
+			case s.Page == "pr":
+				v := d.PR.Page
+				switch {
+				case step.HasText != "":
+					v.ShowTab(strings.ToLower(step.HasText))
+				case strings.Contains(step.Click, "actions"):
+					d.PR.Menu = "actions"
+				case strings.Contains(step.Click, "Split"):
+					v.Mode = "split"
+				default:
+					for _, file := range v.View().Files {
+						if file.Name == "src/parser.ts" {
+							v.ToggleFile(file.Key)
+						}
+					}
+				}
+			case strings.HasPrefix(s.Name, "chip-"):
+				id := strings.TrimPrefix(s.Name, "chip-")
+				if id == "settings" || id == "context" {
+					id = "@" + id
+				}
+				c.Popover = id
+			default:
+				n := target(scene.Root, step.Click, step.HasText, step.Nth)
+				if n == nil || n.Handler == nil {
+					fmt.Fprintln(os.Stderr, s.Name, "missing click", step.Click)
+					continue
+				}
+				n.Handler(&ui.Event{Type: "click", Target: n, Current: n})
+			}
+		case step.Scroll != "" || step.ScrollIntoView != "":
+			sc := find(scene.Root, "scroller")
+			top, _ := step.Top.(float64)
+			top *= 2
+			if step.Top == "bottom" {
+				top = 1e7
+			}
+			if step.ScrollIntoView != "" {
+				n := target(scene.Root, step.ScrollIntoView, "", 0)
+				if n == nil && step.ScrollIntoView == ".svg-preview" {
+					n = target(scene.Root, ".code-block", "", 1)
+				}
+				if n == nil {
+					fmt.Fprintln(os.Stderr, s.Name, "missing scroll", step.ScrollIntoView)
+					continue
+				}
+				top = n.Y - sc.Y + sc.ScrollY
+			}
+			sc.ScrollBy(0, top-sc.ScrollY)
+			sc.Handler(&ui.Event{Type: "scroll", Current: sc, Target: sc})
+		case i > 0 && strings.HasPrefix(s.Name, "celebration-"):
+			now += step.Run + 400
+		default:
+			continue
+		}
+		draw()
+	}
+	check(scene.Root, got)
+}
+
+// Golden actions use a small set of descendant, class and tool selectors.
+func target(root *ui.Node, selector, text string, nth int) *ui.Node {
+	var found *ui.Node
+	parts := strings.Fields(selector)
+	match := func(n *ui.Node, s string) bool {
+		if strings.HasPrefix(s, "[data-tool=") {
+			return n.Attr["data-tool"] == strings.Split(s, "'")[1]
+		}
+		if strings.HasPrefix(s, ".") {
+			return strings.Contains(" "+n.Cls+" ", " "+s[1:]+" ")
+		}
+		return n.Tag == s
+	}
+	root.Walk(func(n *ui.Node) {
+		if found != nil || !match(n, parts[len(parts)-1]) {
+			return
+		}
+		parent := n.Parent
+		for i := len(parts) - 2; i >= 0; i-- {
+			for parent != nil && !match(parent, parts[i]) {
+				parent = parent.Parent
+			}
+			if parent == nil {
+				return
+			}
+			parent = parent.Parent
+		}
+		if text != "" {
+			var b strings.Builder
+			n.Walk(func(k *ui.Node) { b.WriteString(k.Text) })
+			if !strings.Contains(b.String(), text) {
+				return
+			}
+		}
+		if nth == 0 {
+			found = n
+		}
+		nth--
+	})
+	return found
+}

@@ -178,6 +178,7 @@ func main() {
 	oracle := flag.String("oracle", "", "directory of matching Chromium PNG and JSON pairs")
 	fixture := flag.String("state", "markdown-blocks", "golden name")
 	trace := flag.Bool("trace", false, "exercise follow and quit automatically")
+	integrated := flag.Bool("integrated", false, "replay every golden through the production native document")
 	flag.Parse()
 	env, err := style.Load("../dist/ui/assets")
 	must(err)
@@ -186,9 +187,19 @@ func main() {
 		if *oracle == "" {
 			panic("-capture requires -oracle")
 		}
+		if *integrated {
+			must(os.Setenv("UI_STATE", strings.Join(goldenNames(), ",")))
+		}
 		capture(*oracle)
+		if *integrated {
+			os.Unsetenv("UI_STATE")
+		}
 	}
 	if *oracle != "" {
+		if *integrated {
+			sweep(*oracle, env)
+			return
+		}
 		compare(*oracle, env)
 		return
 	}

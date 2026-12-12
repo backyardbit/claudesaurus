@@ -1,0 +1,2600 @@
+{
+  "session": [
+    [
+      0,
+      {
+        "type": "account",
+        "account": {
+          "label": "Claude Max",
+          "email": null
+        }
+      }
+    ],
+    [
+      0,
+      {
+        "type": "session",
+        "session": {
+          "sessionId": "mock",
+          "cwd": "/home/you/work/my-app",
+          "agent": {
+            "id": "claude-acp",
+            "name": "Claude"
+          },
+          "features": {
+            "resume": true,
+            "steer": true,
+            "systemPrompt": true,
+            "embeddedContext": true
+          },
+          "agentVersion": "mock",
+          "configOptions": [
+            {
+              "id": "model",
+              "name": "Model",
+              "category": "model",
+              "type": "select",
+              "currentValue": "opus",
+              "options": [
+                {
+                  "value": "opus",
+                  "name": "Opus 5.5",
+                  "description": "For complex work and everyday tasks"
+                },
+                {
+                  "value": "fable",
+                  "name": "Fable 5.2",
+                  "description": "For your toughest challenges"
+                },
+                {
+                  "value": "sonnet",
+                  "name": "Sonnet 5.5",
+                  "description": "Most efficient for simpler tasks"
+                },
+                {
+                  "value": "haiku",
+                  "name": "Haiku 5.5",
+                  "description": "Fastest for quick answers"
+                }
+              ]
+            },
+            {
+              "id": "effort",
+              "name": "Effort",
+              "category": "thought_level",
+              "type": "select",
+              "currentValue": "medium",
+              "options": [
+                {
+                  "value": "default",
+                  "name": "Default"
+                },
+                {
+                  "value": "low",
+                  "name": "Low"
+                },
+                {
+                  "value": "medium",
+                  "name": "Medium"
+                },
+                {
+                  "value": "high",
+                  "name": "High"
+                },
+                {
+                  "value": "xhigh",
+                  "name": "Xhigh"
+                },
+                {
+                  "value": "max",
+                  "name": "Max"
+                }
+              ]
+            },
+            {
+              "id": "mode",
+              "name": "Mode",
+              "category": "mode",
+              "type": "select",
+              "currentValue": "default",
+              "options": [
+                {
+                  "value": "default",
+                  "name": "Manual",
+                  "description": "Always ask before making changes"
+                },
+                {
+                  "value": "acceptEdits",
+                  "name": "Accept edits",
+                  "description": "Automatically accept all file edits"
+                },
+                {
+                  "value": "plan",
+                  "name": "Plan",
+                  "description": "Create a plan before making changes"
+                },
+                {
+                  "value": "auto",
+                  "name": "Auto",
+                  "description": "Claude handles permission decisions"
+                }
+              ]
+            },
+            {
+              "id": "fast",
+              "name": "Fast mode",
+              "category": "speed",
+              "type": "select",
+              "currentValue": "off",
+              "options": [
+                {
+                  "value": "off",
+                  "name": "Off"
+                },
+                {
+                  "value": "on",
+                  "name": "On"
+                }
+              ]
+            }
+          ],
+          "loadingHistory": false
+        }
+      }
+    ],
+    [
+      0,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "available_commands_update",
+          "availableCommands": [
+            {
+              "name": "compact",
+              "description": "Summarize the conversation to free up context"
+            },
+            {
+              "name": "review",
+              "description": "Review the current changes"
+            },
+            {
+              "name": "init",
+              "description": "Create a CLAUDE.md for this project"
+            }
+          ]
+        }
+      }
+    ]
+  ],
+  "script": [
+    [
+      0,
+      {
+        "type": "account",
+        "account": {
+          "label": "Claude Max",
+          "email": null
+        }
+      }
+    ],
+    [
+      0,
+      {
+        "type": "session",
+        "session": {
+          "sessionId": "mock",
+          "cwd": "/home/you/work/my-app",
+          "agent": {
+            "id": "claude-acp",
+            "name": "Claude"
+          },
+          "features": {
+            "resume": true,
+            "steer": true,
+            "systemPrompt": true,
+            "embeddedContext": true
+          },
+          "agentVersion": "mock",
+          "configOptions": [
+            {
+              "id": "model",
+              "name": "Model",
+              "category": "model",
+              "type": "select",
+              "currentValue": "opus",
+              "options": [
+                {
+                  "value": "opus",
+                  "name": "Opus 5.5",
+                  "description": "For complex work and everyday tasks"
+                },
+                {
+                  "value": "fable",
+                  "name": "Fable 5.2",
+                  "description": "For your toughest challenges"
+                },
+                {
+                  "value": "sonnet",
+                  "name": "Sonnet 5.5",
+                  "description": "Most efficient for simpler tasks"
+                },
+                {
+                  "value": "haiku",
+                  "name": "Haiku 5.5",
+                  "description": "Fastest for quick answers"
+                }
+              ]
+            },
+            {
+              "id": "effort",
+              "name": "Effort",
+              "category": "thought_level",
+              "type": "select",
+              "currentValue": "medium",
+              "options": [
+                {
+                  "value": "default",
+                  "name": "Default"
+                },
+                {
+                  "value": "low",
+                  "name": "Low"
+                },
+                {
+                  "value": "medium",
+                  "name": "Medium"
+                },
+                {
+                  "value": "high",
+                  "name": "High"
+                },
+                {
+                  "value": "xhigh",
+                  "name": "Xhigh"
+                },
+                {
+                  "value": "max",
+                  "name": "Max"
+                }
+              ]
+            },
+            {
+              "id": "mode",
+              "name": "Mode",
+              "category": "mode",
+              "type": "select",
+              "currentValue": "default",
+              "options": [
+                {
+                  "value": "default",
+                  "name": "Manual",
+                  "description": "Always ask before making changes"
+                },
+                {
+                  "value": "acceptEdits",
+                  "name": "Accept edits",
+                  "description": "Automatically accept all file edits"
+                },
+                {
+                  "value": "plan",
+                  "name": "Plan",
+                  "description": "Create a plan before making changes"
+                },
+                {
+                  "value": "auto",
+                  "name": "Auto",
+                  "description": "Claude handles permission decisions"
+                }
+              ]
+            },
+            {
+              "id": "fast",
+              "name": "Fast mode",
+              "category": "speed",
+              "type": "select",
+              "currentValue": "off",
+              "options": [
+                {
+                  "value": "off",
+                  "name": "Off"
+                },
+                {
+                  "value": "on",
+                  "name": "On"
+                }
+              ]
+            }
+          ],
+          "loadingHistory": false
+        }
+      }
+    ],
+    [
+      0,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "available_commands_update",
+          "availableCommands": [
+            {
+              "name": "compact",
+              "description": "Summarize the conversation to free up context"
+            },
+            {
+              "name": "review",
+              "description": "Review the current changes"
+            },
+            {
+              "name": "init",
+              "description": "Create a CLAUDE.md for this project"
+            }
+          ]
+        }
+      }
+    ],
+    [
+      0,
+      {
+        "type": "userMessage",
+        "text": "The config loader ignores TERN_THEME. Can you find out why and fix it?",
+        "images": []
+      }
+    ],
+    [
+      0,
+      {
+        "type": "turnStarted",
+        "sessionId": "mock"
+      }
+    ],
+    [
+      300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "title": "Fix TERN_THEME override"
+        }
+      }
+    ],
+    [
+      400,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "usage_update",
+          "used": 64000,
+          "size": 200000
+        }
+      }
+    ],
+    [
+      600,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_thought_chunk",
+          "content": {
+            "type": "text",
+            "text": "The loader probably applies the environment too early."
+          }
+        }
+      }
+    ],
+    [
+      1500,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "t1",
+          "title": "grep TERN_THEME",
+          "kind": "search",
+          "status": "completed",
+          "rawInput": {
+            "pattern": "TERN_THEME"
+          },
+          "rawOutput": "README.md\nmain.go",
+          "_meta": {
+            "claudeCode": {
+              "toolName": "Grep"
+            }
+          }
+        }
+      }
+    ],
+    [
+      1700,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "t2",
+          "title": "Read config.go",
+          "kind": "read",
+          "status": "completed",
+          "rawInput": {
+            "file_path": "/work/my-app/config.go"
+          },
+          "_meta": {
+            "claudeCode": {
+              "toolName": "Read"
+            }
+          }
+        }
+      }
+    ],
+    [
+      1900,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "plan",
+          "entries": [
+            {
+              "content": "Find where the environment is applied",
+              "priority": "medium",
+              "status": "completed"
+            },
+            {
+              "content": "Swap the load order",
+              "priority": "medium",
+              "status": "in_progress"
+            },
+            {
+              "content": "Run the tests",
+              "priority": "medium",
+              "status": "pending"
+            }
+          ]
+        }
+      }
+    ],
+    [
+      2100,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "Found it: `Load` applies environment overrides **before** reading `config.toml`, so the file wins.\n\nI'll swap the order and add a test."
+          }
+        }
+      }
+    ],
+    [
+      2500,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "t3",
+          "title": "Edit config.go",
+          "kind": "edit",
+          "status": "completed",
+          "rawInput": {
+            "file_path": "/work/my-app/config.go"
+          },
+          "content": [
+            {
+              "type": "diff",
+              "path": "/work/my-app/config.go",
+              "oldText": "\tapplyEnv(cfg)\n\treadFile(cfg)",
+              "newText": "\treadFile(cfg)\n\tapplyEnv(cfg) // the environment wins"
+            }
+          ],
+          "_meta": {
+            "claudeCode": {
+              "toolName": "Edit"
+            }
+          }
+        }
+      }
+    ],
+    [
+      2800,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "t4",
+          "title": "go test ./...",
+          "kind": "execute",
+          "status": "pending",
+          "rawInput": {
+            "command": "go test ./...",
+            "description": "Run the tests"
+          },
+          "_meta": {
+            "claudeCode": {
+              "toolName": "Bash"
+            }
+          }
+        }
+      }
+    ],
+    [
+      3100,
+      {
+        "type": "permissionRequest",
+        "requestId": "p1",
+        "toolCall": {
+          "toolCallId": "t4",
+          "title": "go test ./..."
+        },
+        "options": [
+          {
+            "optionId": "allow",
+            "name": "Allow",
+            "kind": "allow_once"
+          },
+          {
+            "optionId": "always",
+            "name": "Always allow go test",
+            "kind": "allow_always"
+          },
+          {
+            "optionId": "reject",
+            "name": "Reject",
+            "kind": "reject_once"
+          }
+        ]
+      }
+    ],
+    [
+      4300,
+      {
+        "type": "permissionClosed",
+        "requestId": "p1"
+      }
+    ],
+    [
+      4900,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "t4",
+          "status": "completed",
+          "rawOutput": "ok  \tconfig\t0.412s\nok  \tcmd/tern\t1.022s",
+          "_meta": {
+            "claudeCode": {
+              "toolName": "Bash"
+            }
+          }
+        }
+      }
+    ],
+    [
+      5100,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "t5",
+          "title": "Check other env overrides",
+          "kind": "other",
+          "status": "in_progress",
+          "rawInput": {
+            "description": "Check other env overrides",
+            "subagent_type": "Explore"
+          },
+          "_meta": {
+            "claudeCode": {
+              "toolName": "Agent"
+            }
+          }
+        }
+      }
+    ],
+    [
+      5400,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "t5a",
+          "title": "grep os.Getenv",
+          "kind": "search",
+          "status": "completed",
+          "rawInput": {
+            "pattern": "os.Getenv"
+          },
+          "_meta": {
+            "claudeCode": {
+              "toolName": "Grep",
+              "parentToolUseId": "t5"
+            }
+          }
+        }
+      }
+    ],
+    [
+      5700,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "t5",
+          "status": "completed",
+          "_meta": {
+            "claudeCode": {
+              "toolName": "Agent"
+            }
+          }
+        }
+      }
+    ],
+    [
+      5800,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "plan",
+          "entries": [
+            {
+              "content": "Find where the environment is applied",
+              "priority": "medium",
+              "status": "completed"
+            },
+            {
+              "content": "Swap the load order",
+              "priority": "medium",
+              "status": "completed"
+            },
+            {
+              "content": "Run the tests",
+              "priority": "medium",
+              "status": "completed"
+            }
+          ]
+        }
+      }
+    ],
+    [
+      5825,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "Fixed. "
+          }
+        }
+      }
+    ],
+    [
+      5850,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "`TERN_THEME` "
+          }
+        }
+      }
+    ],
+    [
+      5875,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "now "
+          }
+        }
+      }
+    ],
+    [
+      5900,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "overrides "
+          }
+        }
+      }
+    ],
+    [
+      5925,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "the "
+          }
+        }
+      }
+    ],
+    [
+      5950,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "file:\n"
+          }
+        }
+      }
+    ],
+    [
+      5975,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "\n"
+          }
+        }
+      }
+    ],
+    [
+      6000,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "| "
+          }
+        }
+      }
+    ],
+    [
+      6025,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "Source "
+          }
+        }
+      }
+    ],
+    [
+      6050,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "| "
+          }
+        }
+      }
+    ],
+    [
+      6075,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "Before "
+          }
+        }
+      }
+    ],
+    [
+      6100,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "| "
+          }
+        }
+      }
+    ],
+    [
+      6125,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "After "
+          }
+        }
+      }
+    ],
+    [
+      6150,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "|\n"
+          }
+        }
+      }
+    ],
+    [
+      6175,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "| "
+          }
+        }
+      }
+    ],
+    [
+      6200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "--- "
+          }
+        }
+      }
+    ],
+    [
+      6225,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "| "
+          }
+        }
+      }
+    ],
+    [
+      6250,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "--- "
+          }
+        }
+      }
+    ],
+    [
+      6275,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "| "
+          }
+        }
+      }
+    ],
+    [
+      6300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "--- "
+          }
+        }
+      }
+    ],
+    [
+      6325,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "|\n"
+          }
+        }
+      }
+    ],
+    [
+      6350,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "| "
+          }
+        }
+      }
+    ],
+    [
+      6375,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "`config.toml` "
+          }
+        }
+      }
+    ],
+    [
+      6400,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "| "
+          }
+        }
+      }
+    ],
+    [
+      6425,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "wins "
+          }
+        }
+      }
+    ],
+    [
+      6450,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "| "
+          }
+        }
+      }
+    ],
+    [
+      6475,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "loses "
+          }
+        }
+      }
+    ],
+    [
+      6500,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "|\n"
+          }
+        }
+      }
+    ],
+    [
+      6525,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "| "
+          }
+        }
+      }
+    ],
+    [
+      6550,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "`TERN_THEME` "
+          }
+        }
+      }
+    ],
+    [
+      6575,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "| "
+          }
+        }
+      }
+    ],
+    [
+      6600,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "ignored "
+          }
+        }
+      }
+    ],
+    [
+      6625,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "| "
+          }
+        }
+      }
+    ],
+    [
+      6650,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "**wins** "
+          }
+        }
+      }
+    ],
+    [
+      6675,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "|\n"
+          }
+        }
+      }
+    ],
+    [
+      6700,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "\n"
+          }
+        }
+      }
+    ],
+    [
+      6725,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "The "
+          }
+        }
+      }
+    ],
+    [
+      6750,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "blend "
+          }
+        }
+      }
+    ],
+    [
+      6775,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "weight "
+          }
+        }
+      }
+    ],
+    [
+      6800,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "is "
+          }
+        }
+      }
+    ],
+    [
+      6825,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "$w "
+          }
+        }
+      }
+    ],
+    [
+      6850,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "= "
+          }
+        }
+      }
+    ],
+    [
+      6875,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "\\frac{1}{1 "
+          }
+        }
+      }
+    ],
+    [
+      6900,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "+ "
+          }
+        }
+      }
+    ],
+    [
+      6925,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "e^{-k(x "
+          }
+        }
+      }
+    ],
+    [
+      6950,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "- "
+          }
+        }
+      }
+    ],
+    [
+      6975,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "x_0)}}$, "
+          }
+        }
+      }
+    ],
+    [
+      7000,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "and "
+          }
+        }
+      }
+    ],
+    [
+      7025,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "over "
+          }
+        }
+      }
+    ],
+    [
+      7050,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "the "
+          }
+        }
+      }
+    ],
+    [
+      7075,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "whole "
+          }
+        }
+      }
+    ],
+    [
+      7100,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "range:\n"
+          }
+        }
+      }
+    ],
+    [
+      7125,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "\n"
+          }
+        }
+      }
+    ],
+    [
+      7150,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "$$\\int_{-\\infty}^{\\infty} "
+          }
+        }
+      }
+    ],
+    [
+      7175,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "e^{-x^2}\\,dx "
+          }
+        }
+      }
+    ],
+    [
+      7200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "= "
+          }
+        }
+      }
+    ],
+    [
+      7225,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "\\sqrt{\\pi}$$\n"
+          }
+        }
+      }
+    ],
+    [
+      7250,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "\n"
+          }
+        }
+      }
+    ],
+    [
+      7275,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "Here "
+          }
+        }
+      }
+    ],
+    [
+      7300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "is "
+          }
+        }
+      }
+    ],
+    [
+      7325,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "a "
+          }
+        }
+      }
+    ],
+    [
+      7350,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "live "
+          }
+        }
+      }
+    ],
+    [
+      7375,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "preview "
+          }
+        }
+      }
+    ],
+    [
+      7400,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "of "
+          }
+        }
+      }
+    ],
+    [
+      7425,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "the "
+          }
+        }
+      }
+    ],
+    [
+      7450,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "picker:\n"
+          }
+        }
+      }
+    ],
+    [
+      7475,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "\n"
+          }
+        }
+      }
+    ],
+    [
+      7500,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "```html\n"
+          }
+        }
+      }
+    ],
+    [
+      7525,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "<div "
+          }
+        }
+      }
+    ],
+    [
+      7550,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "style=\"display:flex;gap:10px;align-items:center;font:15px "
+          }
+        }
+      }
+    ],
+    [
+      7575,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "system-ui\">\n"
+          }
+        }
+      }
+    ],
+    [
+      7600,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": " "
+          }
+        }
+      }
+    ],
+    [
+      7625,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": " "
+          }
+        }
+      }
+    ],
+    [
+      7650,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "<button "
+          }
+        }
+      }
+    ],
+    [
+      7675,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "id=\"b\" "
+          }
+        }
+      }
+    ],
+    [
+      7700,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "style=\"padding:8px "
+          }
+        }
+      }
+    ],
+    [
+      7725,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "14px;border-radius:8px;border:1px "
+          }
+        }
+      }
+    ],
+    [
+      7750,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "solid "
+          }
+        }
+      }
+    ],
+    [
+      7775,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "#ccc;background:#fff;cursor:pointer\">Clicked "
+          }
+        }
+      }
+    ],
+    [
+      7800,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "0 "
+          }
+        }
+      }
+    ],
+    [
+      7825,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "times</button>\n"
+          }
+        }
+      }
+    ],
+    [
+      7850,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": " "
+          }
+        }
+      }
+    ],
+    [
+      7875,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": " "
+          }
+        }
+      }
+    ],
+    [
+      7900,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "<canvas "
+          }
+        }
+      }
+    ],
+    [
+      7925,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "id=\"c\" "
+          }
+        }
+      }
+    ],
+    [
+      7950,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "width=\"260\" "
+          }
+        }
+      }
+    ],
+    [
+      7975,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "height=\"40\"></canvas>\n"
+          }
+        }
+      }
+    ],
+    [
+      8000,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "</div>\n"
+          }
+        }
+      }
+    ],
+    [
+      8025,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "<script>let "
+          }
+        }
+      }
+    ],
+    [
+      8050,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "n=0,t=0;b.onclick=()=>b.textContent=\"Clicked "
+          }
+        }
+      }
+    ],
+    [
+      8075,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "\"+ "
+          }
+        }
+      }
+    ],
+    [
+      8100,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "++n+\" "
+          }
+        }
+      }
+    ],
+    [
+      8125,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "times\";const "
+          }
+        }
+      }
+    ],
+    [
+      8150,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "x=c.getContext(\"2d\");setInterval(()=>{x.clearRect(0,0,260,40);x.fillStyle=\"#d97757\";x.fillRect(10+Math.abs(Math.sin(t+=.08))*200,8,36,24)},100);</script>\n"
+          }
+        }
+      }
+    ],
+    [
+      8175,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "```\n"
+          }
+        }
+      }
+    ],
+    [
+      8200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "\n"
+          }
+        }
+      }
+    ],
+    [
+      8225,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "```ts\n"
+          }
+        }
+      }
+    ],
+    [
+      8250,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "export "
+          }
+        }
+      }
+    ],
+    [
+      8275,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "function "
+          }
+        }
+      }
+    ],
+    [
+      8300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "applyEnv(config: "
+          }
+        }
+      }
+    ],
+    [
+      8325,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "Config) "
+          }
+        }
+      }
+    ],
+    [
+      8350,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "{\n"
+          }
+        }
+      }
+    ],
+    [
+      8375,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": " "
+          }
+        }
+      }
+    ],
+    [
+      8400,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": " "
+          }
+        }
+      }
+    ],
+    [
+      8425,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "return "
+          }
+        }
+      }
+    ],
+    [
+      8450,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "{ "
+          }
+        }
+      }
+    ],
+    [
+      8475,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "...config, "
+          }
+        }
+      }
+    ],
+    [
+      8500,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "theme: "
+          }
+        }
+      }
+    ],
+    [
+      8525,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "process.env.TERN_THEME "
+          }
+        }
+      }
+    ],
+    [
+      8550,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "?? "
+          }
+        }
+      }
+    ],
+    [
+      8575,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "config.theme "
+          }
+        }
+      }
+    ],
+    [
+      8600,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "};\n"
+          }
+        }
+      }
+    ],
+    [
+      8625,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "}\n"
+          }
+        }
+      }
+    ],
+    [
+      8650,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "```\n"
+          }
+        }
+      }
+    ],
+    [
+      8675,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "\n"
+          }
+        }
+      }
+    ],
+    [
+      8700,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "Tests "
+          }
+        }
+      }
+    ],
+    [
+      8725,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "pass. "
+          }
+        }
+      }
+    ],
+    [
+      8750,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "<kbd>ctrl</kbd>+<kbd>q</kbd> "
+          }
+        }
+      }
+    ],
+    [
+      8775,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "quits."
+          }
+        }
+      }
+    ],
+    [
+      8825,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "usage_update",
+          "used": 71000,
+          "size": 200000
+        }
+      }
+    ],
+    [
+      8925,
+      {
+        "type": "turnEnded",
+        "sessionId": "mock",
+        "stopReason": "end_turn"
+      }
+    ]
+  ],
+  "resume": [
+    [
+      0,
+      {
+        "type": "sessions",
+        "sessions": [
+          {
+            "sessionId": "mock-1",
+            "title": "Fix the flaky upload test",
+            "updatedAt": "2026-12-01T10:00:00.000Z"
+          },
+          {
+            "sessionId": "mock-2",
+            "title": "Add dark mode",
+            "updatedAt": "2026-11-30T06:00:00.000Z"
+          },
+          {
+            "sessionId": "mock-3",
+            "title": null,
+            "updatedAt": "2026-11-22T12:00:00.000Z"
+          }
+        ]
+      }
+    ]
+  ],
+  "please ask me": [
+    [
+      0,
+      {
+        "type": "userMessage",
+        "text": "please ask me",
+        "images": []
+      }
+    ],
+    [
+      0,
+      {
+        "type": "turnStarted",
+        "sessionId": "mock"
+      }
+    ],
+    [
+      400,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "You said: please ask me"
+          }
+        }
+      }
+    ],
+    [
+      1000,
+      {
+        "type": "turnEnded",
+        "sessionId": "mock",
+        "stopReason": "end_turn"
+      }
+    ],
+    [
+      1000,
+      {
+        "type": "question",
+        "question": {
+          "kind": "form",
+          "requestId": "q1796126400000",
+          "toolCallId": null,
+          "message": "Which store should the cache use?",
+          "form": {
+            "type": "object",
+            "properties": {
+              "question_0": {
+                "type": "string",
+                "title": "Cache",
+                "oneOf": [
+                  {
+                    "const": "Redis",
+                    "title": "Redis",
+                    "description": "Shared across instances"
+                  },
+                  {
+                    "const": "In memory",
+                    "title": "In memory",
+                    "description": "Per process, gone on restart",
+                    "_meta": {
+                      "_claude/askUserQuestionOption": {
+                        "preview": "```go\ncache := lru.New(1024)\n```"
+                      }
+                    }
+                  }
+                ]
+              },
+              "question_0_custom": {
+                "type": "string",
+                "title": "Other",
+                "description": "Type your own answer, or add a note to the option you chose above (optional)."
+              }
+            }
+          }
+        }
+      }
+    ],
+    [
+      1300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "prompt_suggestions_update",
+          "suggestions": [
+            {
+              "prompt": [
+                {
+                  "type": "text",
+                  "text": "Run the tests"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  ],
+  "sign in please": [
+    [
+      0,
+      {
+        "type": "userMessage",
+        "text": "sign in please",
+        "images": []
+      }
+    ],
+    [
+      0,
+      {
+        "type": "turnStarted",
+        "sessionId": "mock"
+      }
+    ],
+    [
+      400,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "You said: sign in please"
+          }
+        }
+      }
+    ],
+    [
+      1000,
+      {
+        "type": "turnEnded",
+        "sessionId": "mock",
+        "stopReason": "end_turn"
+      }
+    ],
+    [
+      1000,
+      {
+        "type": "question",
+        "question": {
+          "kind": "link",
+          "requestId": "l1796126400000",
+          "toolCallId": null,
+          "message": "Authenticate with MCP server linear",
+          "url": "https://mcp.linear.app/authorize?client_id=claudesaurus&state=mock",
+          "elicitationId": "mock-login"
+        }
+      }
+    ],
+    [
+      1300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "prompt_suggestions_update",
+          "suggestions": [
+            {
+              "prompt": [
+                {
+                  "type": "text",
+                  "text": "Run the tests"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  ],
+  "merge it": [
+    [
+      0,
+      {
+        "type": "userMessage",
+        "text": "merge it",
+        "images": []
+      }
+    ],
+    [
+      0,
+      {
+        "type": "turnStarted",
+        "sessionId": "mock"
+      }
+    ],
+    [
+      400,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "You said: merge it"
+          }
+        }
+      }
+    ],
+    [
+      1000,
+      {
+        "type": "turnEnded",
+        "sessionId": "mock",
+        "stopReason": "end_turn"
+      }
+    ],
+    [
+      1000,
+      {
+        "type": "celebrate",
+        "pr": 28
+      }
+    ],
+    [
+      1300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "prompt_suggestions_update",
+          "suggestions": [
+            {
+              "prompt": [
+                {
+                  "type": "text",
+                  "text": "Run the tests"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  ],
+  "make a plan": [
+    [
+      0,
+      {
+        "type": "userMessage",
+        "text": "make a plan",
+        "images": []
+      }
+    ],
+    [
+      0,
+      {
+        "type": "turnStarted",
+        "sessionId": "mock"
+      }
+    ],
+    [
+      400,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "You said: make a plan"
+          }
+        }
+      }
+    ],
+    [
+      1000,
+      {
+        "type": "turnEnded",
+        "sessionId": "mock",
+        "stopReason": "end_turn"
+      }
+    ],
+    [
+      1000,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "plan1796126400000",
+          "title": "Approve Plan",
+          "kind": "switch_mode",
+          "status": "pending",
+          "content": [
+            {
+              "type": "content",
+              "content": {
+                "type": "text",
+                "text": "## Plan: add GREETING.md\n\n- Create `GREETING.md` at the repo root with a short greeting.\n- Run `pnpm check`.\n- Leave the file uncommitted."
+              }
+            }
+          ]
+        }
+      }
+    ],
+    [
+      1000,
+      {
+        "type": "permissionRequest",
+        "requestId": "p1796126400000",
+        "toolCall": {
+          "toolCallId": "plan1796126400000",
+          "title": "Approve Plan",
+          "kind": "switch_mode",
+          "status": "pending",
+          "content": [
+            {
+              "type": "content",
+              "content": {
+                "type": "text",
+                "text": "## Plan: add GREETING.md\n\n- Create `GREETING.md` at the repo root with a short greeting.\n- Run `pnpm check`.\n- Leave the file uncommitted."
+              }
+            }
+          ]
+        },
+        "options": [
+          {
+            "optionId": "exit-plan-default",
+            "name": "Yes, manually approve edits",
+            "kind": "allow_once"
+          },
+          {
+            "optionId": "exit-plan-auto",
+            "name": "Yes, and use auto mode",
+            "kind": "allow_always"
+          },
+          {
+            "optionId": "reject",
+            "name": "No, keep planning",
+            "kind": "reject_once"
+          }
+        ]
+      }
+    ],
+    [
+      1300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "prompt_suggestions_update",
+          "suggestions": [
+            {
+              "prompt": [
+                {
+                  "type": "text",
+                  "text": "Run the tests"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  ]
+}

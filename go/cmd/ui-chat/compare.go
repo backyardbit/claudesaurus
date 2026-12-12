@@ -166,14 +166,18 @@ func compareOne(file string, env style.Env) {
 			}
 		})
 	}
+	measure(file, name, root, dump.Root, got, omit)
+}
+func measure(file, name string, root *ui.Node, expected *oracle, got *image.NRGBA, omit []image.Rectangle) {
+	w, h := got.Bounds().Dx(), got.Bounds().Dy()
 	var cts counts
-	cts.check(root.Kids[0], dump.Root)
-	surface, err := paint.Metal(1600, paint.TileHeight(1200))
+	cts.check(root.Kids[0], expected)
+	surface, err := paint.Metal(w, paint.TileHeight(h))
 	must(err)
 	defer surface.Close()
 	bare := image.NewNRGBA(got.Bounds())
 	var tiles paint.TileCache
-	tiles.Raster(surface, root, 1200, true, func(y, end, origin int) {
+	tiles.Raster(surface, root, h, true, func(y, end, origin int) {
 		tile := surface.Image()
 		copy(bare.Pix[y*bare.Stride:end*bare.Stride], tile.Pix[(y-origin)*tile.Stride:])
 	})
@@ -199,10 +203,10 @@ func compareOne(file string, env style.Env) {
 	if got.Bounds() != ref.Bounds() {
 		panic("viewport mismatch")
 	}
-	text, other := 0, 0
-	for y := range 1200 {
+	text, other, strong := 0, 0, 0
+	for y := range h {
 	pixels:
-		for x := range 1600 {
+		for x := range w {
 			for _, r := range omit {
 				if image.Pt(x, y).In(r) {
 					continue pixels
@@ -212,6 +216,9 @@ func compareOne(file string, env style.Env) {
 			r, g, b, _ := ref.At(x, y).RGBA()
 			if color.R == byte(r>>8) && color.G == byte(g>>8) && color.B == byte(b>>8) {
 				continue
+			}
+			if max(absDiff(color.R, byte(r>>8)), absDiff(color.G, byte(g>>8)), absDiff(color.B, byte(b>>8))) > 3 {
+				strong++
 			}
 			ink := false
 			for j := y - 1; j <= y+1; j++ {
@@ -228,7 +235,7 @@ func compareOne(file string, env style.Env) {
 			}
 		}
 	}
-	fmt.Printf("%s %d/%d %d/%d +%d %d %d\n", name, cts.exact, cts.boxes, cts.runs, cts.lines, cts.extra, text, other)
+	fmt.Printf("%s %d/%d %d/%d +%d %d %d %d\n", name, cts.exact, cts.boxes, cts.runs, cts.lines, cts.extra, text, other, strong)
 }
 
 func firstTable(root *ui.Node) *ui.Node {
@@ -240,3 +247,5 @@ func firstTable(root *ui.Node) *ui.Node {
 	})
 	return table
 }
+
+func absDiff(a, b byte) byte { return max(a, b) - min(a, b) }
