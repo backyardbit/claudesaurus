@@ -1006,11 +1006,7 @@ func (s *Session) Start() {
 			return nil
 		}
 		conn := s.connect(prepared.Launch)
-		initialized, err := call[acp.InitializeResponse](f, conn, acp.MethodInitialize, acp.InitializeRequest{
-			ProtocolVersion:    1,
-			ClientInfo:         acp.Implementation{Name: "claudesaurus", Title: "Claudesaurus", Version: "0.1.0"},
-			ClientCapabilities: clientCapabilities,
-		})
+		initialized, err := call[acp.InitializeResponse](f, conn, acp.MethodInitialize, initializeRequest())
 		if err != nil {
 			return err
 		}
@@ -1026,6 +1022,87 @@ func (s *Session) Start() {
 			s.reportError(fmt.Sprintf("Could not start a %s session: %s", s.agent.Name, ErrorMessage(err)), true)
 		})
 	}
+}
+
+// initializeRequest is how the chat introduces itself to an agent.
+func initializeRequest() acp.InitializeRequest {
+	return acp.InitializeRequest{
+		ProtocolVersion:    1,
+		ClientInfo:         acp.Implementation{Name: "claudesaurus", Title: "Claudesaurus", Version: "0.1.0"},
+		ClientCapabilities: clientCapabilities,
+	}
+}
+
+// verifyTimeout is how long a connector gets to answer before VerifyLaunch stops it.
+var verifyTimeout = 120 * time.Second
+
+// VerifyLaunch starts a connector and reports whether it answers ACP's initialize, which is
+// what makes a new version of one safe to keep. env is the environment to start it in, the
+// process's own when nil; the command's variables are added to it. The connector is stopped
+// before VerifyLaunch returns.
+func VerifyLaunch(command LaunchCommand, env []string) error {
+	if env == nil {
+		env = os.Environ()
+	}
+	env = append([]string{}, env...)
+	for _, variable := range command.Env {
+		env = append(env, variable.Name+"="+variable.Value)
+	}
+	child := exec.Command(lookPath(command.Command, env), command.Args...)
+	child.Env = env
+	stdin, err := child.StdinPipe()
+	if err != nil {
+		return err
+	}
+	stdout, stdoutWriter, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer stdout.Close()
+	child.Stdout = stdoutWriter
+	err = child.Start()
+	stdoutWriter.Close()
+	if err != nil {
+		return err
+	}
+	stop := func() {
+		if child.Process.Signal(syscall.SIGTERM) != nil {
+			child.Process.Kill()
+		}
+	}
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		child.Wait()
+	}()
+	timeout := time.AfterFunc(verifyTimeout, stop)
+	defer timeout.Stop()
+
+	conn := acp.New()
+	conn.Start(stdout, stdin)
+	initialized := make(chan error, 1)
+	go func() {
+		_, err := conn.Request(context.Background(), acp.MethodInitialize, initializeRequest())
+		initialized <- err
+	}()
+	stopped := errors.New("Connector stopped during initialization.")
+	select {
+	case err = <-initialized:
+		if err != nil {
+			// A connector that stopped also closed the connection: say the first of the two.
+			select {
+			case <-exited:
+				err = stopped
+			case <-time.After(100 * time.Millisecond):
+			}
+		}
+	case <-exited:
+		err = stopped
+	}
+	conn.Close()
+	stdin.Close()
+	stop()
+	return err
 }
 
 // Authenticate signs in with one of the agent's methods: in a terminal pane for a method that

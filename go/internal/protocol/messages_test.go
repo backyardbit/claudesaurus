@@ -49,8 +49,8 @@ func TestUiMessagesRoundTripToTheBytesTheTypeScriptWrites(t *testing.T) {
 			t.Errorf("round trip changed the message\n got %s\nwant %s", encoded, line)
 		}
 	}
-	if len(seen) != 23 {
-		t.Errorf("covered %d of the 23 UiMessage variants", len(seen))
+	if len(seen) != 25 {
+		t.Errorf("covered %d of the 25 UiMessage variants", len(seen))
 	}
 }
 
@@ -71,8 +71,8 @@ func TestMainMessagesRoundTripToTheBytesTheTypeScriptWrites(t *testing.T) {
 			t.Errorf("round trip changed the message\n got %s\nwant %s", encoded, line)
 		}
 	}
-	if len(seen) != 28 {
-		t.Errorf("covered %d of the 28 MainMessage variants", len(seen))
+	if len(seen) != 29 {
+		t.Errorf("covered %d of the 29 MainMessage variants", len(seen))
 	}
 }
 

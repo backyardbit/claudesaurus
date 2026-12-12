@@ -176,12 +176,17 @@ func TestWorksOutHowToStartEachKindOfAgent(t *testing.T) {
 
 	nodeDir := t.TempDir()
 	nodePath := filepath.Join(nodeDir, "node")
-	claude := ClaudeLaunch{NodePath: nodePath, AdapterEntry: "/app/adapter/index.js"}
+	claude := ClaudeInstall{NodePath: nodePath, AdapterEntry: "/app/adapter/index.js", Version: "0.110.0"}
 	installer := &fakeInstaller{}
 	reports := []string{}
+	connectors := NewConnectors(ConnectorOptions{BundledVersion: claude.Version})
 	prepare := func(agentID string) (Prepared, error) {
 		reports = nil
-		return PrepareLaunch(agentID, claude, installer, func(detail string) { reports = append(reports, detail) })
+		release, err := connectors.Resolve(agentID)
+		if err != nil {
+			return Prepared{}, err
+		}
+		return PrepareLaunch(release, claude, installer, func(detail string) { reports = append(reports, detail) }, "")
 	}
 
 	prepared, err := prepare("claude-acp")
@@ -196,14 +201,14 @@ func TestWorksOutHowToStartEachKindOfAgent(t *testing.T) {
 		Args:    []string{"acp"},
 		Env:     []acp.EnvVariable{{Name: "KIRO_MODE", Value: "acp"}},
 	}})
-	equal(t, reports, []string{"Reading the ACP registry…", "Downloading Kiro…"})
+	equal(t, reports, []string{"Downloading Kiro…"})
 	equal(t, installer.installed, []string{home + " kiro Kiro https://example.com/kiro.zip"})
 
 	// npx is the one beside Node when there is one, and otherwise the one on the PATH.
 	prepared, err = prepare("grok-build")
 	equal(t, err, error(nil))
 	equal(t, prepared, Prepared{Name: "Grok", Launch: LaunchCommand{Command: "npx", Args: []string{"--yes", "@xai-official/grok@1.0.93", "agent", "stdio"}}})
-	equal(t, reports, []string{"Reading the ACP registry…", "Starting Grok, which npx may first download…"})
+	equal(t, reports, []string{"Starting Grok, which npx may first download…"})
 	os.WriteFile(filepath.Join(nodeDir, "npx"), nil, 0o755)
 	prepared, _ = prepare("grok-build")
 	equal(t, prepared.Launch.Command, filepath.Join(nodeDir, "npx"))

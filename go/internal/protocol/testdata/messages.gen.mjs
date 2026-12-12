@@ -27,6 +27,8 @@ const ui = [
   { type: "listSessions" },
   { type: "resume", sessionId: "s1" },
   { type: "listAgents" },
+  { type: "checkConnectors" },
+  { type: "updateConnector", agentId: "codex-acp" },
   { type: "listProjects" },
   { type: "openProject", projectId: "chan_01abc" },
   { type: "switchAgent", agentId: "codex-acp" },
@@ -102,6 +104,33 @@ const main = [
       { id: "kiro", name: "Kiro", version: "3.0.0", description: null },
     ],
   },
+  {
+    type: "connectors",
+    state: {
+      connectors: [
+        {
+          id: "codex-acp",
+          name: "Codex",
+          version: "2.14.0",
+          cli: "0.176.1",
+          changes: ["2.14.0 → 2.16.0", "CLI 0.176.1 → 0.177.3"],
+          status: "failed",
+          problem: "Connector stopped during initialization.",
+        },
+        {
+          id: "claude-acp",
+          name: "Claude",
+          version: "0.110.0",
+          cli: null,
+          changes: [],
+          status: "current",
+        },
+      ],
+      checking: true,
+      problem: "Could not check connector registry or Codex CLI. Try again later.",
+    },
+  },
+  { type: "connectors", state: { connectors: [], checking: false, problem: null } },
   {
     type: "projects",
     projects: [

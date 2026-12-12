@@ -239,10 +239,14 @@ func TestTheSubagentsRegistryIsTheAgentPackages(t *testing.T) {
 func TestClaudesAdapterIsTheOneNamedOrTheOneNpxFetches(t *testing.T) {
 	t.Setenv(AdapterEnv, "")
 	fetched := findClaudeAdapter("/usr/local/bin/node")
-	if fetched.launch.AdapterEntry != "" || fetched.version != ClaudeAdapterVersion {
+	if fetched.install.AdapterEntry != "" || fetched.install.Version != ClaudeAdapterVersion {
 		t.Errorf("found an adapter: %+v", fetched)
 	}
-	prepared, err := agent.PrepareLaunch(agent.ClaudeID, fetched.launch, installer{}, func(string) {})
+	release, err := fetched.connectors(agent.ConnectorOptions{Home: t.TempDir()}).Resolve(agent.ClaudeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := agent.PrepareLaunch(release, fetched.install, installer{}, func(string) {}, "")
 	if err != nil || prepared.Name != "Claude" || prepared.Launch.Command != "npx" ||
 		!reflect.DeepEqual(prepared.Launch.Args, []string{"--yes", "@agentclientprotocol/claude-agent-acp@" + ClaudeAdapterVersion}) {
 		t.Errorf("prepared %+v, %v", prepared, err)
@@ -257,16 +261,20 @@ func TestClaudesAdapterIsTheOneNamedOrTheOneNpxFetches(t *testing.T) {
 	os.WriteFile(filepath.Join(adapter, "package.json"), []byte(`{"name":"x","version":"0.200.1"}`), 0o644)
 	t.Setenv(AdapterEnv, entry)
 	named := findClaudeAdapter("node")
-	if named.launch.AdapterEntry != entry || named.version != "0.200.1" {
+	if named.install.AdapterEntry != entry || named.install.Version != "0.200.1" || named.fetched != "" {
 		t.Errorf("named %+v", named)
 	}
-	prepared, err = agent.PrepareLaunch(agent.ClaudeID, named.launch, installer{}, func(string) {})
+	release, err = named.connectors(agent.ConnectorOptions{Home: t.TempDir()}).Resolve(agent.ClaudeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared, err = agent.PrepareLaunch(release, named.install, installer{}, func(string) {}, "")
 	if err != nil || prepared.Launch.Command != "node" || !reflect.DeepEqual(prepared.Launch.Args, []string{entry}) {
 		t.Errorf("prepared %+v, %v", prepared, err)
 	}
 
 	t.Setenv(AdapterEnv, filepath.Join(adapter, "missing.js"))
-	if missing := findClaudeAdapter("node"); missing.launch.AdapterEntry != "" {
+	if missing := findClaudeAdapter("node"); missing.install.AdapterEntry != "" {
 		t.Errorf("an adapter that is not there was taken: %+v", missing)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -50,8 +51,11 @@ type program struct {
 	in      io.Writer
 	lines   chan string
 	seen    []string
-	home    string
-	log     string
+	// mu guards connectors, the lines that tell the page of its connectors.
+	mu         sync.Mutex
+	connectors []string
+	home       string
+	log        string
 }
 
 // environment is a home of its own for the program: nothing of the user's is read or written,
@@ -116,7 +120,13 @@ func (p *program) follow(stream io.Reader) {
 		reader := bufio.NewReaderSize(stream, 1<<20)
 		for {
 			line, err := reader.ReadString('\n')
-			if line = strings.TrimRight(line, "\n"); line != "" {
+			if line = strings.TrimRight(line, "\n"); strings.HasPrefix(line, `{"type":"connectors",`) {
+				// What the chat knows of its connectors comes whenever it has looked, between
+				// any two other lines: it is kept apart.
+				p.mu.Lock()
+				p.connectors = append(p.connectors, line)
+				p.mu.Unlock()
+			} else if line != "" {
 				p.lines <- line
 			}
 			if err != nil {
@@ -160,6 +170,23 @@ func (p *program) next() string {
 	case <-time.After(20 * time.Second):
 		p.t.Fatalf("nothing came from the main process. It had sent:\n%s", strings.Join(p.seen, "\n"))
 	}
+	return ""
+}
+
+// connectorState waits for the page to be told of its connectors with part in the line.
+func (p *program) connectorState(part string) string {
+	p.t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		p.mu.Lock()
+		told := append([]string(nil), p.connectors...)
+		p.mu.Unlock()
+		for _, line := range told {
+			if strings.Contains(line, part) {
+				return line
+			}
+		}
+	}
+	p.t.Fatalf("the page was never told of connectors with %s", part)
 	return ""
 }
 
@@ -297,6 +324,13 @@ func TestAPromptGoesThroughTheWholeMainProcess(t *testing.T) {
 	session := p.until(`"type":"session"`)
 	if got := str(t, session, "session", "agent", "id"); got != "claude-acp" {
 		t.Errorf("the agent is %s", got)
+	}
+	// The agent answered, so the release it was started from is kept as the installed one,
+	// and the page is told of it.
+	p.connectorState(`"connectors":[{"id":"claude-acp","name":"Claude","version":"` + app.ClaudeAdapterVersion + `","cli":null,`)
+	kept, _ := filepath.Glob(filepath.Join(home, "cache", "claudesaurus", "connectors", "*", "claude-acp.json"))
+	if len(kept) != 1 {
+		t.Errorf("the release is kept in %v", kept)
 	}
 	if got := str(t, session, "session", "agentVersion"); got != "9.9.9" {
 		t.Errorf("the agent's version is %s", got)
@@ -450,6 +484,69 @@ func TestAPromptGoesThroughTheWholeMainProcess(t *testing.T) {
 	}
 }
 
+// Another pane installs a later version of the connector this chat runs. The chat's next new
+// session is started from it: the agent is started again, as the registry publishes that
+// version, with the model the chat had.
+func TestAChatMovesToTheConnectorAnotherPaneInstalledWhenItStartsANewSession(t *testing.T) {
+	env, home, log := environment(t)
+	// The npx the main process finds on the PATH: it notes what it was asked for and is the
+	// stand-in for the agent again.
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := filepath.Join(home, "npx.log")
+	npx := "#!/bin/sh\necho \"$@\" >> '" + asked + "'\nexec '" + self + "' '" + filepath.Join(home, fakeAdapter) + "'\n"
+	if err := os.WriteFile(filepath.Join(home, "bin", "npx"), []byte(npx), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := open(t, env, home, "--model", "haiku")
+	p.send(`{"type":"ready"}`)
+	p.until(`"type":"session"`)
+	p.connectorState(`"connectors":[{"id":"claude-acp","name":"Claude","version":"` + app.ClaudeAdapterVersion + `"`)
+	kept, _ := filepath.Glob(filepath.Join(home, "cache", "claudesaurus", "connectors", "*", "claude-acp.json"))
+	if len(kept) != 1 {
+		t.Fatalf("the release is kept in %v", kept)
+	}
+	p.until(`"type":"configOptions"`)
+
+	later := `{"entry":{"id":"claude-acp","name":"Claude","version":"9.0.0","distribution":{"npx":{"package":"@agentclientprotocol/claude-agent-acp@9.0.0"}}},"cli":null}`
+	if err := os.WriteFile(kept[0], []byte(later), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p.send(`{"type":"newSession"}`)
+	p.until(`{"type":"connecting","agent":{"id":"claude-acp","name":"Claude"},"detail":"Starting Claude, which npx may first download…"}`)
+	p.until(`"type":"session"`)
+	p.connectorState(`"connectors":[{"id":"claude-acp","name":"Claude","version":"9.0.0"`)
+	if fetched, _ := os.ReadFile(asked); string(fetched) != "--yes @agentclientprotocol/claude-agent-acp@9.0.0\n" {
+		t.Errorf("npx was asked for %q", fetched)
+	}
+	p.until(`"type":"configOptions"`)
+	p.send(`{"type":"quit"}`)
+	if status := p.exit(); status != 0 {
+		t.Errorf("exit status %d", status)
+	}
+	// Both agents were asked for a session and then for the model.
+	requests, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	methods := []string{}
+	for _, line := range strings.Split(string(requests), "\n") {
+		method, _ := protocol.AsString(protocol.Field([]byte(line), "method"))
+		if method == "session/new" {
+			methods = append(methods, method)
+		}
+		if method == "session/set_config_option" {
+			value, _ := protocol.AsString(field(t, line, "params", "value"))
+			methods = append(methods, "model "+value)
+		}
+	}
+	if got := strings.Join(methods, ", "); !strings.HasPrefix(got, "session/new, model haiku, session/new, model haiku") {
+		t.Errorf("the agents were asked for %s", got)
+	}
+}
+
 // The app's side alone, started as the launcher starts it, with the page on two descriptors and
 // a recorded conversation in place of an agent.
 func TestARecordedConversationIsPlayedToAPageOnDescriptors(t *testing.T) {
@@ -505,6 +602,8 @@ func TestARecordedConversationIsPlayedToAPageOnDescriptors(t *testing.T) {
 			t.Fatalf("got  %s\nwant %s", got, encoded)
 		}
 	}
+	// A chat that started no agent has no connectors to tell the page of.
+	p.connectorState(`{"type":"connectors","state":{"connectors":[],"checking":false,"problem":null}}`)
 	// When the recording was played before the page was ready, the lists come after it.
 	for !lists[`{"type":"subagents","subagents":[]}`] || !lists[`{"type":"background","commands":[]}`] {
 		if line := p.next(); !strings.HasPrefix(line, `{"type":"page:`) {

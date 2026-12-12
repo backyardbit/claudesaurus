@@ -120,7 +120,7 @@ at each `connecting` and, at each `session`, keeping only `account` messages. A 
 replayed this list. Source: `src/main/main.ts:59-68`, `:350-446`, `:611-624`.
 
 **2.2.2 Since 0.12.1.** The rest of this document describes 0.12.1; these are the main-process
-changes of the releases since, up to 0.15.0, which the Go port follows. From 0.13.0:
+changes of the releases since, up to 0.16.0, which the Go port follows. From 0.13.0:
 
 - `workflowRun` (`src/main/workflowRuns.ts`). When a `tool_call` or `tool_call_update` whose
   `_meta.claudeCode.toolName` is `Workflow` shows `Transcript dir: <session>/subagents/workflows/<run>`
@@ -178,7 +178,32 @@ chat's folder under the home folder>`, with `rex forward` carrying the two socke
   (updating it with `rex server install` over ssh if not) and that Claudesaurus there is at
   least the chat's version and 0.14.1, by running a check in a pane there that updates it. The
   TypeScript app sends `dist/host-check.cjs` and runs it with Node; the Go build sends a shell
-  script that asks the `claudesaurus` there to check itself (`go/internal/hosts`).
+  script that asks the `claudesaurus` there to check itself (`go/internal/hosts`). From 0.15.1 a
+  host whose Rex is its system package is updated with `--package`, and a server that still
+  speaks the old revision afterwards is restarted over ssh.
+
+From 0.16.0, connector updates (`src/main/connectors.ts`):
+
+- A release of a connector is `{entry, cli}`: the agent's entry in the ACP registry, and for
+  Codex the version of the Codex CLI run beside it (else null). The release an agent first
+  connected with is kept in `<cache>/connectors/<target>/<agent id>.json`, shared by every pane,
+  and is what the agent is started from after that. Claude starts from the bundled adapter
+  unless a later version was installed.
+- Codex (`codex-acp`) is started with `npx --yes --package <adapter> --package
+@openai/codex@<cli or latest> -- codex-acp …` and `CODEX_PATH=codex`, unless `CODEX_PATH` is
+  set, which leaves the CLI to the user.
+- Once an agent sends `session` or `auth`, and every half hour after, main reads the registry
+  and, for Codex, npm's latest CLI version. `MainMessage` gains
+  `connectors {state: {connectors: Connector[], checking, problem}}`, sent at `ready` and
+  whenever the state changes; a `Connector` is `{id, name, version, cli, changes: string[],
+status: "current" | "available" | "installing" | "reconnect" | "failed", problem?}`.
+- `UiMessage` gains `checkConnectors` and `updateConnector {agentId}`. An update starts the new
+  release, waits for its answer to `initialize` (two minutes at most), and only then writes the
+  file, under `<file>.lock`. The chat that asked then starts its agent again with the same
+  model, effort, mode and session when it is idle and can resume; otherwise it says so in a
+  `toast`. A chat whose connector another pane updated starts its agent again at its next
+  `newSession` or `resume`.
+- At `connecting`, main forgets the model, mode and effort it remembered.
 
 **2.2.2 Usage restore.** After `historyLoaded`, main emits a synthetic
 `update {sessionUpdate:"usage_update", used, size}` from `sessions.json` when it has one.

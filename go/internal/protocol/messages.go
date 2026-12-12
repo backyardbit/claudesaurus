@@ -150,6 +150,28 @@ func (m UiListAgents) MarshalJSON() ([]byte, error) {
 	return tagged("listAgents", plain(m))
 }
 
+// UiCheckConnectors is the UiMessage of type "checkConnectors".
+type UiCheckConnectors struct{}
+
+func (UiCheckConnectors) MessageType() string { return "checkConnectors" }
+func (UiCheckConnectors) isUiMessage()        {}
+func (m UiCheckConnectors) MarshalJSON() ([]byte, error) {
+	type plain UiCheckConnectors
+	return tagged("checkConnectors", plain(m))
+}
+
+// UiUpdateConnector is the UiMessage of type "updateConnector".
+type UiUpdateConnector struct {
+	AgentID string `json:"agentId"`
+}
+
+func (UiUpdateConnector) MessageType() string { return "updateConnector" }
+func (UiUpdateConnector) isUiMessage()        {}
+func (m UiUpdateConnector) MarshalJSON() ([]byte, error) {
+	type plain UiUpdateConnector
+	return tagged("updateConnector", plain(m))
+}
+
 // UiListProjects is the UiMessage of type "listProjects".
 type UiListProjects struct{}
 
@@ -343,6 +365,15 @@ func DecodeUiMessage(data []byte) (UiMessage, error) {
 		return UiResume(m), nil
 	case "listAgents":
 		return UiListAgents{}, nil
+	case "checkConnectors":
+		return UiCheckConnectors{}, nil
+	case "updateConnector":
+		type plain UiUpdateConnector
+		var m plain
+		if err := json.Unmarshal(data, &m); err != nil {
+			return nil, err
+		}
+		return UiUpdateConnector(m), nil
 	case "listProjects":
 		return UiListProjects{}, nil
 	case "openProject":
@@ -455,6 +486,18 @@ func (m MainAgents) MarshalJSON() ([]byte, error) {
 		fields.Agents = []AgentChoice{}
 	}
 	return tagged("agents", fields)
+}
+
+// MainConnectors is the MainMessage of type "connectors".
+type MainConnectors struct {
+	State ConnectorState `json:"state"`
+}
+
+func (MainConnectors) MessageType() string { return "connectors" }
+func (MainConnectors) isMainMessage()      {}
+func (m MainConnectors) MarshalJSON() ([]byte, error) {
+	type plain MainConnectors
+	return tagged("connectors", plain(m))
 }
 
 // MainProjects is the MainMessage of type "projects": the Claude Code Projects for the chat's
@@ -819,6 +862,13 @@ func DecodeMainMessage(data []byte) (MainMessage, error) {
 			return nil, err
 		}
 		return MainAgents(m), nil
+	case "connectors":
+		type plain MainConnectors
+		var m plain
+		if err := json.Unmarshal(data, &m); err != nil {
+			return nil, err
+		}
+		return MainConnectors(m), nil
 	case "projects":
 		type plain MainProjects
 		var m plain

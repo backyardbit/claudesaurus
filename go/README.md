@@ -70,6 +70,11 @@ in a `node_modules` beside the program; otherwise
 (a test keeps `app.ClaudeAdapterVersion` in step). `CLAUDESAURUS_NODE` names the Node to run it
 with.
 
+Whichever it is, that version is the bundled release of Claude's connector, as the adapter in
+`node_modules` is the TypeScript app's (`agent.Connectors`, the port of `connectors.ts`): a later
+version installed from the chat's connector updates is fetched with npx and replaces it, in the
+files both apps share under `<cache>/connectors`.
+
 ## The page, and driving the main process without one
 
 `page.Page` is what a renderer has to provide: post values to the page on its channels, hand over

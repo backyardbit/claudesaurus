@@ -16,6 +16,8 @@
 {"type":"listSessions"}
 {"type":"resume","sessionId":"s1"}
 {"type":"listAgents"}
+{"type":"checkConnectors"}
+{"type":"updateConnector","agentId":"codex-acp"}
 {"type":"listProjects"}
 {"type":"openProject","projectId":"chan_01abc"}
 {"type":"switchAgent","agentId":"codex-acp"}

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 
@@ -38,6 +39,15 @@ var supported = [][3]string{
 	{"kiro", "kiro", "Kiro"},
 	{"muse-code", "muse", "Muse Code"},
 	{"pi-acp", "pi", "Pi"},
+}
+
+// SupportedIDs are the registry ids of the agents the app runs, in the picker's order.
+func SupportedIDs() []string {
+	ids := make([]string, len(supported))
+	for i, entry := range supported {
+		ids[i] = entry[0]
+	}
+	return ids
 }
 
 // SupportedAliases are the short names of the agents the app runs, in the picker's order.
@@ -105,6 +115,67 @@ type RegistryAgent struct {
 	Binary map[string]BinaryTarget
 	Npx    *Package
 	Uvx    *Package
+}
+
+func (p Package) json() protocol.Object {
+	written := protocol.Object{{Key: "package", Value: p.Package}}
+	if p.Args != nil {
+		written = append(written, protocol.Member{Key: "args", Value: p.Args})
+	}
+	return written
+}
+
+// MarshalJSON writes the agent as the registry lists it, which is the form a release is kept
+// in on disk and the TypeScript app reads it in.
+func (a RegistryAgent) MarshalJSON() ([]byte, error) {
+	distribution := protocol.Object{}
+	if a.Binary != nil {
+		platforms := make([]string, 0, len(a.Binary))
+		for platform := range a.Binary {
+			platforms = append(platforms, platform)
+		}
+		sort.Strings(platforms)
+		binary := protocol.Object{}
+		for _, platform := range platforms {
+			target := a.Binary[platform]
+			written := protocol.Object{{Key: "archive", Value: target.Archive}, {Key: "cmd", Value: target.Cmd}}
+			if target.Args != nil {
+				written = append(written, protocol.Member{Key: "args", Value: target.Args})
+			}
+			if target.Env != nil {
+				env := protocol.Object{}
+				for _, variable := range target.Env {
+					env = append(env, protocol.Member{Key: variable.Name, Value: variable.Value})
+				}
+				written = append(written, protocol.Member{Key: "env", Value: env})
+			}
+			if target.Sha256 != nil {
+				written = append(written, protocol.Member{Key: "sha256", Value: *target.Sha256})
+			}
+			binary = append(binary, protocol.Member{Key: platform, Value: written})
+		}
+		distribution = append(distribution, protocol.Member{Key: "binary", Value: binary})
+	}
+	if a.Npx != nil {
+		distribution = append(distribution, protocol.Member{Key: "npx", Value: a.Npx.json()})
+	}
+	if a.Uvx != nil {
+		distribution = append(distribution, protocol.Member{Key: "uvx", Value: a.Uvx.json()})
+	}
+	written := protocol.Object{{Key: "id", Value: a.ID}, {Key: "name", Value: a.Name}, {Key: "version", Value: a.Version}}
+	if a.Description != nil {
+		written = append(written, protocol.Member{Key: "description", Value: *a.Description})
+	}
+	return protocol.Marshal(append(written, protocol.Member{Key: "distribution", Value: distribution}))
+}
+
+// ReadRegistryAgent reads one agent as the registry lists it, and reports false for what is
+// not one.
+func ReadRegistryAgent(raw json.RawMessage) (RegistryAgent, bool) {
+	if !json.Valid(raw) {
+		return RegistryAgent{}, false
+	}
+	return readRegistryAgent(raw)
 }
 
 // Distribution is how an agent is run on this computer. Kind is "binary", "npx" or "uvx".
@@ -361,9 +432,13 @@ func fetchRegistry() (string, error) {
 	return string(body), err
 }
 
-// LoadRegistry fetches the registry's index and keeps a copy in home (CacheHome, usually). When
-// it cannot be fetched, the copy kept last time is used.
-func LoadRegistry(home string) ([]RegistryAgent, error) {
+// LoadRegistry fetches the registry's index and keeps a copy in home (the cache folder,
+// usually). When it cannot be fetched, the copy kept last time is used.
+func LoadRegistry(home string) ([]RegistryAgent, error) { return LoadRegistryFrom(home, true) }
+
+// LoadRegistryFrom is LoadRegistry for a caller that may not want the copy kept last time: one
+// that looks for what is new.
+func LoadRegistryFrom(home string, allowCached bool) ([]RegistryAgent, error) {
 	file := filepath.Join(home, "registry.json")
 	agents, err := func() ([]RegistryAgent, error) {
 		text, err := fetchRegistry()
@@ -374,16 +449,16 @@ func LoadRegistry(home string) ([]RegistryAgent, error) {
 		if len(agents) == 0 {
 			return nil, errors.New("the index lists no agents")
 		}
-		if err := os.MkdirAll(home, 0o777); err != nil {
-			return nil, err
-		}
-		if err := os.WriteFile(file, []byte(text), 0o666); err != nil {
+		if err := WriteAtomic(file, text, nil); err != nil {
 			return nil, err
 		}
 		return agents, nil
 	}()
 	if err == nil {
 		return agents, nil
+	}
+	if !allowCached {
+		return nil, err
 	}
 	if cached, readErr := os.ReadFile(file); readErr == nil {
 		if agents := ParseRegistry(string(cached)); len(agents) > 0 {

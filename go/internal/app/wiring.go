@@ -150,19 +150,23 @@ const (
 // AdapterEnv names the entry file of a copy of Claude's adapter to run instead of fetching one.
 const AdapterEnv = "CLAUDESAURUS_CLAUDE_ADAPTER"
 
-// claudeAdapter is how Claude is started, and the adapter's version for the agent picker.
+// claudeAdapter is the copy of Claude's adapter this build starts by default, and the npm
+// package it fetches that version as when it has no copy on this computer ("" when it has).
 type claudeAdapter struct {
-	launch  agent.ClaudeLaunch
-	version string
+	install agent.ClaudeInstall
+	fetched string
 }
 
 // findClaudeAdapter settles how a Go build starts Claude, whose adapter is a Node program that
 // the TypeScript app has in its node_modules. In order: the entry file AdapterEnv names; the
 // adapter in a node_modules beside this program (a checkout, or a runtime folder that still
-// has one); and otherwise none, which makes agent.PrepareLaunch start the pinned version with
-// npx, as it starts every other agent that is an npm package.
+// has one); and otherwise none, which makes the bundled release of Claude one that npx fetches,
+// the pinned version, as it fetches every other agent that is an npm package.
 func findClaudeAdapter(nodePath string) claudeAdapter {
-	adapter := claudeAdapter{launch: agent.ClaudeLaunch{NodePath: nodePath, Package: ClaudeAdapterPackage + "@" + ClaudeAdapterVersion}, version: ClaudeAdapterVersion}
+	adapter := claudeAdapter{
+		install: agent.ClaudeInstall{NodePath: nodePath, Version: ClaudeAdapterVersion},
+		fetched: ClaudeAdapterPackage + "@" + ClaudeAdapterVersion,
+	}
 	candidates := []string{os.Getenv(AdapterEnv)}
 	if program, err := os.Executable(); err == nil {
 		if program, err = filepath.EvalSymlinks(program); err == nil {
@@ -177,14 +181,20 @@ func findClaudeAdapter(nodePath string) claudeAdapter {
 		if info, err := os.Stat(entry); err != nil || info.IsDir() {
 			continue
 		}
-		adapter.launch.AdapterEntry = entry
+		adapter.install.AdapterEntry, adapter.fetched = entry, ""
 		manifest, err := os.ReadFile(filepath.Join(filepath.Dir(filepath.Dir(entry)), "package.json"))
 		if version, ok := protocol.AsString(protocol.Field(manifest, "version")); err == nil && ok {
-			adapter.version = version
+			adapter.install.Version = version
 		}
 		break
 	}
 	return adapter
+}
+
+// connectors are the connectors of a chat that starts Claude from this adapter.
+func (a claudeAdapter) connectors(options agent.ConnectorOptions) *agent.Connectors {
+	options.BundledVersion, options.BundledPackage = a.install.Version, a.fetched
+	return agent.NewConnectors(options)
 }
 
 func themeOrNil(theme *agent.TerminalTheme) any {

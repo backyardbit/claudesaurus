@@ -82,7 +82,10 @@ func run() error {
 		Cwd:   cwd,
 		Agent: protocol.AgentIdentity{ID: agent.ClaudeID, Name: agent.AgentName(agent.ClaudeID, nil)},
 		Prepare: func(report func(string)) (agent.Prepared, error) {
-			return agent.PrepareLaunch(agent.ClaudeID, agent.ClaudeLaunch{NodePath: nodePath, AdapterEntry: entry}, nil, report)
+			// The adapter in the checkout, whatever its version.
+			claude := agent.ClaudeInstall{NodePath: nodePath, AdapterEntry: entry, Version: "checkout"}
+			release := agent.Release{Entry: agent.RegistryAgent{ID: agent.ClaudeID, Name: "Claude", Version: claude.Version}}
+			return agent.PrepareLaunch(release, claude, nil, report, "")
 		},
 		DefaultMode:        agent.ModeDefault,
 		SystemPromptAppend: systemPrompt,

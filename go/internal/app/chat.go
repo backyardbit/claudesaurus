@@ -83,6 +83,7 @@ type chat struct {
 	debug      *agent.DebugCapture
 	updater    *updater.Updater
 	claude     claudeAdapter
+	connectors *agent.Connectors
 
 	agent agent.Agent
 	// generation counts the agents started, so that what one emitted before it was replaced
@@ -107,6 +108,7 @@ type chat struct {
 	canResumeSession bool
 	hasConversation  bool
 	pendingResumeID  *string
+	currentEffort    *string
 	readyUpdate      *updater.ReadyUpdate
 	firstAgentID     string
 	currentAgentID   string
@@ -188,6 +190,22 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 	resumeToken := agent.TakeResumeToken(nil)
 	c.write = terminalWriter()
 	c.claude = findClaudeAdapter(session.NodePath)
+	c.connectors = c.claude.connectors(agent.ConnectorOptions{
+		Notify: func(state protocol.ConnectorState) {
+			c.post(func() {
+				if c.pageReady && !c.quitting {
+					page.Send(c.page, protocol.MainConnectors{State: state})
+				}
+			})
+		},
+		Verify: func(release agent.Release) error {
+			prepared, err := agent.PrepareLaunch(release, c.claude.install, installer{}, func(string) {}, "")
+			if err != nil {
+				return err
+			}
+			return agent.VerifyLaunch(prepared.Launch, agentEnv())
+		},
+	})
 
 	// A subagent on another machine is told where the chat that started it listens, and which
 	// folder to work in: the one that chat is in, by its path under the home folder.
@@ -552,6 +570,14 @@ func (c *chat) prompt(text string, images []protocol.PromptImage) {
 
 func (c *chat) rememberModel(options []protocol.SessionConfigOption) {
 	for _, option := range options {
+		if option.CategoryText() == "thought_level" {
+			if option.Type == protocol.ConfigSelect {
+				c.currentEffort = protocol.Ptr(option.CurrentValue.Text)
+			}
+			break
+		}
+	}
+	for _, option := range options {
 		if option.ID == "model" || option.CategoryText() == "model" {
 			if option.Type == protocol.ConfigSelect {
 				c.shared.currentModel.Store(protocol.Ptr(option.CurrentValue.Text))
@@ -693,6 +719,9 @@ func (c *chat) emit(message protocol.MainMessage) {
 
 	switch message := message.(type) {
 	case protocol.MainConnecting:
+		c.shared.currentModel.Store(nil)
+		c.shared.mode.Store(nil)
+		c.currentEffort = nil
 		c.history = nil
 		c.setAgentID(message.Agent.ID)
 		c.setSessionID("")
@@ -817,8 +846,9 @@ func (c *chat) emitter() func(message protocol.MainMessage) {
 	}
 }
 
-// startAgent starts an agent and its first session. The caller holds the lock.
-func (c *chat) startAgent(agentID string, target *agent.ResumeTarget, startup []agent.StartupSetting, prompt *string) agent.Agent {
+// agentEnv is the environment an agent is started in: this process's, without what is the
+// terminal's or this app's own.
+func agentEnv() []string {
 	env := []string{}
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
@@ -830,16 +860,29 @@ func (c *chat) startAgent(agentID string, target *agent.ResumeTarget, startup []
 			env = append(env, entry)
 		}
 	}
+	return env
+}
+
+// startAgent starts an agent and its first session. The caller holds the lock.
+func (c *chat) startAgent(agentID string, target *agent.ResumeTarget, startup []agent.StartupSetting, prompt *string) agent.Agent {
+	// The release the agent was started from, until the connectors are told it connected.
+	var release atomic.Pointer[agent.Release]
+	emit := c.emitter()
 	guide := agent.SystemPromptAppend
 	if c.isSubagent {
 		guide += "\n\n" + agent.SubagentPromptAppend
 	}
 	started := agent.NewSession(agent.Options{
 		Cwd:   c.cwd,
-		Env:   env,
+		Env:   agentEnv(),
 		Agent: protocol.AgentIdentity{ID: agentID, Name: agent.AgentName(agentID, nil)},
 		Prepare: func(report func(detail string)) (agent.Prepared, error) {
-			return agent.PrepareLaunch(agentID, c.claude.launch, installer{}, report)
+			resolved, err := c.connectors.Resolve(agentID)
+			if err != nil {
+				return agent.Prepared{}, err
+			}
+			release.Store(&resolved)
+			return agent.PrepareLaunch(resolved, c.claude.install, installer{}, report, "")
 		},
 		StartupConfig:      startup,
 		DefaultMode:        c.settings.Mode,
@@ -864,7 +907,16 @@ func (c *chat) startAgent(agentID string, target *agent.ResumeTarget, startup []
 		},
 		// Called with the agent's lock held: the link is opened without it.
 		OpenInBrowser: func(url string) { go c.openInBrowser(url) },
-		Emit:          c.emitter(),
+		Emit: func(message protocol.MainMessage) {
+			switch message.(type) {
+			case protocol.MainSession, protocol.MainAuth:
+				// It answered: what it was started from is a release that works.
+				if connected := release.Swap(nil); connected != nil {
+					go c.connectors.Connected(*connected)
+				}
+			}
+			emit(message)
+		},
 	})
 	go started.Start()
 	return started
@@ -894,6 +946,68 @@ func (c *chat) mcpServer() acp.McpServer {
 	return server
 }
 
+// updateConnector installs the update of an agent's connector, and then moves this chat to it
+// when that is the agent it runs and nothing would be lost: otherwise it says what is left to
+// do. It is called without the lock.
+func (c *chat) updateConnector(id string) {
+	var previous agent.Agent
+	var session string
+	c.do(func() { previous, session = c.agent, c.sessionID })
+	if !c.connectors.Update(id) {
+		return
+	}
+	c.do(func() {
+		if c.quitting {
+			return
+		}
+		if id != c.currentAgentID || previous != c.agent || session != c.sessionID {
+			page.Send(c.page, protocol.MainToast{Text: agent.AgentName(id, nil) + " updated"})
+			return
+		}
+		busy := c.turnRunning || c.background.Held() != nil || len(c.updates) > 0
+		for _, command := range c.background.List() {
+			busy = busy || command.EndedAt == nil
+		}
+		for _, subagent := range c.subagentList {
+			busy = busy || subagent.IsLive()
+		}
+		if busy {
+			page.Send(c.page, protocol.MainToast{Text: "Update installed. Reconnect when the chat is idle."})
+			return
+		}
+		if c.hasConversation && !c.canResumeSession {
+			page.Send(c.page, protocol.MainToast{Text: "Update installed for the next chat."})
+			return
+		}
+		if c.hasConversation && session != "" {
+			c.reconnect(&session)
+		} else {
+			c.reconnect(nil)
+		}
+	})
+}
+
+// reconnect starts the agent again, with the model, effort and mode it had, and the session
+// given if there is one. The caller holds the lock.
+func (c *chat) reconnect(resumeID *string) {
+	startup := []agent.StartupSetting{}
+	for _, setting := range []struct {
+		name  string
+		value *string
+	}{{"model", c.shared.currentModel.Load()}, {"effort", c.currentEffort}, {"mode", c.shared.mode.Load()}} {
+		if setting.value != nil && *setting.value != "" {
+			startup = append(startup, agent.StartupSetting{Name: setting.name, Value: *setting.value})
+		}
+	}
+	c.pendingResumeID = resumeID
+	c.agent.Dispose()
+	var target *agent.ResumeTarget
+	if resumeID != nil && *resumeID != "" {
+		target = &agent.ResumeTarget{SessionID: *resumeID}
+	}
+	c.agent = c.startAgent(c.currentAgentID, target, startup, nil)
+}
+
 // quit closes the chat. The caller holds the lock. clearResume is false for a restart, which
 // wants the terminal to remember the pane.
 func (c *chat) quit(clearResume bool) {
@@ -901,6 +1015,7 @@ func (c *chat) quit(clearResume bool) {
 		return
 	}
 	c.quitting = true
+	c.connectors.Stop()
 	if c.updater != nil {
 		c.updater.Stop()
 	}
@@ -962,6 +1077,7 @@ func (c *chat) fromPage(message protocol.UiMessage) {
 	switch message := message.(type) {
 	case protocol.UiReady:
 		c.pageReady = true
+		page.Send(c.page, protocol.MainConnectors{State: c.connectors.State()})
 		if c.readyUpdate != nil {
 			page.Send(c.page, protocol.MainUpdateReady{Version: c.readyUpdate.Version})
 		}
@@ -993,13 +1109,25 @@ func (c *chat) fromPage(message protocol.UiMessage) {
 	case protocol.UiSetConfig:
 		go c.agent.SetConfig(message.ConfigID, message.Value)
 	case protocol.UiNewSession:
-		go c.agent.NewSession()
+		if c.connectors.NeedsReconnect(c.currentAgentID) {
+			c.reconnect(nil)
+		} else {
+			go c.agent.NewSession()
+		}
 	case protocol.UiListSessions:
 		go c.agent.ListSessions()
 	case protocol.UiResume:
-		go c.agent.Resume(message.SessionID)
+		if c.connectors.NeedsReconnect(c.currentAgentID) {
+			c.reconnect(&message.SessionID)
+		} else {
+			go c.agent.Resume(message.SessionID)
+		}
+	case protocol.UiCheckConnectors:
+		go c.connectors.Check()
+	case protocol.UiUpdateConnector:
+		go c.updateConnector(message.AgentID)
 	case protocol.UiListAgents:
-		version := c.claude.version
+		version := c.claude.install.Version
 		go func() {
 			choices := agent.AgentChoices(version)
 			c.do(func() { c.emit(protocol.MainAgents{Agents: choices}) })
