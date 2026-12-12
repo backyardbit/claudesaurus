@@ -76,6 +76,9 @@ func (n *Node) ScrollIntoView() {
 }
 
 func (n *Node) offset(x, y float64) {
+	if n.S.Display == None {
+		return
+	}
 	if n.S.Fixed {
 		x, y = 0, 0
 	}
