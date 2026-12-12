@@ -175,6 +175,13 @@ func (d *Document) jump(id string) {
 	})
 }
 
+// ReplayAnimation binds a virtual animation clock to an unscheduled test document.
+func (d *Document) ReplayAnimation(seconds, random func() float64) {
+	if d.anim.Schedule == nil {
+		d.anim.ReplaySeconds, d.anim.ReplayRandom = seconds, random
+	}
+}
+
 func (d *Document) Attach(scene *ui.Scene) {
 	d.scene = scene
 	scene.ScrollbarGutter = 10
