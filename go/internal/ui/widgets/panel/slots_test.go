@@ -55,3 +55,11 @@ func TestSlots(t *testing.T) {
 		t.Fatal("missing card")
 	}
 }
+
+func TestPRViewportWidth(t *testing.T) {
+	for _, tc := range []struct{ panel, viewport, want int }{{0, 800, 415}, {500, 800, 499}, {500, 720, 720}, {0, 320, 320}} {
+		if got := PRViewportWidth(tc.panel, tc.viewport); got != tc.want {
+			t.Errorf("panel %d viewport %d: got %d want %d", tc.panel, tc.viewport, got, tc.want)
+		}
+	}
+}

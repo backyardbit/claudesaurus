@@ -17,11 +17,13 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/composer"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/markdown"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/math"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/panel"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/pr"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/projects"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/shell"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/subagents"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/video"
 	"image"
 	"image/png"
 	"log"
@@ -144,9 +146,12 @@ func tree(name string, env style.Env) *ui.Node {
 		replay(c, "subagents")
 	}
 	c.Now = func() int64 { return epoch.UnixMilli() + 8000 }
+	viewer.Width = panel.PRViewportWidth(c.Layout.Widths["pr"], int(env.Width))
 	pan := panel.Panel{Chat: c, PR: func(string) *ui.Node { return viewer.Content() }}
 	var slots shell.Slots
 	pan.Bind(&slots)
+	movies := &video.Manager{}
+	slots.Media = shell.MediaSlots{Math: math.Render, Video: movies.Video, Image: md.Picture}
 	dock := composer.New(c, nil)
 	slots.Composer = dock.Slot
 	slots.Capture = append(slots.Capture, dock.Capture)
@@ -154,7 +159,7 @@ func tree(name string, env style.Env) *ui.Node {
 	slots.Timeline.Tool = func(r state.Row, _ func([]state.Row) []*ui.Node) *ui.Node {
 		return el("div", "tool", el("button", "tool-row", el("span", "tool-icon active", subagents.Icon("SquareTerminal", 15, "")), el("span", "tool-label", ui.Text(r.Tool.Label)), el("span", "tool-detail", ui.Text(r.Tool.Detail)), el("span", "tool-meta", el("span", "background-state", ui.Text(r.Tool.Meta)))))
 	}
-	c.Scroll.Away = name != "subagents-updates" && !strings.HasPrefix(name, "side-panel-pr")
+	c.Scroll.Away = name != "subagents-updates"
 	root := shell.New(c, slots).Tree()
 	main := root.Kids[0].Kids[0].Kids[0].Kids[0]
 	scroll := main.Kids[0]
@@ -228,7 +233,14 @@ func main() {
 		must(os.WriteFile(*dump, append(header, f.Pix...), 0644))
 		return
 	}
-	f, root := render(*name, 1600, 1200)
+	w, h := 1600, 1200
+	if file, err := os.Open(filepath.Join("cmd/ui-viewers/testdata/oracle", *name+".png")); err == nil {
+		cfg, err := png.DecodeConfig(file)
+		file.Close()
+		must(err)
+		w, h = cfg.Width, cfg.Height
+	}
+	f, root := render(*name, w, h)
 	if *boxes {
 		root.Walk(func(n *ui.Node) {
 			if !n.IsText {
