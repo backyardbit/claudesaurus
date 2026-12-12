@@ -328,7 +328,7 @@ Collect shape(const SkFont& font, const char* utf8, size_t len, const char* feat
   if (!len) return c;
   SkFont base = font;
   if (features && std::string(features).find("italic") != std::string::npos)
-    base.setSkewX(-0.21256f);
+    base.setSkewX(-0.25f);
   auto fonts = SkShaper::MakeFontMgrRunIterator(utf8, len, base, font_mgr());
   auto bidi = SkShapers::unicode::BidiRunIterator(unicode, utf8, len, 0);
   auto script = SkShapers::HB::ScriptRunIterator(utf8, len);
