@@ -35,3 +35,14 @@ func TestTransparentDiffTint(t *testing.T) {
 		}
 	}
 }
+
+// Effort stops mix --well with transparent. Premultiplication leaves
+// the opaque input's channels unchanged in either order.
+func TestMixTransparent(t *testing.T) {
+	well := Mix(Hex("#1f2328"), 0.05, Hex("#fafafa"))
+	for _, got := range []Color{Mix(well, .8, Transparent), Mix(Transparent, .2, well)} {
+		if math.Abs(got.R-well.R) > 1e-6 || math.Abs(got.G-well.G) > 1e-6 || math.Abs(got.B-well.B) > 1e-6 || got.A != .8 {
+			t.Errorf("got %v, want %v", got, well.WithAlpha(.8))
+		}
+	}
+}
