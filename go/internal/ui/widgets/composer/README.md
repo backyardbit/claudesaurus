@@ -17,7 +17,42 @@ GOMAXPROCS=2 nice go test -count=1 -v -tags skia,native ./internal/ui/widgets/co
 
 The editor test falls back to the checked-in Chromium trace when fresh captures are unavailable. The layout and pixel test uses the local captures. For a Rex test, build `./cmd/ui-composer` with the same tags and launch the executable at the repo root. The optional file argument logs fixture intents. The demo makes no requests to a live agent.
 
-## Graphite parity
+## Integrated Graphite parity
+
+This comparison uses the full production document from `7cbd354`, Chromium 158.0.8127.18 and the same oracle files before and after the changes. Run `ui-chat -integrated` using the [integration instructions](../../../page/native/PARITY.md#reproduce). The table shows strict box and text-fragment counts, followed by full-frame differing text and other pixel counts. Fresh captures can differ by a few pixels at button edges.
+
+| State               | Boxes before | Boxes after | Runs before | Runs after | Text / other before | Text / other after |
+| ------------------- | -----------: | ----------: | ----------: | ---------: | ------------------: | -----------------: |
+| slash-menu          |        44/75 |       75/75 |       21/41 |      41/41 |              0 / 35 |             0 / 35 |
+| slash-menu-filtered |        44/54 |       54/54 |       21/27 |      27/27 |              0 / 10 |             0 / 10 |
+| model-menu          |        44/59 |       59/59 |       21/31 |      31/31 |              0 / 62 |             0 / 62 |
+| resume-menu         |        48/55 |       55/55 |       23/28 |      28/28 |               0 / 2 |              0 / 2 |
+| agent-menu-loading  |        53/53 |       53/53 |       24/24 |      24/24 |              0 / 46 |             0 / 46 |
+| agent-menu          |        59/91 |       91/91 |       28/36 |      36/36 |             0 / 298 |             0 / 58 |
+| agent-menu-filtered |        58/75 |       75/75 |       27/32 |      32/32 |             0 / 179 |            0 / 179 |
+| chip-model          |        69/69 |       69/69 |       32/32 |      32/32 |              0 / 11 |             0 / 11 |
+| chip-effort         |        60/60 |       60/60 |       25/25 |      25/25 |             0 / 822 |             0 / 12 |
+| chip-mode           |        69/69 |       69/69 |       32/32 |      32/32 |              0 / 11 |             0 / 11 |
+| chip-settings       |        52/52 |       52/52 |       26/26 |      26/26 |               0 / 0 |              0 / 0 |
+| chip-context        |        56/56 |       56/56 |       31/31 |      31/31 |               0 / 1 |              0 / 1 |
+| other-agent         |        40/40 |       40/40 |       20/20 |      20/20 |               0 / 0 |              0 / 0 |
+| queue               |        45/61 |       47/61 |       10/17 |      14/17 |       11784 / 44763 |       6612 / 14037 |
+| suggestion          |        38/38 |       38/38 |       12/12 |      12/12 |               0 / 0 |              0 / 0 |
+| attachment          |        49/49 |       49/49 |       21/21 |      21/21 |               0 / 0 |              0 / 0 |
+
+The queue fixture delivers a tool update before the first paint. The scroll target now survives that update and is applied after the reserved column has its final height. The user row starts at 16 CSS pixels. The production scrollbar still takes 10 CSS pixels of width, moving the right-aligned bubble relative to the default headless capture.
+
+| Queue comparison            | Matched visible boxes | Matched text fragments | Text pixels | Other pixels |
+| --------------------------- | --------------------: | ---------------------: | ----------: | -----------: |
+| Production against headless |                 52/59 |                  16/17 |        6612 |        14037 |
+| Both hide scrollbars        |                 59/59 |                  17/17 |           0 |          264 |
+| Both show scrollbars        |                 59/59 |                  17/17 |           0 |          306 |
+
+The last row uses a separate headless reference with Playwright’s `--hide-scrollbars` default argument omitted. The strict queue comparison still skips a tool subtree because the React tool class has a trailing space. The visible-box comparison includes it.
+
+In the full agent grid the nine logo rectangles match. The Antigravity mask now uses the full 24×24 filter surface while retaining its original white path. The filtered picker includes the welcome screen under the shadow. Of its 179 differing pixels, 124 fall on welcome keycaps. The model and mode chip popovers themselves match. The remaining effort differences are one channel level at the thumb edge.
+
+## Earlier standalone Graphite measurements
 
 Chromium 160.0.8195.19, 2× device scale, 600 CSS pixels tall. The native fixture replaces the core parity fixture's composer with the live widget and uses the captured timeline scroll height to reproduce the dock’s compositing context. It replays the captured incoming messages and picker actions. All measured element boxes and text ranges matched. SVG internals and textarea content are checked through pixels. The table gives total element boxes and text nodes checked, then counts of differing pixels. The last column counts differences greater than three levels in any RGB channel across both classes.
 
@@ -27,7 +62,7 @@ The pixel region is the union of the composer wrapper and open menu or popover r
 
 - With the textarea focused, Chromium’s LayerTree shows a caret and an overlapping command menu. The chip popover has button focus. Both shadows resolve to black at 16% alpha, 0 horizontal offset, 8px vertical offset, 28px blur, zero spread and a 12px corner radius. At 2×, a 1510×208 device-pixel filtered menu starting at (45,808) casts a shadow with sigma 28. Its layer starts at y=740. The two 320px strips start at 740 and 1058. Using the page’s strip grid changes Graphite’s blur samples. The test compares x=400 from y=1032 through 1095.
 - For the queue, changing the React timeline from scrollable to `overflow: clip` changes the dock’s compositing. A separate transparent layer when the timeline scrolls eliminates the text differences. The dashed borders use a clipped stroke between the inner and outer rounded edges.
-- The Antigravity logo accounts for 240 pixels in the agent grid. To isolate it, use a 64×64 CSS pixel white page at 2× with the stock 8px body margin. Put `src/ui/agents/antigravity.svg` on an 18.75px square as a centered, contained, nonrepeating background. Compare to `logo.Paint` on a white 128×128 Graphite surface with node bounds (16,16,37.5,37.5). The standalone comparison differs at 241 pixels, maximum channel delta 17. Removing only the SVG group’s mask gives zero differences. Keeping the mask and removing the filter attributes leaves six. The native renderer retains the original mask and filters.
+- Before the integrated fix, the Antigravity logo accounted for 240 pixels in the agent grid. To isolate it, use a 64×64 CSS pixel white page at 2× with the stock 8px body margin. Put `src/ui/agents/antigravity.svg` on an 18.75px square as a centered, contained, nonrepeating background. Compare to `logo.Paint` on a white 128×128 Graphite surface with node bounds (16,16,37.5,37.5). The standalone comparison differs at 241 pixels, maximum channel delta 17. Removing only the SVG group’s mask gives zero differences. Keeping the mask and removing the filter attributes leaves six. Expanding the mask surface to the viewBox removes the standalone differences.
 
 | State                      | Boxes | Text nodes | Text pixels | Other pixels | Delta > 3 |
 | -------------------------- | ----: | ---------: | ----------: | -----------: | --------: |
