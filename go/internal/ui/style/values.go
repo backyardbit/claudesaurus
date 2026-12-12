@@ -64,7 +64,15 @@ func Color(v string) css.Color {
 				weight = num(strings.TrimSuffix(a[1], "%")) / 100
 			}
 			if len(a) > 0 {
-				return css.Mix(Color(a[0]), weight, Color(p[2]))
+				x, y := Color(a[0]), Color(p[2])
+				if p[0] == "in srgb" {
+					u, w := weight*x.A, (1-weight)*y.A
+					if u+w == 0 {
+						return css.Transparent
+					}
+					return css.Color{R: (x.R*u + y.R*w) / (u + w), G: (x.G*u + y.G*w) / (u + w), B: (x.B*u + y.B*w) / (u + w), A: u + w}
+				}
+				return css.Mix(x, weight, y)
 			}
 		}
 	}
@@ -85,6 +93,9 @@ func Color(v string) css.Color {
 }
 
 func (e Env) length(v string, em float64) l.Len {
+	if e.rem == 0 {
+		e.rem = 15
+	}
 	if v == "auto" || v == "none" || v == "" {
 		return l.Len{}
 	}
@@ -151,7 +162,7 @@ func (e Env) length(v string, em float64) l.Len {
 	for _, a := range []struct {
 		suffix string
 		factor float64
-	}{{"rem", 15}, {"em", em}, {"px", 1}, {"vw", e.Width / 100}, {"vh", e.Height / 100}, {"cqh", e.containerHeight / 100}} {
+	}{{"rem", e.rem}, {"em", em}, {"px", 1}, {"vw", e.Width / 100}, {"vh", e.Height / 100}, {"cqh", e.containerHeight / 100}} {
 		if s, ok := strings.CutSuffix(v, a.suffix); ok {
 			return l.P(num(s) * a.factor)
 		}

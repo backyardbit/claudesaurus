@@ -104,7 +104,7 @@ func (p *Viewer) Tree() *ui.Node {
 			msg = "Loading your projects…"
 		}
 		main.Add(dim(cmp.Or(s.Listing.Problem, msg)))
-		return view.Document(app)
+		return view.Document("projects", app)
 	}
 	project := *v.Project
 	names := style(row(style(label(project.Name), "font-weight:680;letter-spacing:-0.01em")), "align-items:baseline;gap:7.8px")
@@ -162,7 +162,7 @@ func (p *Viewer) Tree() *ui.Node {
 		}
 		main.Add(panel)
 	}
-	return view.Document(app)
+	return view.Document("projects", app)
 }
 
 const header = "gap:6.5px;height:33.8px;flex:none;padding:0 9.1px;border-bottom:1px solid var(--line)"

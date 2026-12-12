@@ -37,7 +37,12 @@ var button = view.Button
 var style = view.Style
 var fill = view.Fill
 
-func (p *Viewer) Tree() *ui.Node { return view.Document(p.Content()) }
+func (p *Viewer) Tree() *ui.Node { return view.Document("pr", p.content()) }
+func (p *Viewer) Content() *ui.Node {
+	n := p.content()
+	n.Attr = map[string]string{"data-native-page": "pr"}
+	return n
+}
 func (p *Viewer) age(at string) string {
 	now := time.Now().UnixMilli()
 	if p.Now != nil {
@@ -81,7 +86,7 @@ func (p *Viewer) toggle(id string) {
 		p.Menu = id
 	}
 }
-func (p *Viewer) Content() *ui.Node {
+func (p *Viewer) content() *ui.Node {
 	s := p.Page
 	v := s.View()
 	if p.drafts == nil || p.target != s.Reference {
