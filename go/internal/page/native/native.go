@@ -30,11 +30,12 @@ type View interface {
 }
 
 // NewView is set by the widget integration before opening a page.
-var NewView func(page.Options, Bridge) View
+var NewView = Compose
 
 type Bridge struct {
 	Schedule func(func())
 	Send     func(channel string, args ...any)
+	Typed    func(string, func(any, error), ...any)
 	Invoke   func(channel string, done func(json.RawMessage, error), args ...any)
 }
 
@@ -133,30 +134,39 @@ func args(values []any) ([]json.RawMessage, error) {
 }
 
 func (r *rendered) bridge(ctx context.Context, h page.Handler) Bridge {
-	return Bridge{Schedule: r.enqueue, Send: func(ch string, values ...any) {
+	b := Bridge{Schedule: r.enqueue, Send: func(ch string, values ...any) {
 		a, err := args(values)
 		if err == nil && h.Receive != nil {
 			r.enqueue(func() { h.Receive(ch, a) })
 		}
-	}, Invoke: func(ch string, done func(json.RawMessage, error), values ...any) {
+	}, Typed: func(ch string, done func(any, error), values ...any) {
 		a, err := args(values)
 		go func() {
-			var data []byte
+			var data any
 			if err == nil && h.Invoke == nil {
 				err = errors.New("no handler for " + ch)
 			}
 			if err == nil {
-				var result any
-				result, err = h.Invoke(ctx, ch, a)
-				if err == nil {
-					data, err = protocol.Marshal(result)
-				}
+				data, err = h.Invoke(ctx, ch, a)
 			}
 			if done != nil {
 				r.enqueue(func() { done(data, err) })
 			}
 		}()
 	}}
+	b.Invoke = func(ch string, done func(json.RawMessage, error), values ...any) {
+		b.Typed(ch, func(v any, err error) {
+			if done == nil {
+				return
+			}
+			var raw []byte
+			if err == nil {
+				raw, err = protocol.Marshal(v)
+			}
+			done(raw, err)
+		}, values...)
+	}
+	return b
 }
 
 func (r *rendered) update() {
@@ -191,6 +201,9 @@ func (r *rendered) Run(ctx context.Context, h page.Handler) error {
 	r.view = NewView(r.options, r.bridge(ctx, h))
 	if r.view == nil {
 		return errors.New("native: unsupported page " + r.options.HTML)
+	}
+	if closer, ok := r.view.(interface{ Close() }); ok {
+		defer closer.Close()
 	}
 	scale, _ := strconv.ParseFloat(os.Getenv("PIXEL_DISPLAY_SCALE"), 64)
 	if !(scale > 0 && scale <= 8) {
@@ -228,6 +241,12 @@ func (r *rendered) Run(ctx context.Context, h page.Handler) error {
 		}
 		dirty = dirty || len(queue) > 0
 		if dirty && size.Width > 0 && size.Height > 0 {
+			if v, ok := r.view.(*Document); ok {
+				v.Viewport(int(float64(size.Width)/(scale*zoom)), int(float64(size.Height)/(scale*zoom)), r.scene.Env.Dark)
+				if th := r.Theme(); th != nil {
+					v.dark = agent.IsDarkBackground(th.Background)
+				}
+			}
 			r.update()
 			if surface == nil || strategy != r.strategy {
 				if surface != nil {
