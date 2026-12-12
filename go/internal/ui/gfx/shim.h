@@ -36,6 +36,7 @@ void nui_blur_rrect(nui_surface*, const float rect[4], const float radii[8], con
 
 // An SVG path, filled and/or stroked. stroke_width 0 = no stroke. cap: 0 butt 1 round 2 square;
 // join: 0 miter 1 round 2 bevel. dash: count pairs of on/off lengths (0 = none).
+void nui_clip_path(nui_surface*, const char* svg_d);
 void nui_path(nui_surface*, const char* svg_d, const float fill[4], const float stroke[4], float stroke_width,
               int cap, int join, float miter, const float* dash, int dash_count, float dash_phase, int aa);
 // Primitive shapes, as SVG draws them.

@@ -142,6 +142,10 @@ static void stroke_setup(SkPaint& p, float width, int cap, int join, float miter
   if (n > 0) p.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(dash, n), phase));
 }
 
+extern "C" void nui_clip_path(nui_surface* s, const char* d) {
+  if (auto path = SkParsePath::FromSVGString(d)) s->canvas->clipPath(*path, true);
+}
+
 extern "C" void nui_path(nui_surface* s, const char* d, const float fill[4], const float stroke[4], float width,
                          int cap, int join, float miter, const float* dash, int n, float phase, int aa) {
   auto path = SkParsePath::FromSVGString(d);

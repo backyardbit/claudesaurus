@@ -21,6 +21,8 @@ type SVG struct {
 type Shape struct {
 	// UseStyle binds presentation attributes to the corresponding retained SVG child.
 	UseStyle                      bool
+	ClipPath                      string
+	DashOffset                    float64
 	Kind                          string
 	D                             string
 	Cx, Cy, R, Rx, Ry, X, Y, W, H float64
@@ -100,6 +102,11 @@ func drawShape(s Canvas, sh *Shape, node *layout.Node) {
 		s.Concat(f32m(*sh.Transform))
 		defer s.Restore()
 	}
+	if sh.ClipPath != "" {
+		s.Save()
+		s.ClipPath(sh.ClipPath)
+		defer s.Restore()
+	}
 	if sh.Kind == "g" {
 		if op < 1 {
 			s.SaveLayerAlpha(float32(op))
@@ -124,6 +131,7 @@ func drawShape(s Canvas, sh *Shape, node *layout.Node) {
 			if sh.PathLength > 0 {
 				scale = shapeLength(sh) / sh.PathLength
 			}
+			st.DashOffset = float32(sh.DashOffset * scale)
 			for _, d := range sh.Dash {
 				st.Dash = append(st.Dash, float32(d*scale))
 			}
