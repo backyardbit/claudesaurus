@@ -1,0 +1,267 @@
+{
+  "description": "Pull request backyardbit/claudesaurus#42 as the gh-backed PrBridge would return it: an open, mergeable pull request two commits behind main, with labels, a reviewer, passing and pending checks, a conversation with an approval, one review thread, two commits, a rocket reaction, and a three-file diff. Used by the standalone viewer (dist/pr/index.html) and by the chat's side panel PR tab.",
+  "target": {
+    "reference": {
+      "repository": "backyardbit/claudesaurus",
+      "number": 42
+    },
+    "openedFromChat": false
+  },
+  "calls": {
+    "detail": {
+      "repository": "backyardbit/claudesaurus",
+      "number": 42,
+      "provider": "github",
+      "viewerPermissions": {
+        "actions": ["merge", "draft", "close", "update-branch", "enable-auto-merge"],
+        "comment": true,
+        "resolve": true,
+        "verdicts": ["comment", "approve", "request-changes"],
+        "requestReviewers": true,
+        "updateMethods": ["merge", "rebase"]
+      },
+      "workspaceRoot": "/home/you/work/claudesaurus",
+      "title": "Port the parser to Go",
+      "body": "Moves `parser.ts` to Go behind the same API.\n\n- one pass over the tokens\n- keeps `ParseFile` for callers\n\nCloses #40.",
+      "url": "https://github.com/backyardbit/claudesaurus/pull/42",
+      "author": {
+        "login": "octocat",
+        "name": "The Octocat",
+        "avatarUrl": null
+      },
+      "state": "open",
+      "isDraft": false,
+      "mergeability": "mergeable",
+      "additions": 128,
+      "deletions": 41,
+      "changedFiles": 3,
+      "headBranch": "claudesaurus/port-the-parser-to-go-k3x9",
+      "baseBranch": "main",
+      "createdAt": {
+        "$iso": -172800000
+      },
+      "updatedAt": {
+        "$iso": -10800000
+      },
+      "mergedAt": null,
+      "closedAt": null,
+      "reviewers": [
+        {
+          "login": "hubot",
+          "name": "Hubot",
+          "avatarUrl": null
+        }
+      ],
+      "labels": [
+        {
+          "name": "enhancement",
+          "color": "a2eeef"
+        },
+        {
+          "name": "go",
+          "color": "00add8"
+        }
+      ],
+      "checks": [
+        {
+          "name": "check / test",
+          "status": "success",
+          "description": "Successful in 2m",
+          "url": "https://github.com/backyardbit/claudesaurus/actions/runs/1"
+        },
+        {
+          "name": "check / lint",
+          "status": "success",
+          "description": "Successful in 41s",
+          "url": null
+        },
+        {
+          "name": "release / package",
+          "status": "pending",
+          "description": "In progress",
+          "url": null
+        }
+      ],
+      "mergeCapabilities": {
+        "merge": true,
+        "squash": true,
+        "rebase": true
+      },
+      "viewer": "you",
+      "baseComparison": "behind",
+      "behindBy": 2,
+      "autoMergeEnabled": false
+    },
+    "activity": {
+      "author": {
+        "login": "octocat",
+        "name": "The Octocat",
+        "avatarUrl": null
+      },
+      "reviewers": [
+        {
+          "login": "hubot",
+          "name": "Hubot",
+          "avatarUrl": null
+        }
+      ],
+      "comments": [
+        {
+          "id": "c1",
+          "author": {
+            "login": "hubot",
+            "name": null,
+            "avatarUrl": null
+          },
+          "body": "Does `ParseFile` keep its error type?",
+          "createdAt": {
+            "$iso": -72000000
+          },
+          "url": null,
+          "reactions": [],
+          "kind": "issue-comment",
+          "path": null,
+          "reviewState": null
+        },
+        {
+          "id": "c2",
+          "author": {
+            "login": "octocat",
+            "name": null,
+            "avatarUrl": null
+          },
+          "body": "Yes, it wraps the Go error in the same `ParseError`.",
+          "createdAt": {
+            "$iso": -64800000
+          },
+          "url": null,
+          "reactions": [],
+          "kind": "issue-comment",
+          "path": null,
+          "reviewState": null
+        },
+        {
+          "id": "r1",
+          "author": {
+            "login": "hubot",
+            "name": null,
+            "avatarUrl": null
+          },
+          "body": "Looks good once CI passes.",
+          "createdAt": {
+            "$iso": -18000000
+          },
+          "url": null,
+          "reactions": [],
+          "kind": "review",
+          "path": null,
+          "reviewState": "APPROVED"
+        }
+      ],
+      "commentCount": 3,
+      "commentsTruncated": false,
+      "reviewThreads": [
+        {
+          "id": "t1",
+          "path": "parser/lexer.go",
+          "line": 12,
+          "side": "right",
+          "isResolved": false,
+          "isOutdated": false,
+          "comments": [
+            {
+              "id": "tc1",
+              "author": {
+                "login": "hubot",
+                "name": null,
+                "avatarUrl": null
+              },
+              "body": "Could this be a `switch`?",
+              "createdAt": {
+                "$iso": -21600000
+              },
+              "url": null,
+              "reactions": []
+            }
+          ]
+        }
+      ],
+      "commits": [
+        {
+          "oid": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "messageHeadline": "Port the lexer",
+          "committedDate": {
+            "$iso": -144000000
+          },
+          "additions": 90,
+          "deletions": 12,
+          "authors": [
+            {
+              "login": "octocat",
+              "name": null,
+              "avatarUrl": null
+            }
+          ]
+        },
+        {
+          "oid": "b2c3d4e5f60718293a4b5c6d7e8f901234567890",
+          "messageHeadline": "Keep ParseFile for callers",
+          "committedDate": {
+            "$iso": -68400000
+          },
+          "additions": 38,
+          "deletions": 29,
+          "authors": [
+            {
+              "login": "octocat",
+              "name": null,
+              "avatarUrl": null
+            }
+          ]
+        }
+      ],
+      "reactions": [
+        {
+          "content": "rocket",
+          "count": 2,
+          "actors": ["hubot", "monalisa"],
+          "viewerHasReacted": false
+        }
+      ]
+    },
+    "diff": {
+      "patch": "diff --git a/parser/lexer.go b/parser/lexer.go\nnew file mode 100644\n--- /dev/null\n+++ b/parser/lexer.go\n@@ -0,0 +1,18 @@\n+package parser\n+\n+// Lex splits source into tokens in one pass.\n+func Lex(source string) []Token {\n+\ttokens := make([]Token, 0, len(source)/4)\n+\tfor i := 0; i < len(source); i++ {\n+\t\tc := source[i]\n+\t\tif c == ' ' || c == '\\n' {\n+\t\t\tcontinue\n+\t\t}\n+\t\tif c == '(' || c == ')' {\n+\t\t\ttokens = append(tokens, Token{Kind: Paren, Text: string(c)})\n+\t\t\tcontinue\n+\t\t}\n+\t\ttokens = append(tokens, word(source, &i))\n+\t}\n+\treturn tokens\n+}\ndiff --git a/src/parser.ts b/src/parser.ts\n--- a/src/parser.ts\n+++ b/src/parser.ts\n@@ -1,9 +1,6 @@\n-import { lex } from \"./lexer\";\n+import { parseNative } from \"./native\";\n \n export function parseFile(path: string) {\n-  const source = readFileSync(path, \"utf8\");\n-  const tokens = lex(source);\n-  return build(tokens);\n+  return parseNative(path);\n }\n \n export { ParseError } from \"./errors\";\ndiff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -10,3 +10,4 @@ Install it with pnpm.\n ## Parser\n \n The parser reads a file in one pass.\n+It is written in Go and called through `parseNative`.\n",
+      "truncated": false,
+      "nextCursor": null
+    },
+    "reviewerCandidates": {
+      "candidates": [
+        {
+          "id": "u1",
+          "kind": "user",
+          "isRequested": true,
+          "login": "hubot",
+          "name": "Hubot",
+          "avatarUrl": null
+        },
+        {
+          "id": "u2",
+          "kind": "user",
+          "isRequested": false,
+          "login": "monalisa",
+          "name": "Mona Lisa",
+          "avatarUrl": null
+        },
+        {
+          "id": "t1",
+          "kind": "team",
+          "isRequested": false,
+          "login": "backyardbit/core",
+          "name": "core",
+          "avatarUrl": null
+        }
+      ],
+      "truncated": false
+    }
+  }
+}

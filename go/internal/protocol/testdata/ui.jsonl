@@ -1,0 +1,28 @@
+{"type":"ready"}
+{"type":"prompt","text":"a <b>&</b> \"q\" \\    é 😀\n\t\u0001","images":[{"data":"aGk=","mimeType":"image/png"}]}
+{"type":"prompt","text":"","images":[]}
+{"type":"steer","text":"go on","images":[]}
+{"type":"cancel"}
+{"type":"permission","requestId":"r1","optionId":"allow"}
+{"type":"permission","requestId":"r1","optionId":null}
+{"type":"answer","requestId":"q1","answer":{"action":"accept","content":{"question_0":"b","a":["x","y"],"n":2,"ok":true}}}
+{"type":"answer","requestId":"q1","answer":{"action":"accept"}}
+{"type":"answer","requestId":"q1","answer":{"action":"decline"}}
+{"type":"answer","requestId":"q1","answer":{"action":"cancel"}}
+{"type":"setConfig","configId":"mode","value":"auto"}
+{"type":"setConfig","configId":"fast","value":true}
+{"type":"setConfig","configId":"fast","value":false}
+{"type":"newSession"}
+{"type":"listSessions"}
+{"type":"resume","sessionId":"s1"}
+{"type":"listAgents"}
+{"type":"switchAgent","agentId":"codex-acp"}
+{"type":"authenticate","methodId":"claude-login"}
+{"type":"retryAuth"}
+{"type":"setDrawing","drawing":"patches"}
+{"type":"copy","text":"a <b>&</b> \"q\" \\    é 😀\n\t\u0001"}
+{"type":"openLink","url":"https://example.com/?a=1&b=<2>"}
+{"type":"focusSubagent","id":"sub-1"}
+{"type":"looked"}
+{"type":"restart"}
+{"type":"quit"}

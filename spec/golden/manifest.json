@@ -1,0 +1,1645 @@
+{
+  "welcome-light": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "empty",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 500
+      }
+    ]
+  },
+  "welcome-dark": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "empty&dark",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 500
+      }
+    ]
+  },
+  "connecting": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "connecting",
+    "pr": null,
+    "steps": [
+      {
+        "run": 800
+      }
+    ]
+  },
+  "auth": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "auth",
+    "pr": null,
+    "steps": [
+      {
+        "run": 800
+      }
+    ]
+  },
+  "failed": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "failed",
+    "pr": null,
+    "steps": [
+      {
+        "run": 1500
+      }
+    ]
+  },
+  "update-toast": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "empty&update",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 500
+      }
+    ]
+  },
+  "conversation": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 20000
+      }
+    ]
+  },
+  "conversation-dark": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "dark",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 20000
+      }
+    ]
+  },
+  "conversation-unfolded": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 20000
+      },
+      {
+        "click": ".turn-fold button",
+        "scrollTop": 0,
+        "at": {
+          "x": 78,
+          "y": 90
+        }
+      },
+      {
+        "scroll": ".scroller",
+        "top": 0
+      }
+    ]
+  },
+  "conversation-jump-latest": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 20000
+      },
+      {
+        "click": ".turn-fold button",
+        "scrollTop": 0,
+        "at": {
+          "x": 78,
+          "y": 90
+        }
+      },
+      {
+        "scroll": ".scroller",
+        "top": 200
+      }
+    ]
+  },
+  "conversation-copied-toast": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 20000
+      },
+      {
+        "click": ".code-block .code-header .icon-button",
+        "nth": 1,
+        "scrollTop": 251,
+        "at": {
+          "x": 759,
+          "y": 310
+        }
+      }
+    ]
+  },
+  "permission": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 3500
+      }
+    ]
+  },
+  "permission-dark": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "dark",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 3500
+      }
+    ]
+  },
+  "plan-popover": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 3500
+      },
+      {
+        "click": ".plan-pill .chip",
+        "scrollTop": 15,
+        "at": {
+          "x": 687,
+          "y": 495
+        }
+      }
+    ]
+  },
+  "streaming": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 7200
+      }
+    ]
+  },
+  "slash-menu": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "empty",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "type": "/"
+      }
+    ]
+  },
+  "slash-menu-filtered": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "empty",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "type": "/re"
+      }
+    ]
+  },
+  "model-menu": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "empty",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "type": "/model "
+      }
+    ]
+  },
+  "resume-menu": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "empty",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "type": "/resume "
+      },
+      {
+        "run": 300
+      }
+    ]
+  },
+  "agent-menu-loading": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "empty",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "type": "/agent "
+      }
+    ]
+  },
+  "agent-menu": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "agents",
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "type": "/agent "
+      },
+      {
+        "run": 500
+      }
+    ]
+  },
+  "agent-menu-filtered": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "agents",
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "type": "/agent co"
+      },
+      {
+        "run": 500
+      },
+      {
+        "press": "ArrowRight"
+      }
+    ]
+  },
+  "chip-model": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "agents",
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "click": ".composer-status .status-button.strong",
+        "scrollTop": 0,
+        "at": {
+          "x": 92,
+          "y": 575
+        }
+      }
+    ]
+  },
+  "chip-effort": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "agents",
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "click": ".composer-status .status-button.effort",
+        "scrollTop": 0,
+        "at": {
+          "x": 144,
+          "y": 575
+        }
+      }
+    ]
+  },
+  "chip-mode": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "agents",
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "click": ".composer-status .status-button[title='Mode']",
+        "scrollTop": 0,
+        "at": {
+          "x": 191,
+          "y": 575
+        }
+      }
+    ]
+  },
+  "chip-settings": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "agents",
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "click": ".composer-status .status-button[title='More settings']",
+        "scrollTop": 0,
+        "at": {
+          "x": 232,
+          "y": 575
+        }
+      }
+    ]
+  },
+  "chip-context": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "agents",
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "click": ".composer-status .status-button.context",
+        "scrollTop": 0,
+        "at": {
+          "x": 738,
+          "y": 575
+        }
+      }
+    ]
+  },
+  "other-agent": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "other-agent",
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      }
+    ]
+  },
+  "queue": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "queue",
+    "pr": null,
+    "steps": [
+      {
+        "run": 900
+      },
+      {
+        "type": "Also bump Node on CI"
+      },
+      {
+        "press": "Enter"
+      },
+      {
+        "type": "And update the README"
+      },
+      {
+        "press": "Enter"
+      }
+    ]
+  },
+  "suggestion": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "suggestion",
+    "pr": null,
+    "steps": [
+      {
+        "run": 1500
+      }
+    ]
+  },
+  "attachment": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "empty",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "paste": {
+          "mimeType": "image/png",
+          "data": "iVBORw0KGgoAAAANSUhEUgAAAGAAAAAwCAIAAABhdOiYAAAAbUlEQVR4nO3QMRHAIAAEMFYUogEFaAU1ddH/IXdRkHHPqjL3qzLiI4IECRJUJD4iSJAgQUUECRIkSJAgQYIElYiPCBIkSFARQYIECRIkSJAgQSXiI4IECRJURJAgQYIECRIkSFCJ+IggQYL+9AECPIyHB4A7KwAAAABJRU5ErkJggg=="
+        }
+      },
+      {
+        "type": "What colour is this?"
+      }
+    ]
+  },
+  "tools-folded": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "tools",
+    "pr": null,
+    "steps": [
+      {
+        "run": 15000
+      }
+    ]
+  },
+  "tools-unfolded-top": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "tools",
+    "pr": null,
+    "steps": [
+      {
+        "run": 15000
+      },
+      {
+        "click": ".turn-fold button",
+        "scrollTop": 0,
+        "at": {
+          "x": 82,
+          "y": 90
+        }
+      },
+      {
+        "click": ".run-more",
+        "scrollTop": 0,
+        "at": {
+          "x": 86,
+          "y": 131
+        }
+      },
+      {
+        "scroll": ".scroller",
+        "top": 0
+      }
+    ]
+  },
+  "tools-unfolded-bottom": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "tools",
+    "pr": null,
+    "steps": [
+      {
+        "run": 15000
+      },
+      {
+        "click": ".turn-fold button",
+        "scrollTop": 0,
+        "at": {
+          "x": 82,
+          "y": 90
+        }
+      },
+      {
+        "click": ".run-more",
+        "scrollTop": 0,
+        "at": {
+          "x": 86,
+          "y": 131
+        }
+      },
+      {
+        "scroll": ".scroller",
+        "top": "bottom"
+      }
+    ]
+  },
+  "tool-bash": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "tools",
+    "pr": null,
+    "steps": [
+      {
+        "run": 15000
+      },
+      {
+        "click": ".turn-fold button",
+        "scrollTop": 0,
+        "at": {
+          "x": 82,
+          "y": 90
+        }
+      },
+      {
+        "click": ".run-more",
+        "scrollTop": 0,
+        "at": {
+          "x": 86,
+          "y": 131
+        }
+      },
+      {
+        "click": "[data-tool='bash-ok'] .tool-row",
+        "scrollTop": 282,
+        "at": {
+          "x": 400,
+          "y": 114
+        }
+      },
+      {
+        "click": "[data-tool='bash-fail'] .tool-row",
+        "scrollTop": 396,
+        "at": {
+          "x": 400,
+          "y": 144
+        }
+      },
+      {
+        "scrollIntoView": "[data-tool='bash-ok']"
+      }
+    ]
+  },
+  "tool-diff": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "tools",
+    "pr": null,
+    "steps": [
+      {
+        "run": 15000
+      },
+      {
+        "click": ".turn-fold button",
+        "scrollTop": 0,
+        "at": {
+          "x": 82,
+          "y": 90
+        }
+      },
+      {
+        "click": "[data-tool='edit'] .tool-row",
+        "scrollTop": 0,
+        "at": {
+          "x": 400,
+          "y": 159
+        }
+      },
+      {
+        "scrollIntoView": "[data-tool='edit']"
+      }
+    ]
+  },
+  "tool-agent": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "tools",
+    "pr": null,
+    "steps": [
+      {
+        "run": 15000
+      },
+      {
+        "click": ".turn-fold button",
+        "scrollTop": 0,
+        "at": {
+          "x": 82,
+          "y": 90
+        }
+      },
+      {
+        "click": ".run-more",
+        "scrollTop": 0,
+        "at": {
+          "x": 86,
+          "y": 131
+        }
+      },
+      {
+        "click": "[data-tool='agent'] .tool-row",
+        "scrollTop": 282,
+        "at": {
+          "x": 400,
+          "y": 292
+        }
+      },
+      {
+        "scrollIntoView": "[data-tool='agent']"
+      }
+    ]
+  },
+  "tool-mcp": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "tools",
+    "pr": null,
+    "steps": [
+      {
+        "run": 15000
+      },
+      {
+        "click": ".turn-fold button",
+        "scrollTop": 0,
+        "at": {
+          "x": 82,
+          "y": 90
+        }
+      },
+      {
+        "click": ".run-more",
+        "scrollTop": 0,
+        "at": {
+          "x": 86,
+          "y": 131
+        }
+      },
+      {
+        "click": "[data-tool='mcp'] .tool-row",
+        "scrollTop": 282,
+        "at": {
+          "x": 400,
+          "y": 203
+        }
+      },
+      {
+        "scrollIntoView": "[data-tool='mcp']"
+      }
+    ]
+  },
+  "tool-write-preview": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "tools",
+    "pr": null,
+    "steps": [
+      {
+        "run": 15000
+      },
+      {
+        "click": "[data-tool='write'] .link-button",
+        "scrollTop": 0,
+        "at": {
+          "x": 728,
+          "y": 132
+        }
+      },
+      {
+        "scrollIntoView": "[data-tool='write']"
+      }
+    ]
+  },
+  "markdown-top": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "markdown",
+    "pr": null,
+    "steps": [
+      {
+        "run": 3000
+      },
+      {
+        "scroll": ".scroller",
+        "top": 0
+      }
+    ]
+  },
+  "markdown-table-math": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "markdown",
+    "pr": null,
+    "steps": [
+      {
+        "run": 3000
+      },
+      {
+        "scrollIntoView": ".markdown table"
+      }
+    ]
+  },
+  "markdown-blocks": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "markdown",
+    "pr": null,
+    "steps": [
+      {
+        "run": 3000
+      },
+      {
+        "scrollIntoView": ".svg-preview"
+      }
+    ]
+  },
+  "markdown-html-source": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "markdown",
+    "pr": null,
+    "steps": [
+      {
+        "run": 3000
+      },
+      {
+        "click": ".code-block .segmented button",
+        "hasText": "Source",
+        "nth": 1,
+        "scrollTop": 963,
+        "at": {
+          "x": 708,
+          "y": 145
+        }
+      },
+      {
+        "scrollIntoView": ".svg-preview"
+      }
+    ]
+  },
+  "streaming-html": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "streaming-html",
+    "pr": null,
+    "steps": [
+      {
+        "run": 3000
+      }
+    ]
+  },
+  "notices": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "notices",
+    "pr": null,
+    "steps": [
+      {
+        "run": 12000
+      },
+      {
+        "scroll": ".scroller",
+        "top": "bottom"
+      }
+    ]
+  },
+  "notices-top": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "notices",
+    "pr": null,
+    "steps": [
+      {
+        "run": 12000
+      },
+      {
+        "click": ".turn-fold button",
+        "scrollTop": 0,
+        "at": {
+          "x": 78,
+          "y": 186
+        }
+      },
+      {
+        "click": ".thought-row",
+        "scrollTop": 0,
+        "at": {
+          "x": 86,
+          "y": 229
+        }
+      },
+      {
+        "scroll": ".scroller",
+        "top": 0
+      }
+    ]
+  },
+  "question-form": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "empty",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "type": "please ask me"
+      },
+      {
+        "press": "Enter"
+      },
+      {
+        "run": 2000
+      }
+    ]
+  },
+  "question-preview": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "empty",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "type": "please ask me"
+      },
+      {
+        "press": "Enter"
+      },
+      {
+        "run": 2000
+      },
+      {
+        "click": ".question-choice",
+        "hasText": "In memory",
+        "scrollTop": 0,
+        "at": {
+          "x": 400,
+          "y": 313
+        }
+      }
+    ]
+  },
+  "question-link": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "empty",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "type": "sign in please"
+      },
+      {
+        "press": "Enter"
+      },
+      {
+        "run": 2000
+      }
+    ]
+  },
+  "plan-approval": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "empty",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "type": "make a plan"
+      },
+      {
+        "press": "Enter"
+      },
+      {
+        "run": 2000
+      }
+    ]
+  },
+  "celebration-enter": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "empty",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "type": "merge it"
+      },
+      {
+        "press": "Enter"
+      },
+      {
+        "run": 1000
+      },
+      {
+        "run": 800
+      }
+    ]
+  },
+  "celebration-roar": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "empty",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 300
+      },
+      {
+        "type": "merge it"
+      },
+      {
+        "press": "Enter"
+      },
+      {
+        "run": 1000
+      },
+      {
+        "run": 2000
+      }
+    ]
+  },
+  "subagents-timeline": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "subagents",
+    "pr": null,
+    "steps": [
+      {
+        "run": 6000
+      },
+      {
+        "scroll": ".scroller",
+        "top": 0
+      }
+    ]
+  },
+  "subagents-updates": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "subagents",
+    "pr": null,
+    "steps": [
+      {
+        "run": 6000
+      },
+      {
+        "scroll": ".scroller",
+        "top": "bottom"
+      }
+    ]
+  },
+  "side-panel-toggle": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "subagents",
+    "pr": null,
+    "steps": [
+      {
+        "run": 6000
+      },
+      {
+        "scroll": ".scroller",
+        "top": 0
+      }
+    ]
+  },
+  "side-panel-activity": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "subagents",
+    "pr": null,
+    "steps": [
+      {
+        "run": 6000
+      },
+      {
+        "click": ".side-panel-toggle",
+        "scrollTop": 329,
+        "at": {
+          "x": 733,
+          "y": 18
+        }
+      },
+      {
+        "run": 1000
+      }
+    ]
+  },
+  "side-panel-activity-dark": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "dark",
+    "fixture": "subagents",
+    "pr": null,
+    "steps": [
+      {
+        "run": 6000
+      },
+      {
+        "click": ".side-panel-toggle",
+        "scrollTop": 329,
+        "at": {
+          "x": 733,
+          "y": 18
+        }
+      },
+      {
+        "run": 1000
+      }
+    ]
+  },
+  "side-panel-pr": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "markdown",
+    "pr": "pr",
+    "steps": [
+      {
+        "run": 3000
+      },
+      {
+        "scroll": ".scroller",
+        "top": 0
+      },
+      {
+        "click": ".markdown a",
+        "hasText": "the pull request",
+        "scrollTop": 0,
+        "at": {
+          "x": 537,
+          "y": 152
+        }
+      },
+      {
+        "waitFor": "h1, [aria-label='Pull request title'], button",
+        "frame": "iframe.side-panel-pr-frame"
+      },
+      {
+        "wait": 1500
+      },
+      {
+        "run": 500
+      }
+    ]
+  },
+  "pr-summary": {
+    "page": "pr",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": null,
+    "pr": "pr",
+    "steps": [
+      {
+        "wait": 1500
+      },
+      {
+        "run": 500
+      }
+    ]
+  },
+  "pr-summary-dark": {
+    "page": "pr",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "dark",
+    "fixture": null,
+    "pr": "pr",
+    "steps": [
+      {
+        "wait": 1500
+      },
+      {
+        "run": 500
+      }
+    ]
+  },
+  "pr-timeline": {
+    "page": "pr",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": null,
+    "pr": "pr",
+    "steps": [
+      {
+        "wait": 1500
+      },
+      {
+        "run": 500
+      },
+      {
+        "click": "button",
+        "hasText": "Timeline",
+        "scrollTop": null,
+        "at": {
+          "x": 127,
+          "y": 568
+        }
+      },
+      {
+        "wait": 800
+      },
+      {
+        "run": 300
+      }
+    ]
+  },
+  "pr-code": {
+    "page": "pr",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": null,
+    "pr": "pr",
+    "steps": [
+      {
+        "wait": 1500
+      },
+      {
+        "run": 500
+      },
+      {
+        "click": "button",
+        "hasText": "Code",
+        "scrollTop": null,
+        "at": {
+          "x": 188,
+          "y": 568
+        }
+      },
+      {
+        "wait": 2500
+      },
+      {
+        "run": 300
+      }
+    ]
+  },
+  "pr-actions-menu": {
+    "page": "pr",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": null,
+    "pr": "pr",
+    "steps": [
+      {
+        "wait": 1500
+      },
+      {
+        "run": 500
+      },
+      {
+        "click": "[aria-label='More pull request actions']",
+        "scrollTop": null,
+        "at": {
+          "x": 613,
+          "y": 21
+        }
+      },
+      {
+        "wait": 400
+      },
+      {
+        "run": 300
+      }
+    ]
+  },
+  "pr-code-diff": {
+    "page": "pr",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": null,
+    "pr": "pr",
+    "steps": [
+      {
+        "wait": 1500
+      },
+      {
+        "run": 500
+      },
+      {
+        "click": "button",
+        "hasText": "Code",
+        "scrollTop": null,
+        "at": {
+          "x": 188,
+          "y": 568
+        }
+      },
+      {
+        "wait": 2500
+      },
+      {
+        "run": 300
+      },
+      {
+        "click": "text=src/parser.ts",
+        "scrollTop": null,
+        "at": {
+          "x": 98,
+          "y": 268
+        }
+      },
+      {
+        "wait": 2500
+      },
+      {
+        "run": 300
+      }
+    ]
+  },
+  "pr-code-split": {
+    "page": "pr",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": null,
+    "pr": "pr",
+    "steps": [
+      {
+        "wait": 1500
+      },
+      {
+        "run": 500
+      },
+      {
+        "click": "button",
+        "hasText": "Code",
+        "scrollTop": null,
+        "at": {
+          "x": 188,
+          "y": 568
+        }
+      },
+      {
+        "wait": 2500
+      },
+      {
+        "run": 300
+      },
+      {
+        "click": "text=src/parser.ts",
+        "scrollTop": null,
+        "at": {
+          "x": 98,
+          "y": 268
+        }
+      },
+      {
+        "wait": 2000
+      },
+      {
+        "run": 300
+      },
+      {
+        "click": "button[aria-label='Split diff view']",
+        "scrollTop": null,
+        "at": {
+          "x": 742,
+          "y": 169
+        }
+      },
+      {
+        "wait": 2500
+      },
+      {
+        "run": 300
+      }
+    ]
+  },
+  "side-panel-activity-narrow": {
+    "page": "ui",
+    "viewport": {
+      "width": 520,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "subagents",
+    "pr": null,
+    "steps": [
+      {
+        "run": 6000
+      },
+      {
+        "click": ".side-panel-toggle",
+        "scrollTop": 375,
+        "at": {
+          "x": 453,
+          "y": 18
+        }
+      },
+      {
+        "run": 1000
+      }
+    ]
+  },
+  "side-panel-pr-narrow": {
+    "page": "ui",
+    "viewport": {
+      "width": 700,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "markdown",
+    "pr": "pr",
+    "steps": [
+      {
+        "run": 3000
+      },
+      {
+        "scroll": ".scroller",
+        "top": 0
+      },
+      {
+        "click": ".markdown a",
+        "hasText": "the pull request",
+        "scrollTop": 0,
+        "at": {
+          "x": 537,
+          "y": 152
+        }
+      },
+      {
+        "waitFor": "button",
+        "frame": "iframe.side-panel-pr-frame"
+      },
+      {
+        "wait": 1500
+      },
+      {
+        "run": 500
+      }
+    ]
+  }
+}

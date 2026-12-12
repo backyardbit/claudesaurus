@@ -1,0 +1,32 @@
+usage: claudesaurus [options]
+       claudesaurus pr [PR]
+
+Opens a graphical Claude Code chat in this terminal pane, working in the current directory.
+The terminal must draw images with the Kitty graphics protocol, as Rex, Ghostty and kitty do.
+
+`claudesaurus pr` opens a GitHub pull request to read and review instead: PR is a number of
+this folder's repository, owner/repo#N, or the pull request's URL. Without PR it opens the pull
+request of the branch checked out here. It reads and writes GitHub through the gh CLI.
+
+options:
+  --agent NAME       chat with another agent for this run: codex, grok, cursor, antigravity,
+                     opencode, kiro, muse or pi. /agent in the chat switches for good
+  --model NAME       start with this model, such as opus, sonnet or haiku
+  --effort LEVEL     start with this effort: low, medium, high, xhigh or max
+  --mode MODE        start in this permission mode: default, acceptEdits, plan, auto or
+                     bypassPermissions
+  --continue         reopen the latest session in this directory
+  --resume ID        reopen the session with this id
+  --setup            download what the app needs now, without opening a chat
+  --remove-rex-actions
+                     take the Claudesaurus split actions out of Rex's command palette
+  --version          print the version
+  --help             print this help
+
+examples:
+  claudesaurus
+  claudesaurus --model opus --effort high
+  claudesaurus --continue
+  claudesaurus --agent codex
+  claudesaurus pr 15
+  claudesaurus pr backyardbit/claudesaurus#15

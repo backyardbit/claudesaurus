@@ -1,0 +1,45 @@
+{
+  "description": "One answer that exercises the Markdown renderer (Markdown.tsx, CodeBlock.tsx, math.ts): headings, emphasis, strikethrough, links (one a GitHub pull request), kbd, ordered, nested and task lists, a blockquote, an aligned table, inline and display KaTeX (dollar and LaTeX bracket delimiters) with a money amount kept out of math, a highlighted python block, an svg block, a live html block, a block with no language, a video image the player cannot load, and a rule.",
+  "messages": [
+    {
+      "$include": "session.json"
+    },
+    [
+      0,
+      {
+        "type": "userMessage",
+        "text": "Write up the release notes, with the benchmark table, the math, and a preview of the buttons.",
+        "images": []
+      }
+    ],
+    [
+      0,
+      {
+        "type": "turnStarted",
+        "sessionId": "golden"
+      }
+    ],
+    [
+      1800,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "messageId": "md",
+          "content": {
+            "type": "text",
+            "text": "# Release notes\n\nThe **parser** is now *twice* as fast, and ~~slower~~ startup is gone. See [the pull request](https://github.com/backyardbit/claudesaurus/pull/42) or [the docs](https://example.com/docs). Press <kbd>ctrl</kbd>+<kbd>q</kbd> to quit.\n\n## What changed\n\n1. Tokens are read in one pass\n2. The cache keys on `(path, mtime)`\n   - nested bullet\n   - another one\n3. Errors carry their line\n\n- [x] Port the lexer\n- [ ] Port the printer\n\n> Measured on an M3 with 10k files. Your numbers will differ.\n\n| Benchmark | Before | After | Change |\n| :-- | --: | --: | :-: |\n| cold start | 812 ms | 391 ms | −52% |\n| warm parse | 64 ms | 30 ms | −53% |\n| memory | 210 MB | 188 MB | −10% |\n\nThe model costs $5 a month, and the fit is $y = \\beta_0 + \\beta_1 x$ with error \\(\\varepsilon\\). Over a period:\n\n$$\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}$$\n\n\\[ \\nabla \\cdot \\mathbf{E} = \\frac{\\rho}{\\varepsilon_0} \\]\n\n```python\ndef parse(tokens: list[str]) -> Tree:\n    # one pass, no backtracking\n    return Tree.build(t for t in tokens if t.strip())\n```\n\n```svg\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"220\" height=\"60\"><rect x=\"4\" y=\"4\" width=\"212\" height=\"52\" rx=\"10\" fill=\"#d97757\"/><text x=\"110\" y=\"38\" font-family=\"system-ui\" font-size=\"20\" fill=\"white\" text-anchor=\"middle\">rendered SVG</text></svg>\n```\n\n```html\n<div style=\"display:flex;gap:8px;font:14px system-ui\">\n  <button style=\"padding:6px 12px;border-radius:6px;border:1px solid #ccc;background:#fff\">One</button>\n  <button style=\"padding:6px 12px;border-radius:6px;border:0;background:#0969da;color:#fff\">Two</button>\n</div>\n```\n\n```\nplain text with no language\n```\n\n![A recording of the sign-in flow](~/Movies/sign-in.mov)\n\n---\n\nThat's all. Inline `code`, a footnote-free finish."
+          }
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "turnEnded",
+        "sessionId": "golden",
+        "stopReason": "end_turn"
+      }
+    ]
+  ]
+}
