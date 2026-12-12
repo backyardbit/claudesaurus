@@ -171,11 +171,10 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 			n.S.Decoration = ""
 			if n.Hover {
 				n.S.Color = css.Color("color-mix(in srgb, " + n.Vars["--fg"] + " 84%, " + n.Vars["--primary"] + ")")
-				n.S.Decoration = "underline"
 			}
 			for _, k := range n.Kids {
 				k.S.Color = n.S.Color
-				k.S.Decoration = n.S.Decoration
+				k.S.Decoration = ""
 			}
 		}
 		section.Add(h.Add(box("width:22.5px;height:18.875px", toggle), fileSymbol(f.Kind), title, style(row(counts), "height:12px;align-items:flex-end")))
@@ -315,25 +314,6 @@ func (x *fileView) gutterWidth() float64 {
 	return 2 + math.Floor(float64(max(2, x.digits))*advance*128)/128 + math.Floor(advance*128)/128 + math.Floor(2*advance*128)/128
 }
 func (x *fileView) gutter() string { return fmt.Sprint(x.gutterWidth()) + "px" }
-
-func expandTabs(s string) string {
-	if !strings.ContainsRune(s, '\t') {
-		return s
-	}
-	var out strings.Builder
-	col := 0
-	for _, r := range s {
-		if r == '\t' {
-			space := 2 - col%2
-			out.WriteString(strings.Repeat(" ", space))
-			col += space
-		} else {
-			out.WriteRune(r)
-			col++
-		}
-	}
-	return out.String()
-}
 
 // Count soft wraps at ICU line boundaries. Trailing spaces hang at a
 // pre-wrap boundary and a single long token can split across lines.
@@ -568,7 +548,7 @@ func (p *Viewer) cell(x *fileView, index int, side string, v state.PRView) *ui.N
 		if len(x.spans) > 256 {
 			clear(x.spans)
 		}
-		spans = highlight(f.Name, expandTabs(r.Text), p.Dark)
+		spans = highlightRow(f, index, p.Dark)
 		x.spans[index] = spans
 	}
 	var changed []bool
@@ -672,7 +652,29 @@ func (bars deletionBars) Paint(c paint.Canvas, n *ui.Node) {
 	x, y, _, h := paint.SnapRect(n.X, n.Y, n.W, n.H)
 	color := gfx.Color(n.Parent.S.Background.Float32())
 	if bars.light {
-		color = gfx.Color{1, 232.0 / 255, 228.0 / 255, 1}
+		// Pierre repeats a 2 CSS px gradient tile. Quantize the light Lab
+		// stop in tile coordinates so scrolling never changes its dither.
+		tile := max(1, int(math.Round(2*z)))
+		width, height := int(math.Round(4*z)), int(h)
+		if width <= 0 || height <= 0 || height > 16384 {
+			return
+		}
+		pix := make([]byte, 4*width*height)
+		for row := range height {
+			if row%tile < tile/2 {
+				continue
+			}
+			for col := range width {
+				u, v := col%tile, row%tile-tile/2
+				// Interleave the two low bits for ordered quantization.
+				rank := (v&1)<<3 | (u&1)<<2 | (u & 2) | (v&2)>>1
+				offset := (float64(rank) + 0.5) / 16
+				i := (row*width + col) * 4
+				pix[i], pix[i+1], pix[i+2], pix[i+3] = byte(228.5+offset), byte(231.875+offset), 255, 255
+			}
+		}
+		c.BGRA(pix, width, height, gfx.Rect{float32(x), float32(y), float32(width), float32(height)})
+		return
 	}
 	for i := y + z; i < y+h; i += 2 * z {
 		c.FillRRect(gfx.Rect{float32(x), float32(i), float32(4 * z), float32(z)}, gfx.Radii{}, color, false)

@@ -63,3 +63,19 @@ func TestContiguousEmphasis(t *testing.T) {
 		}
 	}
 }
+
+func TestClosingBlockScope(t *testing.T) {
+	f := state.DiffFile{Name: "example.ts", Rows: []state.DiffRow{{Kind: "remove", Text: "function f() {"}, {Kind: "add", Text: "}"}, {Kind: "remove", Text: "}"}}}
+	for _, darkMode := range []bool{false, true} {
+		palette := light()
+		if darkMode {
+			palette = dark()
+		}
+		if got := highlightRow(f, 1, darkMode); !reflect.DeepEqual(got, highlight(f.Name, "}", darkMode)) {
+			t.Fatalf("scope crossed diff sides: %v", got)
+		}
+		if got := highlightRow(f, 2, darkMode); len(got) != 1 || got[0].Color != palette["punctuation"] {
+			t.Fatalf("closing block: %v", got)
+		}
+	}
+}

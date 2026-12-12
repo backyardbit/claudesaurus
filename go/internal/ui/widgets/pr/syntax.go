@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	re "github.com/dlclark/regexp2"
 )
 
@@ -334,3 +335,61 @@ func highlight(name, line string, isDark bool) []ink {
 }
 
 var fallback = map[string]string{"number": "constant.numeric", "literal": "constant.language", "title": "entity.name.function", "type": "support.type", "params": "variable.parameter", "built_in": "support.function"}
+
+// A closing block by itself lacks the begin scope that a line-local
+// TextMate scan needs. Carry the block punctuation scope across diff rows.
+func highlightRow(f state.DiffFile, index int, isDark bool) []ink {
+	line := expandTabs(f.Rows[index].Text)
+	spans := highlight(f.Name, line, isDark)
+	if len(spans) != 1 || strings.TrimSpace(line) != "}" {
+		return spans
+	}
+	switch strings.ToLower(path.Ext(f.Name)) {
+	case ".ts", ".tsx", ".js", ".jsx", ".go":
+	default:
+		return spans
+	}
+	t := light()
+	if isDark {
+		t = dark()
+	}
+	depth := 1
+	for i := index - 1; i >= max(0, index-256); i-- {
+		row := f.Rows[i]
+		if row.Kind == "remove" && f.Rows[index].Kind == "add" || row.Kind == "add" && f.Rows[index].Kind == "remove" {
+			continue
+		}
+		text := strings.TrimSpace(row.Text)
+		if text == "}" {
+			depth++
+		}
+		if !strings.HasSuffix(text, "{") {
+			continue
+		}
+		depth--
+		if depth == 0 {
+			spans[0].Color = t.color("punctuation.definition.block", spans[0].Color)
+			break
+		}
+	}
+	return spans
+}
+
+func expandTabs(s string) string {
+	if !strings.ContainsRune(s, '\t') {
+		return s
+	}
+	var out strings.Builder
+	col := 0
+	for _, r := range s {
+		if r == '\t' {
+			space := 2 - col%2
+			out.WriteString(strings.Repeat(" ", space))
+			col += space
+		} else {
+			out.WriteRune(r)
+			col++
+		}
+	}
+	return out.String()
+}
