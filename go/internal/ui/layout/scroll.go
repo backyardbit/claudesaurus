@@ -44,6 +44,9 @@ func (n *Node) ranges(commit bool) (right, bottom float64) {
 
 func (n *Node) ScrollBy(dx, dy float64) bool {
 	x, y := n.ScrollX, n.ScrollY
+	if dy != 0 {
+		n.ScrollTargetY = y + dy
+	}
 	n.ScrollX = max(0, min(n.MaxScrollX, x+dx))
 	n.ScrollY = max(0, min(n.MaxScrollY, y+dy))
 	return x != n.ScrollX || y != n.ScrollY
