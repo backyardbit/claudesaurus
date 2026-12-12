@@ -25,6 +25,10 @@ type Content interface{ Paint(Canvas, *layout.Node) }
 // Even at unit opacity, rasterizing on transparent changes RGB rounding.
 type Layer func(*layout.Node) bool
 
+// LayerGroup lets consecutive positioned siblings share a single composited
+// surface. The first member (typically a scrim) bounds the whole group.
+type LayerGroup struct{ id byte }
+
 // TextContent gives editors the same glyph blending and no-text pass as DOM text.
 // Coordinates are device pixels. The clip is the control border box.
 type TextContent interface {
@@ -136,8 +140,15 @@ func Paint(s Canvas, root *layout.Node, opt Options) {
 		n := later[0]
 		later = later[1:]
 		layer, _ := n.Content.(Layer)
-		if l, ok := s.(*list); ok && layer != nil && layer(n) && n.S.Overflow && !opt.BlendText {
-			p.overlay(l, n, &later)
+		group, _ := n.Content.(*LayerGroup)
+		if l, ok := s.(*list); ok && (group != nil || layer != nil && layer(n)) && n.S.Overflow && !opt.BlendText {
+			count := 0
+			for group != nil && count < len(later) && later[count].Content == group {
+				count++
+			}
+			siblings := later[:count]
+			later = later[count:]
+			p.overlay(l, n, &later, siblings...)
 		} else {
 			p.node(n, &later)
 		}
