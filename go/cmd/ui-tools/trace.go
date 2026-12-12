@@ -20,7 +20,7 @@ func trace(env style.Env) {
 	t, err := term.Open(term.Options{KeyEventTypes: true})
 	check(err)
 	defer t.Close()
-	surface := t.NewSurface(term.SurfaceOptions{Quiet: term.QuietNone, Strategy: term.StrategyTiles})
+	surface := t.NewSurface(term.SurfaceOptions{Quiet: term.QuietNone, Strategy: term.StrategyAuto})
 	defer surface.Close()
 	size := t.Size()
 	if size.Width == 0 || size.Height == 0 {

@@ -62,7 +62,7 @@ still contribute layout checks. These are widget measurements only.
 Pass state names to either command to restrict the run. Use `DETAIL=1`
 for geometry mismatches. With the three fixtures `tools-folded`,
 `permission` and `question-form` captured, the native command's `-trace`
-mode drives scene input in a live terminal using tiled updates and writes
+mode drives scene input in a live terminal using the automatic update strategy and writes
 `../.tmp/widgets.bgra` for `term-trace -replay ... -compare`.
 
 ## Integrated Graphite results
