@@ -190,7 +190,7 @@ func (n *Node) layoutInline(cw float64) float64 {
 	for _, it := range items {
 		switch it.kind {
 		case itemBreak:
-			if it.n.IsText {
+			if it.n.IsText && !it.n.S.NoWrap {
 				cur = append(cur, lineItem{inlineItem{kind: itemText, n: it.n}, x, 0})
 			}
 			lines = append(lines, cur)
