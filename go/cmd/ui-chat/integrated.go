@@ -117,6 +117,10 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 	d := native.Compose(page.Options{HTML: s.Page + "/index.html"}, bridge).(*native.Document)
 	defer d.Close()
 	d.Attach(&scene)
+	hide := os.Getenv("UI_HIDE_SCROLLBARS") == "1"
+	if hide {
+		scene.ScrollbarGutter = 0
+	}
 	d.Viewport(w, h, env.Dark)
 	now := epoch.UnixMilli()
 	clock := func() int64 { return now }
@@ -181,7 +185,19 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 					fn()
 				}
 			}
-			scene.Update(d.Tree())
+			root := d.Tree()
+			if hide {
+				root.Walk(func(n *ui.Node) {
+					if n.IsText {
+						return
+					}
+					if n.Inline == nil {
+						n.Inline = map[string]string{}
+					}
+					n.Inline["scrollbar-width"] = "none"
+				})
+			}
+			scene.Update(root)
 			// Match capture.mjs caret: "hide". Keep keyboard focus on the editor.
 			if n := scene.Input.Focused; n != nil && n.Tag == "textarea" {
 				n.Focus = false

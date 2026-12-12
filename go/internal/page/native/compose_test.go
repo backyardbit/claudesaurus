@@ -4,6 +4,10 @@ package native
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/backyardbit/claudesaurus/go/internal/page"
@@ -76,5 +80,27 @@ func TestViewerRoots(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestImageSources(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a b.png")
+	if err := os.WriteFile(path, []byte("picture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	load := imageLoader(page.Options{PagesDir: dir, HTML: "index.html"})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("picture")) }))
+	defer server.Close()
+	for _, src := range []string{"a%20b.png", "file://" + path, server.URL} {
+		data, err := load(t.Context(), src)
+		if err != nil || string(data) != "picture" {
+			t.Fatalf("%s %s %v", src, data, err)
+		}
+	}
+	for _, src := range []string{"file://remote/file", ".", "ftp://example.org/a"} {
+		if _, err := load(t.Context(), src); err == nil {
+			t.Fatalf("accepted %s", src)
+		}
 	}
 }

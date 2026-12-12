@@ -6,7 +6,7 @@ import "math"
 
 // Resolve scroll ranges before moving descendants. A nested viewport confines
 // its own overflow, so its scrolled content cannot enlarge an outer viewport.
-func (n *Node) ranges() (right, bottom float64) {
+func (n *Node) ranges(commit bool) (right, bottom float64) {
 	if n.S.Display == None {
 		return
 	}
@@ -16,7 +16,7 @@ func (n *Node) ranges() (right, bottom float64) {
 		bottom = max(bottom, f.Y+f.H)
 	}
 	for _, k := range n.Kids {
-		r, b := k.ranges()
+		r, b := k.ranges(commit)
 		if k.S.Fixed {
 			continue
 		}
@@ -30,9 +30,11 @@ func (n *Node) ranges() (right, bottom float64) {
 	if n.S.ScrollY {
 		n.MaxScrollY = max(0, math.Round(bottom)-math.Round(n.Y+n.H))
 	}
-	n.ScrollBy(0, 0)
-	if n.BeforeScroll != nil {
-		n.BeforeScroll(n)
+	if commit {
+		n.ScrollBy(0, 0)
+		if n.BeforeScroll != nil {
+			n.BeforeScroll(n)
+		}
 	}
 	if n.S.Overflow {
 		return n.X + n.W, n.Y + n.H

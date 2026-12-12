@@ -5,6 +5,7 @@ package native
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/backyardbit/claudesaurus/go/internal/page"
@@ -88,7 +89,15 @@ func Compose(o page.Options, b Bridge) View {
 		controls.Preview = d.previews.Preview
 		d.videos.WebM = d.previews.WebM
 	}
-	md := markdown.Renderer{Controls: controls, Media: markdown.Media{Math: mathview.Render, Video: d.videos.Video}}
+	md := markdown.Renderer{Controls: controls, Media: markdown.Media{
+		Math: mathview.Render, Video: d.videos.Video,
+		Image: func(src, alt, title string) *ui.Node {
+			if strings.HasPrefix(src, "data:image/") {
+				return (markdown.Renderer{}).Picture(src, alt, title)
+			}
+			return nil
+		},
+	}}
 	switch o.HTML {
 	case "pr/index.html":
 		d.PR = &prview.Viewer{Page: state.NewPR(b.channel(page.ChannelPR), nil), Markdown: md.Render}
@@ -126,6 +135,7 @@ func Compose(o page.Options, b Bridge) View {
 		cards := &tools.Cards{Chat: c, Controls: controls}
 		slots := shell.Slots{
 			Media:       md.Media,
+			LoadImage:   imageLoader(o),
 			Preview:     controls.Preview,
 			Schedule:    b.Schedule,
 			Capture:     []func(*ui.Event){prompt.Capture, d.Composer.Capture},
@@ -167,6 +177,7 @@ func (d *Document) jump(id string) {
 
 func (d *Document) Attach(scene *ui.Scene) {
 	d.scene = scene
+	scene.ScrollbarGutter = 10
 	d.anim.Reduced = scene.Env.Reduced
 }
 func (d *Document) Viewport(w, h int, dark bool) {

@@ -14,6 +14,35 @@ type Intrinsic interface {
 
 // Layout lays the tree out in a viewport of w x h CSS px, then resolves absolute positions.
 func Layout(root *Node, w, h float64) {
+	LayoutWithGutter(root, w, h, 0)
+}
+
+// LayoutWithGutter reserves space only for overflowing vertical scrollports.
+// Measure before running scroll callbacks so a preliminary pass cannot move
+// the follow marker or consume a pending jump.
+func LayoutWithGutter(root *Node, w, h, gutter float64) {
+	place(root, w, h)
+	if gutter > 0 {
+		root.ranges(false)
+		var changed []*Node
+		root.Walk(func(n *Node) {
+			if n.MaxScrollY > 0 && n.S.ScrollY && n.Computed["scrollbar-width"] != "none" {
+				n.S.Padding[1] += gutter
+				changed = append(changed, n)
+			}
+		})
+		if len(changed) > 0 {
+			place(root, w, h)
+			for _, n := range changed {
+				n.S.Padding[1] -= gutter
+			}
+		}
+	}
+	root.ranges(true)
+	root.offset(0, 0)
+}
+
+func place(root *Node, w, h float64) {
 	root.Walk(func(n *Node) {
 		n.laid = false
 		n.baseline = -1
@@ -40,8 +69,6 @@ func Layout(root *Node, w, h float64) {
 	for _, n := range abs {
 		layoutAbsolute(n)
 	}
-	root.ranges()
-	root.offset(0, 0)
 }
 
 func finish(n *Node, ox, oy float64) {
