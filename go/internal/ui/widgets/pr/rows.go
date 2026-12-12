@@ -15,8 +15,9 @@ type Row struct {
 	Hidden      int
 }
 type Model struct {
-	File state.DiffFile
-	Rows []Row
+	File     state.DiffFile
+	Rows     []Row
+	partners map[int]int
 }
 
 func lines(s string) []string {
@@ -29,7 +30,7 @@ func lines(s string) []string {
 // Build pairs adjacent runs of removals/additions within a hunk. Complete
 // source is optional and only used to reveal unchanged lines on demand.
 func Build(f state.DiffFile, split bool, source string, revealed map[int]int) Model {
-	m := Model{File: f}
+	m := Model{File: f, partners: map[int]int{}}
 	m.File.Rows = nil
 	src := lines(source)
 	old, next := 1, 1
@@ -85,9 +86,19 @@ func Build(f state.DiffFile, split bool, source string, revealed map[int]int) Mo
 				next = r.NewLine + 1
 			}
 			i++
-			if !split {
-				break
+		}
+		for k := 0; k < min(len(left), len(right)); k++ {
+			m.partners[left[k]] = right[k]
+			m.partners[right[k]] = left[k]
+		}
+		if !split {
+			for _, j := range left {
+				m.Rows = append(m.Rows, Row{j, -1, 0})
 			}
+			for _, j := range right {
+				m.Rows = append(m.Rows, Row{-1, j, 0})
+			}
+			continue
 		}
 		for k := 0; k < max(len(left), len(right)); k++ {
 			row := Row{-1, -1, 0}
