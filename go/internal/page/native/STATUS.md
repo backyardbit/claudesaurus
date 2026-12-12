@@ -6,6 +6,8 @@ The tagged macOS build defaults to the native renderer. All eight branches are i
 
 All 68 original states were recaptured from the rebuilt TypeScript UI. Swarms and Projects now use the same capture and replay path, bringing the total to 70. Removing the Playwright and CEF hide switches matched the persistent scrollbar in Pixel and the CEF client. Of the original 61 chat captures, 33 showed a 10px gutter and 28 had no overflow and no gutter. Swarms also reserves 10px. Seven states are standalone PRs and one is Projects. Thirty-seven PNGs changed. The new manifest moved six click points across five states. Those five CEF replays were repeated with the updated coordinates. Both new states matched CEF exactly. Across the expanded set CEF produced 49 exact frames, 16 with 1–29 different pixels, and five with a moving canvas.
 
+The integrated baseline at 4c9946c has 11 pixel-identical frames, 35 within 1–1,000 differing pixels and 24 above that threshold. It includes the terminal repair a57ba05 and automatic strategy test 22f33e8. The conversation and streaming states have no differing text pixels. Projects and Swarms account for two of the 24 larger differences.
+
 ## Run from the repository root
 
     pnpm install --frozen-lockfile

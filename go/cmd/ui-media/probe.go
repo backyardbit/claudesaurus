@@ -72,6 +72,7 @@ func capture(assets, out string) error {
 	// part repainted during resize. For static fixtures wait for the
 	// mailbox to go quiet, then consume its latest frame.
 	var quiet <-chan time.Time
+	firstSquare := -1
 	wake()
 	for {
 		settled := false
@@ -104,6 +105,7 @@ func capture(assets, out string) error {
 		}
 		img := image.NewRGBA(image.Rect(0, 0, w, h))
 		ink, orange := 0, 0
+		square := w
 		for j := 0; j < h; j++ {
 			for i := 0; i < w; i++ {
 				a := (j+y)*frame.Stride + 4*(i+x)
@@ -111,6 +113,7 @@ func capture(assets, out string) error {
 				img.Pix[b], img.Pix[b+1], img.Pix[b+2], img.Pix[b+3] = frame.Pix[a+2], frame.Pix[a+1], frame.Pix[a], 255
 				if frame.Pix[a+2] == 0xd9 && frame.Pix[a+1] == 0x77 && frame.Pix[a] == 0x57 {
 					orange++
+					square = min(square, i)
 				}
 				if frame.Pix[a+1] < 220 {
 					ink++
@@ -124,6 +127,14 @@ func capture(assets, out string) error {
 		// resize can still have the old viewport clipped at 48 CSS px.
 		if strings.Contains(p.Markdown, "<canvas") {
 			if orange < 1000 {
+				continue
+			}
+			// A resize can reuse the first animated frame with stale edges.
+			// Wait for the fixture's moving square to advance in the new slot.
+			if firstSquare < 0 {
+				firstSquare = square
+			}
+			if square == firstSquare {
 				continue
 			}
 		} else if !p.Source && !p.Writing && !settled {
