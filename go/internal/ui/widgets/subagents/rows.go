@@ -58,9 +58,9 @@ func Icon(name string, size float64, class string) *ui.Node {
 	return n
 }
 
-//go:generate bash -c "cp ../../../../../src/ui/agents/{antigravity,muse,codex,kiro,grok,pi,cursor,opencode}.svg logos/"
+//go:generate bash -c "cp ../../../../../src/ui/agents/{claude,antigravity,muse,codex,kiro,grok,pi,cursor,opencode}.svg logos/"
 //go:embed logos/*.svg
-var multicolor embed.FS
+var logoAssets embed.FS
 
 type emblem struct {
 	doc  string
@@ -78,6 +78,10 @@ func (doc emblem) Paint(c paint.Canvas, n *ui.Node) {
 		color := css.Color(n.Vars["--fg"])
 		data := strings.ReplaceAll(doc.doc, "currentColor", fmt.Sprintf("#%02x%02x%02x", int(color.R*255), int(color.G*255), int(color.B*255)))
 		x, y, w, h := paint.BackgroundRect(n)
+		// Cap the square contain tile at the shorter snapped edge.
+		if min(w0, h0) < min(n.W, n.H) {
+			x, y, w, h = x0, y0, min(w0, h0), min(w0, h0)
+		}
 		surface.SVG(data, gfx.Rect{float32(x), float32(y), float32(w), float32(h)})
 	}
 }
@@ -86,15 +90,7 @@ func AgentMark(id, name string) *ui.Node {
 	info := state.AgentLogo(id, name)
 	id = info.Asset
 	logo := el("span", "agent-logo")
-	if paths := icons[id]; id == "claude" && len(paths) > 0 {
-		color := css.Color("#D97757")
-		root := &paint.Shape{Kind: "g"}
-		for _, path := range paths {
-			shape := &paint.Shape{Kind: "path", D: path.D, Fill: &color}
-			root.Kids = append(root.Kids, shape)
-		}
-		logo.Content = &paint.Background{SVG: &paint.SVG{ViewBox: [4]float64{0, 0, 24, 24}, Root: root}}
-	} else if data, err := multicolor.ReadFile("logos/" + id + ".svg"); err == nil {
+	if data, err := logoAssets.ReadFile("logos/" + id + ".svg"); err == nil {
 		doc := strings.ReplaceAll(string(data), "1em", "100%")
 		if id == "antigravity" {
 			// Let the Gaussian filters sample the full viewBox before masking.
