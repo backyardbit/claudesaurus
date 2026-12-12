@@ -17,6 +17,7 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/page/fixture"
 	"github.com/backyardbit/claudesaurus/go/internal/page/native"
 	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
+	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/style"
@@ -36,6 +37,7 @@ type scenario struct {
 		Type, Press, Click, HasText, Scroll, ScrollIntoView string
 		Top                                                 any
 		ScrollTop                                           *float64
+		At                                                  struct{ X, Y int }
 		Nth                                                 int
 		Paste                                               *p.PromptImage
 	}
@@ -238,11 +240,12 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 					}
 				}
 			case strings.HasPrefix(s.Name, "chip-"):
-				id := strings.TrimPrefix(s.Name, "chip-")
-				if id == "settings" || id == "context" {
-					id = "@" + id
+				for _, kind := range []term.MouseKind{term.MouseMove, term.MouseDown, term.MouseUp} {
+					scene.Handle(term.MouseEvent{Kind: kind, X: step.At.X * 2, Y: step.At.Y * 2, Button: term.ButtonLeft})
 				}
-				c.Popover = id
+				if c.Popover == "" {
+					panic("chip not activated: " + s.Name)
+				}
 			default:
 				n := target(scene.Root, step.Click, step.HasText, step.Nth)
 				if n == nil || n.Handler == nil {

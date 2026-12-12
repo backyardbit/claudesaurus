@@ -219,8 +219,6 @@ if (process.argv.includes("--check")) {
   if (readFileSync("compiled.go", "utf8") !== out) throw Error("run go generate in ui/style");
 } else writeFileSync("compiled.go", out);
 
-// The Vite output includes imported surfaces, Tailwind utilities and preflight.
-// Keep each page separate from the strict chat selector program.
 if (process.argv.includes("--pages")) {
   const pages = [];
   for (const page of ["pr", "projects"]) {
