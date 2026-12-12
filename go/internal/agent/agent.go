@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/backyardbit/claudesaurus/go/internal/acp"
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/mcp"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
@@ -57,9 +59,12 @@ type Options struct {
 	FirstPrompt *string
 	// ModeCeiling keeps a subagent's mode at or under its parent's (see ModeRank).
 	ModeCeiling *int
+	// ApprovesEverything reports whether to allow every permission request without showing it:
+	// see ApprovesEverything. Nil is never. It is called without the session's lock.
+	ApprovesEverything func() bool
 	// OpenTerminal runs a sign-in command in a terminal the user can type in. The channel gets
 	// one value when it is over: whether the command succeeded. It reports false when there is
-	// no terminal to open. See OpenRexPane.
+	// no terminal to open (rex.Client.OpenPane, outside Rex).
 	OpenTerminal func(command LaunchCommand, label string) (finished <-chan bool, ok bool)
 	// OpenInBrowser opens a link the user agreed to open. Like Emit it is called with the
 	// session's lock held.
@@ -77,49 +82,15 @@ const (
 	notSent         = "A message waiting for the last turn was not sent, since the chat changed."
 )
 
-// autoAllowed are the chat's own MCP tools, which an agent may call without asking.
-var autoAllowed = []string{
-	"celebrate",
-	"spawn_subagent",
-	"list_subagents",
-	"cancel_subagent",
-	"message_subagent",
-	"wait_for_background",
-	"ask_parent",
-}
-
-const claudePrefix = "mcp__claudesaurus__"
-
-var titlePattern = regexp.MustCompile(`^(?:mcp\.)?claudesaurus(?:: |_|\.)(\w+)$`)
-
-// IsAutoAllowed reports whether a permission request is for one of the chat's own tools, under
-// any of the names agents give them: Claude's in _meta.claudeCode.toolName, an MCP server and
-// tool in _meta.mcp, or a title such as "claudesaurus: celebrate".
+// IsAutoAllowed reports whether a permission request is for one of the chat's own tools, which
+// an agent may call without asking. See mcp.IsAutoAllowed, which knows the tools and the names
+// agents give them.
 func IsAutoAllowed(toolCall protocol.ToolCallUpdate) bool {
-	tool, known := "", false
-	if name, ok := protocol.AsString(protocol.Field(protocol.Field(toolCall.Meta, "claudeCode"), "toolName")); ok {
-		tool, known = strings.CutPrefix(name, claudePrefix)
-	} else {
-		mcp := protocol.Field(toolCall.Meta, "mcp")
-		server, okServer := protocol.AsString(protocol.Field(mcp, "server"))
-		name, okTool := protocol.AsString(protocol.Field(mcp, "tool"))
-		if okServer && okTool {
-			tool, known = name, server == "claudesaurus"
-		} else if toolCall.Title != nil {
-			if match := titlePattern.FindStringSubmatch(*toolCall.Title); match != nil {
-				tool, known = match[1], true
-			}
-		}
+	title := ""
+	if toolCall.Title != nil {
+		title = *toolCall.Title
 	}
-	if !known {
-		return false
-	}
-	for _, allowed := range autoAllowed {
-		if allowed == tool {
-			return true
-		}
-	}
-	return false
+	return mcp.IsAutoAllowed(title, toolCall.Meta)
 }
 
 // clientCapabilities is what the chat tells an agent it can do.
@@ -461,7 +432,7 @@ func (s *Session) connect(command LaunchCommand) *acp.Conn {
 			}
 			s.cancelPendingPrompts()
 			message := fmt.Sprintf("%s exited (%s).", s.agent.Name, exitReason(child.ProcessState, waitErr))
-			tail := jsTrim(utf16Tail(validUTF8(s.stderrTail), stderrTailUnits))
+			tail := jsfmt.Trim(utf16Tail(validUTF8(s.stderrTail), stderrTailUnits))
 			if detail := lastLines(tail, 6); detail != "" {
 				message += "\n" + detail
 			}
@@ -510,9 +481,15 @@ func (s *Session) handle(conn *acp.Conn) {
 			reply.Fail(acp.InvalidParams(err.Error()))
 			return
 		}
-		if IsAutoAllowed(request.ToolCall) {
+		kinds := []string{}
+		if s.options.ApprovesEverything != nil && s.options.ApprovesEverything() {
+			kinds = []string{"allow_once", "allow_always"}
+		} else if IsAutoAllowed(request.ToolCall) {
+			kinds = []string{"allow_once"}
+		}
+		for _, kind := range kinds {
 			for _, option := range request.Options {
-				if option.Kind == "allow_once" {
+				if option.Kind == kind {
 					reply.Reply(acp.PermissionSelected(option.OptionID))
 					return
 				}
@@ -695,9 +672,9 @@ func optionalField[T any](raw json.RawMessage, key string, read func([]byte) (T,
 }
 
 func (s *Session) sessionRequest(sessionID string, features protocol.AgentFeatures) acp.SessionRequest {
-	tools := make([]string, len(autoAllowed))
-	for i, tool := range autoAllowed {
-		tools[i] = claudePrefix + tool
+	tools := make([]string, len(mcp.AutoAllowed))
+	for i, tool := range mcp.AutoAllowed {
+		tools[i] = mcp.ClaudePrefix + tool
 	}
 	options := protocol.Object{{Key: "allowedTools", Value: tools}}
 	request := acp.SessionRequest{
@@ -1124,11 +1101,19 @@ func (s *Session) RetryAuth() {
 
 // Prompt sends a prompt, after any turn still running, and returns when its turn has ended.
 func (s *Session) Prompt(text string, images []protocol.PromptImage) {
-	var run func()
-	s.locked(func() { run = s.reserveTurn(text, images) })
-	if run != nil {
+	if run := s.Reserve(text, images); run != nil {
 		run()
 	}
+}
+
+// Reserve takes the next turn for a prompt and returns the function that runs it: it waits for
+// the turns reserved before it, sends the prompt, and returns when the turn has ended. It is nil
+// when there is no session to prompt. Turns run in the order of the calls to Reserve, which is
+// how a caller that must not wait keeps its prompts in order: Reserve at once, run on a
+// goroutine.
+func (s *Session) Reserve(text string, images []protocol.PromptImage) (run func()) {
+	s.locked(func() { run = s.reserveTurn(text, images) })
+	return run
 }
 
 // Steer adds a prompt to the turn that is running, for an agent that can take one. When no

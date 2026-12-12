@@ -279,7 +279,15 @@ func (t *Terminal) Close() error {
 func (t *Terminal) readLoop() {
 	defer close(t.readDone)
 	chunks := make(chan []byte, 64)
-	go t.readInput(chunks)
+	// The reader works on the descriptors' numbers. Close closes them once this loop is done,
+	// so the loop is not done before the reader is: a reader left behind would go on to read
+	// whatever file is given its numbers next.
+	reading := make(chan struct{})
+	defer func() { <-reading }()
+	go func() {
+		defer close(reading)
+		t.readInput(chunks)
+	}()
 	flush := time.NewTimer(time.Hour)
 	flush.Stop()
 	defer close(t.events)
@@ -376,16 +384,14 @@ func (t *Terminal) readInput(chunks chan<- []byte) {
 	wake := int(t.wakeR.Fd())
 	buf := make([]byte, 64<<10)
 	for {
-		var set syscall.FdSet
-		fdSet(&set, fd)
-		fdSet(&set, wake)
-		if err := syscall.Select(max(fd, wake)+1, &set, nil, nil, nil); err != nil {
+		woken, err := waitReadable(fd, wake)
+		if err != nil {
 			if err == syscall.EINTR {
 				continue
 			}
 			return
 		}
-		if fdIsSet(&set, wake) {
+		if woken {
 			return
 		}
 		n, err := syscall.Read(fd, buf)
@@ -401,9 +407,6 @@ func (t *Terminal) readInput(chunks chan<- []byte) {
 		}
 	}
 }
-
-func fdSet(s *syscall.FdSet, fd int)        { s.Bits[fd/32] |= 1 << (uint(fd) % 32) }
-func fdIsSet(s *syscall.FdSet, fd int) bool { return s.Bits[fd/32]&(1<<(uint(fd)%32)) != 0 }
 
 // readSize takes the size from TIOCGWINSZ.
 func (t *Terminal) readSize() {

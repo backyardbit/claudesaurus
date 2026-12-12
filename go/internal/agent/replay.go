@@ -19,6 +19,10 @@ import (
 type Agent interface {
 	Start()
 	Prompt(text string, images []protocol.PromptImage)
+	// Reserve is Prompt in two steps, for a caller that cannot wait for the turn but has to keep
+	// its prompts in order: it takes the prompt's place in line at once and returns what is left
+	// to do, to be run on a goroutine. Nil means nothing is left.
+	Reserve(text string, images []protocol.PromptImage) (run func())
 	Steer(text string, images []protocol.PromptImage)
 	Cancel()
 	// ResolvePermission answers a permission request with one of its options, or with nil for
@@ -125,6 +129,12 @@ func (r *ReplayAgent) stopTimer() {
 		close(r.stop)
 	}
 	r.stop = nil
+}
+
+// Reserve starts the turn at once, as Prompt does, and leaves nothing to run.
+func (r *ReplayAgent) Reserve(text string, images []protocol.PromptImage) func() {
+	r.Prompt(text, images)
+	return nil
 }
 
 // Prompt starts a turn that streams the paragraph, and returns at once. The prompt "wait"

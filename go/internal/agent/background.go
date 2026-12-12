@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
@@ -422,7 +423,7 @@ func (w *BackgroundWork) Mark(ids []string, awaited bool) (matched []BackgroundC
 		named := false
 		for _, command := range found {
 			if command.ID != id && !(command.TaskID != nil && *command.TaskID == id) && !strings.Contains(command.Output, id) &&
-				!(command.Command != nil && jsTrim(*command.Command) == jsTrim(id)) {
+				!(command.Command != nil && jsfmt.Trim(*command.Command) == jsfmt.Trim(id)) {
 				continue
 			}
 			named = true

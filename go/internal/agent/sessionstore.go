@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
@@ -154,7 +155,7 @@ type SessionStore struct {
 }
 
 // SessionsFile is where the sessions are kept.
-func SessionsFile() string { return StatePath(nil, "sessions.json") }
+func SessionsFile() string { return paths.State(nil, "sessions.json") }
 
 // NewSessionStore opens the store kept in file. A nil clock is the real one.
 func NewSessionStore(file string, clock Clock) *SessionStore {

@@ -241,7 +241,7 @@ func renderGolden(logger *log.Logger, repo string, st goldenState, clock string,
 	}
 	g := &goldenRun{log: logger, scale: scale, contexts: map[int]bool{}}
 	loaded := make(chan struct{}, 4)
-	host, err := cef.Open(cef.Options{
+	host, err := cef.OpenHost(cef.Options{
 		Terminal:    goldenTerm{width: width, height: height},
 		URL:         "about:blank",
 		NoBridge:    true,

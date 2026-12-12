@@ -70,17 +70,17 @@ and erase below (`ESC 8 ESC[J`) in case the terminal printed the payload.
 
 ### Input (what Rex sends with flags 27)
 
-| typed (`rex send-key`) | bytes | PixelGUI `onKey` |
-|---|---|---|
-| `a` | `ESC[97;;97u` then `ESC[97;1:3u` | `a` press text `a`, release |
-| `shift+a` | `ESC[97;2;65u` | `a` text `A` shift |
-| `ctrl+c` | `ESC[99;5u` | `c` ctrl, no text |
-| `escape`, `enter`, `backspace`, `tab` | `ESC[27u`, `ESC[13u`, `ESC[127u`, `ESC[9u` | names, no text |
-| `up`, `ctrl+shift+left` | `ESC[1;1:1A`, `ESC[1;6:1D` | `up`, `left` |
-| `f5`, `pagedown` | `ESC[15~`, `ESC[6~` | `f5`, `pagedown` |
-| `alt+b`, `super+a` | `ESC[98;3u`, `ESC[97;9u` | mods set, no text |
-| `rex send "hi"` | plain `hi` | two presses with text |
-| a newline in `rex send` | `0x0a` | `j` with ctrl |
+| typed (`rex send-key`)                | bytes                                      | PixelGUI `onKey`            |
+| ------------------------------------- | ------------------------------------------ | --------------------------- |
+| `a`                                   | `ESC[97;;97u` then `ESC[97;1:3u`           | `a` press text `a`, release |
+| `shift+a`                             | `ESC[97;2;65u`                             | `a` text `A` shift          |
+| `ctrl+c`                              | `ESC[99;5u`                                | `c` ctrl, no text           |
+| `escape`, `enter`, `backspace`, `tab` | `ESC[27u`, `ESC[13u`, `ESC[127u`, `ESC[9u` | names, no text              |
+| `up`, `ctrl+shift+left`               | `ESC[1;1:1A`, `ESC[1;6:1D`                 | `up`, `left`                |
+| `f5`, `pagedown`                      | `ESC[15~`, `ESC[6~`                        | `f5`, `pagedown`            |
+| `alt+b`, `super+a`                    | `ESC[98;3u`, `ESC[97;9u`                   | mods set, no text           |
+| `rex send "hi"`                       | plain `hi`                                 | two presses with text       |
+| a newline in `rex send`               | `0x0a`                                     | `j` with ctrl               |
 
 Mouse is SGR with pixel coordinates (1016), 1-based; PixelGUI reports 0-based pixels.
 `ESC[<65;x;yM` (wheel down) becomes `deltaY: 16` (one cell height), `precise: false`. Focus is
@@ -91,16 +91,16 @@ OSC 5522 (kitty clipboard, for pasted images), which Rex doesn't support.
 
 ### What Rex supports (probed directly)
 
-| feature | Rex |
-|---|---|
-| `t=s` shared memory, `t=t` temp file, `t=d` direct, `o=z` | yes |
-| `t=f` plain file | PNG only (`EBADF: a file transmission must be a PNG`) |
-| `a=f` frame edit of a shown image, from shm, `X=1` overwrite | yes (`Gi=…,r=1;OK`) |
-| `a=c` compose within the root frame | yes, but `EINVAL` if source and destination overlap |
-| placement offsets `X`/`Y`, crops `x,y,w,h`, `S`/`O` | yes |
-| 2026 sync, 1004, 2004, 2048, 1016, kitty keyboard, 2031 | yes |
-| 5522 | no |
-| DA1 | `ESC[?62;22c` |
+| feature                                                      | Rex                                                   |
+| ------------------------------------------------------------ | ----------------------------------------------------- |
+| `t=s` shared memory, `t=t` temp file, `t=d` direct, `o=z`    | yes                                                   |
+| `t=f` plain file                                             | PNG only (`EBADF: a file transmission must be a PNG`) |
+| `a=f` frame edit of a shown image, from shm, `X=1` overwrite | yes (`Gi=…,r=1;OK`)                                   |
+| `a=c` compose within the root frame                          | yes, but `EINVAL` if source and destination overlap   |
+| placement offsets `X`/`Y`, crops `x,y,w,h`, `S`/`O`          | yes                                                   |
+| 2026 sync, 1004, 2004, 2048, 1016, kitty keyboard, 2031      | yes                                                   |
+| 5522                                                         | no                                                    |
+| DA1                                                          | `ESC[?62;22c`                                         |
 
 ## The Go engine
 
@@ -176,23 +176,23 @@ time (`getrusage` / `process.cpuUsage`, which covers PixelGUI's native threads),
 shared memory for the terminal to read per frame. Every Go phase finished with 0 errors; Rex
 acked every command in the demo runs.
 
-| per frame | PixelGUI (tiles) | Go, frame edits (default) | Go, tiles |
-|---|---|---|---|
-| **full frame** tty | 3,135 B | **96 B** | 2,884 B |
-| pixels | 7,680,000 B (35 tiles) | 7,680,000 B (1 edit) | 7,680,000 B |
-| CPU | 6.96 ms | **3.98 ms** | 3.81 ms |
-| **64×64 damage** tty | 125 B | **96 B** | 119 B |
-| pixels | 327,680 B (1.2 tiles) | **16,384 B** | 327,680 B |
-| CPU | 0.68 ms | **0.13 ms** | 0.30 ms |
-| **1600×40 strip** tty | 687 B | **97 B** | 648 B |
-| pixels | 1,802,240 B (7.7 tiles) | **255,893 B** | 1,802,240 B |
-| CPU | 1.78 ms (2.48 minus 0.70 of JS painting the strip) | **0.26 ms** | 0.90 ms |
-| **scroll 40 px** (whole new frame, no damage given) tty | 3,135 B | 1,840 B (30 compose bands + 1 edit) | 2,886 B |
-| pixels | 7,680,000 B | **256,000 B** (the exposed rows) | 7,680,000 B |
-| CPU | 7.02 ms | **2.17 ms** | 3.41 ms |
-| **whole damage, nothing changed**, sent | nothing | nothing | nothing |
-| CPU | 1.14 ms | 0.84 ms | 0.47 ms |
-| **idle**, CPU per 33 ms | 0.017 ms | 0.001 ms | |
+| per frame                                               | PixelGUI (tiles)                                   | Go, frame edits (default)           | Go, tiles   |
+| ------------------------------------------------------- | -------------------------------------------------- | ----------------------------------- | ----------- |
+| **full frame** tty                                      | 3,135 B                                            | **96 B**                            | 2,884 B     |
+| pixels                                                  | 7,680,000 B (35 tiles)                             | 7,680,000 B (1 edit)                | 7,680,000 B |
+| CPU                                                     | 6.96 ms                                            | **3.98 ms**                         | 3.81 ms     |
+| **64×64 damage** tty                                    | 125 B                                              | **96 B**                            | 119 B       |
+| pixels                                                  | 327,680 B (1.2 tiles)                              | **16,384 B**                        | 327,680 B   |
+| CPU                                                     | 0.68 ms                                            | **0.13 ms**                         | 0.30 ms     |
+| **1600×40 strip** tty                                   | 687 B                                              | **97 B**                            | 648 B       |
+| pixels                                                  | 1,802,240 B (7.7 tiles)                            | **255,893 B**                       | 1,802,240 B |
+| CPU                                                     | 1.78 ms (2.48 minus 0.70 of JS painting the strip) | **0.26 ms**                         | 0.90 ms     |
+| **scroll 40 px** (whole new frame, no damage given) tty | 3,135 B                                            | 1,840 B (30 compose bands + 1 edit) | 2,886 B     |
+| pixels                                                  | 7,680,000 B                                        | **256,000 B** (the exposed rows)    | 7,680,000 B |
+| CPU                                                     | 7.02 ms                                            | **2.17 ms**                         | 3.41 ms     |
+| **whole damage, nothing changed**, sent                 | nothing                                            | nothing                             | nothing     |
+| CPU                                                     | 1.14 ms                                            | 0.84 ms                             | 0.47 ms     |
+| **idle**, CPU per 33 ms                                 | 0.017 ms                                           | 0.001 ms                            |             |
 
 Throughput: a full 1600×1200 frame takes about 3–4 ms of CPU (swizzle and copy into fresh shm,
 plus the diff against the shadow), which is roughly 2 GB/s, or 250 full frames a second on one
@@ -258,7 +258,12 @@ so nobody has looked at these frames in Rex itself. See "needs a visual check" b
   The Go surface draws only the frame, so a transparent frame shows the terminal behind it.
 - OSC 5522 (kitty clipboard: pasting images). Rex doesn't support it, so it isn't probed past the
   DECRQM.
-- Linux: termios, pty and shm files are darwin-only (`*_darwin.go`).
+- Linux has its own termios, pty and shared memory (`tty_linux.go`, `shm_linux.go`, where a shared
+  memory object is a file in `/dev/shm`), so the tests run there; nothing was drawn in a real
+  terminal on Linux.
+- macOS shared memory goes through cgo (`shm_darwin.go`). A build without cgo, such as a
+  cross-compile from Linux, gets `shm_darwin_nocgo.go`: no shared memory, so the surface falls back
+  to a temp file or inline pixels. Release builds for macOS must be made on a Mac with cgo on.
 
 ## Needs a visual check in Rex
 

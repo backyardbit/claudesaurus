@@ -118,7 +118,7 @@ type Browser struct {
 // queued behind its creation.
 func NewBrowser(cfg BrowserConfig, events Events) *Browser {
 	if !started.Load() {
-		panic("cef: NewBrowser before Main")
+		panic("cef: NewBrowser before CEF started (cef.Main, cef.Start)")
 	}
 	if cfg.FrameRate <= 0 {
 		cfg.FrameRate = 60

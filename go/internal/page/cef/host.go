@@ -12,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/backyardbit/claudesaurus/go/internal/page"
 	"github.com/backyardbit/claudesaurus/go/internal/page/pixel"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"github.com/backyardbit/claudesaurus/go/internal/term"
@@ -55,11 +54,24 @@ type Options struct {
 	// ColorScheme overrides prefers-color-scheme ("light" or "dark"); by default it follows the
 	// terminal's background, as PageHost.emulateColorScheme.
 	ColorScheme string
-	page.Handlers
+	// OnMessage receives window.claudesaurus.send(message) (ipcMain on UIChannel, main frame
+	// only), in order.
+	OnMessage func(protocol.UiMessage)
+	// OnSend receives ipcRenderer.send on any other channel, with its arguments, in order.
+	OnSend func(channel string, args []json.RawMessage)
+	// OnInvoke answers ipcRenderer.invoke (claudesaurusPr.call, …), each on its own goroutine:
+	// the result is encoded with protocol.Marshal; an error rejects the page's promise.
+	OnInvoke func(channel string, args []json.RawMessage) (any, error)
+	// OnReload is a navigation of the main frame after the first load (the page starts over).
+	OnReload func()
+	// OnLoaded is the main frame having loaded, with the zoom it was given.
+	OnLoaded func(zoom float64)
 	// OnQuit is ctrl+q or window.pixel.quit().
 	OnQuit func()
 	// OnTheme follows the terminal's colours (page.ts onTheme).
 	OnTheme func(pixel.Theme)
+	// OnColors is every colour report of the terminal.
+	OnColors func(term.Colors)
 	// OnFocus is the pane gaining or losing focus.
 	OnFocus func(bool)
 	// OnResize is the pane's new size.
@@ -106,6 +118,7 @@ type Host struct {
 	menu           *menuState
 	canBack        bool
 	canForward     bool
+	navigations    int
 
 	queue   chan func()
 	done    chan struct{}
@@ -119,8 +132,8 @@ type hostStats struct {
 	inputFrames []time.Duration
 }
 
-// Open shows the page in the terminal. It returns once the browser is created.
-func Open(opts Options) (*Host, error) {
+// OpenHost shows the page in the terminal. It returns once the browser is created.
+func OpenHost(opts Options) (*Host, error) {
 	if opts.Terminal == nil {
 		return nil, errors.New("cef: no terminal")
 	}
@@ -185,9 +198,9 @@ func Open(opts Options) (*Host, error) {
 		InitScripts:  append([]string{SelectPickerScript}, opts.InitScripts...),
 		CornerRadius: radius,
 	}, Events{
-		OnFrame:        h.onFrame,
-		OnIPC:          h.onIPC,
-		OnCursor:       h.onCursor,
+		OnFrame:  h.onFrame,
+		OnIPC:    h.onIPC,
+		OnCursor: h.onCursor,
 		OnLoading: func(_, back, forward bool) {
 			h.mu.Lock()
 			h.canBack, h.canForward = back, forward
@@ -250,7 +263,7 @@ func (h *Host) Send(m protocol.MainMessage) error {
 	if err != nil {
 		return err
 	}
-	h.browser.Deliver(page.MainChannel, data)
+	h.browser.Deliver(MainChannel, data)
 	return nil
 }
 
@@ -283,8 +296,6 @@ func (h *Host) Zoom() float64 {
 	defer h.mu.Unlock()
 	return h.zoom
 }
-
-var _ page.Page = (*Host)(nil)
 
 func (h *Host) logf(format string, args ...any) {
 	if h.opts.Log != nil {
@@ -369,7 +380,7 @@ func (h *Host) onIPC(call IPC) {
 	}
 	h.post(func() {
 		switch call.Channel {
-		case page.UIChannel:
+		case UIChannel:
 			if len(args) == 0 || h.opts.OnMessage == nil {
 				return
 			}
@@ -407,6 +418,15 @@ func (h *Host) onBeforeBrowse(u string, mainFrame, _ bool) bool {
 		h.post(h.quit)
 		return true
 	}
+	if mainFrame {
+		h.mu.Lock()
+		h.navigations++
+		again := h.navigations > 1 && !strings.HasPrefix(u, "about:")
+		h.mu.Unlock()
+		if again && h.opts.OnReload != nil {
+			h.post(h.opts.OnReload)
+		}
+	}
 	return false
 }
 
@@ -434,6 +454,9 @@ func (h *Host) onLoadEnd(mainFrame bool, status int) {
 	zoom := h.zoom
 	h.mu.Unlock()
 	h.browser.SetZoomFactor(zoom)
+	if h.opts.OnLoaded != nil {
+		h.post(func() { h.opts.OnLoaded(zoom) })
+	}
 }
 
 func (h *Host) setZoom(factor float64) {
@@ -657,6 +680,9 @@ func (h *Host) setColors(c term.Colors) {
 	h.broadcastTheme()
 	if theme != nil && h.opts.OnTheme != nil {
 		h.post(func() { h.opts.OnTheme(*theme) })
+	}
+	if h.opts.OnColors != nil {
+		h.post(func() { h.opts.OnColors(c) })
 	}
 }
 

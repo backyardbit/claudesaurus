@@ -15,6 +15,7 @@ package cef
 import "C"
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -46,6 +47,8 @@ type Config struct {
 	Stderr string
 	// Locale is the UI and Accept-Language locale, e.g. "en-US".
 	Locale string
+	// Lazy starts CEF only when Start is first called (a page opens), not at once.
+	Lazy bool
 	// Switches are extra Chromium switches, "name" or "name=value". disable-features values
 	// are merged with CEF's own.
 	Switches []string
@@ -69,30 +72,94 @@ var DefaultSwitches = []string{
 }
 
 var (
-	started  atomic.Bool
-	browsers sync.Map // id → *Browser
-	nextID   atomic.Int32
+	mainCalled atomic.Bool
+	started    atomic.Bool // CEF is initialized and its loop runs
+	browsers   sync.Map    // id → *Browser
+	nextID     atomic.Int32
+
+	startRequests = make(chan chan error)
 )
 
-// Main starts CEF on the main thread, runs run on another goroutine, and when run returns
-// closes every browser, shuts CEF down and exits with run's code. Call it from main().
+// Main gives CEF the main thread (which macOS requires of it) and runs run on another
+// goroutine. With cfg.Lazy, CEF starts only when the program first opens a page (Start), so a
+// run that never draws never pays for it. When run returns, every browser is closed, CEF shuts
+// down and the process exits with run's code. Call it from main():
+//
+//	func main() { cef.Main(cef.Config{Lazy: true}, func() int { return launcher.Main(app.Apps()) }) }
 func Main(cfg Config, run func() int) {
-	if !started.CompareAndSwap(false, true) {
+	if !mainCalled.CompareAndSwap(false, true) {
 		panic("cef.Main called twice")
 	}
+	done := make(chan int, 1)
+	var reply chan error
+	if cfg.Lazy {
+		go func() { done <- run() }()
+		select {
+		case code := <-done:
+			os.Exit(code)
+		case reply = <-startRequests:
+		}
+	}
+	cache, temporary, err := initialize(cfg)
+	if reply != nil {
+		reply <- err
+	}
+	if err != nil {
+		if !cfg.Lazy {
+			fmt.Fprintln(os.Stderr, "cef:", err)
+			os.Exit(1)
+		}
+		os.Exit(<-done) // no CEF: the program carries on without pages
+	}
+	started.Store(true)
+	go func() {
+		for r := range startRequests {
+			r <- nil
+		}
+	}()
+	if !cfg.Lazy {
+		go func() { done <- run() }()
+	}
+	code := 0
+	go func() {
+		code = <-done
+		C.cefp_quit()
+	}()
+	C.cefp_run()
+	C.cefp_shutdown()
+	if temporary {
+		os.RemoveAll(cache)
+	}
+	os.Exit(code)
+}
+
+// Start makes sure CEF runs, starting it on the main thread under a lazy Main. It fails when
+// Main isn't running the program.
+func Start() error {
+	if started.Load() {
+		return nil
+	}
+	if !mainCalled.Load() {
+		return errors.New("cef: the program does not run under cef.Main, which CEF needs for the main thread")
+	}
+	reply := make(chan error)
+	startRequests <- reply
+	return <-reply
+}
+
+func initialize(cfg Config) (cache string, temporary bool, err error) {
 	if cfg.Stderr != "" {
 		if f, err := os.OpenFile(cfg.Stderr, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
 			syscall.Dup2(int(f.Fd()), 1)
 			syscall.Dup2(int(f.Fd()), 2)
 		}
 	}
-	cache := cfg.CacheDir
-	temporary := cache == ""
+	cache = cfg.CacheDir
+	temporary = cache == ""
 	if temporary {
 		dir, err := os.MkdirTemp("", "claudesaurus-cef-")
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "cef:", err)
-			os.Exit(1)
+			return "", false, err
 		}
 		cache = dir
 		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
@@ -107,20 +174,12 @@ func Main(cfg Config, run func() int) {
 	cCache, cSwitches := C.CString(cache), C.CString(switches)
 	cLog, cLocale := C.CString(cfg.LogFile), C.CString(cfg.Locale)
 	if rc := C.cefp_init(C.int(len(os.Args)), &argv[0], cCache, cSwitches, cLog, cLocale); rc != 0 {
-		fmt.Fprintf(os.Stderr, "cef: initialize failed (%d)\n", int(rc))
-		os.Exit(1)
+		if temporary {
+			os.RemoveAll(cache)
+		}
+		return "", false, fmt.Errorf("initialize failed (%d); is the program inside its app bundle?", int(rc))
 	}
-	code := 0
-	go func() {
-		defer C.cefp_quit()
-		code = run()
-	}()
-	C.cefp_run()
-	C.cefp_shutdown()
-	if temporary {
-		os.RemoveAll(cache)
-	}
-	os.Exit(code)
+	return cache, temporary, nil
 }
 
 // DisplayScale is the backing scale of the screen under the pointer, as PixelGUI's

@@ -24,6 +24,14 @@ func lines(t *testing.T, file string) []string {
 	return found
 }
 
+// testdata/ui.jsonl and testdata/main.jsonl hold every variant of UiMessage and MainMessage of
+// src/shared/protocol.ts, as the TypeScript side builds it and JSON.stringify writes it. They are
+// written by
+//
+//	node go/internal/protocol/testdata/messages.gen.mjs
+//
+// and each line must decode and encode back to the same bytes.
+
 // testdata/ui.jsonl holds every UiMessage variant as JSON.stringify wrote it.
 func TestUiMessagesRoundTripToTheBytesTheTypeScriptWrites(t *testing.T) {
 	seen := map[string]bool{}
@@ -63,8 +71,8 @@ func TestMainMessagesRoundTripToTheBytesTheTypeScriptWrites(t *testing.T) {
 			t.Errorf("round trip changed the message\n got %s\nwant %s", encoded, line)
 		}
 	}
-	if len(seen) != 26 {
-		t.Errorf("covered %d of the 26 MainMessage variants", len(seen))
+	if len(seen) != 27 {
+		t.Errorf("covered %d of the 27 MainMessage variants", len(seen))
 	}
 }
 
@@ -231,20 +239,8 @@ func TestAFormKeepsItsFieldsInTheOrderTheyAreAsked(t *testing.T) {
 	}
 }
 
-func TestSubagentTagsAndLiveStatuses(t *testing.T) {
-	if got := ParentMessage("hi"); got != "<parent-message>\nhi\n</parent-message>" {
-		t.Errorf("got %q", got)
-	}
-	live := map[SubagentStatus]bool{
-		SubagentStarting: true, SubagentWorking: true, SubagentBlocked: true, SubagentAsking: true,
-		SubagentDone: false, SubagentFailed: false, SubagentCancelled: false, SubagentClosed: false,
-	}
-	for status, want := range live {
-		if IsLive(status) != want {
-			t.Errorf("IsLive(%s) = %v", status, !want)
-		}
-	}
-	if UpdateTag != "<subagent-update>" || BackgroundTag != "<background-update>" {
+func TestTheTagsOfMessagesWrittenOnSomeoneElsesBehalf(t *testing.T) {
+	if UpdateTag != "<subagent-update>" || ParentTag != "<parent-message>" || BackgroundTag != "<background-update>" {
 		t.Error("a tag changed")
 	}
 }

@@ -24,7 +24,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/backyardbit/claudesaurus/go/internal/page"
 	"github.com/backyardbit/claudesaurus/go/internal/page/cef"
 	"github.com/backyardbit/claudesaurus/go/internal/page/fixture"
 	"github.com/backyardbit/claudesaurus/go/internal/page/pixel"
@@ -124,12 +123,12 @@ func run(t *term.Terminal, logger *log.Logger, root, which, name, mock string, s
 	}
 	opts.OnSend = func(channel string, args []json.RawMessage) {
 		logger.Printf("page → main on %s: %d args", channel, len(args))
-		if channel == page.PRChannel && len(args) > 0 && string(args[0]) == `"quit"` {
+		if channel == cef.PRChannel && len(args) > 0 && string(args[0]) == `"quit"` {
 			stop()
 		}
 	}
 	opts.OnInvoke = func(channel string, args []json.RawMessage) (any, error) {
-		if channel != page.PRChannel || pr == nil {
+		if channel != cef.PRChannel || pr == nil {
 			return nil, fmt.Errorf("no handler for %s", channel)
 		}
 		result, err := pr.Answer(args, epoch)
@@ -155,7 +154,7 @@ func run(t *term.Terminal, logger *log.Logger, root, which, name, mock string, s
 				m, err := protocol.DecodeMainMessage(raw)
 				if err != nil {
 					logger.Printf("fixture message does not decode: %v: %s", err, truncate(raw))
-					host.Browser().Deliver(page.MainChannel, raw)
+					host.Browser().Deliver(cef.MainChannel, raw)
 					return
 				}
 				if err := host.Send(m); err != nil {
@@ -165,7 +164,7 @@ func run(t *term.Terminal, logger *log.Logger, root, which, name, mock string, s
 		}
 	}
 	var err error
-	host, err = cef.Open(opts)
+	host, err = cef.OpenHost(opts)
 	if err != nil {
 		logger.Println(err)
 		return 1

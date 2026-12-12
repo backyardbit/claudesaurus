@@ -102,3 +102,14 @@ func OpenPty() (master, slave *os.File, err error) {
 	}
 	return m, s, nil
 }
+
+// waitReadable blocks in select(2) until fd or wake can be read, and reports whether wake can.
+func waitReadable(fd, wake int) (woken bool, err error) {
+	var set syscall.FdSet
+	set.Bits[fd/32] |= 1 << (uint(fd) % 32)
+	set.Bits[wake/32] |= 1 << (uint(wake) % 32)
+	if err := syscall.Select(max(fd, wake)+1, &set, nil, nil, nil); err != nil {
+		return false, err
+	}
+	return set.Bits[wake/32]&(1<<(uint(wake)%32)) != 0, nil
+}

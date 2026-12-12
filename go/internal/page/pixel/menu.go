@@ -11,7 +11,7 @@ type MenuItem struct {
 // MenuParams is what the page's right-click reported (Electron's context-menu params).
 type MenuParams struct {
 	Editable, CanGoBack, CanGoForward, CanPaste bool
-	LinkURL, SelectionText                     string
+	LinkURL, SelectionText                      string
 }
 
 // MenuItems is WebView.openMenu's list on macOS, without devtools (page.ts turns them off).
