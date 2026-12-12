@@ -54,7 +54,15 @@ var button = view.Button
 var style = view.Style
 var fill = view.Fill
 
-func (p *Viewer) Tree() *ui.Node { return view.Document("pr", p.content(false)) }
+func (p *Viewer) Tree() *ui.Node {
+	root := view.Document("pr", p.content(false))
+	toasts := class(box("position:absolute;top:60px;right:15px;width:337.5px;max-width:95%;display:flex;flex-direction:column;gap:7.5px;z-index:100"), "fixed top-16 right-4 z-100 flex w-[calc(100%-2rem)] max-w-90 flex-col gap-2")
+	if msg := p.Page.Toast; msg != "" {
+		toasts.Add(box("background:var(--bg);padding:11.25px;border:1px solid var(--line);border-radius:13.5px", ui.Text(msg)))
+	}
+	root.Kids[0].Add(box("height:0", toasts))
+	return root
+}
 func (p *Viewer) Content() *ui.Node {
 	n := p.content(true)
 	n.Attr = map[string]string{"data-native-page": "pr"}
@@ -81,6 +89,9 @@ func (p *Viewer) md(id, s string) *ui.Node {
 				style(k, "padding-left:18.75px")
 				for j, li := range k.Kids {
 					style(li, "margin:0")
+					if k.Tag == "ul" && li.Tag == "li" && li.Content != nil && !strings.Contains(k.Cls, "contains-task-list") {
+						li.Content = disc{}
+					}
 					if j > 0 {
 						style(li, "margin-top:3.75px")
 					}
@@ -123,10 +134,13 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 	if v.Loading {
 		return n.Add(dim("Loading pull request…"))
 	}
-	for _, msg := range []string{v.Target.Problem, v.DetailLoad.Problem, v.ActivityLoad.Problem, v.Problem, v.Toast} {
+	for _, msg := range []string{v.Target.Problem, v.DetailLoad.Problem, v.ActivityLoad.Problem, v.Problem} {
 		if msg != "" {
 			n.Add(label(msg))
 		}
+	}
+	if embedded && v.Toast != "" {
+		n.Add(label(v.Toast))
 	}
 	if !v.DetailLoad.Loaded {
 		return n
@@ -766,7 +780,7 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 				s.PostComment(text)
 				delete(p.drafts, "comment")
 			}
-		}), "background:var(--primary);color:white;padding:0 8.5px;gap:3.75px;line-height:15px")
+		}), "background:var(--primary);color:white;padding:0 7.5px;gap:3.75px;line-height:15px")
 		send.Kids = nil
 		send.Add(a.Icon("Send", 13.125, "size-3.5"), ui.Text("Comment"))
 		send.Cls = smallControl + "border-primary bg-primary text-primary-foreground shadow-xs [:hover,[data-pressed]]:bg-primary/90"
@@ -1003,4 +1017,17 @@ func (t *pillPaint) Paint(c paint.Canvas, n *ui.Node) {
 	c.FillRRect(r, gfx.Radii{}, t.bg, false)
 	c.FillDRRect(r, gfx.Radii{}, inner, gfx.Uniform(float32(min(w, h)/2-z)), t.stroke, true)
 	c.Restore()
+}
+
+// PR prose uses Chromium's outside disc marker at the smaller text-sm size.
+type disc struct{}
+
+func (disc) Paint(c paint.Canvas, n *ui.Node) {
+	a, d := n.S.FontMetrics()
+	h := layout.LU(n.S.FontSize * layout.Zoom * n.S.LineHeight)
+	radius := math.Floor(a / 6)
+	x := math.Round(n.X - n.S.FontSize*layout.Zoom*.7)
+	y := math.Round(n.Y) + math.Floor((h-a-d)/2) + math.Round(a*2/3)
+	col := gfx.Color(n.S.Color.Float32())
+	c.Oval(float32(x), float32(y), float32(radius), float32(radius), &col, nil)
 }
