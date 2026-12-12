@@ -195,3 +195,23 @@ func TestScrollAfterContainerSizing(t *testing.T) {
 		t.Fatalf("%d scroll callbacks, offset %g, max %g", calls, scroller.ScrollY, scroller.MaxScrollY)
 	}
 }
+
+func TestHorizontalGutterAfterColumnNarrows(t *testing.T) {
+	line := El("div", "")
+	line.Inline = map[string]string{"height": "20px", "width": "395px"}
+	block := El("div", "", line)
+	block.Inline = map[string]string{"overflow-x": "auto"}
+	panel := El("div", "", block)
+	panel.Inline = map[string]string{"height": "15px", "overflow-y": "auto"}
+	s := scene(t, panel)
+	s.ScrollbarGutter = 10
+	frame(t, s)
+	if block.W != 390 || block.H != 30 || block.MaxScrollX != 5 || panel.MaxScrollY != 15 {
+		t.Fatalf("block %gx%g scroll %g, panel scroll %g", block.W, block.H, block.MaxScrollX, panel.MaxScrollY)
+	}
+	line.Inline["width"] = "380px"
+	frame(t, s)
+	if block.H != 20 || block.MaxScrollX != 0 {
+		t.Fatalf("stale horizontal track %g, overflow %g", block.H, block.MaxScrollX)
+	}
+}
