@@ -526,7 +526,7 @@ func TestAChatMovesToTheConnectorAnotherPaneInstalledWhenItStartsANewSession(t *
 	if status := p.exit(); status != 0 {
 		t.Errorf("exit status %d", status)
 	}
-	// Both agents were asked for a session and then for the model.
+	// Both agents were asked for a session, then for the model, then for auto mode.
 	requests, err := os.ReadFile(log)
 	if err != nil {
 		t.Fatal(err)
@@ -542,7 +542,7 @@ func TestAChatMovesToTheConnectorAnotherPaneInstalledWhenItStartsANewSession(t *
 			methods = append(methods, "model "+value)
 		}
 	}
-	if got := strings.Join(methods, ", "); !strings.HasPrefix(got, "session/new, model haiku, session/new, model haiku") {
+	if got := strings.Join(methods, ", "); !strings.HasPrefix(got, "session/new, model haiku, model auto, session/new, model haiku, model auto") {
 		t.Errorf("the agents were asked for %s", got)
 	}
 }

@@ -13,7 +13,8 @@ type Settings struct {
 	Drawing protocol.Drawing
 	// Agent is the id of the agent a new chat starts with.
 	Agent string
-	// Mode is "default", or "auto" to start each session in the agent's auto mode.
+	// Mode is "auto", the default, to start each session in the agent's auto mode, or "default"
+	// to leave it in the mode the agent starts in.
 	Mode string
 }
 
@@ -24,7 +25,7 @@ const (
 
 // DefaultSettings are the settings of a user who has chosen nothing.
 func DefaultSettings() Settings {
-	return Settings{Drawing: protocol.DrawingTiles, Agent: "claude", Mode: ModeDefault}
+	return Settings{Drawing: protocol.DrawingTiles, Agent: "claude", Mode: ModeAuto}
 }
 
 // SettingsFile is where the settings are kept: $XDG_CONFIG_HOME/claudesaurus/settings.json, or
