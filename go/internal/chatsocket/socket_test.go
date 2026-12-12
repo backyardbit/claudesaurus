@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/backyardbit/claudesaurus/go/internal/chatsocket/sockettest"
 )
 
 func text(value string) *string { return &value }
@@ -110,7 +112,7 @@ func TestTheSocketIsChatSockInItsOwnTemporaryFolder(t *testing.T) {
 }
 
 func TestAChatThatStoppedListeningRefusesTheConnectionAsNodeSaysIt(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "chat.sock")
+	path := filepath.Join(sockettest.ShortTempDir(t), "chat.sock")
 	listener, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)
@@ -217,7 +219,7 @@ func TestEveryMessageIsWrittenWithTheKeysTheSchemaRequires(t *testing.T) {
 }
 
 func TestAnAnswerThatIsNotOneIsARefusal(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "chat.sock")
+	path := filepath.Join(sockettest.ShortTempDir(t), "chat.sock")
 	listener, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)

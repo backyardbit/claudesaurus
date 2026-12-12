@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/backyardbit/claudesaurus/go/internal/chatsocket"
+	"github.com/backyardbit/claudesaurus/go/internal/chatsocket/sockettest"
 	"github.com/backyardbit/claudesaurus/go/internal/rex"
 	"github.com/backyardbit/claudesaurus/go/internal/rex/rextest"
 	"github.com/backyardbit/claudesaurus/go/internal/worktree"
@@ -67,8 +68,9 @@ type bench struct {
 func newBench(t *testing.T) *bench {
 	t.Helper()
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	// The folders the manager makes for its subagents go where the test cleans up.
-	t.Setenv("TMPDIR", t.TempDir())
+	// The folders the manager makes for its subagents go where the test cleans up, and so does
+	// the folder of a chat socket, which must stay short (see sockettest).
+	t.Setenv("TMPDIR", sockettest.ShortTempDir(t))
 	b := &bench{t: t, sockets: map[string]string{}, status: map[string]string{}, missing: map[string]bool{}}
 	b.fake = &rextest.Fake{Reply: b.reply}
 	client := &rex.Client{
