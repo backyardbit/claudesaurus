@@ -11,6 +11,8 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/markdown"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/tools"
 )
 
@@ -18,14 +20,47 @@ import (
 type View struct {
 	Chat     *state.Chat
 	Markdown func(string) *ui.Node
+	Controls *code.Controls
 	carets   map[[2]string]*caret
 }
 
-func (v *View) markdown(text string) *ui.Node {
+func (v *View) markdown(id, text string) *ui.Node {
+	var root *ui.Node
 	if v.Markdown != nil {
-		return v.Markdown(text)
+		root = v.Markdown(text)
+	} else {
+		if v.Controls == nil {
+			v.Controls = &code.Controls{Chat: v.Chat}
+		}
+		renderer := markdown.Renderer{Controls: v.Controls}
+		root = renderer.Render(id, text, false)
 	}
-	return ui.El("div", "markdown", ui.Text(text))
+	// The block engine collapses sibling margins only. Move the outer
+	// markdown margins through the wrapper to its padded parent.
+	for i, k := range root.Kids {
+		switch k.Tag {
+		case "ul", "ol", "p", "blockquote", "table":
+		default:
+			if k.Cls != "code-block" {
+				continue
+			}
+		}
+		if root.Inline == nil {
+			root.Inline = map[string]string{}
+		}
+		if k.Inline == nil {
+			k.Inline = map[string]string{}
+		}
+		if i == 0 {
+			root.Inline["margin-top"] = "0.75rem"
+			k.Inline["margin-top"] = "0"
+		}
+		if i == len(root.Kids)-1 {
+			root.Inline["margin-bottom"] = "0.75rem"
+			k.Inline["margin-bottom"] = "0"
+		}
+	}
+	return root
 }
 func span(cls, s string) *ui.Node { return ui.El("span", cls, ui.Text(s)) }
 func button(class string, act func(), kids ...*ui.Node) *ui.Node {
@@ -46,14 +81,12 @@ func (v *View) Permission(p state.PermissionView) *ui.Node {
 	n := ui.El("div", "permission", title("ShieldQuestion", p.Title))
 	n.Key = p.RequestID
 	if p.Proposal != "" {
-		n.Add(ui.El("div", "permission-plan", v.markdown(p.Proposal)))
+		n.Add(ui.El("div", "permission-plan", v.markdown("permission:"+p.RequestID, p.Proposal)))
 	}
 	choose := func(id string) { p.Choose(v.Chat.State, id, v.Chat.Feedback[p.RequestID]) }
 	if p.FeedbackHint != "" {
 		n.Add(v.input(p.RequestID, "", " permission-feedback", "text", p.FeedbackHint, p.Feedback, func(s string) { v.Chat.Feedback[p.RequestID] = s }, func() {
-			if strings.TrimSpace(v.Chat.Feedback[p.RequestID]) != "" {
-				choose(p.RejectID)
-			}
+			v.Chat.FeedbackKey(p, state.Key{Key: "Enter"})
 		}))
 	}
 	opts := ui.El("div", "permission-options")
@@ -84,9 +117,12 @@ func choice(f *state.Field, c state.Choice) *ui.Node {
 	}
 	label := span("question-choice-title", c.Title)
 	if f.Kind == "choice" {
+		label.Inline = map[string]string{"display": "block"}
 		label = ui.El("span", "", label)
 		if c.Description != "" {
-			label.Add(span("dim", c.Description))
+			desc := span("dim", c.Description)
+			desc.Inline = map[string]string{"display": "block"}
+			label.Add(desc)
 		}
 	}
 	b := button(cls, func() { f.Toggle(c.Value) }, tools.Icon(icon, 15, ""), label)
@@ -116,7 +152,7 @@ func (v *View) field(id string, f *state.Field, submit func()) *ui.Node {
 		}
 		n.Add(choices)
 		if f.Preview != "" {
-			n.Add(ui.El("div", "question-preview", v.markdown(f.Preview)))
+			n.Add(ui.El("div", "question-preview", v.markdown("choice:"+id+":"+f.Key, f.Preview)))
 		}
 	case "boolean":
 		n.Add(choice(f, state.Choice{Title: cmp.Or(f.Title, f.Key), Selected: len(f.Values) > 0}))
@@ -179,6 +215,10 @@ func (v *View) Question(f *state.Form) *ui.Node {
 	return n.Add(opts)
 }
 
+func planCount(text string) *ui.Node {
+	done, total, _ := strings.Cut(text, "/")
+	return ui.El("span", "dim", ui.Text(done), ui.Text("/"), ui.Text(total))
+}
 func planIcon(status string) *ui.Node {
 	switch status {
 	case "completed":
@@ -200,11 +240,13 @@ func (v *View) Plan(chat state.ChatView) *ui.Node {
 			break
 		}
 	}
-	anchor := ui.El("div", "popover-anchor", button("chip plan", func() { v.Chat.TogglePopover("plan") }, planIcon(status), span("plan-current", chat.CurrentPlan), span("dim", chat.PlanCount)))
+	anchor := ui.El("div", "popover-anchor", button("chip plan", func() { v.Chat.TogglePopover("plan") }, planIcon(status), span("plan-current", chat.CurrentPlan), planCount(chat.PlanCount)))
 	if chat.Popover == "plan" {
 		list := ui.El("div", "plan-list")
 		for _, e := range chat.Plan {
-			item := ui.El("div", "plan-entry "+e.Status, planIcon(e.Status), span("", e.Content))
+			icon := planIcon(e.Status)
+			icon.Inline = map[string]string{"transform": "translateY(0.15rem)"}
+			item := ui.El("div", "plan-entry "+e.Status, icon, span("", e.Content))
 			item.Key = e.Content
 			list.Add(item)
 		}

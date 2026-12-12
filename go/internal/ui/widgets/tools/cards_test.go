@@ -63,3 +63,24 @@ func TestBash(t *testing.T) {
 		t.Fatal("output expansion leaked")
 	}
 }
+
+func TestPageBoundary(t *testing.T) {
+	page := staticPage(`<script>secret()</script><h2 style="font:600 18px system-ui;position:fixed">Hi</h2><img src="outside"><p>OK</p>`)
+	if len(page.Kids) != 2 || page.Kids[0].Inline["font-size"] != "18px" || page.Kids[0].Inline["position"] != "" {
+		t.Fatal("preview copied unsupported content")
+	}
+}
+func TestSyntax(t *testing.T) {
+	rows := []state.DiffRow{{Kind: "context", Text: "package main"}, {Kind: "remove", Text: "var n = 1"}, {Kind: "add", Text: "var n = 2"}}
+	got := Syntax("main.go", rows)
+	for i, row := range got {
+		var b strings.Builder
+		color := false
+		for _, node := range row {
+			node.Walk(func(n *ui.Node) { b.WriteString(n.Text); color = color || strings.HasPrefix(n.Cls, "hljs-") })
+		}
+		if b.String() != rows[i].Text || !color {
+			t.Fatal(i, b.String(), color)
+		}
+	}
+}

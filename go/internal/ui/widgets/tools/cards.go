@@ -7,8 +7,6 @@ package tools
 import (
 	"cmp"
 	"fmt"
-	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code"
-	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/markdown"
 	"path"
 	"regexp"
 	"strconv"
@@ -16,6 +14,8 @@ import (
 
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/markdown"
 )
 
 type Cards struct {
@@ -195,10 +195,10 @@ func (c *Cards) ToolCall(r state.Row, children func([]state.Row) []*ui.Node) *ui
 		meta.Add(button("link-button", func() { c.Chat.Open.Preview(id); delete(c.Chat.Open, "diff:"+id) }, ui.Text(label)))
 	}
 	if v.Edits.Added > 0 {
-		meta.Add(span("added", "+"+strconv.Itoa(v.Edits.Added)))
+		meta.Add(ui.El("span", "added", ui.Text("+"), ui.Text(strconv.Itoa(v.Edits.Added))))
 	}
 	if v.Edits.Removed > 0 {
-		meta.Add(span("removed", "−"+strconv.Itoa(v.Edits.Removed)))
+		meta.Add(ui.El("span", "removed", ui.Text("−"), ui.Text(strconv.Itoa(v.Edits.Removed))))
 	}
 	switch v.Meta {
 	case "":
@@ -207,7 +207,9 @@ func (c *Cards) ToolCall(r state.Row, children func([]state.Row) []*ui.Node) *ui
 	case "Waiting on it", "In the background":
 		meta.Add(span("background-state", v.Meta))
 	default:
-		if strings.HasSuffix(v.Meta, " steps") || strings.HasPrefix(v.Meta, "Ran in the background") {
+		if count, ok := strings.CutSuffix(v.Meta, " steps"); ok {
+			meta.Add(ui.El("span", "", ui.Text(count), ui.Text(" steps")))
+		} else if strings.HasPrefix(v.Meta, "Ran in the background") {
 			meta.Add(span("", v.Meta))
 		} else {
 			meta.Add(ui.Text(v.Meta))
@@ -221,23 +223,16 @@ func (c *Cards) ToolCall(r state.Row, children func([]state.Row) []*ui.Node) *ui
 	}
 	switch {
 	case v.Preview && v.Page != nil:
-		frame := ui.El("iframe", "html-frame")
-		frame.Inline = map[string]string{"display": "block", "min-height": "48px", "max-height": "640px", "overflow": "auto", "background": "white", "padding": "12px", "color": "black"}
-		renderer := markdown.Renderer{Controls: c.controls()}
-		frame.Add(renderer.Render("page:"+id, *v.Page, false))
-		frame.Attr = map[string]string{"title": "HTML preview", "sandbox": "allow-scripts allow-forms", "srcdoc": *v.Page}
-		if c.Preview != nil {
-			frame = c.Preview(*v.Page)
-		} else if c.controls().Preview != nil {
-			frame = c.Controls.Preview("page:"+id, "html", *v.Page)
-		}
-		card.Add(ui.El("div", "card page-preview", frame))
+		card.Add(ui.El("div", "card page-preview", c.page(id, *v.Page)))
 	case len(v.Diff) > 0:
 		card.Add(c.Diff(id, v.Detail, v.Diff, v.Hidden))
 	case v.Proposal != "":
-		content := ui.Text(v.Proposal)
+		var content *ui.Node
 		if c.Markdown != nil {
 			content = c.Markdown(v.Proposal)
+		} else {
+			renderer := markdown.Renderer{Controls: c.controls()}
+			content = renderer.Render("proposal:"+id, v.Proposal, false)
 		}
 		card.Add(ui.El("div", "permission-plan", content))
 	case len(r.Children) > 0 && children != nil:
@@ -259,4 +254,20 @@ func (c *Cards) ToolCall(r state.Row, children func([]state.Row) []*ui.Node) *ui
 		output("stderr", "error", v.Stderr)
 	}
 	return card
+}
+
+// Share the timeline's sandboxed page renderer when available. The native
+// fallback can show sanitized static content without executing page scripts.
+func (c *Cards) page(id, source string) *ui.Node {
+	if c.Preview != nil {
+		if frame := c.Preview(source); frame != nil {
+			return frame
+		}
+	}
+	if c.controls().Preview != nil {
+		if frame := c.Controls.Preview("page:"+id, "html", source); frame != nil {
+			return frame
+		}
+	}
+	return staticPage(source)
 }
