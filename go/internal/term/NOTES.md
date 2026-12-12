@@ -261,9 +261,13 @@ so nobody has looked at these frames in Rex itself. See "needs a visual check" b
 - Linux has its own termios, pty and shared memory (`tty_linux.go`, `shm_linux.go`, where a shared
   memory object is a file in `/dev/shm`), so the tests run there; nothing was drawn in a real
   terminal on Linux.
-- macOS shared memory goes through cgo (`shm_darwin.go`). A build without cgo, such as a
-  cross-compile from Linux, gets `shm_darwin_nocgo.go`: no shared memory, so the surface falls back
-  to a temp file or inline pixels. Release builds for macOS must be made on a Mac with cgo on.
+- macOS shared memory goes through cgo (`shm_darwin.go`), and macOS releases are built with cgo on
+  (`internal/updater/PACKAGING.md`): the CEF renderer needs it as well. `shm_darwin_nocgo.go` is
+  only there so that a build without cgo, such as the cross-compile from Linux that checks the
+  tree, still compiles: it has no shared memory, and the surface falls back to a temp file or
+  inline pixels. The two files give the same names (`shmSegment` with `name` and `data`,
+  `createShm`, `unmap`, `unlinkShm`, `ReadSharedMemory`, `PeekSharedMemory`), as `shm_linux.go`
+  does; `go vet` on a Mac compiles the cgo one.
 
 ## Needs a visual check in Rex
 

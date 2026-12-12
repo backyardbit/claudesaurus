@@ -123,4 +123,5 @@ server with byte for byte; regenerate them with the `-- node ../dist/mcp.cjs` si
   against a simulated terminal.
 - The module is built and tested with a newer Go than the `go 1.24.5` of `go.mod`; `go vet`
   refuses newer APIs, but the tests have not run under 1.24.
-- macOS: shared memory frames need a build with cgo (`internal/term/NOTES.md`).
+- macOS releases are built with cgo on (`internal/updater/PACKAGING.md`); what is cross-compiled
+  from Linux as a check is the build without it.
