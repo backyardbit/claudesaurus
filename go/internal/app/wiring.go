@@ -20,6 +20,7 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/launcher"
 	"github.com/backyardbit/claudesaurus/go/internal/mcp"
 	"github.com/backyardbit/claudesaurus/go/internal/page"
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 	"github.com/backyardbit/claudesaurus/go/internal/pr"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"github.com/backyardbit/claudesaurus/go/internal/rex"
@@ -170,7 +171,7 @@ func findClaudeAdapter(nodePath string) claudeAdapter {
 	candidates := []string{os.Getenv(AdapterEnv)}
 	if program, err := os.Executable(); err == nil {
 		if program, err = filepath.EvalSymlinks(program); err == nil {
-			root := filepath.Dir(filepath.Dir(program))
+			root := paths.AppRoot(program)
 			candidates = append(candidates, filepath.Join(root, "node_modules", ClaudeAdapterPackage, "dist", "index.js"))
 		}
 	}

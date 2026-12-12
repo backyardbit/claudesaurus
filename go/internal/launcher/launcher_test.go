@@ -179,10 +179,12 @@ func TestSetupAddsTheRexActionsAndSaysWhereTheAppIs(t *testing.T) {
 	}
 
 	// CLAUDESAURUS_LAUNCHER, which a Homebrew wrapper sets, is what the actions start instead.
-	t.Setenv("CLAUDESAURUS_LAUNCHER", "/opt/homebrew/bin/claudesaurus")
+	wrapper := filepath.Join(w.home, "wrapper")
+	writeFile(t, wrapper, "#!/bin/sh\n", 0o755)
+	t.Setenv("CLAUDESAURUS_LAUNCHER", wrapper)
 	w.run(false, "--setup")
 	config, _ = os.ReadFile(w.rexConfig())
-	if !strings.Contains(string(config), `.setup({ command = { "/opt/homebrew/bin/claudesaurus" } })`) {
+	if !strings.Contains(string(config), `.setup({ command = { "`+wrapper+`" } })`) {
 		t.Errorf("init.lua does not start the launcher:\n%s", config)
 	}
 }
@@ -272,11 +274,13 @@ func TestTheAppIsStartedAsAChildWithTheLaunchersEnvironment(t *testing.T) {
 
 	// An owner and a launcher from the environment are passed on, and a release is packaged.
 	t.Setenv("CLAUDESAURUS_OWNER_PID", "99")
-	t.Setenv("CLAUDESAURUS_LAUNCHER", "/opt/bin/claudesaurus")
+	wrapper := filepath.Join(w.home, "wrapper")
+	writeFile(t, wrapper, "#!/bin/sh\n", 0o755)
+	t.Setenv("CLAUDESAURUS_LAUNCHER", wrapper)
 	w.spawned = nil
 	w.run(true)
 	env = envMap(w.spawned[0].Env)
-	if env["CLAUDESAURUS_OWNER_PID"] != "99" || env["CLAUDESAURUS_COMMAND"] != `["/opt/bin/claudesaurus"]` || env["CLAUDESAURUS_PACKAGED"] != "1" {
+	if env["CLAUDESAURUS_OWNER_PID"] != "99" || env["CLAUDESAURUS_COMMAND"] != `["`+wrapper+`"]` || env["CLAUDESAURUS_PACKAGED"] != "1" {
 		t.Errorf("env = %v", env)
 	}
 
@@ -576,5 +580,14 @@ func TestAServerEntryRunsWithoutATerminal(t *testing.T) {
 	}
 	if status := RunEntry(context.Background(), "main", nil, apps, &stderr); status != 1 || ran != 1 || stderr.String() != "claudesaurus: tty required\n" {
 		t.Errorf("the chat: status %d, ran %d, stderr %q", status, ran, stderr.String())
+	}
+}
+
+func TestMissingWrapperUsesRunningProgram(t *testing.T) {
+	w := newWorld(t)
+	t.Setenv("CLAUDESAURUS_LAUNCHER", filepath.Join(w.home, "gone"))
+	w.run(false)
+	if got := envMap(w.spawned[0].Env)["CLAUDESAURUS_COMMAND"]; got != jsonCompact([]string{w.spawned[0].Path}) {
+		t.Fatalf("reopen command = %s", got)
 	}
 }

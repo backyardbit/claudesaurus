@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 
 	"github.com/backyardbit/claudesaurus/go/internal/agent"
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"github.com/backyardbit/claudesaurus/go/internal/rex"
 	"github.com/backyardbit/claudesaurus/go/internal/term"
@@ -141,13 +142,10 @@ type Options struct {
 	Rex *rex.Client
 }
 
-// PagesEnv names the folder of the built pages, for a program that is not installed beside
-// them: a build from a checkout, say.
+// PagesEnv overrides the location of the built pages.
 const PagesEnv = "CLAUDESAURUS_PAGES"
 
-// Pages is the folder the built pages are in: the one PagesEnv names, or else dist beside the
-// folder the program is in (<root>/bin/claudesaurus and <root>/dist), which is where a release
-// keeps them. It does not check that the folder is there.
+// Pages returns the override or the checkout's or installation's dist folder.
 func Pages() string {
 	if folder := os.Getenv(PagesEnv); folder != "" {
 		return folder
@@ -159,7 +157,7 @@ func Pages() string {
 	if err != nil {
 		return "dist"
 	}
-	return filepath.Join(filepath.Dir(filepath.Dir(program)), "dist")
+	return filepath.Join(paths.AppRoot(program), "dist")
 }
 
 // ErrNoRenderer is what Open returns in a build that cannot draw a page.

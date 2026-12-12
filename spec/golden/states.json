@@ -122,6 +122,24 @@
       ]
     },
     {
+      "name": "conversation-jump-latest-dark",
+      "description": "The same, in the dark fallback theme: the Latest chip over a dark page.",
+      "page": "ui",
+      "steps": [
+        {
+          "run": 20000
+        },
+        {
+          "click": ".turn-fold button"
+        },
+        {
+          "scroll": ".scroller",
+          "top": 200
+        }
+      ],
+      "query": "dark"
+    },
+    {
       "name": "conversation-copied-toast",
       "description": "The toast after a code block's copy button: 'Copied'.",
       "page": "ui",

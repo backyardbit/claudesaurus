@@ -189,7 +189,7 @@
       {
         "click": ".code-block .code-header .icon-button",
         "nth": 1,
-        "scrollTop": 251,
+        "scrollTop": 250,
         "at": {
           "x": 759,
           "y": 310
@@ -950,7 +950,7 @@
         "click": ".code-block .segmented button",
         "hasText": "Source",
         "nth": 1,
-        "scrollTop": 963,
+        "scrollTop": 962.5,
         "at": {
           "x": 708,
           "y": 145
@@ -1261,7 +1261,7 @@
       },
       {
         "click": ".side-panel-toggle",
-        "scrollTop": 329,
+        "scrollTop": 36,
         "at": {
           "x": 733,
           "y": 18
@@ -1287,7 +1287,7 @@
       },
       {
         "click": ".side-panel-toggle",
-        "scrollTop": 329,
+        "scrollTop": 36,
         "at": {
           "x": 733,
           "y": 18
@@ -1593,7 +1593,7 @@
       },
       {
         "click": ".side-panel-toggle",
-        "scrollTop": 375,
+        "scrollTop": 36,
         "at": {
           "x": 453,
           "y": 18
@@ -1639,6 +1639,33 @@
       },
       {
         "run": 500
+      }
+    ]
+  },
+  "conversation-jump-latest-dark": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "dark",
+    "fixture": null,
+    "pr": null,
+    "steps": [
+      {
+        "run": 20000
+      },
+      {
+        "click": ".turn-fold button",
+        "scrollTop": 0,
+        "at": {
+          "x": 78,
+          "y": 90
+        }
+      },
+      {
+        "scroll": ".scroller",
+        "top": 200
       }
     ]
   }

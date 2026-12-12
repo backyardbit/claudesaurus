@@ -1,8 +1,8 @@
 # Pixel goldens
 
-Reference screenshots of the current UI (`go-rewrite` at `a778fc1`, app 0.12.1) that a rewrite
-must match pixel for pixel. 67 states, each `<state>.png` at 800×600 CSS px and device scale 2
-(1600×1200 pixels) unless a viewport is listed.
+Reference screenshots of the current UI (app 0.16.0, including the Activity card layout at `b7ffa1f`)
+that a rewrite must match pixel for pixel. 68 states, each `<state>.png` at 800×600 CSS px and
+device scale 2 (1600×1200 pixels) unless a viewport is listed.
 
 ## How they are made
 
@@ -12,8 +12,15 @@ must match pixel for pixel. 67 states, each `<state>.png` at 800×600 CSS px and
 1. builds the two pages with Vite (`dist/ui`, `dist/pr`, as `pnpm build` does) and serves `dist/`
    over HTTP, so the chat's side panel can frame `../pr/index.html` as it does from `file://`
    in Electron;
-2. launches Playwright's `chromium-headless-shell` (playwright-core 1.66.0, Chromium
-   160.0.8195.19), installing both into `.tmp/golden-tools` and the Playwright cache on first use;
+2. launches Playwright's full Chromium in its new headless mode (playwright-core 1.65.0,
+   Chromium 158.0.8127.18, the version the CEF renderer embeds) with
+   `--force-device-scale-factor=2`, installing both into `.tmp/golden-tools-165` and the
+   Playwright cache on first use. That draws as the app does: a screen that really is 2x and GPU
+   raster, as Electron's and CEF's off-screen rendering do (Electron and CEF frames of
+   `bench/corpus` match such a Chrome at 0 pixels). The default headless shell instead emulates
+   2x on a 1x screen and rasterizes on the CPU, which puts text a device pixel lower and blurs
+   shadows differently; Chromium 160 also draws a few shadows and glyph edges differently from
+   158;
 3. per state, opens a fresh context (UTC, en-US, light colour scheme), installs a fake clock at
    2026-12-01T12:00:00Z and pauses it, injects [`fixtures/bridge.js`](fixtures/bridge.js)
    (seeded `Math.random`; a `window.claudesaurus` that replays the state's chat fixture after
@@ -22,13 +29,20 @@ must match pixel for pixel. 67 states, each `<state>.png` at 800×600 CSS px and
    hidden.
 
 Steps: **clock +N** advances the fake clock (every page timer, the store's 80 ms batching, the
-mock's scripted delays, the Working and celebration animations run on it), then lets React and
-the compositor settle in real time; **wait** is real time (used for the PR viewer's diff worker
+mock's scripted delays, the Working and celebration animations run on it) in steps of 50 ms with
+a real frame (30 ms) after each, then lets React and the compositor settle in real time and waits
+until the chat's scroll position stops moving. Run in one go, a fixture's messages all landed
+before the page had rendered the first, and where the chat ended up (following its end or not)
+depended on where the browser's real frames fell; `side-panel-activity` flipped between two
+scroll positions. **wait** is real time (used for the PR viewer's diff worker
 and highlighter, which the clock does not drive); clicks scroll their target into view, then
 click its centre. `manifest.json` records, from the last run, each step's resolved click
 coordinates and the scroller offset, so a renderer without a DOM can replay them.
 
-Two consecutive full runs produced byte-identical PNGs for every state.
+Repeated runs give byte-identical PNGs for every state but the four that show the conversation's
+HTML preview (`conversation`, `-dark`, `-jump-latest`, `-copied-toast`): its sandboxed frame
+animates a canvas on a timer, and where the square is when the picture is taken varies from run
+to run (on every renderer).
 
 States with no fixture use the page's own dev mock, [`src/ui/mock.ts`](../../src/ui/mock.ts),
 selected by query (`empty`, `update`, `dark`); its scripted turn and its reactions to prompts
@@ -51,12 +65,15 @@ node spec/golden/capture.mjs --compare /tmp/actual        # writes <state>.diff.
 `--target CMD` is the hook for the Go build: for each state it writes the state (fixtures
 expanded, steps with coordinates, viewport, epoch) to a JSON file and runs `CMD` with
 `GOLDEN_STATE` and `GOLDEN_OUT` set; `CMD` renders that state into `GOLDEN_OUT`. `--only a,b`
-limits any mode to some states; `--list` prints them.
+limits any mode to some states; `--list` prints them. The CEF renderer's target is
+[`go/cmd/page-demo/golden-target.sh`](../../go/cmd/page-demo/golden-target.sh): it replays the same
+fixture bridge, Playwright's own clock (from the same playwright-core), the same steps through
+the host's terminal input path, and writes the last frame Go received.
 
 ## Not captured
 
 - **A playing video.** The player needs a real media file and codecs; served over HTTP the page
-  cannot load `file://` videos, and the headless shell lacks proprietary codecs. `markdown-blocks`
+  cannot load `file://` videos, and Playwright's Chromium lacks proprietary codecs. `markdown-blocks`
   shows the "Cannot play" card instead.
 - **Terminal-side effects**: Kitty image placement, the 10 px rounded pane corners and the
   transparent clear colour in Rex, page zoom from the terminal font (T1-T3); these are not in the
@@ -82,6 +99,7 @@ limits any mode to some states; `--list` prints them.
 | [`conversation-dark`](conversation-dark.png)                             | The same finished conversation in the dark theme.                                                                                                                                                 | `ui/index.html?dark`         | mock.ts                                                    | clock +20000 ms                                                                                                                                                                                                                                      |
 | [`conversation-unfolded`](conversation-unfolded.png)                     | The finished conversation with its fold opened, scrolled to the top: thought, tool runs, plan, edit, Bash, nested agent call.                                                                     | `ui/index.html`              | mock.ts                                                    | clock +20000 ms; click `.turn-fold button`; scroll `.scroller` to 0                                                                                                                                                                                  |
 | [`conversation-jump-latest`](conversation-jump-latest.png)               | Scrolled up in the conversation: the 'Latest' chip above the composer.                                                                                                                            | `ui/index.html`              | mock.ts                                                    | clock +20000 ms; click `.turn-fold button`; scroll `.scroller` to 200                                                                                                                                                                                |
+| [`conversation-jump-latest-dark`](conversation-jump-latest-dark.png)     | The same in the dark fallback theme: the 'Latest' chip over a dark page.                                                                                                                          | `ui/index.html?dark`         | mock.ts                                                    | clock +20000 ms; click `.turn-fold button`; scroll `.scroller` to 200                                                                                                                                                                                |
 | [`conversation-copied-toast`](conversation-copied-toast.png)             | The toast after a code block's copy button: 'Copied'.                                                                                                                                             | `ui/index.html`              | mock.ts                                                    | clock +20000 ms; click `.code-block .code-header .icon-button` #1                                                                                                                                                                                    |
 | [`permission`](permission.png)                                           | The mock turn 3.5 s in: a Bash call waiting on its permission prompt (Allow / Always allow / Reject with 1-3 keys), the plan pill at 1/3, the Working row with the dinosaur, and the stop button. | `ui/index.html`              | mock.ts                                                    | clock +3500 ms                                                                                                                                                                                                                                       |
 | [`permission-dark`](permission-dark.png)                                 | The permission prompt in the dark theme.                                                                                                                                                          | `ui/index.html?dark`         | mock.ts                                                    | clock +3500 ms                                                                                                                                                                                                                                       |
