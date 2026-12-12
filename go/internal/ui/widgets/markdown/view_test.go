@@ -3,6 +3,8 @@
 package markdown
 
 import (
+	"encoding/base64"
+	"net/url"
 	"testing"
 	"time"
 
@@ -43,5 +45,19 @@ func TestWrappedInlineSlices(t *testing.T) {
 				t.Fatalf("hit %s outside first slice", tag)
 			}
 		}
+	}
+}
+
+func TestAttachmentDataURL(t *testing.T) {
+	r := Renderer{Media: Media{Image: func(string, string, string) *ui.Node { t.Fatal("data image went to the host"); return nil }}}
+	doc := `<svg width="320" height="120"><rect width="320" height="120" fill="red"/></svg>`
+	for _, src := range []string{"data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(doc)), "data:image/svg+xml;charset=utf-8," + url.PathEscape(doc)} {
+		n := r.Picture(src, "Attachment", "")
+		if !n.Replaced || n.IW != 240 || n.IH != 90 || n.Content == nil {
+			t.Fatalf("image was %gx%g, replaced %t", n.IW, n.IH, n.Replaced)
+		}
+	}
+	if n := r.Picture("data:image/svg+xml;base64,?", "invalid", ""); n.Replaced || n.Kids[0].Text != "invalid" {
+		t.Fatal("missing fallback")
 	}
 }
