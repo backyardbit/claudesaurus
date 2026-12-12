@@ -24,7 +24,24 @@ func span(c, s string) *ui.Node {
 	return n
 }
 func Icon(name string, size float64, class string) *ui.Node {
-	n := el("svg", "lucide "+class)
+	var slug strings.Builder
+	for i, r := range name {
+		if i > 0 && r >= 'A' && r <= 'Z' {
+			slug.WriteByte('-')
+		}
+		slug.WriteRune(r)
+	}
+	classes := "lucide lucide-" + strings.ToLower(slug.String())
+	switch name {
+	case "CircleHelp":
+		classes = "lucide lucide-circle-question-mark lucide-help-circle lucide-circle-help"
+	case "SquareTerminal":
+		classes += " lucide-terminal-square"
+	}
+	if class != "" {
+		classes += " " + class
+	}
+	n := el("svg", classes)
 	n.Replaced, n.IW, n.IH, n.Aspect = true, size, size, 1
 	svg := &paint.SVG{ViewBox: [4]float64{0, 0, 24, 24}, Root: &paint.Shape{Kind: "g", Kids: slices.Clone(icons[name])}}
 	n.Content = svg

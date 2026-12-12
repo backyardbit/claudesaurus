@@ -1,6 +1,6 @@
 # Native integration
 
-The tagged macOS build defaults to the native renderer. The eight branches are integrated, including timeline 0926631, composer b804332, tools 34a36b3, panel 6420e5c and media 66aff79. See [PARITY.md](PARITY.md) for both 68-state sweeps and the component locations for remaining differences.
+The tagged macOS build defaults to the native renderer. All eight branches are integrated. The current round includes the panel width and narrow overlay fixes, corrected sent-turn scroll targets, menu focus handling, diff gutters, tool classes, video failure paths and CEF viewport conversion. The updated Chromium and CEF captures are running. [PARITY.md](PARITY.md) still records the previous baseline at 7cbd354 until the full new set is available.
 
 ## Run from the repository root
 

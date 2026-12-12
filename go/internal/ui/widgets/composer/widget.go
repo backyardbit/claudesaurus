@@ -43,12 +43,12 @@ func flag(on bool, cls string) string {
 // Widget lives on the page event loop. Pass Bridge.Schedule to enable timers.
 // Mount Tree() in .dock and call Capture from the document capture handler.
 type Widget struct {
-	chat                                *state.Chat
-	ed                                  editor
-	schedule                            func(func())
-	blink, commit                       *time.Timer
-	focus, sliderFocus, sliding, closed bool
-	thumbnails                          map[string]*thumbnail
+	chat                                               *state.Chat
+	ed                                                 editor
+	schedule                                           func(func())
+	blink, commit                                      *time.Timer
+	focus, sliderFocus, sliderPointer, sliding, closed bool
+	thumbnails                                         map[string]*thumbnail
 }
 
 func New(chat *state.Chat, schedule func(func())) *Widget {

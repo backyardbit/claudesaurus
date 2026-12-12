@@ -124,19 +124,9 @@ func compareOne(file string, env style.Env) {
 		a = shell.New(c, slots)
 	}
 	defer a.Close()
-	tree := func() *ui.Node {
-		root := a.Tree()
-		// Headless Chromium captures suppress overlay scrollbars.
-		if s := find(root, "scroller"); s != nil && os.Getenv("UI_HIDE_SCROLLBARS") != "" {
-			if s.Inline == nil {
-				s.Inline = map[string]string{}
-			}
-			s.Inline["scrollbar-width"] = "none"
-		}
-		return root
-	}
+	tree := a.Tree
 	root := tree()
-	scene := ui.Scene{Root: root, Env: env, Zoom: 2}
+	scene := ui.Scene{Root: root, Env: env, Zoom: 2, ScrollbarGutter: 10}
 	defer scene.Close()
 	frame := func() *image.NRGBA {
 		f, _, _, err := scene.Frame(1600, 1200, time.Unix(0, 0))

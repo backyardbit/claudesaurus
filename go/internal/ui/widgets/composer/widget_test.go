@@ -106,6 +106,9 @@ func TestRetainedPicker(t *testing.T) {
 		{ConfigChoice: p.ConfigChoice{Name: "One", Value: "1"}},
 		{ConfigChoice: p.ConfigChoice{Name: "Two", Value: "2"}},
 	}, CurrentValue: p.TextValue("1")}}
+	effort := c.ConfigOptions[0]
+	effort.ID, effort.Name, effort.Category = "effort", "Effort", p.Ptr("thought_level")
+	c.ConfigOptions = append(c.ConfigOptions, effort)
 	w := New(c, nil)
 	s := scene(t, w)
 	update := func() {
@@ -157,5 +160,23 @@ func TestRetainedPicker(t *testing.T) {
 	update()
 	if c.Popover != "" || s.Input.Focused.Editor == nil {
 		t.Fatal("popover did not close")
+	}
+	click("status-button effort")
+	if slider := s.Input.Focused; slider == nil || slider.Tag != "input" || slider.FocusVisible {
+		t.Fatal("pointer-opened slider needs focus without a keyboard ring")
+	}
+	s.Handle(term.KeyEvent{Key: "escape"})
+	update()
+	var effortButton *node
+	s.Root.Walk(func(n *node) {
+		if n.Cls == "status-button effort" {
+			effortButton = n
+		}
+	})
+	s.Input.Focus(effortButton, true)
+	s.Handle(term.KeyEvent{Key: "enter"})
+	update()
+	if slider := s.Input.Focused; slider == nil || slider.Tag != "input" || !slider.FocusVisible {
+		t.Fatal("keyboard-opened slider needs a focus ring")
 	}
 }

@@ -18,9 +18,13 @@ func Layout(root *Node, w, h float64) {
 }
 
 // LayoutWithGutter reserves space only for overflowing vertical scrollports.
-// Measure before running scroll callbacks so a preliminary pass cannot move
-// the follow marker or consume a pending jump.
 func LayoutWithGutter(root *Node, w, h, gutter float64) {
+	MeasureWithGutter(root, w, h, gutter)
+	ResolveScroll(root)
+}
+
+// MeasureWithGutter leaves scroll offsets untouched until container sizes settle.
+func MeasureWithGutter(root *Node, w, h, gutter float64) {
 	place(root, w, h)
 	if gutter > 0 {
 		root.ranges(false)
@@ -38,6 +42,10 @@ func LayoutWithGutter(root *Node, w, h, gutter float64) {
 			}
 		}
 	}
+}
+
+// ResolveScroll runs the scroll callbacks once, against the final layout.
+func ResolveScroll(root *Node) {
 	root.ranges(true)
 	root.offset(0, 0)
 }

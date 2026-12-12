@@ -15,7 +15,10 @@ device scale 2 (1600×1200 pixels) unless a viewport is listed.
 2. launches Playwright's full Chromium in its new headless mode (playwright-core 1.65.0,
    Chromium 158.0.8127.18, the version the CEF renderer embeds) with
    `--force-device-scale-factor=2`, installing both into `.tmp/golden-tools-165` and the
-   Playwright cache on first use. That draws as the app does: a screen that really is 2x and GPU
+   Playwright cache on first use. The launcher omits Playwright’s headless
+   `--hide-scrollbars` switch. The chat uses a 10 CSS px WebKit scrollbar when it overflows,
+   visible at rest and during scrolling in both Pixel and CEF. At 800 CSS px wide the
+   scroller’s client width is 790 with overflow and 800 otherwise. That draws as the app does: a screen that really is 2x and GPU
    raster, as Electron's and CEF's off-screen rendering do (Electron and CEF frames of
    `bench/corpus` match such a Chrome at 0 pixels). The default headless shell instead emulates
    2x on a 1x screen and rasterizes on the CPU, which puts text a device pixel lower and blurs

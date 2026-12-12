@@ -39,3 +39,16 @@ func TestEditReplacesReadOnlyContent(t *testing.T) {
 		t.Fatal("save should submit draft and exit edit mode")
 	}
 }
+
+func TestWrapCount(t *testing.T) {
+	for _, tc := range []struct {
+		text       string
+		cols, want int
+	}{
+		{"", 5, 1}, {"one two three", 7, 2}, {"ab cd ef", 4, 3}, {"a\tb\tc", 4, 2}, {"abcdefghij", 5, 2}, {"éüè", 3, 1}, {"hello  ", 5, 1},
+	} {
+		if got := wrapCount(tc.text, tc.cols); got != tc.want {
+			t.Errorf("%q width %d got %d want %d", tc.text, tc.cols, got, tc.want)
+		}
+	}
+}
