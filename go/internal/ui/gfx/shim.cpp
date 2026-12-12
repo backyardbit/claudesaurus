@@ -460,3 +460,11 @@ extern "C" int nui_breaks(const char* text, int len, int graphemes, int* out) {
     if (pos > 0 && pos <= len) out[count++] = pos;
   return count;
 }
+
+// Composite from the same recorder without a readback.
+extern "C" void nui_draw_tile(nui_surface* dst, nui_surface* tile, int y, int inset) {
+  dst->canvas->save();
+  dst->canvas->clipRect(SkRect::MakeXYWH(0, y + inset, tile->width, tile->height - inset - 1));
+  tile->surface->draw(dst->canvas, 0, y, SkSamplingOptions(), nullptr);
+  dst->canvas->restore();
+}

@@ -339,6 +339,17 @@ func TestComposerParity(t *testing.T) {
 			for i := 0; i < len(f.Pix); i += 4 {
 				got.Pix[i], got.Pix[i+1], got.Pix[i+2], got.Pix[i+3] = f.Pix[i+2], f.Pix[i+1], f.Pix[i], f.Pix[i+3]
 			}
+			// These short menus require a separate raster grid. Sample the
+			// shadow across the layer tile seam, away from text and corners.
+			if name == "slash-menu-filtered" || name == "agent-menu-loading" {
+				for y := 1032; y < 1096; y++ {
+					r, _, _, _ := ref.At(400, y).RGBA()
+					if value := got.NRGBAAt(400, y).R; value != uint8(r>>8) {
+						t.Errorf("shadow at (400,%d): got %d, want %d", y, value, r>>8)
+						break
+					}
+				}
+			}
 			var pixels [2]int
 			var high [2]int
 			for y := range 1200 {

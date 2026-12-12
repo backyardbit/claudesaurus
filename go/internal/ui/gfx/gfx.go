@@ -38,8 +38,9 @@ type Radii [8]float32
 func Uniform(r float32) Radii { return Radii{r, r, r, r, r, r, r, r} }
 
 type Surface struct {
-	p    *C.nui_surface
-	w, h int
+	backend Backend
+	p       *C.nui_surface
+	w, h    int
 }
 
 func NewSurface(w, h int, backend Backend) (*Surface, error) {
@@ -47,8 +48,10 @@ func NewSurface(w, h int, backend Backend) (*Surface, error) {
 	if p == nil {
 		return nil, errors.New("gfx: cannot make surface")
 	}
-	return &Surface{p: p, w: w, h: h}, nil
+	return &Surface{p: p, w: w, h: h, backend: backend}, nil
 }
+
+func (s *Surface) Backend() Backend { return s.backend }
 
 func (s *Surface) Close() { C.nui_surface_free(s.p) }
 
@@ -304,4 +307,10 @@ func (s *Surface) Bitmap(img *image.NRGBA, r Rect) {
 	if !img.Rect.Empty() {
 		C.nui_bitmap(s.p, unsafe.Pointer(&img.Pix[0]), C.int(img.Rect.Dx()), C.int(img.Rect.Dy()), C.int(img.Stride), cr(&r))
 	}
+}
+
+// DrawTile composites an independently rasterized strip at document y,
+// excluding overlapping texels at the strip boundaries.
+func (s *Surface) DrawTile(tile *Surface, y, inset int) {
+	C.nui_draw_tile(s.p, tile.p, C.int(y), C.int(inset))
 }
