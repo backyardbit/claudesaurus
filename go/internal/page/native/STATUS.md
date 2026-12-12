@@ -4,7 +4,7 @@ The tagged macOS build defaults to the native renderer. All eight branches are i
 
 ## Golden refresh
 
-All 68 states were recaptured from the rebuilt TypeScript UI. Removing the Playwright and CEF hide switches matched the persistent scrollbar in Pixel and the CEF client. Of the 61 chat captures, 33 showed a 10px gutter and 28 had no overflow and no gutter. The other seven states are standalone PRs. Thirty-seven PNGs changed. The new manifest moved six click points across five states. Those five CEF replays were repeated with the updated coordinates. CEF produced 47 exact frames, 16 with 1–29 different pixels, and five with a moving canvas.
+All 68 original states were recaptured from the rebuilt TypeScript UI. Swarms and Projects now use the same capture and replay path, bringing the total to 70. Removing the Playwright and CEF hide switches matched the persistent scrollbar in Pixel and the CEF client. Of the original 61 chat captures, 33 showed a 10px gutter and 28 had no overflow and no gutter. Swarms also reserves 10px. Seven states are standalone PRs and one is Projects. Thirty-seven PNGs changed. The new manifest moved six click points across five states. Those five CEF replays were repeated with the updated coordinates. Both new states matched CEF exactly. Across the expanded set CEF produced 49 exact frames, 16 with 1–29 different pixels, and five with a moving canvas.
 
 ## Run from the repository root
 
@@ -28,10 +28,16 @@ The native-default bundle ran through dev-run.sh --mode default --agent claude i
 
 That turn supplied neither tools nor panel entries. A separate unfocused terminal run of ui-chat -integrated -trace replayed the recorded tools and subagent list. Keyboard activation expanded the turn, earlier steps and Bash card. The wheel moved the timeline and Activity opened. The automatic assertions passed and term-trace replayed 33 graphics commands with zero errors. Both splits closed.
 
-After media integration a second live Claude run reproduced pong, the agent picker and Ctrl+Q cleanup. Replay counted 164 graphics commands with zero errors, images or placements remaining. All test splits closed. Tool expansion and panel opening were verified only with recorded data. A one-word reply cannot establish multi-chunk streaming.
+After media integration a second live Claude run reproduced pong, the agent picker and Ctrl+Q cleanup. Replay counted 164 graphics commands with zero errors, images or placements remaining. All test splits closed.
+
+## Live streaming and transport
+
+The longer Claude session used the native default-mode bundle at c93f7e4 in an unfocused split. I approved one read-only Bash call to list the folder at two-second intervals. Ctrl+. opened Activity while the listing ran, and the command finished with exit code 0. I scrolled the timeline, expanded the Bash card and opened the /agent picker. A longer follow-up without tools visibly streamed. The trace shows paragraphs 6, 14 and 29 in progress at 161.76, 165.56 and 173.26 seconds. Ctrl+Q closed the split. Replay counted 2,503 graphics commands, zero protocol errors and no remaining images or placements.
+
+That run exposed stale pixels near the working indicator and scrollbar. A stationary-indicator test failed at pixel (0, 180) before a57ba05. After merging the fix, the regression and TestWidgetTraceAuto passed three times. A separate post-fix ui-tools fixture in an unfocused Rex split used automatic updates and matched all 245,760 pixels of its native frame. The replay counted 27 commands with no errors or residual placements. Both splits closed. The post-fix transport test used recorded input, without another Claude request.
 
 ## Remaining coverage
 
-The largest differences involve the moving canvas, Markdown source colors, notices, activity rows, panel geometry and PR structure and diffs. The composer menus have small non-text differences. Projects has no golden in the manifest. The separate ui-viewers dashboard matched all 47 nonempty boxes with 1,382 differing pixels. Standalone PR and Projects were not exercised against live services.
+The moving canvas, Markdown source colors, notices, agent rows, Swarms, panel geometry, Projects labels and PR structure and diffs still differ. Standalone PR and Projects used local fixture responses only.
 
-Frozen install and build, Go vet and tests with and without skia,native,cef, and pnpm check passed. The tagged linker reports duplicate system libraries.
+Frozen install and build, Go vet and tests with and without skia,native,cef, and pnpm check passed. Rebuild the ui-media bundle after changing its probe or the scrollbars, since the tagged test launches the existing binary. The tagged linker reports duplicate system libraries.
