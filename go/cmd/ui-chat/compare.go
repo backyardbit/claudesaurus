@@ -72,7 +72,13 @@ func (c *counts) check(n *ui.Node, o *oracle) {
 	if n != nil {
 		for _, k := range n.Children() {
 			if k.Tag == "anon" {
-				kids = append(kids, k.Kids...)
+				// The DOM dump omits whitespace-only text nodes, including
+				// those between expressions in anonymous flex items.
+				for _, child := range k.Kids {
+					if !child.IsText || strings.TrimSpace(child.Text) != "" {
+						kids = append(kids, child)
+					}
+				}
 				continue
 			}
 			if !k.IsText || strings.TrimSpace(k.Text) != "" {

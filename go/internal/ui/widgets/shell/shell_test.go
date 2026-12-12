@@ -132,7 +132,6 @@ func TestBatchedSendAndStreamingReserve(t *testing.T) {
 	col.Kids[0].Y = 24 * z
 	end := col.Kids[len(col.Kids)-1]
 	end.Y = 285 * z
-	sc.BeforeScroll(sc)
 	sc.MaxScrollY = 224 * z
 	sc.BeforeScroll(sc)
 	if sc.ScrollY != 8*z {
