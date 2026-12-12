@@ -331,7 +331,7 @@
     flex: 1;
   }
   & .swarm-track {
-    flex-shrink: 0;
+    min-width: 0;
     width: 4rem;
     margin: 0;
   }
@@ -340,11 +340,11 @@
   }
 }
 .workflow-card-state {
-  flex-shrink: 0;
+  max-width: 15rem;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 @media (prefers-reduced-motion: reduce) {
   :is(.side-panel-swarms, .swarm-chevron, .swarm-trail, .swarm-row-actions) {
