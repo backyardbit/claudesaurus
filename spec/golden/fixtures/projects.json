@@ -1,4 +1,5 @@
 {
+  "start": { "projectId": "parser", "iconFont": null },
   "list": [
     {
       "id": "parser",

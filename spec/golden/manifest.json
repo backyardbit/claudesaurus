@@ -1668,5 +1668,56 @@
         "top": 200
       }
     ]
+  },
+  "side-panel-swarms": {
+    "page": "ui",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": "subagents",
+    "pr": null,
+    "steps": [
+      {
+        "run": 6000
+      },
+      {
+        "click": ".side-panel-toggle",
+        "scrollTop": 36,
+        "at": {
+          "x": 733,
+          "y": 18
+        }
+      },
+      {
+        "click": ".side-panel-tab",
+        "nth": 1,
+        "scrollTop": 36,
+        "at": {
+          "x": 640,
+          "y": 18
+        }
+      },
+      {
+        "run": 500
+      }
+    ]
+  },
+  "projects-dashboard": {
+    "page": "projects",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "query": "",
+    "fixture": null,
+    "pr": null,
+    "projects": "projects",
+    "steps": [
+      {
+        "run": 500
+      }
+    ]
   }
 }

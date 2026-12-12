@@ -1192,6 +1192,38 @@
         }
       ],
       "settleMs": 800
+    },
+    {
+      "name": "side-panel-swarms",
+      "description": "The Swarms tab opened from the Activity panel with the subagents fixture.",
+      "page": "ui",
+      "fixture": "subagents",
+      "steps": [
+        {
+          "run": 6000
+        },
+        {
+          "click": ".side-panel-toggle"
+        },
+        {
+          "click": ".side-panel-tab",
+          "nth": 1
+        },
+        {
+          "run": 500
+        }
+      ]
+    },
+    {
+      "name": "projects-dashboard",
+      "description": "The Projects dashboard with Parser selected, an empty timeline and no custom icon font.",
+      "page": "projects",
+      "projects": "projects",
+      "steps": [
+        {
+          "run": 500
+        }
+      ]
     }
   ]
 }

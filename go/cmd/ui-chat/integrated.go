@@ -31,9 +31,9 @@ import (
 var recorded []byte
 
 type scenario struct {
-	Name, Page, Query, Fixture, PR string
-	Viewport                       struct{ Width, Height int }
-	Steps                          []struct {
+	Name, Page, Query, Fixture, PR, Projects string
+	Viewport                                 struct{ Width, Height int }
+	Steps                                    []struct {
 		Run                                                 int64
 		Type, Press, Click, HasText, Scroll, ScrollIntoView string
 		Top                                                 any
@@ -128,6 +128,20 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 			}
 		}
 	}
+	if s.Projects != "" {
+		var calls map[string]any
+		must(json.Unmarshal(read(filepath.Join(fixtures, s.Projects+".json")), &calls))
+		bridge.Typed = func(ch string, reply func(any, error), values ...any) {
+			key := values[0].(string)
+			if key == "call" {
+				key = values[1].(string)
+			}
+			value, ok := calls[key]
+			if ok {
+				pending = append(pending, func() { reply(value, nil) })
+			}
+		}
+	}
 	d := native.Compose(page.Options{HTML: s.Page + "/index.html"}, bridge).(*native.Document)
 	defer d.Close()
 	d.Attach(&scene)
@@ -144,6 +158,9 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 	clock := func() int64 { return now }
 	if d.PR != nil {
 		d.PR.Now = clock
+	}
+	if d.Projects != nil {
+		d.Projects.Page.Now = clock
 	}
 	c := d.Chat
 	var data map[string][][2]json.RawMessage

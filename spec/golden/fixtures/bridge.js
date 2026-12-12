@@ -53,6 +53,21 @@
     };
   }
 
+  if (config.projects) {
+    const calls = resolve(config.projects);
+    window.claudesaurusProjects = {
+      start: async () => calls.start,
+      call: async (method) => structuredClone(calls[method]),
+      watch: () => {},
+      subscribe: () => () => {},
+      onFocus: () => () => {},
+      report: () => {},
+      open: () => {},
+      copy: () => {},
+      quit: () => {},
+    };
+  }
+
   const pr = config.pr ? resolve(config.pr) : null;
   if (pr) {
     const answer = (value) =>

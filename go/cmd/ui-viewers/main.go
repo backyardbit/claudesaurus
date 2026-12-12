@@ -98,7 +98,7 @@ func tree(name string, env style.Env) *ui.Node {
 	md := markdown.Renderer{Controls: &code.Controls{Chat: c}}
 	if strings.HasPrefix(name, "projects-") {
 		var calls map[string]any
-		read("cmd/ui-viewers/testdata/projects.json", &calls)
+		read(fixtures+"projects.json", &calls)
 		v := projects.Viewer{Page: state.NewProjects(bridge(calls), int(env.Width)), Markdown: md.Render}
 		return v.Tree()
 	}

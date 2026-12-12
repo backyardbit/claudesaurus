@@ -1,7 +1,7 @@
 # Pixel goldens
 
 Reference screenshots of the current UI (app 0.16.0, including the Activity card layout at `b7ffa1f`)
-that a rewrite must match pixel for pixel. 68 states, each `<state>.png` at 800×600 CSS px and
+that a rewrite must match pixel for pixel. 70 states, each `<state>.png` at 800×600 CSS px and
 device scale 2 (1600×1200 pixels) unless a viewport is listed.
 
 ## How they are made
@@ -9,7 +9,7 @@ device scale 2 (1600×1200 pixels) unless a viewport is listed.
 `node spec/golden/capture.mjs` (options: `--only a,b`, `--out DIR`, `--no-build` to reuse `dist/`,
 `--list`, `--compare DIR`, `--target CMD`, below):
 
-1. builds the two pages with Vite (`dist/ui`, `dist/pr`, as `pnpm build` does) and serves `dist/`
+1. builds all three pages with Vite (`dist/ui`, `dist/pr`, `dist/projects`) and serves `dist/`
    over HTTP, so the chat's side panel can frame `../pr/index.html` as it does from `file://`
    in Electron;
 2. launches Playwright's full Chromium in its new headless mode (playwright-core 1.65.0,
@@ -54,7 +54,7 @@ containing "ask", "sign in", "plan", "merge" drive several states. Fixtures in
 rich Markdown, subagents and background commands, notices and compactions, queued drafts,
 suggestions, and a pull request. A chat fixture is `{description, messages: [[delayMs,
 MainMessage] | {"$include": "session.json"}], replies?: {<UiMessage type>: [[delayMs,
-MainMessage]]}}`; the PR fixture maps PrBridge method names to results. `{"$now": ms}` and
+MainMessage]]}}`; the PR fixture maps PrBridge method names to results. The Projects fixture supplies startup settings and read-only dashboard responses. `{"$now": ms}` and
 `{"$iso": ms}` are times relative to the fixed clock. No app code was changed.
 
 ## Checking a build
@@ -160,3 +160,5 @@ the host's terminal input path, and writes the last frame Go received.
 | [`pr-code-split`](pr-code-split.png)                                     | The same file in the split (side by side) diff view.                                                                                                                                              | `pr/index.html`              | [pr](fixtures/pr.json)                                     | wait 1500 ms (real); clock +500 ms; click `button` with “Code”; wait 2500 ms (real); clock +300 ms; click `text=src/parser.ts`; wait 2000 ms (real); clock +300 ms; click `button[aria-label='Split diff view']`; wait 2500 ms (real); clock +300 ms |
 | [`side-panel-activity-narrow`](side-panel-activity-narrow.png) (520×600) | At 520 px wide the Activity panel floats over the chat with a scrim (the ≤560 px overlay).                                                                                                        | `ui/index.html`              | [subagents](fixtures/subagents.json)                       | clock +6000 ms; click `.side-panel-toggle`; clock +1000 ms                                                                                                                                                                                           |
 | [`side-panel-pr-narrow`](side-panel-pr-narrow.png) (700×600)             | At 700 px wide the PR panel covers the chat (the ≤720 px overlay).                                                                                                                                | `ui/index.html`              | [markdown](fixtures/markdown.json), [pr](fixtures/pr.json) | clock +3000 ms; scroll `.scroller` to 0; click `.markdown a` with “the pull request”; wait for `button` in `iframe.side-panel-pr-frame`; wait 1500 ms (real); clock +500 ms                                                                          |
+| [`side-panel-swarms`](side-panel-swarms.png)                             | The Swarms tab after opening Activity and choosing the second tab.                                                                                                                                |
+| [`projects-dashboard`](projects-dashboard.png)                           | The Projects dashboard with Parser selected, an empty timeline and no custom icon font.                                                                                                           |
