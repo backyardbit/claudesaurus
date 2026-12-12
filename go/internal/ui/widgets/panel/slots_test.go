@@ -24,7 +24,11 @@ func TestSlots(t *testing.T) {
 		t.Fatal("missing urgent toggle")
 	}
 	toggle.Handler(&ui.Event{Type: "click"})
-	aside := s.Panel(c.View())
+	root := ui.El("div", "app", s.Panel(c.View()))
+	if len(root.Kids) != 2 || root.Kids[0].Cls != "side-panel-scrim" {
+		t.Fatal("missing docked scrim sibling")
+	}
+	aside := root.Kids[1]
 	if aside.Tag != "aside" || aside.Attr["data-tab"] != "activity" {
 		t.Fatal("activity panel did not open")
 	}
