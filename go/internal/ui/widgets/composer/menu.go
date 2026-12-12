@@ -6,9 +6,18 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 )
 
+// Composer.tsx interpolates an empty modifier after the separator. Keep
+// the literal class attribute for strict DOM comparison.
+func menuClass(base, modifier string, active bool) string {
+	if !active {
+		modifier = ""
+	}
+	return base + " " + modifier
+}
+
 func (w *Widget) menu(v state.ComposerView) *node {
 	c := w.chat
-	m := div("command-menu" + flag(v.Menu != "" && v.Menu != "model", "sessions"))
+	m := div(menuClass("command-menu", "sessions", v.Menu != "" && v.Menu != "model"))
 	m.Key = "menu-" + v.Menu
 	if v.Title != "" {
 		m.Add(div("menu-title", text(v.Title)))
@@ -21,16 +30,15 @@ func (w *Widget) menu(v state.ComposerView) *node {
 	}
 	for i, entry := range v.Entries {
 		pick := func() { c.Composer.Pick(c.State, i, false); w.Focus() }
-		selected := flag(entry.Selected, "selected")
 		var b *node
 		if v.Menu == "agent" {
 			label := span("agent-tile-name", entry.Name)
 			if entry.Current {
 				label.Add(span("agent-tile-current", "Current"))
 			}
-			b = button("agent-tile"+selected, "", pick, mark(entry.Key, entry.Name), label)
+			b = button(menuClass("agent-tile", "selected", entry.Selected), "", pick, mark(entry.Key, entry.Name), label)
 		} else {
-			label := el("span", "menu-name"+flag(entry.Mono, "mono"))
+			label := el("span", menuClass("menu-name", "mono", entry.Mono))
 			if a := entry.Logo; a != nil {
 				color := ""
 				if a.Color != nil {
@@ -48,7 +56,7 @@ func (w *Widget) menu(v state.ComposerView) *node {
 			if entry.Current {
 				label.Add(span("agent-tile-current", " Current"))
 			}
-			b = button("menu-item"+selected, "", pick, label, span("menu-description", entry.Detail))
+			b = button(menuClass("menu-item", "selected", entry.Selected), "", pick, label, span("menu-description", entry.Detail))
 		}
 		b.Key = entry.Key
 		items.Add(b)
