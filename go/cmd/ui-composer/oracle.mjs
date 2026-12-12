@@ -2,7 +2,7 @@ import fs from "node:fs";
 import http from "node:http";
 import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
-import { chromium } from "../../../.tmp/golden-tools/node_modules/playwright-core/index.mjs";
+import { chromium } from "../../../.tmp/golden-tools-165/node_modules/playwright-core/index.mjs";
 
 const out = ".tmp/composer";
 fs.mkdirSync(out, { recursive: true });
