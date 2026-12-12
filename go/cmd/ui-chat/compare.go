@@ -28,6 +28,13 @@ type oracle struct {
 	Lines          [][4]float64
 	Children       []*oracle
 }
+
+// The Markdown renderer supplies one measured node for each formula. Match
+// the inline slot or the outer display wrapper before stopping at its edge.
+func mathSlot(tag, class string) bool {
+	return tag == "span" && (class == "katex" || class == "katex-display")
+}
+
 type counts struct{ boxes, exact, lines, runs, extra int }
 
 func (c *counts) check(n *ui.Node, o *oracle) {
@@ -65,7 +72,7 @@ func (c *counts) check(n *ui.Node, o *oracle) {
 			fmt.Println(n.Tag, n.Cls, rect, o.Box)
 		}
 	}
-	if o.Tag == "svg" || o.stub {
+	if o.Tag == "svg" || mathSlot(o.Tag, o.Cls) || o.stub {
 		return
 	}
 	var kids []*ui.Node
@@ -282,19 +289,26 @@ func geometryMatches(root *ui.Node, expected *oracle) (boxes, total, runs, lines
 				remaining[key{text: o.Text, index: i, rect: r}]++
 			}
 		}
-		if o.Tag != "svg" {
+		if o.Tag != "svg" && !mathSlot(o.Tag, o.Cls) {
 			for _, child := range o.Children {
 				visit(child)
 			}
 		}
 	}
 	visit(expected)
-	root.Walk(func(n *ui.Node) {
+	var walk func(*ui.Node)
+	walk = func(n *ui.Node) {
 		if !n.IsText {
 			k := key{tag: n.Tag, rect: [4]float64{n.X / 2, n.Y / 2, n.W / 2, n.H / 2}}
 			if remaining[k] > 0 {
 				remaining[k]--
 				boxes++
+			}
+			if mathSlot(n.Tag, n.Cls) {
+				return
+			}
+			for _, child := range n.Kids {
+				walk(child)
 			}
 			return
 		}
@@ -305,7 +319,8 @@ func geometryMatches(root *ui.Node, expected *oracle) (boxes, total, runs, lines
 				runs++
 			}
 		}
-	})
+	}
+	walk(root)
 	return
 }
 
