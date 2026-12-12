@@ -77,6 +77,18 @@ func (l *list) Restore() {
 	i := len(l.stack) - 1
 	l.transformed = l.stack[i]
 	l.stack = l.stack[:i]
+	// Chromium folds a layer containing one simple draw into that draw's
+	// paint. An intermediate 8-bit surface would quantize edge coverage twice.
+	if n := len(l.ops); !l.direct && n >= 2 {
+		if save, ok := l.ops[n-2].(saveOp); ok && save.layer && save.alpha < 1 {
+			if fill, ok := l.ops[n-1].(fillOp); ok {
+				fill.color[3] *= save.alpha
+				l.ops[n-2] = fill
+				l.ops = l.ops[:n-1]
+				return
+			}
+		}
+	}
 	l.add(restoreOp{})
 }
 

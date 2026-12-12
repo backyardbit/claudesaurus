@@ -1,4 +1,4 @@
-// Chromium 160's Graphite path. Used only by shim.cpp in the graphite build.
+// Chromium 158's Graphite path. Used only by shim.cpp in the graphite build.
 #include "include/gpu/graphite/Context.h"
 #include "include/gpu/graphite/ContextOptions.h"
 #include "include/gpu/graphite/Recorder.h"
