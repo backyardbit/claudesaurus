@@ -80,6 +80,19 @@ func sweep(dir string, env style.Env) {
 
 const fixtures = "../spec/golden/fixtures"
 
+// The fixture bridge replaces Math.random with Mulberry32. Two bootstrap
+// draws and Working's word selection precede the first celebration volley.
+func fixtureRandom() func() float64 {
+	seed := uint32(0x5eed)
+	return func() float64 {
+		seed += 0x6d2b79f5
+		x := seed
+		x = (x ^ (x >> 15)) * (x | 1)
+		x ^= x + (x^(x>>7))*(x|61)
+		return float64(x^(x>>14)) / (1 << 32)
+	}
+}
+
 var epoch = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 
 func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
@@ -117,6 +130,14 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 	d := native.Compose(page.Options{HTML: s.Page + "/index.html"}, bridge).(*native.Document)
 	defer d.Close()
 	d.Attach(&scene)
+	var partyTick, partyMS int64
+	if strings.HasPrefix(s.Name, "celebration-") {
+		random := fixtureRandom()
+		for range 3 {
+			random()
+		}
+		d.ReplayAnimation(func() float64 { return float64(partyTick) / 30 }, random)
+	}
 	hide := os.Getenv("UI_HIDE_SCROLLBARS") == "1"
 	if hide {
 		scene.ScrollbarGutter = 0
@@ -130,50 +151,12 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 	c := d.Chat
 	var data map[string][][2]json.RawMessage
 	must(json.Unmarshal(recorded, &data))
-	play := func(name string, limit int64) {
-		start := now
-		for _, pair := range data[name] {
-			var ms int64
-			must(json.Unmarshal(pair[0], &ms))
-			if ms > limit {
-				break
-			}
-			now = start + ms
-			d.Post(page.ChannelMain, pair[1])
-		}
-		now = start + limit
-	}
 	var f *fixture.Chat
 	load := func(steps []fixture.Step) {
 		for _, step := range steps {
 			now += step.Delay.Milliseconds()
 			d.Post(page.ChannelMain, fixture.Resolve(step.Message, epoch))
 		}
-	}
-	if c != nil {
-		c.Now = clock
-		switch {
-		case s.Fixture != "":
-			var err error
-			f, err = fixture.LoadChat(fixtures, s.Fixture)
-			must(err)
-			load(f.Messages)
-			now = max(now, epoch.UnixMilli()+s.Steps[0].Run+800)
-		case strings.Contains(s.Query, "empty"):
-			play("session", 0)
-			if strings.Contains(s.Query, "update") {
-				c.Apply(p.MainUpdateReady{Version: "0.4.0"})
-			}
-		default:
-			// Chromium runs a 400 ms settle on either side of run. Its
-			// timer chain has not fired the 4300 ms permission close yet.
-			limit := s.Steps[0].Run + 799
-			if s.Name == "plan-popover" {
-				limit += 800
-			}
-			play("script", limit)
-		}
-		c.Word = 24
 	}
 	var got *image.NRGBA
 	draw := func() {
@@ -218,6 +201,49 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 			break
 		}
 	}
+	play := func(name string, limit int64) {
+		start := now
+		for _, pair := range data[name] {
+			var ms int64
+			must(json.Unmarshal(pair[0], &ms))
+			if ms > limit {
+				break
+			}
+			// Follow the sent message before a permission card grows the
+			// timeline. Batching both into the first frame loses the anchor.
+			if name == "script" && ms > 0 && now == start && c.Running {
+				draw()
+			}
+			now = start + ms
+			d.Post(page.ChannelMain, pair[1])
+		}
+		now = start + limit
+	}
+	if c != nil {
+		c.Now = clock
+		switch {
+		case s.Fixture != "":
+			var err error
+			f, err = fixture.LoadChat(fixtures, s.Fixture)
+			must(err)
+			load(f.Messages)
+			now = max(now, epoch.UnixMilli()+s.Steps[0].Run+800)
+		case strings.Contains(s.Query, "empty"):
+			play("session", 0)
+			if strings.Contains(s.Query, "update") {
+				c.Apply(p.MainUpdateReady{Version: "0.4.0"})
+			}
+		default:
+			// Chromium runs a 400 ms settle on either side of run. Its
+			// timer chain has not fired the 4300 ms permission close yet.
+			limit := s.Steps[0].Run + 799
+			if s.Name == "plan-popover" {
+				limit += 800
+			}
+			play("script", limit)
+		}
+		c.Word = 24
+	}
 	draw()
 	for i, step := range s.Steps {
 		if step.ScrollTop != nil && c != nil {
@@ -242,7 +268,13 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 		case step.Press != "":
 			c.Handle(state.Key{Key: step.Press})
 			if step.Press == "Enter" && f == nil {
+				start := now
 				play(s.Steps[i-1].Type, 1300)
+				if c.Celebration != nil {
+					// The bridge mounts the overlay on the first 100 ms settle
+					// tick after the event. Enter itself settles for 400 ms.
+					partyMS = start + 400 - (c.Celebration.ID + 100)
+				}
 			}
 		case step.Click != "":
 			switch {
@@ -298,17 +330,13 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 			sc.ScrollBy(0, top-sc.ScrollY)
 			sc.Handler(&ui.Event{Type: "scroll", Current: sc, Target: sc})
 		case i > 0 && strings.HasPrefix(s.Name, "celebration-") && step.Run > 0:
-			// Advance the simulation at its regular 30 Hz cadence.
-			elapsed := step.Run + 400
-			if i == 3 {
-				elapsed -= 900
-			}
-			end := now + elapsed
-			for now+33 < end {
-				now += 33
+			// Step the simulation on exact 30 Hz boundaries across captures.
+			partyMS += step.Run + 400
+			for partyTick < partyMS*30/1000 {
+				partyTick++
 				d.Tree()
 			}
-			now = end
+			now = c.Celebration.ID + 100 + partyMS
 		default:
 			continue
 		}
