@@ -48,7 +48,11 @@ func (v *View) Working(model state.ChatView) *ui.Node {
 	if v.Chat.TurnStartedAt == nil {
 		return nil
 	}
-	return Working(model, v.Chat.Now()-*v.Chat.TurnStartedAt, v.Reduced)
+	elapsed := v.Chat.Now() - *v.Chat.TurnStartedAt
+	if v.ReplaySeconds != nil {
+		elapsed = int64(v.ReplaySeconds() * 1000)
+	}
+	return Working(model, elapsed, v.Reduced)
 }
 
 func (v *View) Celebration(model state.ChatView) *ui.Node {
