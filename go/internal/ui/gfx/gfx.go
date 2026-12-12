@@ -59,10 +59,22 @@ func SetFloatColors(on bool) { C.nui_set_float_colors(b2i(on)) }
 
 func (s *Surface) Image() *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, s.w, s.h))
-	if C.nui_surface_read(s.p, unsafe.Pointer(&img.Pix[0])) == 0 {
+	if C.nui_surface_read(s.p, unsafe.Pointer(&img.Pix[0]), 0, C.int(s.h), 0) == 0 {
 		panic("Skia surface readback failed")
 	}
 	return img
+}
+
+// ReadBGRA copies consecutive full-width rows directly into a terminal frame.
+func (s *Surface) ReadBGRA(dst []byte, first int) {
+	stride := s.w * 4
+	rows := len(dst) / stride
+	if rows == 0 || rows*stride != len(dst) || first < 0 || first > s.h-rows {
+		panic("invalid Skia readback bounds")
+	}
+	if C.nui_surface_read(s.p, unsafe.Pointer(&dst[0]), C.int(first), C.int(rows), 1) == 0 {
+		panic("Skia surface readback failed")
+	}
 }
 
 func cf(c *Color) *C.float {

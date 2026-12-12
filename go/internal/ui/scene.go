@@ -5,6 +5,7 @@ package ui
 import (
 	"bytes"
 	"errors"
+	"image"
 	"math"
 	"sync"
 	"time"
@@ -26,6 +27,8 @@ type Scene struct {
 	clock              style.Clock
 	canvas             paint.Canvas
 	previous           term.Frame
+	tiles              paint.TileCache
+	radius             float64
 }
 
 func (s *Scene) Close() { frameMu.Lock(); defer frameMu.Unlock(); s.close() }
@@ -36,6 +39,7 @@ func (s *Scene) close() {
 		s.canvas = nil
 	}
 	s.previous = term.Frame{}
+	s.tiles = paint.TileCache{}
 }
 
 func (s *Scene) Update(n *Node) {
@@ -112,9 +116,36 @@ func (s *Scene) Frame(w, h int, now time.Time) (term.Frame, []term.Rect, bool, e
 		layout.Layout(s.Root, s.Env.Width, s.Env.Height)
 	}
 	s.Input.Selection(s.Root)
-	img := paint.Tiles(s.canvas, s.Root, w, h, false)
-	for j := 0; j < len(img.Pix); j += 4 {
-		img.Pix[j], img.Pix[j+2] = img.Pix[j+2], img.Pix[j]
+	if s.CornerRadius != s.radius {
+		s.tiles = paint.TileCache{}
+		s.radius = s.CornerRadius
+	}
+	var img *image.NRGBA
+	copied := 0
+	s.tiles.Raster(s.canvas, s.Root, h, false, func(y, end, origin int) {
+		if img == nil {
+			img = image.NewNRGBA(image.Rect(0, 0, w, h))
+		}
+		if copied < y {
+			copy(img.Pix[copied*img.Stride:y*img.Stride], s.previous.Pix[copied*img.Stride:y*img.Stride])
+		}
+		dst := img.Pix[y*img.Stride : end*img.Stride]
+		if reader, ok := s.canvas.(interface{ ReadBGRA([]byte, int) }); ok {
+			reader.ReadBGRA(dst, y-origin)
+		} else {
+			tile := s.canvas.Image()
+			src := tile.Pix[(y-origin)*tile.Stride:][:len(dst)]
+			for j := 0; j < len(dst); j += 4 {
+				dst[j], dst[j+1], dst[j+2], dst[j+3] = src[j+2], src[j+1], src[j], src[j+3]
+			}
+		}
+		copied = end
+	})
+	if img == nil {
+		return s.previous, nil, active, nil
+	}
+	if copied < h {
+		copy(img.Pix[copied*img.Stride:], s.previous.Pix[copied*img.Stride:])
 	}
 	if r := min(s.CornerRadius, float64(min(w, h))/2); r > 0 {
 		for y := 0; float64(y) < r; y++ {

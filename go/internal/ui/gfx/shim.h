@@ -16,7 +16,7 @@ void nui_surface_free(nui_surface*);
 // Ganesh's analytic blur and oval ops, which costs more pixels than it saves).
 void nui_set_float_colors(int on);
 // Copies the surface out as unpremultiplied RGBA8888 (width*height*4 bytes).
-int nui_surface_read(nui_surface*, void* rgba);
+int nui_surface_read(nui_surface*, void* rgba, int first, int rows, int bgra);
 
 void nui_clear(nui_surface*, const float rgba[4]);
 void nui_save(nui_surface*);

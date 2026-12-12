@@ -118,7 +118,12 @@ func TestParity(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer s.Close()
-			bare := paint.Tiles(s, root, 1600, 1200, true)
+			bare := image.NewNRGBA(got.Bounds())
+			var tiles paint.TileCache
+			tiles.Raster(s, root, 1200, true, func(y, end, origin int) {
+				tile := s.Image()
+				copy(bare.Pix[y*bare.Stride:end*bare.Stride], tile.Pix[(y-origin)*tile.Stride:])
+			})
 			f, err := os.Open("testdata/" + name + ".png")
 			if err != nil {
 				t.Fatal(err)
