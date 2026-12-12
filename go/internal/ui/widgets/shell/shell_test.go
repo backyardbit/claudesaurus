@@ -99,3 +99,19 @@ func TestUpdateDismiss(t *testing.T) {
 		t.Error("dismissal did not clear top corner")
 	}
 }
+
+func TestSlotsForNestedTools(t *testing.T) {
+	c := state.NewChat(nil)
+	a := New(c, Slots{Timeline: TimelineSlots{
+		Tool: func(row state.Row, render func([]state.Row) []*ui.Node) *ui.Node {
+			return div("card", render(row.Children)...)
+		},
+		Notice: func(row state.Row) *ui.Node { return div("notice-custom", ui.Text(row.Label)) },
+	}})
+	c.Open["tool:outer"] = true
+	c.Running = true
+	c.Items = []state.Item{{Kind: "tool", ID: "outer", Tool: &state.Tool{ID: "outer", ToolName: "Agent", Children: []state.Item{{Kind: "notice", ID: "child", Title: "hello"}}}}}
+	root := a.Tree()
+	card := locate(t, root, "card")
+	locate(t, card, "notice-custom")
+}

@@ -197,6 +197,11 @@ func main() {
 	native.NewView = func(_ page.Options, b native.Bridge) native.View {
 		c := replay(*fixture)
 		view := app(c, env)
+		if !*trace {
+			epoch, started := c.Now(), time.Now()
+			c.Now = func() int64 { return epoch + time.Since(started).Milliseconds() }
+			view.Slots.Schedule = b.Schedule
+		}
 		if *trace {
 			v := &traceView{App: view}
 			var away, latest float64

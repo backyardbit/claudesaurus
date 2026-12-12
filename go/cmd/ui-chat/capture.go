@@ -23,7 +23,10 @@ func capture(dir string) {
 		panic("golden scripts changed")
 	}
 	body := strings.Replace(dump[start:end], "outFile", "file + '.json'", 1)
-	const states = "welcome-light,welcome-dark,connecting,auth,failed,update-toast,conversation,conversation-dark,conversation-unfolded,conversation-jump-latest,conversation-copied-toast,streaming,markdown-top,markdown-table-math,markdown-blocks,markdown-html-source"
+	states := "welcome-light,welcome-dark,connecting,auth,failed,update-toast,conversation,conversation-dark,conversation-unfolded,conversation-jump-latest,conversation-copied-toast,streaming,markdown-top,markdown-table-math,markdown-blocks,markdown-html-source"
+	if name := os.Getenv("UI_STATE"); name != "" {
+		states = name
+	}
 	cmd := exec.Command("node", "--input-type=module", "-", "--only", states, "--no-build", "--out", out)
 	cmd.Dir = "../spec/golden"
 	cmd.Stdin = strings.NewReader(src[:shot] + body + src[shot:])
