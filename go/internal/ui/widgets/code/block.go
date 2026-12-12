@@ -5,10 +5,11 @@ package code
 import (
 	"cmp"
 	"fmt"
+	"strings"
+
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code/icons"
-	"strings"
 )
 
 type Controls struct {
@@ -27,6 +28,7 @@ func button(class string, fn func(), children ...*ui.Node) *ui.Node {
 	}
 	return b
 }
+
 func (c *Controls) CopyButton(key, text, label string) *ui.Node {
 	name := "copy"
 	if c.copied[key] > c.Chat.Now() {
@@ -42,6 +44,7 @@ func (c *Controls) CopyButton(key, text, label string) *ui.Node {
 	b.Attr["title"] = "Copy"
 	return b
 }
+
 func class(scope string) string {
 	if lang, ok := strings.CutPrefix(scope, "language:"); ok {
 		return "language-" + lang
@@ -53,6 +56,7 @@ func class(scope string) string {
 	}
 	return cls
 }
+
 func Source(lang, source string) *ui.Node {
 	cls := ""
 	if lang != "" {
@@ -75,6 +79,7 @@ func Source(lang, source string) *ui.Node {
 	}
 	return n
 }
+
 func (c *Controls) Block(key, lang, source string, writing bool, pre *ui.Node) *ui.Node {
 	header := ui.El("div", "code-header", ui.El("span", "code-language", ui.Text(cmp.Or(lang, "text"))))
 	block := ui.El("div", "code-block", header)
