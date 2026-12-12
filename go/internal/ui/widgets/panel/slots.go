@@ -23,20 +23,14 @@ func (p Panel) Bind(s *shell.Slots) {
 		case 1:
 			return nodes[0]
 		}
-		if !v.Panel.Overlay || v.Panel.EffectiveTab == "pr" {
-			return layout.Fragment(nodes...)
+		if v.Panel.Overlay && v.Panel.EffectiveTab != "pr" {
+			// Rasterize the panel shadow and its scrim together without adding a DOM wrapper.
+			group := new(paint.LayerGroup)
+			for _, child := range nodes {
+				child.Content = group
+			}
 		}
-		// Activity and Swarms share one composited surface with the scrim.
-		// Compositing the shadow separately rounds translucent colors twice.
-		n := el("div", "", nodes...)
-
-		n.Inline = map[string]string{"position": "absolute", "inset": "0", "overflow": "hidden", "z-index": "28"}
-		n.Content = paint.Layer(func(*ui.Node) bool { return true })
-		for _, child := range nodes {
-			child.Content = nil
-			child.Inline["z-index"] = "0"
-		}
-		return n
+		return layout.Fragment(nodes...)
 	}
 	s.Capture = append(s.Capture, p.Capture)
 	s.Timeline.Agent = func(r state.Row) *ui.Node { return subagents.Row(p.Chat, r) }
