@@ -40,15 +40,29 @@ type fileView struct {
 func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 	s := p.Page
 
+	const iconControl = controlBase + "gap-1.5 whitespace-nowrap rounded-[var(--control-radius)] border font-medium text-sm " + controlFocus + "[&_svg:not([class*='size-'])]:size-4 size-7 border-transparent "
+	const selectedControl = iconControl + "[:hover,[data-pressed]]:bg-accent bg-accent text-accent-foreground"
+	foldIcon := "ChevronsDownUp"
 	fold := "Collapse all"
 	if v.AllFolded {
 		fold = "Expand all"
+		foldIcon = "ChevronsUpDown"
 	}
 	control := func(title, icon string, fn func()) *ui.Node {
-		b := style(button("", fn), "width:26.25px;height:26.25px;padding:0")
+		b := style(button("", fn), "width:26.25px;height:26.25px;padding:0;border-radius:999px")
 		b.Attr = map[string]string{"title": title}
 		b.Kids = nil
-		return b.Add(a.Icon(icon, 13.125, ""))
+		b.Cls = iconControl + "text-foreground [:hover,[data-pressed]]:bg-accent"
+		glyph := a.Icon(icon, 13.125, "size-3.5")
+		switch icon {
+		case "Rows3":
+			glyph.Cls = "lucide lucide-rows-3 lucide-panels-top-bottom size-3.5"
+		case "Columns2":
+			glyph.Cls = "lucide lucide-columns-2 lucide-columns size-3.5"
+		case "WrapText":
+			glyph.Cls = "lucide lucide-text-wrap lucide-wrap-text size-3.5"
+		}
+		return b.Add(glyph)
 	}
 	added, removed := 0, 0
 	for _, f := range v.Files {
@@ -58,22 +72,37 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 	mode := func(id, icon string) *ui.Node {
 		b := control(id, icon, func() { s.Mode = id })
 		if id == v.Mode {
+			b.Cls = selectedControl
 			style(b, "background:var(--hover)")
 		}
 		return b
 	}
 	commit := style(button("", func() { p.toggle("commits") }), "background:var(--hover);max-width:240px;overflow:hidden;gap:3.75px;padding:0 7.5px;font-weight:500;border-radius:11.5px")
 	commit.Kids = nil
-	commit.Add(label(cmp.Or(v.Commit, "All commits")), a.Icon("ChevronDown", 13.125, ""))
-	count := style(dim(fmt.Sprintf("%d files", len(v.Files))), "font-variant-numeric:tabular-nums;white-space:nowrap")
+	commit.Cls = "inline-flex h-6 max-w-64 items-center gap-1 rounded-md bg-accent px-2 text-xs font-medium text-accent-foreground outline-none hover:bg-accent/80 focus-visible:ring-2 focus-visible:ring-ring"
+	style(commit, "line-height:15px")
+	commit.Add(class(label(cmp.Or(v.Commit, "All commits")), "truncate"), style(a.Icon("ChevronDown", 13.125, "size-3.5 shrink-0 opacity-70"), "opacity:0.7"))
+	fileWord := "files"
+	if len(v.Files) == 1 {
+		fileWord = "file"
+	}
+	count := style(ui.El("span", "", ui.Text(fmt.Sprint(len(v.Files))), ui.Text(" "), ui.Text(fileWord)), "color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap")
 	filter := style(row(commit, asSpan(row(count))), "flex:1;gap:11.25px")
 	wrap := control("Wrap lines", "WrapText", func() { s.Wrap = !s.Wrap })
 	if v.Wrap {
+		wrap.Cls = selectedControl
 		style(wrap, "background:var(--hover)")
 	}
 	totals := style(stats(added, removed), "font-family:var(--font-sans);font-variant-numeric:tabular-nums;margin-right:3.75px")
-	buttons := style(row(totals, control(fold, "ChevronsDownUp", s.ToggleFiles), mode("stacked", "Rows3"), mode("split", "Columns2"), wrap), "gap:3.75px;flex:none")
+	buttons := style(row(totals, control(fold, foldIcon, s.ToggleFiles), mode("stacked", "Rows3"), mode("split", "Columns2"), wrap), "gap:3.75px;flex:none")
 	controls := style(row(filter, buttons), "height:37.5px;padding:0 15px;font-size:11.25px;line-height:15px;border-bottom:1px solid color-mix(in oklab, var(--line) 60%, transparent)")
+	count.Cls = "shrink-0 tabular-nums"
+	filter.Cls = "flex min-w-0 flex-1 items-center gap-3"
+	filter.Kids[1].Cls = "flex min-w-0 items-center gap-1.5"
+	totals.Cls = "inline-flex items-baseline gap-1 tabular-nums mr-1"
+	buttons.Cls = "flex shrink-0 items-center gap-1"
+	controls.Cls = "flex h-10 min-h-10 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background px-4 text-xs text-muted-foreground"
+	style(controls, "color:var(--fg)")
 	n.Add(controls)
 	review := style(button("", func() { s.ReviewOpen = !s.ReviewOpen }), "position:absolute;bottom:11.25px;right:15px;background:var(--well);border:1px solid var(--line);height:26.25px;gap:3.75px;padding:0 7.5px;pointer-events:auto;line-height:15px;border-radius:999px;overflow:hidden;box-shadow:0 10px 15px -3px #0000001a, 0 4px 6px -4px #0000001a")
 
@@ -81,10 +110,10 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 	review.Add(a.Icon("MessageSquare", 13.125, ""), ui.Text("Review"))
 	overlay := box("position:absolute;inset:0;overflow:hidden;z-index:5;pointer-events:none", review)
 	overlay.Content = paint.Layer(func(*ui.Node) bool { return true })
-	n.Add(overlay)
+	overlay.Cls = "pointer-events-none absolute inset-x-0 bottom-0 z-10"
 	surface := box("height:calc(100% - 37.5px);overflow:auto;scrollbar-width:none;padding-right:10px")
-	surface.Cls = "diff-render-surface"
-	n.Add(box("height:calc(100% - 37.5px);position:relative", style(surface, "height:100%")))
+	surface.Cls = "diff-render-surface [--code-background:var(--background)] outline-none h-full overflow-auto [scrollbar-gutter:stable]"
+	n.Add(class(box("height:calc(100% - 37.5px);position:relative", style(surface, "height:100%"), overlay), "relative min-h-0 flex-1"))
 	n = box("")
 	surface.Add(n)
 	if v.ReviewOpen {
@@ -123,9 +152,9 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 				s.ToggleFile(f.Key)
 			}
 		}
-		toggle := style(button("", func() { s.ToggleFile(f.Key) }), "width:18.75px;height:18.75px;padding:0;color:var(--muted)")
+		toggle := style(button("", func() { s.ToggleFile(f.Key) }), "width:18.75px;height:18.75px;padding:0;color:var(--fg)")
 		toggle.Kids = nil
-		toggle.Add(a.Icon(arrow, 13.125, ""))
+		toggle.Add(a.Icon(arrow, 15, "size-4"))
 		counts := style(stats(f.Added, f.Removed), "font-size:11px;line-height:1")
 		section.Add(h.Add(box("width:22.5px;height:18.875px", toggle), fileSymbol(f.Kind), style(label(f.Name), "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"), style(row(counts), "height:12px")))
 		if f.Folded || len(f.Rows) == 0 {
