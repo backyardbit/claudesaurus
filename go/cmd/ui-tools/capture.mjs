@@ -11,7 +11,7 @@ const dump = oracle
   .slice(oracle.indexOf("const dump ="), oracle.indexOf("fs.writeFileSync(outFile"))
   .replace(
     "root: walk(document.body)",
-    "timers: window.__timers, random: window.__random, messages: window.__messages, now: Date.now(), root: walk(document.body)",
+    "workingTick: window.__workingTick, timers: window.__timers, random: window.__random, messages: window.__messages, now: Date.now(), root: walk(document.body)",
   )
   .replace(
     "box: rect(node.getBoundingClientRect()),",
@@ -34,6 +34,10 @@ const script = source
   };
   const timer=window.setInterval;
   window.setInterval=(fn,delay,...args)=>{
+    if(Math.abs(delay - 1000/12)<.001) return timer((...params)=>{
+      window.__workingTick=Date.now();
+      fn(...params);
+    },delay,...args);
     if(Math.abs(delay - 1000/30)>.001) return timer(fn,delay,...args);
     const start=performance.now();
     return timer((...params)=>{
