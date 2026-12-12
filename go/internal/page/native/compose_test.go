@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/backyardbit/claudesaurus/go/internal/page"
 	"github.com/backyardbit/claudesaurus/go/internal/page/fixture"
@@ -101,6 +102,37 @@ func TestImageSources(t *testing.T) {
 	for _, src := range []string{"file://remote/file", ".", "ftp://example.org/a"} {
 		if _, err := load(t.Context(), src); err == nil {
 			t.Fatalf("accepted %s", src)
+		}
+	}
+}
+
+func TestChatScrollbarGutter(t *testing.T) {
+	env, err := style.Load("../../../../dist/ui/assets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Compose(page.Options{HTML: "ui/index.html"}, Bridge{}).(*Document)
+	defer d.Close()
+	scene := ui.Scene{Zoom: 2, Env: env}
+	defer scene.Close()
+	d.Attach(&scene)
+	d.Viewport(800, 600, false)
+	scroller := ui.El("div", "scroller")
+	scroller.Inline = map[string]string{"height": "120px", "width": "800px", "flex": "none"}
+	content := ui.El("div", "")
+	content.Inline = map[string]string{"height": "600px"}
+	scroller.Add(content)
+	scene.Update(ui.El("html", "", ui.El("body", "", scroller)))
+	for _, test := range []struct {
+		height string
+		width  float64
+	}{{"600px", 790}, {"60px", 800}} {
+		content.Inline["height"] = test.height
+		if _, _, _, err := scene.Frame(1600, 1200, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if content.W != test.width*2 {
+			t.Fatalf("height %s, client width %g, want %g", test.height, content.W/2, test.width)
 		}
 	}
 }
