@@ -120,7 +120,15 @@ type DiffRow struct {
 }
 type Edits struct{ Added, Removed, Files int }
 
+type toolDiff struct {
+	rows  []DiffRow
+	stats Edits
+}
+
 func (t *Tool) Diff() ([]DiffRow, Edits) {
+	if t.diff != nil {
+		return t.diff.rows, t.diff.stats
+	}
 	var rows []DiffRow
 	var e Edits
 	if !t.isEdit() {
@@ -165,6 +173,7 @@ func (t *Tool) Diff() ([]DiffRow, Edits) {
 			}
 		}
 	}
+	t.diff = &toolDiff{rows, e}
 	return rows, e
 }
 func splitLines(s string) []string {
@@ -196,7 +205,7 @@ func scores(a, b []string, reverse bool) []int {
 	}
 	return r
 }
-func lineDiff(a, b []string, push func(string, string)) {
+func linearDiff(a, b []string, push func(string, string)) {
 	emit := func(mark, s string) { push(mark, strings.TrimSuffix(s, "\n")) }
 	for len(a) > 0 && len(b) > 0 && a[0] == b[0] {
 		emit(" ", a[0])
@@ -208,7 +217,11 @@ func lineDiff(a, b []string, push func(string, string)) {
 	}
 	tail := a[len(a)-n:]
 	a, b = a[:len(a)-n], b[:len(b)-n]
-	if len(a) <= 1 || len(b) == 0 {
+	if len(b) == 0 {
+		for _, s := range a {
+			emit("-", s)
+		}
+	} else if len(a) <= 1 {
 		idx := -1
 		if len(a) == 1 {
 			idx = slices.Index(b, a[0])
@@ -232,8 +245,8 @@ func lineDiff(a, b []string, push func(string, string)) {
 				best, k = score, j
 			}
 		}
-		lineDiff(a[:i], b[:k], push)
-		lineDiff(a[i:], b[k:], push)
+		linearDiff(a[:i], b[:k], push)
+		linearDiff(a[i:], b[k:], push)
 	}
 	for _, l := range tail {
 		emit(" ", l)
@@ -357,4 +370,98 @@ func (s *State) ToolView(t *Tool, holds bool, open Expansion) ToolView {
 	v.Stdout = output(stdout, open["stdout:"+t.ID])
 	v.Stderr = output(stderr, open["stderr:"+t.ID])
 	return v
+}
+
+// Like diffLines, prefer removing when both paths reach the same old
+// position. Keep diagonal frontiers for backtracking only up to 4 MiB.
+func lineDiff(a, b []string, push func(string, string)) {
+	emit := func(mark, s string) { push(mark, strings.TrimSuffix(s, "\n")) }
+	n, m := len(a), len(b)
+	if n == 0 || m == 0 {
+		linearDiff(a, b, push)
+		return
+	}
+	i := 0
+	for i < n && i < m && a[i] == b[i] {
+		i++
+	}
+	if i == n && i == m {
+		for _, s := range a {
+			emit(" ", s)
+		}
+		return
+	}
+	trace := [][]int{{i}}
+	// Index j of frontier d has diagonal x-y = 2*j-d.
+	parent := func(prev []int, j, k int) (int, bool) {
+		del, add := -1, -1
+		if j > 0 && prev[j-1] < n {
+			del = prev[j-1]
+		}
+		if j < len(prev) && prev[j] >= 0 && prev[j]-k-1 < m {
+			add = prev[j]
+		}
+		if add > del {
+			return add, true
+		}
+		return del, false
+	}
+	for d := 1; d <= min(n+m, 1000); d++ {
+		curr := make([]int, d+1)
+		for j := range curr {
+			k := 2*j - d
+			x, insert := parent(trace[d-1], j, k)
+			if x < 0 {
+				curr[j] = -1
+				continue
+			}
+			if !insert {
+				x++
+			}
+			y := x - k
+			for x < n && y < m && a[x] == b[y] {
+				x++
+				y++
+			}
+			curr[j] = x
+			if x != n || y != m {
+				continue
+			}
+			type edit struct {
+				x      int
+				insert bool
+			}
+			edits := make([]edit, d)
+			for step := d; step > 0; step-- {
+				k = x - y
+				x, insert = parent(trace[step-1], (step+k)/2, k)
+				y = x - k + 1
+				if insert {
+					y -= 2
+				}
+				edits[step-1] = edit{x, insert}
+			}
+			x, y = 0, 0
+			for _, e := range edits {
+				for x < e.x {
+					emit(" ", a[x])
+					x++
+					y++
+				}
+				if e.insert {
+					emit("+", b[y])
+					y++
+				} else {
+					emit("-", a[x])
+					x++
+				}
+			}
+			for _, s := range a[x:] {
+				emit(" ", s)
+			}
+			return
+		}
+		trace = append(trace, curr)
+	}
+	linearDiff(a, b, push)
 }

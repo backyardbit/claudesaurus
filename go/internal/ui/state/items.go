@@ -18,6 +18,7 @@ type Item struct {
 	Severity, Title, Description, Status, Summary, Error, Message string
 }
 type Tool struct {
+	diff                              *toolDiff
 	ID, Title, ToolName, Kind, Status string
 	Content                           []ToolContent
 	Locations                         []struct {
@@ -130,6 +131,7 @@ func (t *Tool) merge(u p.SessionUpdate, meta p.ClaudeCodeMeta, now int64) {
 		t.Input = p.ParseToolInput(t.RawInput)
 	}
 	if u.Content != nil && !p.IsNull(u.Content) {
+		t.diff = nil
 		t.Content = decode[[]ToolContent](u.Content)
 	}
 	if v := p.Field(raw, "locations"); v != nil && !p.IsNull(v) {
@@ -139,6 +141,9 @@ func (t *Tool) merge(u p.SessionUpdate, meta p.ClaudeCodeMeta, now int64) {
 		t.Output = out
 	} else if printed := first(term.Output, term.OutputDelta); printed != nil {
 		t.Output = p.Ptr(value(t.Output) + *printed)
+	}
+	if meta.ToolResponse != nil {
+		t.diff = nil
 	}
 	t.Response = first(meta.ToolResponse, t.Response)
 	if t.Settled() && t.EndedAt == nil {
