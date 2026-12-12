@@ -68,6 +68,7 @@ func (p Panel) Toggle(v state.PanelView) *ui.Node {
 	n.Attr["title"], n.Attr["aria-label"] = title, title
 	if v.ToggleMode == "urgent" {
 		n.Cls = "chip side-panel-toggle"
+		n.Content = paint.Layer(func(*ui.Node) bool { return true })
 		return n.Add(span("status-dot", ""), span("", v.ToggleLabel), icon("PanelRightOpen", 13, "dim"))
 	}
 	n.Add(icon("PanelRightOpen", 15, ""))
