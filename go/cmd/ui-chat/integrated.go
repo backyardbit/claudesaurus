@@ -339,6 +339,14 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 		must(png.Encode(f, got))
 		must(f.Close())
 	}
+	if os.Getenv("UI_LAYOUT") != "" {
+		fmt.Println("STATE", s.Name)
+		scene.Root.Walk(func(n *ui.Node) {
+			if !n.IsText {
+				fmt.Printf("box %s %s %g %g %g %g scroll=%g/%g\n", n.Tag, n.Cls, n.X/2, n.Y/2, n.W/2, n.H/2, n.ScrollY/2, n.MaxScrollY/2)
+			}
+		})
+	}
 	check(scene.Root, got)
 }
 

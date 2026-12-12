@@ -190,11 +190,12 @@ func run() {
 		if *oracle == "" {
 			panic("-capture requires -oracle")
 		}
-		if *integrated {
+		all := *integrated && os.Getenv("UI_STATE") == ""
+		if all {
 			must(os.Setenv("UI_STATE", strings.Join(goldenNames(), ",")))
 		}
 		capture(*oracle)
-		if *integrated {
+		if all {
 			os.Unsetenv("UI_STATE")
 		}
 	}
