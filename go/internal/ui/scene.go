@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/backyardbit/claudesaurus/go/internal/term"
-	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/style"
@@ -84,7 +83,7 @@ func (s *Scene) Frame(w, h int, now time.Time) (term.Frame, []term.Rect, bool, e
 		if backend == nil {
 			backend = paint.Metal
 		}
-		c, err := backend(w, h)
+		c, err := backend(w, paint.TileHeight(h))
 		if err != nil {
 			return term.Frame{}, nil, false, err
 		}
@@ -113,9 +112,7 @@ func (s *Scene) Frame(w, h int, now time.Time) (term.Frame, []term.Rect, bool, e
 		layout.Layout(s.Root, s.Env.Width, s.Env.Height)
 	}
 	s.Input.Selection(s.Root)
-	s.canvas.Clear(gfx.Color{1, 1, 1, 1})
-	paint.Paint(s.canvas, s.Root, paint.Options{BleedShrink: true, BlendText: true})
-	img := s.canvas.Image()
+	img := paint.Tiles(s.canvas, s.Root, w, h, false)
 	for j := 0; j < len(img.Pix); j += 4 {
 		img.Pix[j], img.Pix[j+2] = img.Pix[j+2], img.Pix[j]
 	}

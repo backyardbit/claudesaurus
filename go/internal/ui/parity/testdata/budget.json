@@ -1,4 +1,4 @@
 {
-  "welcome-light": { "text": 4, "other": 2950, "textDelta": 1, "otherDelta": 99 },
-  "chip-model": { "text": 699, "other": 34533, "textDelta": 1, "otherDelta": 240 }
+  "welcome-light": { "text": 0, "other": 7, "textDelta": 0, "otherDelta": 6 },
+  "chip-model": { "text": 0, "other": 11, "textDelta": 0, "otherDelta": 2 }
 }

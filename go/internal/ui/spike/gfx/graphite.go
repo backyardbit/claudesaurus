@@ -1,4 +1,4 @@
-//go:build skia && darwin && graphite
+//go:build skia && darwin && !ganesh
 
 package gfx
 

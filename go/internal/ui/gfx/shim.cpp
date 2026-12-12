@@ -2,7 +2,6 @@
 
 #include <map>
 #include <mutex>
-#include "modules/skshaper/include/SkShaper_skunicode.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -18,6 +17,7 @@
 #include "include/core/SkMaskFilter.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPath.h"
+#include "include/core/SkPathMeasure.h"
 #include "include/core/SkPathEffect.h"
 #include "include/core/SkRRect.h"
 #include "include/core/SkStream.h"
@@ -26,25 +26,36 @@
 #include "include/core/SkTextBlob.h"
 #include "include/core/SkTypeface.h"
 #include "include/effects/SkDashPathEffect.h"
+#ifdef SK_GRAPHITE
+#include "../../skia/graphite.h"
+#else
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
 #include "include/gpu/ganesh/mtl/GrMtlBackendContext.h"
 #include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
+#endif
 #include "include/ports/SkFontMgr_mac_ct.h"
 #include "include/utils/SkParsePath.h"
 #include "modules/skshaper/include/SkShaper.h"
 #include "modules/skshaper/include/SkShaper_harfbuzz.h"
+#include "modules/skshaper/include/SkShaper_skunicode.h"
 #include "modules/skunicode/include/SkUnicode_icu.h"
 #include "modules/svg/include/SkSVGDOM.h"
 
-extern "C" int nui_metal_device(const void** device, const void** queue);
-
 struct nui_surface {
-  sk_sp<SkSurface> surface;
+#ifdef SK_GRAPHITE
+  graphite::Context* gpu = nullptr;
+  graphite::Recorder* recorder;
+#else
   sk_sp<GrDirectContext> gpu;
+#endif
+  sk_sp<SkSurface> surface;
   SkCanvas* canvas;
   int width, height;
 };
+
+#ifndef SK_GRAPHITE
+extern "C" int nui_metal_device(const void** device, const void** queue);
 
 static sk_sp<GrDirectContext> metal_context() {
   static sk_sp<GrDirectContext> ctx = [] {
@@ -59,6 +70,7 @@ static sk_sp<GrDirectContext> metal_context() {
   return ctx;
 }
 
+#endif
 extern "C" nui_surface* nui_surface_new(int width, int height, int backend) {
   auto info = SkImageInfo::Make(width, height, kRGBA_8888_SkColorType, kPremul_SkAlphaType,
                                 SkColorSpace::MakeSRGB());
@@ -66,10 +78,23 @@ extern "C" nui_surface* nui_surface_new(int width, int height, int backend) {
   s->width = width;
   s->height = height;
   if (backend == 1) {
+#ifdef SK_GRAPHITE
+    static auto context = make_context();
+    if (!context) { delete s; return nullptr; }
+    s->gpu = context.get();
+    graphite::RecorderOptions recorderOptions;
+    recorderOptions.fGpuBudgetInBytes = 256 << 20;
+    static auto recorder = context->makeRecorder(recorderOptions);
+    s->recorder = recorder.get();
+    SkSurfaceProps props(0, kUnknown_SkPixelGeometry);
+    s->surface = SkSurfaces::RenderTarget(s->recorder, info.makeColorType(kBGRA_8888_SkColorType),
+                                          skgpu::Mipmapped::kNo, &props);
+#else
     s->gpu = metal_context();
     if (!s->gpu) { delete s; return nullptr; }
     s->surface = SkSurfaces::RenderTarget(s->gpu.get(), skgpu::Budgeted::kNo, info, 0,
                                           kTopLeft_GrSurfaceOrigin, nullptr);
+#endif
   } else {
     s->surface = SkSurfaces::Raster(info);
   }
@@ -81,9 +106,13 @@ extern "C" nui_surface* nui_surface_new(int width, int height, int backend) {
 extern "C" void nui_surface_free(nui_surface* s) { delete s; }
 
 extern "C" int nui_surface_read(nui_surface* s, void* rgba) {
-  if (s->gpu) s->gpu->flushAndSubmit(GrSyncCpu::kYes);
   auto info = SkImageInfo::Make(s->width, s->height, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType,
                                 SkColorSpace::MakeSRGB());
+#ifdef SK_GRAPHITE
+  if (s->gpu) return read_graphite(s->gpu, s->recorder, s->surface.get(), info, rgba);
+#else
+  if (s->gpu) s->gpu->flushAndSubmit(GrSyncCpu::kYes);
+#endif
   return s->surface->readPixels(info, rgba, s->width * 4, 0, 0) ? 1 : 0;
 }
 
@@ -154,6 +183,10 @@ extern "C" void nui_path(nui_surface* s, const char* d, const float fill[4], con
   }
 }
 
+extern "C" float nui_circle_length(float cx, float cy, float radius) {
+  return SkPathMeasure(SkPath::Circle(cx, cy, radius), false).getLength();
+}
+
 extern "C" void nui_oval(nui_surface* s, float cx, float cy, float rx, float ry, const float fill[4],
                          const float stroke[4], float width, int cap, const float* dash, int n, int aa) {
   SkRect r = SkRect::MakeLTRB(cx - rx, cy - ry, cx + rx, cy + ry);
@@ -161,14 +194,7 @@ extern "C" void nui_oval(nui_surface* s, float cx, float cy, float rx, float ry,
   if (stroke && width > 0 && stroke[3] > 0) {
     SkPaint p = fill_paint(stroke, aa);
     stroke_setup(p, width, cap, 0, 4, dash, n, 0);
-    if (n > 0) {
-      // SVG circles start at 3 o'clock and run clockwise, as a path.
-      SkPath path;
-      path.addOval(r, SkPathDirection::kCW, 1);
-      s->canvas->drawPath(path, p);
-    } else {
-      s->canvas->drawOval(r, p);
-    }
+    s->canvas->drawOval(r, p);
   }
 }
 
@@ -319,8 +345,10 @@ extern "C" float nui_text_width(int font, float size, float wght, const char* ut
 
 extern "C" void nui_text(nui_surface* s, int font, float size, float wght, const char* utf8, size_t len,
                          const char* features, float x, float baseline, const float c[4], int edging,
-                         int subpixel, int hinting) {
+                         int subpixel, int hinting, float letter_spacing) {
   SkFont f = make_font(font, size, wght, edging, subpixel, hinting);
+  f.setLinearMetrics(true);
+  f.setEmbeddedBitmaps(false);
   Collect run = shape(f, utf8, len, features);
   if (run.glyphs.empty()) return;
   SkTextBlobBuilder builder;
@@ -329,6 +357,7 @@ extern "C" void nui_text(nui_surface* s, int font, float size, float wght, const
     const auto& buf = builder.allocRunPos(run.fonts[i], 1);
     buf.glyphs[0] = run.glyphs[i];
     buf.points()[0] = run.positions[i];
+    buf.points()[0].fX += letter_spacing * i;
   }
   SkPaint p(color(c));
   p.setAntiAlias(true);
