@@ -1,0 +1,147 @@
+//go:build darwin && skia
+
+package composer
+
+import (
+	"bytes"
+	"embed"
+	"encoding/base64"
+	"fmt"
+	"image"
+	"image/draw"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
+	"math"
+	"strings"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
+)
+
+//go:generate sh -c "cp ../../../../../src/ui/agents/*.svg logos/"
+//go:embed logos/*.svg
+var assets embed.FS
+
+type logo string
+
+func mark(id, name string) *node {
+	v := state.AgentLogo(id, name)
+	if v.Asset == "" {
+		return span("agent-mark", v.Initial)
+	}
+	data, err := assets.ReadFile("logos/" + v.Asset + ".svg")
+	if err != nil {
+		return span("agent-mark", name)
+	}
+	n := el("span", "agent-logo")
+	doc := strings.ReplaceAll(string(data), "1em", "100%")
+	n.Content = logo(doc)
+	outer := el("span", "agent-mark", n)
+	outer.Attr = attrs{"title": name}
+	return outer
+}
+func bounds(n *node) gfx.Rect {
+	x, y := math.Round(n.X), math.Round(n.Y)
+	return gfx.Rect{float32(x), float32(y), float32(math.Round(n.X+n.W) - x), float32(math.Round(n.Y+n.H) - y)}
+}
+func (l logo) Paint(c paint.Canvas, n *node) {
+	if s, ok := c.(interface{ SVG(string, gfx.Rect) bool }); ok {
+		color := n.S.Color
+		doc := strings.ReplaceAll(string(l), "currentColor", fmt.Sprintf("#%02x%02x%02x", int(color.R*255), int(color.G*255), int(color.B*255)))
+		s.SVG(doc, bounds(n))
+	}
+}
+
+// Lucide paths, with the stroke resolved on the retained node after cascade.
+var paths = map[string]string{
+	"x":                  "M18 6 6 18M6 6l12 12",
+	"arrow-up":           "m5 12 7-7 7 7 M12 19V5",
+	"check":              "M20 6 9 17l-5-5",
+	"sliders-horizontal": "M10 5H3 M12 19H3 M14 3v4 M16 17v4 M21 12h-9 M21 19h-5 M21 5h-7 M8 10v4 M8 12H3",
+	"corner-down-left":   "M20 4v7a4 4 0 0 1-4 4H4m5-5-5 5 5 5",
+	"square":             "M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2Z",
+	"refresh-cw":         "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8m0-5v5h-5m5 4a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16m5 0H3v5",
+	"download":           "M12 15V3m-5 7 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4",
+	"folder-kanban":      "M4 4h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM7 10v5m5-5v3m5-3v6",
+}
+
+type glyph string
+
+func icon(name string, size float64) *node {
+	n := el("svg", "lucide lucide-"+name)
+	n.Replaced, n.IW, n.IH, n.Aspect, n.Content = true, size, size, 1, glyph(name)
+	return n
+}
+func (g glyph) Paint(c paint.Canvas, n *node) {
+	r := bounds(n)
+	scale := min(r[2], r[3]) / 24
+	c.Concat([6]float32{scale, 0, 0, scale, r[0], r[1]})
+	color := gfx.Color(n.S.Color.Float32())
+	var fill *gfx.Color
+	if g == "square" {
+		fill = &color
+	}
+	c.Path(paths[string(g)], fill, &gfx.Stroke{Color: color, Width: 2, Cap: 1, Join: 1})
+}
+
+type thumbnail struct{ pixels *image.NRGBA }
+
+func decode(data string) *thumbnail {
+	raw, err := base64.StdEncoding.DecodeString(data)
+	if err != nil {
+		return nil
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 32000000/cfg.Height {
+		return nil
+	}
+	src, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return nil
+	}
+	dst := image.NewNRGBA(src.Bounds())
+	draw.Draw(dst, dst.Bounds(), src, src.Bounds().Min, draw.Src)
+	return &thumbnail{dst}
+}
+func (t *thumbnail) Paint(c paint.Canvas, n *node) {
+	if s, ok := c.(interface{ Bitmap(*image.NRGBA, gfx.Rect) }); ok {
+		r := bounds(n)
+		b := float32(n.S.Border[0] * layout.Zoom)
+		r[0] += b
+		r[1] += b
+		r[2] -= 2 * b
+		r[3] -= 2 * b
+		c.ClipRRect(r, gfx.Uniform(float32(n.S.Radius*layout.Zoom)-b), true, false)
+		s.Bitmap(t.pixels, r)
+	}
+}
+func (w *Widget) attachments(parent *node, files []p.PromptImage) {
+	if len(files) == 0 {
+		w.thumbnails = nil
+		return
+	}
+	list := div("attachments")
+	parent.Add(list)
+	cache := map[string]*thumbnail{}
+	for i, file := range files {
+		t, ok := w.thumbnails[file.Data]
+		if !ok {
+			t = decode(file.Data)
+		}
+		cache[file.Data] = t
+		img := el("img", "")
+		img.Replaced = true
+		img.Aspect = 1
+		if t != nil {
+			r := t.pixels.Bounds()
+			img.Aspect = float64(r.Dx()) / float64(r.Dy())
+			img.Content = t
+		}
+		list.Add(div("attachment", img, button("icon-button", "Remove attachment", func() { w.chat.Composer.RemoveImage(i); w.Focus() }, icon("x", 12))))
+	}
+	w.thumbnails = cache
+}
