@@ -230,6 +230,9 @@ func (s *StatusReporter) Observe(message protocol.MainMessage) {
 			break
 		}
 		s.activity = title
+		if label, detail, ok := GuardianReview(update); ok {
+			s.activity = label + " " + detail
+		}
 		s.activityReported, s.activityReportedAt = true, s.now()
 		s.reportProgress()
 	case protocol.MainPermissionRequest:

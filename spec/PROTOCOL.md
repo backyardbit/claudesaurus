@@ -205,6 +205,11 @@ status: "current" | "available" | "installing" | "reconnect" | "failed", problem
   `newSession` or `resume`.
 - At `connecting`, main forgets the model, mode and effort it remembered.
 
+After 0.16.0 (`cfcb915`): a tool call whose id starts with `guardian_assessment:` and whose text
+content starts `Status: <In progress|Approved|Denied|Aborted|Timed out>` and then `Action: …` is
+reported to the terminal as `<Reviewing or the verdict> <action>` instead of its title
+(`src/shared/guardian.ts`).
+
 **2.2.2 Usage restore.** After `historyLoaded`, main emits a synthetic
 `update {sessionUpdate:"usage_update", used, size}` from `sessions.json` when it has one.
 
