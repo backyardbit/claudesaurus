@@ -1,6 +1,6 @@
 # Pixel goldens
 
-Reference screenshots of the current UI (app 0.16.0, on `claudesaurus/go-port-cef-page-renderer-ps6i`)
+Reference screenshots of the current UI (app 0.16.0, including the Activity card layout at `b7ffa1f`)
 that a rewrite must match pixel for pixel. 68 states, each `<state>.png` at 800×600 CSS px and
 device scale 2 (1600×1200 pixels) unless a viewport is listed.
 
