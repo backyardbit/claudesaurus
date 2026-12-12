@@ -416,6 +416,8 @@ func (e Env) set(s *l.Style, k, v string) {
 		}
 	case "text-align":
 		s.TextAlign = map[string]l.TextAlign{"center": l.TextCenter, "right": l.TextRight}[v]
+	case "text-wrap", "text-wrap-style":
+		s.Balance = v == "balance"
 	case "white-space":
 		s.NoWrap = v == "nowrap" || v == "pre"
 		s.Pre = strings.HasPrefix(v, "pre")
