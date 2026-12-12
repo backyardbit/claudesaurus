@@ -59,9 +59,9 @@ The engine indexes rules by subject but still cascades and lays out the tree on 
 
 On an M2 Pro with three Go processors, a 96-frame run at 1600 × 1200 measured the following means. CPU is process user plus system time from getrusage. The frame benchmark includes event dispatch, style, layout, paint, readback and damage. It uses the fixture’s single-line composer painter with a key handler and an 80-row transcript scrolled 120 device pixels per wheel event. It excludes application tree construction and terminal presentation.
 
-| Workload | Frame wall | Frame CPU | Surface EncodeTime |
-| --- | ---: | ---: | ---: |
-| Typing | 2.85 ms | 2.39 ms | 0.039 ms |
-| Fast scroll | 9.48 ms | 6.31 ms | 2.60 ms |
+| Workload    | Frame wall | Frame CPU | Surface EncodeTime |
+| ----------- | ---------: | --------: | -----------------: |
+| Typing      |    2.85 ms |   2.39 ms |           0.039 ms |
+| Fast scroll |    9.48 ms |   6.31 ms |            2.60 ms |
 
 The last column comes from a separate 16-frame PTY test with kittysim and shared memory. The terminal composed 15 of 16 scroll frames. EncodeTime measures elapsed transport work. [CEF’s ~0.1 ms](../page/cef/README.md#measured-in-a-rex-pane) uses the same counter at 640 × 384 in Rex with mixed input. The sizes, workloads and endpoints differ, so these numbers cannot establish a renderer speedup.
