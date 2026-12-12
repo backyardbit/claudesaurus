@@ -533,7 +533,7 @@ func (n *Node) layoutFlex(cw, ch, cbH float64) float64 {
 		if column {
 			w := f.crossSizeFor(k, cw)
 			if !stretch && k.S.Width.Auto() && !k.Replaced {
-				w = k.shrinkToFit(cw - f.cStart - f.cEnd)
+				w = clampLen(k.shrinkToFit(cw-f.cStart-f.cEnd), k.S.MinWidth, k.S.MaxWidth, cw)
 			}
 			k.layout(w, f.main, cw, mainSize)
 			f.cross = k.W
@@ -638,7 +638,7 @@ func (f *flexItem) crossSizeFor(k *Node, cw float64) float64 {
 		return k.S.Width.resolve(cw, 0)
 	}
 	if f.cAuto {
-		return k.shrinkToFit(cw)
+		return clampLen(k.shrinkToFit(cw), k.S.MinWidth, k.S.MaxWidth, cw)
 	}
 	return cw - f.cStart - f.cEnd
 }

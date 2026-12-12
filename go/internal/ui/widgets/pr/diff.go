@@ -8,11 +8,17 @@ import (
 	api "github.com/backyardbit/claudesaurus/go/internal/pr"
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/pr/view"
 	a "github.com/backyardbit/claudesaurus/go/internal/ui/widgets/subagents"
+	"math"
+	"sort"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 )
 
 type fileView struct {
@@ -26,6 +32,8 @@ type fileView struct {
 	model                         Model
 	scroll                        int
 	anchor                        state.LineRange
+	offsets                       []int
+	columns                       int
 }
 
 func (p *Viewer) diff(n *ui.Node, v state.PRView) {
@@ -38,7 +46,8 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 	control := func(title, icon string, fn func()) *ui.Node {
 		b := style(button("", fn), "width:26.25px;height:26.25px;padding:0")
 		b.Attr = map[string]string{"title": title}
-		return b.Add(a.Icon(icon, 13, ""))
+		b.Kids = nil
+		return b.Add(a.Icon(icon, 13.125, ""))
 	}
 	added, removed := 0, 0
 	for _, f := range v.Files {
@@ -52,11 +61,28 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 		}
 		return b
 	}
-	commit := style(button(cmp.Or(v.Commit, "All commits"), func() { p.toggle("commits") }), "background:var(--hover);max-width:240px;overflow:hidden").Add(a.Icon("ChevronDown", 12, ""))
-	controls := style(row(commit, dim(fmt.Sprintf("%d files", len(v.Files))), fill(), stats(added, removed), control(fold, "ChevronsUpDown", s.ToggleFiles), mode("stacked", "Rows2"), mode("split", "Columns2")), "height:37.5px;padding:0 15px;gap:3.75px;font-size:11.25px;border-bottom:1px solid color-mix(in oklab, var(--fg) 10%, var(--bg))")
+	commit := style(button("", func() { p.toggle("commits") }), "background:var(--hover);max-width:240px;overflow:hidden;gap:3.75px;padding:0 7.5px;font-weight:400")
+	commit.Kids = nil
+	commit.Add(label(cmp.Or(v.Commit, "All commits")), a.Icon("ChevronDown", 13.125, ""))
+	count := style(dim(fmt.Sprintf("%d files", len(v.Files))), "font-variant-numeric:tabular-nums;white-space:nowrap")
+	filter := style(row(commit, asSpan(row(count))), "flex:1;gap:11.25px")
+	wrap := control("Wrap lines", "WrapText", func() { s.Wrap = !s.Wrap })
+	if v.Wrap {
+		style(wrap, "background:var(--hover)")
+	}
+	totals := style(stats(added, removed), "font-family:var(--font-sans);font-variant-numeric:tabular-nums;margin-right:3.75px")
+	buttons := style(row(totals, control(fold, "ChevronsDownUp", s.ToggleFiles), mode("stacked", "Rows3"), mode("split", "Columns2"), wrap), "gap:3.75px;flex:none")
+	controls := style(row(filter, buttons), "height:37.5px;padding:0 15px;font-size:11.25px;line-height:15px;border-bottom:1px solid color-mix(in oklab, var(--line) 60%, transparent)")
 	n.Add(controls)
-	review := style(button("Review", func() { s.ReviewOpen = !s.ReviewOpen }), "position:absolute;bottom:71px;right:15px;background:var(--well);border:1px solid var(--line);height:26.25px;z-index:5").Add(a.Icon("MessageSquare", 13, ""))
+	review := style(button("", func() { s.ReviewOpen = !s.ReviewOpen }), "position:absolute;bottom:11.25px;right:15px;background:var(--well);border:1px solid var(--line);height:26.25px;gap:3.75px;padding:0 7.5px;z-index:5;box-shadow:0 2px 5px color-mix(in srgb, black 12%, transparent)")
+	review.Kids = nil
+	review.Add(a.Icon("MessageSquare", 13.125, ""), ui.Text("Review"))
 	n.Add(review)
+	surface := box("height:calc(100% - 37.5px);overflow:auto;scrollbar-width:none;padding-right:10px")
+	surface.Cls = "diff-render-surface"
+	n.Add(box("height:calc(100% - 37.5px);position:relative", style(surface, "height:100%")))
+	n = box("")
+	surface.Add(n)
 	if v.ReviewOpen {
 		n.Add(view.Field(s.ReviewSummary, "Review summary", func(t string) { s.ReviewSummary = t }, nil))
 		choices := row()
@@ -77,15 +103,34 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 		n.Add(dim(v.DiffLoad.Problem))
 	}
 	for _, f := range v.Files {
-		section := box("")
+		section := box("display:block;font-family:var(--font-sans);color:var(--fg)")
+		section.Tag = "diffs-container"
+		section.Cls = "pierre"
 		section.Key = f.Key
 		n.Add(section)
 		arrow := "ChevronDown"
 		if f.Folded {
 			arrow = "ChevronRight"
 		}
-		h := style(button("", func() { s.ToggleFile(f.Key) }), "height:32px;width:100%;justify-content:flex-start;font-family:var(--sans);border-radius:0;gap:10px;padding:0 18px 0 11px")
-		section.Add(h.Add(a.Icon(arrow, 13, ""), style(a.Icon("File", 14, ""), "color:var(--blue)"), label(f.Name), fill(), stats(f.Added, f.Removed)))
+		h := style(row(), "height:32px;width:100%;gap:8px;padding:0 12px 0 8px;cursor:pointer;font-weight:500")
+		h.Attr = map[string]string{"data-diffs-header": ""}
+		h.Handler = func(ev *ui.Event) {
+			if ev.Type == "click" {
+				s.ToggleFile(f.Key)
+			}
+		}
+		toggle := style(button("", func() { s.ToggleFile(f.Key) }), "width:18.75px;height:18.75px;padding:0;color:var(--muted)")
+		toggle.Kids = nil
+		toggle.Add(a.Icon(arrow, 13.125, ""))
+		glyph, tint := "SquareDot", "var(--blue)"
+		switch f.Kind {
+		case "new":
+			glyph, tint = "SquarePlus", "var(--green)"
+		case "deleted":
+			glyph, tint = "SquareMinus", "var(--red)"
+		}
+		counts := style(stats(f.Added, f.Removed), "font-size:11px;line-height:1")
+		section.Add(h.Add(box("width:22.5px;height:18.875px", toggle), style(a.Icon(glyph, 16, ""), "color:"+tint), style(label(f.Name), "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"), style(row(counts), "height:12px")))
 		if f.Folded || len(f.Rows) == 0 {
 			if cached := p.files[f.Key]; cached != nil {
 				cached.scroll = 0
@@ -102,6 +147,7 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 			x.model = Build(f, x.split, x.source, x.reveal)
 			x.dirty = false
 			x.spans = nil
+			x.offsets = nil
 		}
 		if x.dark != p.Dark || x.spans == nil {
 			x.dark = p.Dark
@@ -116,7 +162,12 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 					break
 				}
 			}
-			section.Add(style(button("More unchanged context may be available", func() { p.expand(x, last) }), "width:100%;color:var(--muted)"))
+			more := style(button("", func() { p.expand(x, last) }), "width:100%;height:24px;font-size:11px;font-weight:400;gap:8px;color:var(--muted)")
+			more.Kids = nil
+			line := func() *ui.Node {
+				return box("flex:1;height:1px;background:color-mix(in srgb, var(--bg) 92%, var(--fg))")
+			}
+			section.Add(more.Add(line(), ui.Text("More unchanged context may be available"), line()), box("height:8px"))
 		}
 		if x.problem != "" {
 			section.Add(dim(x.problem))
@@ -200,15 +251,44 @@ const lineHeight = 20
 func px(n int) string { return strconv.Itoa(n) + "px" }
 func (p *Viewer) window(x *fileView, v state.PRView) *ui.Node {
 	m := x.model
-	height := min(520, len(m.Rows)*lineHeight)
-	n := box("height:" + px(height) + ";overflow:auto;font-size:12px;font-family:var(--mono);line-height:20px")
+	columns := 0
+	if v.Wrap {
+		width := max(80, p.Width-10)
+		if x.split {
+			width /= 2
+		}
+		columns = max(1, int(float64(width-49)/7.8))
+	}
+	if x.offsets == nil || columns != x.columns {
+		x.columns = columns
+		x.offsets = make([]int, len(m.Rows)+1)
+		for i, r := range m.Rows {
+			lines := 1
+			if columns > 0 {
+				for _, idx := range []int{r.Left, r.Right} {
+					if idx >= 0 {
+						lines = max(lines, int(math.Ceil(float64(utf8.RuneCountInString(m.File.Rows[idx].Text))/float64(columns))))
+					}
+				}
+			}
+			x.offsets[i+1] = x.offsets[i] + lines*lineHeight
+		}
+	}
+	total := x.offsets[len(m.Rows)]
+	height := min(520, total)
+	x.scroll = min(x.scroll, total-height)
+	n := box("height:" + px(height) + ";overflow:auto;font-size:13px;font-family:var(--diffs-font-family);line-height:20px")
 	n.Handler = func(e *ui.Event) {
 		if e.Type == "scroll" {
 			x.scroll = int(e.Current.ScrollY / layout.Zoom)
 		}
 	}
 	lo, hi := m.Window(x.scroll, height, lineHeight)
-	n.Add(box("height:" + px(lo*lineHeight)))
+	if columns > 0 {
+		lo = max(0, sort.SearchInts(x.offsets, x.scroll)-7)
+		hi = min(len(m.Rows), sort.SearchInts(x.offsets, x.scroll+height)+6)
+	}
+	n.Add(box("height:" + px(x.offsets[lo])))
 	for i := lo; i < hi; i++ {
 		r := m.Rows[i]
 		var k *ui.Node
@@ -228,10 +308,30 @@ func (p *Viewer) window(x *fileView, v state.PRView) *ui.Node {
 		} else {
 			k = p.cell(x, r.Left, "left", v)
 		}
+		if columns > 0 {
+			h := px(x.offsets[i+1] - x.offsets[i])
+			style(k, "height:"+h+";align-items:flex-start")
+			if x.split {
+				for _, cell := range k.Kids {
+					style(cell, "height:"+h+";align-items:flex-start")
+				}
+			}
+		}
+		if x.split && r.Hidden == 0 {
+			for _, cell := range k.Kids {
+				if _, ok := cell.Content.(hatch); ok {
+					start := i
+					for start > lo && m.Rows[start-1].Hidden == 0 && (r.Left < 0 && m.Rows[start-1].Left < 0 || r.Right < 0 && m.Rows[start-1].Right < 0) {
+						start--
+					}
+					cell.Content = hatch{offset: (x.offsets[i] - x.offsets[start]) % 8}
+				}
+			}
+		}
 		k.Key = strconv.Itoa(i)
 		n.Add(k)
 	}
-	n.Add(box("height:" + px((len(m.Rows)-hi)*lineHeight)))
+	n.Add(box("height:" + px(total-x.offsets[hi])))
 	return n
 }
 func number(i int) string {
@@ -243,6 +343,8 @@ func number(i int) string {
 func (p *Viewer) cell(x *fileView, index int, side string, v state.PRView) *ui.Node {
 	k := style(row(), "height:20px;flex:1;gap:0;white-space:pre;min-width:0")
 	if index < 0 {
+		k.Content = hatch{}
+		style(k, "color:color-mix(in srgb, var(--fg) 8%, var(--bg))")
 		return k
 	}
 	f := x.model.File
@@ -274,7 +376,16 @@ func (p *Viewer) cell(x *fileView, index int, side string, v state.PRView) *ui.N
 	}
 	style(k, "background:"+bg)
 	gutter := func(i int, which string) *ui.Node {
-		b := style(button(number(i), nil), "width:36px;height:20px;padding:0 5px;justify-content:flex-end;color:var(--muted);font-family:var(--mono)")
+		b := style(button(number(i), nil), "width:36px;height:20px;padding:0 9px;justify-content:flex-end;color:color-mix(in srgb, var(--fg) 75%, var(--bg));font-family:var(--mono);font-weight:400;font-size:13px;line-height:20px")
+		if sign != " " {
+			color := "var(--green)"
+			if sign == "-" {
+				color = "var(--red)"
+			}
+			style(b, "color:"+color)
+		} else {
+			style(b, "width:40px")
+		}
 		b.Handler = func(e *ui.Event) {
 			if !v.CanCommentOnLines || i == 0 {
 				return
@@ -312,9 +423,18 @@ func (p *Viewer) cell(x *fileView, index int, side string, v state.PRView) *ui.N
 			color = "var(--green)"
 		}
 		style(k, "border-left:4px solid "+color)
+		if sign == "-" {
+			k.Content = deletionBars{}
+		}
+	}
+	if x.split && side == "right" {
+		k.Add(box("width:1px;flex:none"))
 	}
 	k.Add(box("width:9px;flex:none"))
-	code := box("white-space:pre;overflow:visible;font-size:13px")
+	code := box("white-space:pre;overflow:visible;font-size:13px;line-height:20px")
+	if v.Wrap {
+		style(code, "white-space:pre-wrap;overflow-wrap:anywhere;flex:1;min-width:0")
+	}
 	spans, ok := x.spans[index]
 	if !ok {
 		if len(x.spans) > 256 {
@@ -344,7 +464,7 @@ func (p *Viewer) cell(x *fileView, index int, side string, v state.PRView) *ui.N
 			css := "color:" + t.Color
 			if changed != nil {
 				if changed[offset+start] {
-					css += ";background:" + tint
+					css += ";border-radius:3px;background:" + tint
 				}
 				end = start + 1
 				for end < len(t.Text) && changed[offset+end] == changed[offset+start] {
@@ -357,4 +477,35 @@ func (p *Viewer) cell(x *fileView, index int, side string, v state.PRView) *ui.N
 		offset += len(t.Text)
 	}
 	return k.Add(code)
+}
+
+// Pierre paints a repeating diagonal stripe in the empty half of a split change.
+type hatch struct{ offset int }
+
+func (pattern hatch) Paint(c paint.Canvas, n *ui.Node) {
+	x, y, w, h := paint.SnapRect(n.X, n.Y, n.W, n.H)
+	z := layout.Zoom
+	x += 42 * z
+	w -= 42 * z
+	if w <= 0 {
+		return
+	}
+	c.Save()
+	defer c.Restore()
+	c.ClipRRect(gfx.Rect{float32(x), float32(y), float32(w), float32(h)}, gfx.Radii{}, false, false)
+	var path strings.Builder
+	for i := x + z*float64(6-pattern.offset); i < x+w+h; i += 8 * z {
+		fmt.Fprintf(&path, "M%g %gl-%g %g", i, y, h, h)
+	}
+	c.Path(path.String(), nil, &gfx.Stroke{Width: float32(z * math.Sqrt2), Color: gfx.Color(n.S.Color.Float32())})
+}
+
+type deletionBars struct{}
+
+func (deletionBars) Paint(c paint.Canvas, n *ui.Node) {
+	z := layout.Zoom
+	x, y, _, h := paint.SnapRect(n.X, n.Y, n.W, n.H)
+	for i := y + z; i < y+h; i += 2 * z {
+		c.FillRRect(gfx.Rect{float32(x), float32(i), float32(4 * z), float32(z)}, gfx.Radii{}, gfx.Color(n.S.Background.Float32()), false)
+	}
 }

@@ -33,7 +33,13 @@ var fill = view.Fill
 func icon(name, title string, f func()) *ui.Node {
 	b := style(button("", f), "padding:0;width:23.4px;height:23.4px")
 	b.Attr = map[string]string{"title": title}
-	return b.Add(a.Icon(name, 15, ""))
+	b.Kids = nil
+	b.Cls = "icon-button"
+	size := 16.
+	if name == "RefreshCw" {
+		size = 15
+	}
+	return b.Add(a.Icon(name, size, ""))
 }
 func logo(p api.Summary, size int) *ui.Node {
 	color := ""
@@ -41,7 +47,7 @@ func logo(p api.Summary, size int) *ui.Node {
 		color = *p.Color
 	}
 	_, color = state.ProjectLogo("", color, false)
-	n := box(fmt.Sprintf("display:flex;align-items:center;justify-content:center;width:%dpx;height:%dpx;color:%s;background:var(--hover);border-radius:8px", size, size, color), a.Icon("FolderKanban", float64(size)*.56, ""))
+	n := box(fmt.Sprintf("display:flex;align-items:center;justify-content:center;width:%dpx;height:%dpx;color:%s;background:color-mix(in oklab, %s 17%%, var(--bg));border-radius:28%%", size, size, color, color), a.Icon("FolderKanban", float64(size)*.56, ""))
 	n.Tag = "span"
 	n.Cls = "project-logo"
 	return n
@@ -108,11 +114,15 @@ func (p *Viewer) Tree() *ui.Node {
 		return view.Document("projects", app)
 	}
 	project := *v.Project
+	if project.Color != nil {
+		_, accent := state.ProjectLogo("", *project.Color, false)
+		style(app, "--accent:"+accent+";--tint:color-mix(in oklab, var(--accent) 14%, var(--bg))")
+	}
 	names := style(row(style(label(project.Name), "font-weight:680;letter-spacing:-0.01em")), "align-items:baseline;gap:7.8px")
 	if project.Topic != nil {
 		names.Add(style(dim(*project.Topic), "font-size:10.14px"))
 	}
-	live := box("height:7px;width:7px;background:var(--line);border-radius:5px")
+	live := ui.El("span", "live")
 	if s.Live {
 		style(live, "background:var(--green)")
 	}
@@ -176,21 +186,31 @@ func (p *Viewer) dashboard(n *ui.Node, v state.ProjectView) {
 	tabs.Tag = "header"
 	tabs.Cls = "pane-head pane-tabs"
 	for _, tab := range [][3]string{{"threads", "Threads", "MessagesSquare"}, {"library", "Library", "LibraryBig"}, {"prs", "Pull requests", "GitPullRequest"}, {"routines", "Scheduled tasks", "CalendarClock"}} {
-		b := style(icon(tab[2], tab[1], func() { s.ShowPane("dashboard", tab[0], "") }), "width:30.3px")
+		b := icon(tab[2], tab[1], func() { s.ShowPane("dashboard", tab[0], "") })
+		b.Cls = "tab"
+		b.Inline = nil
 		if d.Tab == tab[0] {
-			style(b, "background:var(--hover);width:auto;padding:0 8px;gap:5.85px")
+			b.Cls += " tab-on"
 			b.Add(label(tab[1]))
 		}
 		tabs.Add(b)
 	}
-	list := box("flex:1;overflow:auto;padding:13px 11.7px")
+	list := ui.El("div", "scroller")
+	style(list, "overflow:auto;scrollbar-width:none;padding:13px 11.7px")
 	list.Key = d.Tab
 	n.Add(tabs, list)
 	for _, problem := range d.Problems {
 		list.Add(dim(problem))
 	}
 	if d.Tab == "threads" {
-		list.Add(style(view.Field(s.Query, "Search threads", func(q string) { s.Query = q }, nil), "min-height:28.8px;padding:4px 9px;border:0;background:var(--hover)"))
+		search := view.Field(s.Query, "Search threads", func(q string) { s.Query = q }, nil)
+		search.Tag = "input"
+		search.Inline = nil
+		style(search, "height:19.73px;padding:1px 2px")
+		if s.Query == "" {
+			style(search.Kids[0], "color:var(--faint)")
+		}
+		list.Add(ui.El("label", "search", a.Icon("Search", 14, ""), search))
 		for _, g := range v.Groups {
 			list.Add(button(fmt.Sprintf("%s  %d", g.Heading, g.Count), func() { s.ToggleGroup(g.ID) }))
 			for _, t := range g.Threads {
@@ -226,7 +246,7 @@ func (p *Viewer) dashboard(n *ui.Node, v state.ProjectView) {
 		}
 	}
 	if d.Empty != "" {
-		list.Add(box("max-width:234px;margin:44px auto;text-align:center;color:var(--faint);font-size:11.44px", a.Icon("MessagesSquare", 22, ""), box("margin-top:7.8px", ui.Text(d.Empty))))
+		list.Add(ui.El("div", "empty empty-tall", a.Icon("Inbox", 22, ""), label(d.Empty)))
 	}
 }
 func (p *Viewer) conversation(c state.Conversation, id string) *ui.Node {
@@ -237,7 +257,7 @@ func (p *Viewer) conversation(c state.Conversation, id string) *ui.Node {
 	}
 	if c.Empty != "" {
 		style(scroll, "display:flex;flex-direction:column;justify-content:flex-end")
-		scroll.Add(style(label(c.Empty), "font-size:11.44px;color:var(--faint)"))
+		scroll.Add(ui.El("div", "empty", ui.Text(c.Empty)))
 	}
 	if c.Error != "" {
 		scroll.Add(dim(c.Error))
@@ -317,7 +337,19 @@ func (p *Viewer) conversation(c state.Conversation, id string) *ui.Node {
 	key := s.Project.ID + ":" + id
 	send := func() { s.SendMessage(id, p.drafts[key]); delete(p.drafts, key) }
 	input := style(view.Field(p.drafts[key], c.Placeholder, func(t string) { p.drafts[key] = t }, send), "flex:1;border:0;padding:0;min-height:25px")
-	form := style(row(input, icon("ArrowUp", "Send", send)), "margin:0 11.7px 11.7px;padding:4.2px 11px;background:var(--well);border:1px solid var(--line);border-radius:16px")
+	input.Tag = "textarea"
+	input.Inline = nil
+	style(input, "height:25px")
+	sendButton := icon("ArrowUp", "Send", send)
+	sendButton.Cls = "send"
+	sendButton.Inline = nil
+	if strings.TrimSpace(p.drafts[key]) == "" {
+		sendButton.Attr["disabled"] = ""
+		sendButton.Handler = nil
+		style(input.Kids[0], "color:var(--faint)")
+	}
+	form := ui.El("form", "composer", input, sendButton)
+	style(form, "margin:0 11.7px 11.7px;box-shadow:none;border:1px solid var(--line);padding:4.2px 4.2px 4.2px 10.7px")
 	n := view.Col(scroll, form)
 	n.Key = key
 	n.Tag = "section"
