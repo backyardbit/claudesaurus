@@ -20,6 +20,8 @@ import (
 type Content interface{ Paint(Canvas, *layout.Node) }
 
 // Layer is optional Node.Content for a stacking context promoted by overlap.
+// Promoted z-index overlays with clipped overflow are recorded as independent
+// strips. Their descendants must use draw commands without pixel readback.
 // Even at unit opacity, rasterizing on transparent changes RGB rounding.
 type Layer func(*layout.Node) bool
 
@@ -48,7 +50,7 @@ func BackgroundRect(n *layout.Node) (float64, float64, float64, float64) {
 	}
 	dx, dw := axis(w, n.W)
 	dy, dh := axis(h, n.H)
-	return x+dx, y+dy, dw, dh
+	return x + dx, y + dy, dw, dh
 }
 
 // Placeholder is a textarea's placeholder text, painted in its content box.
@@ -80,11 +82,12 @@ type textRun struct {
 }
 
 type painter struct {
-	s     Canvas
-	opt   Options
-	texts []textRun
-	clip  image.Rectangle
-	alpha float64
+	isolated *layout.Node
+	s        Canvas
+	opt      Options
+	texts    []textRun
+	clip     image.Rectangle
+	alpha    float64
 }
 
 // fontSize is the device font size after Blink's font cache precision: floored to hundredths.
@@ -131,7 +134,12 @@ func Paint(s Canvas, root *layout.Node, opt Options) {
 		sort.SliceStable(later, func(i, j int) bool { return later[i].S.ZIndex < later[j].S.ZIndex })
 		n := later[0]
 		later = later[1:]
-		p.node(n, &later)
+		layer, _ := n.Content.(Layer)
+		if l, ok := s.(*list); ok && layer != nil && layer(n) && n.S.Overflow && !opt.BlendText {
+			p.overlay(l, n, &later)
+		} else {
+			p.node(n, &later)
+		}
 		p.flush()
 	}
 }
@@ -213,7 +221,7 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 	p.alpha *= n.S.Opacity
 	opened := 0
 	layer, _ := n.Content.(Layer)
-	if n.S.Opacity < 1 || layer != nil && layer(n) {
+	if n.S.Opacity < 1 || layer != nil && p.isolated != n && layer(n) {
 		s.SaveLayerAlpha(float32(n.S.Opacity))
 		opened++
 	}

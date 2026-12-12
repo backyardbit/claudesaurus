@@ -474,3 +474,10 @@ extern "C" void nui_bgra(nui_surface* s, const void* pixels, int w, int h, const
 #endif
   if (image) s->canvas->drawImageRect(image, rect(dst), SkSamplingOptions(), nullptr);
 }
+// Composite from the same recorder without a readback.
+extern "C" void nui_draw_tile(nui_surface* dst, nui_surface* tile, int y, int inset) {
+  dst->canvas->save();
+  dst->canvas->clipRect(SkRect::MakeXYWH(0, y + inset, tile->width, tile->height - inset - 1));
+  tile->surface->draw(dst->canvas, 0, y, SkSamplingOptions(), nullptr);
+  dst->canvas->restore();
+}
