@@ -1,0 +1,167 @@
+//go:build darwin && skia
+
+package subagents
+
+import (
+	"cmp"
+	"fmt"
+	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+var el = ui.El
+var text = ui.Text
+
+func span(c, s string) *ui.Node {
+	n := el("span", c)
+	if s != "" {
+		n.Add(text(s))
+	}
+	return n
+}
+func Icon(name string, size float64, class string) *ui.Node {
+	n := el("svg", "lucide "+class)
+	n.Replaced, n.IW, n.IH, n.Aspect = true, size, size, 1
+	svg := &paint.SVG{ViewBox: [4]float64{0, 0, 24, 24}, Root: &paint.Shape{Kind: "g", Kids: slices.Clone(icons[name])}}
+	n.Content = svg
+	for i, sh := range svg.Root.Kids {
+		// The core rect primitive is fill only. Lucide frames are stroked paths.
+		if sh.Kind == "rect" {
+			x, y, w, h, r := sh.X, sh.Y, sh.W, sh.H, sh.Rx
+			path := *sh
+			path.Kind = "path"
+			path.D = fmt.Sprintf("M%g %g h%g q%g 0 %g %g v%g q0 %g -%g %g h-%g q-%g 0 -%g -%g v-%g q0 -%g %g -%g Z", x+r, y, w-2*r, r, r, r, h-2*r, r, r, r, w-2*r, r, r, r, h-2*r, r, r, r)
+			svg.Root.Kids[i] = &path
+		}
+
+		k := el(sh.Kind, "")
+		k.Inline = map[string]string{"stroke": "currentColor", "fill": "none"}
+		n.Add(k)
+	}
+	return n
+}
+func AgentMark(id, name string) *ui.Node {
+	info := state.AgentLogo(id, name)
+	id = info.Asset
+	if len(icons[id]) == 0 {
+		return span("agent-mark", info.Initial)
+	}
+	logo := Icon(id, 16, "agent-logo")
+	logo.Tag = "span"
+	logo.Cls = "agent-logo"
+	if id == "codex" {
+		logo.Content.(*paint.SVG).ViewBox = [4]float64{2.5, 2.5, 19, 19}
+	}
+	for _, k := range logo.Kids {
+		k.Inline = map[string]string{"fill": cmp.Or(map[string]string{"claude": "#D97757", "codex": "#0285ff", "kiro": "#7c3aed", "antigravity": "#4285f4"}[id], "currentColor")}
+	}
+	mark := el("span", "agent-mark", logo)
+	mark.Attr = map[string]string{"title": name}
+	return mark
+}
+func Branch(tag, class, b string, size float64) *ui.Node {
+	n := el(tag, class, Icon("GitBranch", size, ""), span("", strings.TrimPrefix(b, "claudesaurus/")))
+	n.Attr = map[string]string{"title": "Works on branch " + b}
+	return n
+}
+func button(a state.AgentRow, class string, focus func(string)) *ui.Node {
+	n := el("button", class)
+	n.Key = a.ID
+	n.Attr = map[string]string{"data-status": a.Status, "title": a.Tooltip}
+	if a.Disabled {
+		n.Attr["disabled"] = ""
+	} else {
+		n.Handler = func(e *ui.Event) {
+			if e.Type == "click" {
+				focus(a.ID)
+			}
+		}
+	}
+	return n
+}
+func Card(a state.AgentRow, focus func(string)) *ui.Node {
+	d := el("span", "subagent-details", span("subagent-agent dim", a.AgentName))
+	if a.Branch != "" {
+		d.Add(Branch("span", "subagent-branch mono", a.Branch, 11))
+	}
+	d.Add(span("subagent-activity mono", a.Activity))
+	n := button(a, "subagent-card", focus).Add(AgentMark(a.AgentID, a.AgentName), span("subagent-title", a.Title), d, el("span", "subagent-status", span("status-dot", ""), text(a.Label)))
+	if !a.Disabled {
+		n.Add(Icon("ArrowUpRight", 13, "subagent-open"))
+	}
+	return n
+}
+
+// Row consumes the timeline's spawn, message, workflow and update slots.
+func Row(c *state.Chat, r state.Row) *ui.Node {
+	if r.Kind == "workflow" && r.Swarm != nil {
+		v := r.Swarm.View(0, false, nil)
+		d := el("span", "subagent-details", span("subagent-agent dim", "Workflow"), span("workflow-card-fill", ""))
+		label := v.Progress
+		if state.Live(v.Status) {
+			d.Add(Track(v))
+		} else {
+			label = cmp.Or(map[string]string{"failed": "Failed"}[v.Status], "Done") + " · "
+			if v.EndedAt != nil {
+				label += v.Elapsed
+			}
+		}
+		Flag(d, v.Flag)
+		return button(state.AgentRow{ID: v.ID, Status: v.Status}, "subagent-card workflow-card", c.SelectSwarm).Add(Icon("Workflow", 14, "workflow-card-glyph"), span("subagent-title", v.Title), d, span("workflow-card-state", label), Icon("ArrowUpRight", 13, "subagent-open"))
+	}
+	if len(r.Agents) == 0 {
+		return nil
+	}
+	wrap := el("div", "subagent-update")
+	for _, a := range r.Agents {
+		if r.Kind == "spawn" {
+			return Card(a, c.FocusSubagent)
+		}
+		n := button(a, "subagent-update-row", c.FocusSubagent)
+		glyph := cmp.Or(map[string]string{"blocked": "Hand", "asking": "CircleHelp"}[a.Status], "CornerDownLeft")
+		label := a.AgentName + " · " + a.Label
+		if r.Kind == "background-update" {
+			n.Tag = "div"
+			n.Handler = nil
+			glyph = "SquareTerminal"
+			label = a.Label
+		}
+		if r.Kind == "message" {
+			glyph = "CornerUpRight"
+			n.Cls += " subagent-message"
+		}
+		n.Add(Icon(glyph, 13, ""), el("span", "", text(a.Verb+" "), el("strong", "", text(a.Title))))
+		if a.Question != "" || r.Kind == "message" {
+			n.Add(span("subagent-question", a.Question))
+		} else if label != "" {
+			n.Add(span("dim", label))
+		}
+		if r.Kind == "message" {
+			return n
+		}
+		wrap.Add(n)
+	}
+	return wrap
+}
+func Track(v state.RunView) *ui.Node {
+	n := el("span", "swarm-track")
+	for _, s := range v.Track {
+		k := span("", "")
+		k.Attr = map[string]string{"data-state": s.State}
+		k.Inline = map[string]string{"--at": s.At, "flex-grow": strconv.Itoa(s.Grow)}
+		n.Add(k)
+	}
+	return n
+}
+func Flag(parent *ui.Node, label string) {
+	if label == "" {
+		return
+	}
+	n := span("swarm-flag", label)
+	n.Attr = map[string]string{"data-status": cmp.Or(map[string]string{"Asking": "asking", "Needs you": "blocked"}[label], "failed")}
+	parent.Add(n)
+}

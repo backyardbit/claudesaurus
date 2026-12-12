@@ -1,0 +1,29 @@
+package pr
+
+import (
+	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
+	"reflect"
+	"testing"
+)
+
+func TestRows(t *testing.T) {
+	f := state.ParsePatch("--- a/x\n+++ b/x\n@@ -3,3 +3,2 @@\n-a\n-b\n+c\n d\n")[0]
+	m := Build(f, true, "", nil)
+	if !reflect.DeepEqual(m.Rows, []Row{{-1, -1, 2}, {0, 2, 0}, {1, -1, 0}, {3, 3, 0}}) {
+		t.Fatal(m.Rows)
+	}
+	m = Build(f, false, "x\ny\nc\nd\nz\n", map[int]int{1: 2, 5: 1})
+	if len(m.Rows) != 7 || m.File.Rows[6].OldLine != 6 || m.File.Rows[6].Text != "z" {
+		t.Fatal(m)
+	}
+	if m.File.Position(3, "right").Kind != "added" {
+		t.Fatal(m)
+	}
+}
+func TestWindow(t *testing.T) {
+	m := Model{Rows: make([]Row, 100000)}
+	a, b := m.Window(20000, 400, 20)
+	if a != 994 || b != 1026 {
+		t.Fatal(a, b)
+	}
+}

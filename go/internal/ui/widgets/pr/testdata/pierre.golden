@@ -1,0 +1,2410 @@
+[
+ {
+  "file": "parser/lexer.go",
+  "line": "package parser",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "package",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "parser",
+    "Color": "#a631be"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "package parser",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "package",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "parser",
+    "Color": "#d568ea"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "// Lex splits source into tokens in one pass.",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "// Lex splits source into tokens in one pass.",
+    "Color": "#737373"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "// Lex splits source into tokens in one pass.",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "// Lex splits source into tokens in one pass.",
+    "Color": "#737373"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "func Lex(source string) []Token {",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "func",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "Lex",
+    "Color": "#693acf"
+   },
+   {
+    "Text": "(source",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "string",
+    "Color": "#a631be"
+   },
+   {
+    "Text": ")",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "[]",
+    "Color": "#636363"
+   },
+   {
+    "Text": "Token",
+    "Color": "#a631be"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "func Lex(source string) []Token {",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "func",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "Lex",
+    "Color": "#9d6afb"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "source",
+    "Color": "#a3a3a3"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "string",
+    "Color": "#d568ea"
+   },
+   {
+    "Text": ")",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "[]",
+    "Color": "#636363"
+   },
+   {
+    "Text": "Token",
+    "Color": "#d568ea"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\ttokens := make([]Token, 0, len(source)/4)",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "\t",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "tokens",
+    "Color": "#d47628"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": ":=",
+    "Color": "#d5901c"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "make",
+    "Color": "#693acf"
+   },
+   {
+    "Text": "([]",
+    "Color": "#636363"
+   },
+   {
+    "Text": "Token",
+    "Color": "#a631be"
+   },
+   {
+    "Text": ",",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "0",
+    "Color": "#1ca1c7"
+   },
+   {
+    "Text": ",",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "len",
+    "Color": "#693acf"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "source",
+    "Color": "#d47628"
+   },
+   {
+    "Text": ")",
+    "Color": "#636363"
+   },
+   {
+    "Text": "/",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": "4",
+    "Color": "#1ca1c7"
+   },
+   {
+    "Text": ")",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\ttokens := make([]Token, 0, len(source)/4)",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "\t",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "tokens",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": ":=",
+    "Color": "#ffab16"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "make",
+    "Color": "#9d6afb"
+   },
+   {
+    "Text": "([]",
+    "Color": "#636363"
+   },
+   {
+    "Text": "Token",
+    "Color": "#d568ea"
+   },
+   {
+    "Text": ",",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "0",
+    "Color": "#68cdf2"
+   },
+   {
+    "Text": ",",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "len",
+    "Color": "#9d6afb"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "source",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": ")",
+    "Color": "#636363"
+   },
+   {
+    "Text": "/",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": "4",
+    "Color": "#68cdf2"
+   },
+   {
+    "Text": ")",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\tfor i := 0; i < len(source); i++ {",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "\t",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "for",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "i",
+    "Color": "#d47628"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": ":=",
+    "Color": "#d5901c"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "0",
+    "Color": "#1ca1c7"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "i",
+    "Color": "#d47628"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "<",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "len",
+    "Color": "#693acf"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "source",
+    "Color": "#d47628"
+   },
+   {
+    "Text": ");",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "i",
+    "Color": "#d47628"
+   },
+   {
+    "Text": "++",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\tfor i := 0; i < len(source); i++ {",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "\t",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "for",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "i",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": ":=",
+    "Color": "#ffab16"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "0",
+    "Color": "#68cdf2"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "i",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "<",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "len",
+    "Color": "#9d6afb"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "source",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": ");",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "i",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": "++",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\tc := source[i]",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "\t\t",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "c",
+    "Color": "#d47628"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": ":=",
+    "Color": "#d5901c"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "source",
+    "Color": "#d47628"
+   },
+   {
+    "Text": "[",
+    "Color": "#636363"
+   },
+   {
+    "Text": "i",
+    "Color": "#d47628"
+   },
+   {
+    "Text": "]",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\tc := source[i]",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "\t\t",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "c",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": ":=",
+    "Color": "#ffab16"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "source",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": "[",
+    "Color": "#636363"
+   },
+   {
+    "Text": "i",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": "]",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\tif c == ' ' || c == '\\n' {",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "\t\t",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "if",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "c",
+    "Color": "#d47628"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "==",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "'",
+    "Color": "#199f43"
+   },
+   {
+    "Text": " ",
+    "Color": "#d5a910"
+   },
+   {
+    "Text": "'",
+    "Color": "#199f43"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "||",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "c",
+    "Color": "#d47628"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "==",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "'",
+    "Color": "#199f43"
+   },
+   {
+    "Text": "\\n",
+    "Color": "#d5a910"
+   },
+   {
+    "Text": "'",
+    "Color": "#199f43"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\tif c == ' ' || c == '\\n' {",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "\t\t",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "if",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "c",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "==",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "'",
+    "Color": "#5ecc71"
+   },
+   {
+    "Text": " ",
+    "Color": "#ffd452"
+   },
+   {
+    "Text": "'",
+    "Color": "#5ecc71"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "||",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "c",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "==",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "'",
+    "Color": "#5ecc71"
+   },
+   {
+    "Text": "\\n",
+    "Color": "#ffd452"
+   },
+   {
+    "Text": "'",
+    "Color": "#5ecc71"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\t\tcontinue",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "\t\t\t",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "continue",
+    "Color": "#d32a61"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\t\tcontinue",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "\t\t\t",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "continue",
+    "Color": "#ff678d"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\t}",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "\t\t}",
+    "Color": "#0a0a0a"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\t}",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "\t\t}",
+    "Color": "#fafafa"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\tif c == '(' || c == ')' {",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "\t\t",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "if",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "c",
+    "Color": "#d47628"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "==",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "'",
+    "Color": "#199f43"
+   },
+   {
+    "Text": "(",
+    "Color": "#d5a910"
+   },
+   {
+    "Text": "'",
+    "Color": "#199f43"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "||",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "c",
+    "Color": "#d47628"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "==",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "'",
+    "Color": "#199f43"
+   },
+   {
+    "Text": ")",
+    "Color": "#d5a910"
+   },
+   {
+    "Text": "'",
+    "Color": "#199f43"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\tif c == '(' || c == ')' {",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "\t\t",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "if",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "c",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "==",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "'",
+    "Color": "#5ecc71"
+   },
+   {
+    "Text": "(",
+    "Color": "#ffd452"
+   },
+   {
+    "Text": "'",
+    "Color": "#5ecc71"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "||",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "c",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "==",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "'",
+    "Color": "#5ecc71"
+   },
+   {
+    "Text": ")",
+    "Color": "#ffd452"
+   },
+   {
+    "Text": "'",
+    "Color": "#5ecc71"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\t\ttokens = append(tokens, Token{Kind: Paren, Text: string(c)})",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "\t\t\t",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "tokens",
+    "Color": "#d47628"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "=",
+    "Color": "#d5901c"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "append",
+    "Color": "#693acf"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "tokens",
+    "Color": "#d47628"
+   },
+   {
+    "Text": ",",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "Token",
+    "Color": "#a631be"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   },
+   {
+    "Text": "Kind",
+    "Color": "#d47628"
+   },
+   {
+    "Text": ":",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "Paren",
+    "Color": "#d47628"
+   },
+   {
+    "Text": ",",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "Text",
+    "Color": "#d47628"
+   },
+   {
+    "Text": ":",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "string",
+    "Color": "#a631be"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "c",
+    "Color": "#d47628"
+   },
+   {
+    "Text": ")})",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\t\ttokens = append(tokens, Token{Kind: Paren, Text: string(c)})",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "\t\t\t",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "tokens",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "=",
+    "Color": "#ffab16"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "append",
+    "Color": "#9d6afb"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "tokens",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": ",",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "Token",
+    "Color": "#d568ea"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   },
+   {
+    "Text": "Kind",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": ":",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "Paren",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": ",",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "Text",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": ":",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "string",
+    "Color": "#d568ea"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "c",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": ")})",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\t\tcontinue",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "\t\t\t",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "continue",
+    "Color": "#d32a61"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\t\tcontinue",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "\t\t\t",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "continue",
+    "Color": "#ff678d"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\t}",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "\t\t}",
+    "Color": "#0a0a0a"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\t}",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "\t\t}",
+    "Color": "#fafafa"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\ttokens = append(tokens, word(source, &i))",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "\t\t",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "tokens",
+    "Color": "#d47628"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "=",
+    "Color": "#d5901c"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "append",
+    "Color": "#693acf"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "tokens",
+    "Color": "#d47628"
+   },
+   {
+    "Text": ",",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "word",
+    "Color": "#693acf"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "source",
+    "Color": "#d47628"
+   },
+   {
+    "Text": ",",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "&",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": "i",
+    "Color": "#d47628"
+   },
+   {
+    "Text": "))",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t\ttokens = append(tokens, word(source, &i))",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "\t\t",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "tokens",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "=",
+    "Color": "#ffab16"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "append",
+    "Color": "#9d6afb"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "tokens",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": ",",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "word",
+    "Color": "#9d6afb"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "source",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": ",",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "&",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": "i",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": "))",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t}",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "\t}",
+    "Color": "#0a0a0a"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\t}",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "\t}",
+    "Color": "#fafafa"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\treturn tokens",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "\t",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "return",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "tokens",
+    "Color": "#d47628"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "\treturn tokens",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "\t",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "return",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "tokens",
+    "Color": "#ffa359"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "}",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "}",
+    "Color": "#0a0a0a"
+   }
+  ]
+ },
+ {
+  "file": "parser/lexer.go",
+  "line": "}",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "}",
+    "Color": "#fafafa"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "import { lex } from \"./lexer\";",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "import",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "lex",
+    "Color": "#d47628"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "}",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "from",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "\"./lexer\"",
+    "Color": "#199f43"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "import { lex } from \"./lexer\";",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "import",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "lex",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "}",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "from",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "\"./lexer\"",
+    "Color": "#5ecc71"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "import { parseNative } from \"./native\";",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "import",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "parseNative",
+    "Color": "#d47628"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "}",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "from",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "\"./native\"",
+    "Color": "#199f43"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "import { parseNative } from \"./native\";",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "import",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "parseNative",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "}",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "from",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "\"./native\"",
+    "Color": "#5ecc71"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "export function parseFile(path: string) {",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "export",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "function",
+    "Color": "#a631be"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "parseFile",
+    "Color": "#693acf"
+   },
+   {
+    "Text": "(path:",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "string",
+    "Color": "#a631be"
+   },
+   {
+    "Text": ")",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "export function parseFile(path: string) {",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "export",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "function",
+    "Color": "#d568ea"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "parseFile",
+    "Color": "#9d6afb"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "path",
+    "Color": "#a3a3a3"
+   },
+   {
+    "Text": ":",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "string",
+    "Color": "#d568ea"
+   },
+   {
+    "Text": ")",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "  const source = readFileSync(path, \"utf8\");",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "  ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "const",
+    "Color": "#a631be"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "source",
+    "Color": "#d5901c"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "=",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "readFileSync",
+    "Color": "#693acf"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "path",
+    "Color": "#d47628"
+   },
+   {
+    "Text": ",",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "\"utf8\"",
+    "Color": "#199f43"
+   },
+   {
+    "Text": ");",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "  const source = readFileSync(path, \"utf8\");",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "  ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "const",
+    "Color": "#d568ea"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "source",
+    "Color": "#ffab16"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "=",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "readFileSync",
+    "Color": "#9d6afb"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "path",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": ",",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "\"utf8\"",
+    "Color": "#5ecc71"
+   },
+   {
+    "Text": ");",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "  const tokens = lex(source);",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "  ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "const",
+    "Color": "#a631be"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "tokens",
+    "Color": "#d5901c"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "=",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "lex",
+    "Color": "#693acf"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "source",
+    "Color": "#d47628"
+   },
+   {
+    "Text": ");",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "  const tokens = lex(source);",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "  ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "const",
+    "Color": "#d568ea"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "tokens",
+    "Color": "#ffab16"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "=",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "lex",
+    "Color": "#9d6afb"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "source",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": ");",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "  return build(tokens);",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "  ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "return",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "build",
+    "Color": "#693acf"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "tokens",
+    "Color": "#d47628"
+   },
+   {
+    "Text": ");",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "  return build(tokens);",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "  ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "return",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "build",
+    "Color": "#9d6afb"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "tokens",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": ");",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "  return parseNative(path);",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "  ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "return",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "parseNative",
+    "Color": "#693acf"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "path",
+    "Color": "#d47628"
+   },
+   {
+    "Text": ");",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "  return parseNative(path);",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "  ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "return",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "parseNative",
+    "Color": "#9d6afb"
+   },
+   {
+    "Text": "(",
+    "Color": "#636363"
+   },
+   {
+    "Text": "path",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": ");",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "}",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "}",
+    "Color": "#0a0a0a"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "}",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "}",
+    "Color": "#fafafa"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "export { ParseError } from \"./errors\";",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "export",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "ParseError",
+    "Color": "#d47628"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "}",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "from",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "\"./errors\"",
+    "Color": "#199f43"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "src/parser.ts",
+  "line": "export { ParseError } from \"./errors\";",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "export",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "{",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "ParseError",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "}",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "from",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "\"./errors\"",
+    "Color": "#5ecc71"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ }
+]
