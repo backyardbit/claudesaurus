@@ -62,7 +62,7 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 		}
 		return b
 	}
-	commit := style(button("", func() { p.toggle("commits") }), "background:var(--hover);max-width:240px;overflow:hidden;gap:3.75px;padding:0 7.5px;font-weight:400")
+	commit := style(button("", func() { p.toggle("commits") }), "background:var(--hover);max-width:240px;overflow:hidden;gap:3.75px;padding:0 7.5px;font-weight:500;border-radius:11.5px")
 	commit.Kids = nil
 	commit.Add(label(cmp.Or(v.Commit, "All commits")), a.Icon("ChevronDown", 13.125, ""))
 	count := style(dim(fmt.Sprintf("%d files", len(v.Files))), "font-variant-numeric:tabular-nums;white-space:nowrap")
@@ -75,10 +75,13 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 	buttons := style(row(totals, control(fold, "ChevronsDownUp", s.ToggleFiles), mode("stacked", "Rows3"), mode("split", "Columns2"), wrap), "gap:3.75px;flex:none")
 	controls := style(row(filter, buttons), "height:37.5px;padding:0 15px;font-size:11.25px;line-height:15px;border-bottom:1px solid color-mix(in oklab, var(--line) 60%, transparent)")
 	n.Add(controls)
-	review := style(button("", func() { s.ReviewOpen = !s.ReviewOpen }), "position:absolute;bottom:11.25px;right:15px;background:var(--well);border:1px solid var(--line);height:26.25px;gap:3.75px;padding:0 7.5px;z-index:5;box-shadow:0 2px 5px color-mix(in srgb, black 12%, transparent)")
+	review := style(button("", func() { s.ReviewOpen = !s.ReviewOpen }), "position:absolute;bottom:11.25px;right:15px;background:var(--well);border:1px solid var(--line);height:26.25px;gap:3.75px;padding:0 7.5px;pointer-events:auto;line-height:15px;border-radius:999px;overflow:hidden;box-shadow:0 10px 15px -3px color-mix(in srgb, black 10%, transparent), 0 4px 6px -4px color-mix(in srgb, black 10%, transparent)")
+
 	review.Kids = nil
 	review.Add(a.Icon("MessageSquare", 13.125, ""), ui.Text("Review"))
-	n.Add(review)
+	overlay := box("position:absolute;inset:0;overflow:hidden;z-index:5;pointer-events:none", review)
+	overlay.Content = paint.Layer(func(*ui.Node) bool { return true })
+	n.Add(overlay)
 	surface := box("height:calc(100% - 37.5px);overflow:auto;scrollbar-width:none;padding-right:10px")
 	surface.Cls = "diff-render-surface"
 	n.Add(box("height:calc(100% - 37.5px);position:relative", style(surface, "height:100%")))
@@ -113,7 +116,7 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 		if f.Folded {
 			arrow = "ChevronRight"
 		}
-		h := style(row(), "height:32px;width:100%;gap:8px;padding:0 12px 0 8px;cursor:pointer;font-weight:500")
+		h := style(row(), "height:32px;width:100%;gap:8px;padding:0 12px 0 8px;cursor:pointer;font-weight:400")
 		h.Attr = map[string]string{"data-diffs-header": ""}
 		h.Handler = func(ev *ui.Event) {
 			if ev.Type == "click" {
@@ -123,15 +126,8 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 		toggle := style(button("", func() { s.ToggleFile(f.Key) }), "width:18.75px;height:18.75px;padding:0;color:var(--muted)")
 		toggle.Kids = nil
 		toggle.Add(a.Icon(arrow, 13.125, ""))
-		glyph, tint := "SquareDot", "var(--blue)"
-		switch f.Kind {
-		case "new":
-			glyph, tint = "SquarePlus", "var(--green)"
-		case "deleted":
-			glyph, tint = "SquareMinus", "var(--red)"
-		}
 		counts := style(stats(f.Added, f.Removed), "font-size:11px;line-height:1")
-		section.Add(h.Add(box("width:22.5px;height:18.875px", toggle), style(a.Icon(glyph, 16, ""), "color:"+tint), style(label(f.Name), "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"), style(row(counts), "height:12px")))
+		section.Add(h.Add(box("width:22.5px;height:18.875px", toggle), fileSymbol(f.Kind), style(label(f.Name), "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"), style(row(counts), "height:12px")))
 		if f.Folded || len(f.Rows) == 0 {
 			if cached := p.files[f.Key]; cached != nil {
 				cached.scroll = 0
@@ -167,7 +163,7 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 					break
 				}
 			}
-			more := style(button("", func() { p.expand(x, last) }), "width:100%;height:24px;font-size:11px;font-weight:400;gap:8px;color:var(--muted)")
+			more := style(button("", func() { p.expand(x, last) }), "width:100%;padding:0 12px 0 8px;height:24px;font-size:11px;line-height:20px;font-weight:400;gap:8px;color:color-mix(in srgb, var(--fg) 52%, var(--bg))")
 			more.Kids = nil
 			line := func() *ui.Node {
 				return box("flex:1;height:1px;background:color-mix(in srgb, var(--bg) 92%, var(--fg))")
@@ -175,7 +171,7 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 			if x.split {
 				// Split separators live in the left number gutter and clip at its edge.
 				style(more, "width:"+x.gutter()+";border-radius:0;overflow:hidden;white-space:nowrap;justify-content:flex-start;padding:0 12px 0 8px;color:color-mix(in srgb, var(--fg) 52%, var(--bg))")
-				more.Add(style(label("More unchanged context may be available"), "white-space:nowrap;overflow:hidden;min-width:0"))
+				more.Add(style(label("More unchanged context may be available"), "white-space:nowrap;overflow:hidden;min-width:0;margin-left:8px"))
 			} else {
 				more.Add(line(), ui.Text("More unchanged context may be available"), line())
 			}
