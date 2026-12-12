@@ -13,6 +13,7 @@ type SwarmList struct {
 	mounted  bool
 	Fold     map[string]bool
 }
+
 type RunView struct {
 	Swarm
 	Open, Logos, Starting         bool
@@ -21,15 +22,18 @@ type RunView struct {
 	Phases                        []PhaseView
 	Unphased                      []MemberView
 }
+
 type Segment struct {
 	State, At string
 	Grow      int
 }
+
 type PhaseView struct {
 	Key, Title, Count, Flag, Elapsed string
 	Open                             bool
 	Members                          []MemberView
 }
+
 type MemberView struct {
 	Member
 	Details, Trail, At, Span, Subtitle string
@@ -44,12 +48,14 @@ func (l *SwarmList) Toggle(id string) {
 	}
 	clear(l.Fold)
 }
+
 func (l *SwarmList) TogglePhase(v PhaseView) {
 	if l.Fold == nil {
 		l.Fold = map[string]bool{}
 	}
 	l.Fold[v.Key] = !v.Open
 }
+
 func (l *SwarmList) Populate(v *PanelView, now int64) {
 	if !v.SidePanelOpen || v.EffectiveTab != "swarms" {
 		*l = SwarmList{}
@@ -82,9 +88,11 @@ func (l *SwarmList) Populate(v *PanelView, now int64) {
 		v.Runs = append(v.Runs, r.View(now, l.Open == r.ID, l.Fold))
 	}
 }
+
 func fraction(n, d int64) string {
 	return fixed(min(1, max(0, float64(n)/float64(max(1, d))))*100) + "%"
 }
+
 func memberStats(ms []MemberView) (int, string, bool) {
 	done, failed, flag := 0, 0, ""
 	for _, m := range ms {
@@ -105,6 +113,7 @@ func memberStats(ms []MemberView) (int, string, bool) {
 	}
 	return done, flag, failed > 0
 }
+
 func (r Swarm) View(now int64, open bool, fold map[string]bool) RunView {
 	v := RunView{Swarm: r, Open: open, Starting: len(r.Members)+len(r.Phases) == 0, Progress: r.ProgressText()}
 	end := value(first(r.EndedAt, &now))

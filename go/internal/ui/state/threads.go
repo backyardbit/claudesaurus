@@ -3,14 +3,15 @@ package state
 import (
 	"cmp"
 	"fmt"
-	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
-	"github.com/backyardbit/claudesaurus/go/internal/projects"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"math"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/projects"
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 var sections = []ThreadGroup{{ID: "review", Heading: "Ready for review", FirstRows: 5}, {ID: "needs", Heading: "Waiting on you", FirstRows: 5}, {ID: "running", Heading: "Working", FirstRows: 5}, {ID: "idle", Heading: "Idle", FirstRows: 5}, {ID: "later", Heading: "Reminder set", FirstRows: 5}, {ID: "done", Heading: "Resolved", FirstRows: 20}}
@@ -23,6 +24,7 @@ type ThreadGroup struct {
 	FirstRows, Hidden int
 	Threads           []ThreadRow
 }
+
 type ThreadRow struct {
 	projects.Message
 	Title, Summary, Section, Age string
@@ -40,6 +42,7 @@ func millis(iso string) int64 {
 	}
 	return d.UnixMilli()
 }
+
 func ThreadSection(m projects.Message, now int64) string {
 	if m.ResolvedAt != nil {
 		return "done"
@@ -96,6 +99,7 @@ func ThreadTitle(m projects.Message) string {
 	}
 	return "Untitled thread"
 }
+
 func ThreadSummary(m projects.Message, section string) string {
 	if section == "running" && len(m.Sessions) > 0 {
 		a := m.Sessions[0]
@@ -119,6 +123,7 @@ func ThreadSummary(m projects.Message, section string) string {
 	}
 	return ""
 }
+
 func GroupThreads(a []projects.Message, now int64, q string) []ThreadGroup {
 	q = strings.ToLower(strings.TrimSpace(q))
 	by := map[string][]ThreadRow{}
@@ -153,12 +158,14 @@ type Checklist struct {
 	Done      int
 	Open      bool
 }
+
 type ActivityItem struct{ Tool, Text, Detail, ThreadID string }
 type Decision struct {
 	Question, Reason string
 	Recommended      *int
 	Options          []struct{ Label, Consequence string }
 }
+
 type CardBlock struct {
 	Type, Text, Label string
 	Value, Max, Share float64
@@ -167,6 +174,7 @@ type CardBlock struct {
 	Fields            []struct{ Label, Value, Tone string }
 	Buttons           []struct{ ID, Label, Style string }
 }
+
 type ProjectRow struct {
 	ID, Kind, At, Age, Author, ThreadID, Text, Title, DecisionThreadID string
 	Failed, Open, Mine, Coordinator                                    bool
@@ -178,6 +186,7 @@ type ProjectRow struct {
 	Blocks                                                             []CardBlock
 	Steps                                                              []Step
 }
+
 type Conversation struct {
 	Rows                                     []ProjectRow
 	Checklist                                *Checklist
@@ -200,6 +209,7 @@ func MergeMessages(lists ...[]projects.Message) []projects.Message {
 	slices.SortStableFunc(a, func(x, y projects.Message) int { return cmp.Compare(x.CreatedAt, y.CreatedAt) })
 	return a
 }
+
 func BuildRows(a []projects.Message) Conversation {
 	var c Conversation
 	routed := map[string][]string{}
@@ -261,12 +271,14 @@ func BuildRows(a []projects.Message) Conversation {
 	}
 	return c
 }
+
 func FormatSize(bytes float64) string {
 	if bytes >= 1e6 {
 		return fixed(bytes/1e6) + " MB"
 	}
 	return fmt.Sprintf("%.0f kB", max(1, math.Round(bytes/1000)))
 }
+
 func FileIcon(path string) string {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".csv", ".tsv", ".xls", ".xlsx":
@@ -280,6 +292,7 @@ func FileIcon(path string) string {
 	}
 	return "File"
 }
+
 func ThreadLink(project, thread string) string {
 	return "https://claude.ai/code/project/" + project + "?thread=" + thread
 }

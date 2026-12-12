@@ -13,11 +13,13 @@ type DashboardView struct {
 	Files, Artifacts, PullRequests, Routines []DashboardRow
 	FileCount                                int
 }
+
 type DashboardRow struct {
 	Name, Icon, Target, Thread, Detail, Age, Status, Next, Changes string
 	Directory                                                      bool
 	IndentRem                                                      float64
 }
+
 type SheetView struct {
 	Kind, Title, Message, Problem, Content string
 	Instructions, Model, Memory            string
@@ -30,6 +32,7 @@ func (s *ProjectPage) ToggleGroup(id string) {
 	}
 	s.Collapsed[id] = !s.Collapsed[id]
 }
+
 func (s *ProjectPage) ShowMore(g ThreadGroup) {
 	if g.Hidden == 0 {
 		delete(s.Shown, g.ID)
@@ -114,10 +117,12 @@ func (s *ProjectPage) dashboardView(v ProjectView, now int64) DashboardView {
 	}
 	return d
 }
+
 func (s *ProjectPage) OpenOutput(id, name string) {
 	s.OpenOverlay("output", id)
 	s.OutputName = name
 }
+
 func (s *ProjectPage) sheetView() SheetView {
 	req := value(s.Requests["overlay"])
 	v := SheetView{Kind: s.Overlay, Title: Basename(s.Target), Problem: req.Problem}

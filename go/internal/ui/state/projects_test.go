@@ -1,16 +1,18 @@
 package state
 
 import (
+	"strings"
+	"testing"
+
 	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 	"github.com/backyardbit/claudesaurus/go/internal/projects"
 	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
-	"strings"
-	"testing"
 )
 
 func thread(bucket string) projects.Message {
 	return projects.Message{ID: "busy", IsThread: true, Sessions: []projects.Session{{Bucket: &bucket}}}
 }
+
 func notice(id, kind string, args Input) projects.Message {
 	o := p.Object{{Key: "kind", Value: kind}}
 	for k, v := range args {
@@ -18,6 +20,7 @@ func notice(id, kind string, args Input) projects.Message {
 	}
 	return projects.Message{ID: id, IsThread: true, Notice: o, CreatedAt: id}
 }
+
 func TestLogic(t *testing.T) {
 	t.Run("puts a resolved thread under Resolved whatever its session is doing", func(t *testing.T) {
 		m := thread("working")

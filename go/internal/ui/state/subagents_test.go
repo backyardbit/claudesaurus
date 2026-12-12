@@ -1,8 +1,9 @@
 package state
 
 import (
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"testing"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 func TestSubagents(t *testing.T) {

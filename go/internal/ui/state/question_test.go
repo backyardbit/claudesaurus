@@ -1,8 +1,9 @@
 package state
 
 import (
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"testing"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 var ask = p.QuestionForm("{\"properties\":{\"question_0\":{\"type\":\"string\",\"title\":\"Database\",\"description\":\"Which database?\",\"oneOf\":[{\"const\":\"Postgres\",\"description\":\"Relational\"},{\"const\":\"SQLite\",\"_meta\":{\"_claude/askUserQuestionOption\":{\"preview\":\"`file.db`\"}}}]},\"question_0_custom\":{\"type\":\"string\"},\"question_1\":{\"type\":\"array\",\"items\":{\"anyOf\":[{\"const\":\"Redis\"},{\"const\":\"Kafka\"}]}},\"question_1_custom\":{\"type\":\"string\"}}}")

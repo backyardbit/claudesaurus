@@ -3,10 +3,11 @@ package state
 import (
 	"cmp"
 	"fmt"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"regexp"
 	"slices"
 	"strings"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 var (
@@ -26,6 +27,7 @@ func (t *Tool) Args() MCPArgs {
 	}
 	return decode[MCPArgs](t.RawInput)
 }
+
 func (t *Tool) call(pattern *regexp.Regexp, name string) bool {
 	if pattern.MatchString(t.ToolName) || pattern.MatchString(t.Title) {
 		return true
@@ -33,11 +35,13 @@ func (t *Tool) call(pattern *regexp.Regexp, name string) bool {
 	w := decode[struct{ ServerName, ToolName string }](t.RawInput)
 	return w.ServerName == "claudesaurus" && w.ToolName == name
 }
+
 func (t *Tool) IsSpawn() bool   { return t.call(spawnPattern, "spawn_subagent") }
 func (t *Tool) IsMessage() bool { return t.call(messagePattern, "message_subagent") }
 func (t *Tool) Text() string {
 	return strings.Join(append([]string{value(t.Output)}, t.Texts()...), "\n")
 }
+
 func (t *Tool) SpawnedID() string { return capture(spawnedPattern, t.Text()) }
 func ParentBody(text string) string {
 	return strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(text, p.ParentTag)), "</parent-message>"))
@@ -59,6 +63,7 @@ func Live(status string) bool {
 	}
 	return false
 }
+
 func OverallStatus(members []Member, live bool) string {
 	asking, failed, stopped := false, len(members) > 0, len(members) > 0
 	for _, m := range members {
@@ -82,6 +87,7 @@ func OverallStatus(members []Member, live bool) string {
 	}
 	return "done"
 }
+
 func (r Swarm) ProgressText() string {
 	phase := -1
 	for i := range r.Phases {
@@ -114,6 +120,7 @@ func (r Swarm) ProgressText() string {
 	}
 	return fmt.Sprintf("%s%d/%d", prefix, done, n)
 }
+
 func (r *Swarm) bounds() {
 	for i, m := range r.Members {
 		if i == 0 || m.StartedAt < r.StartedAt {
@@ -125,6 +132,7 @@ func (r *Swarm) bounds() {
 		r.Tokens = add(r.Tokens, m.Tokens)
 	}
 }
+
 func (s *State) WorkflowSwarm(t *Tool) Swarm {
 	w := s.Workflows[t.ID]
 	agent := value(s.Agent)
@@ -165,6 +173,7 @@ func (s *State) WorkflowSwarm(t *Tool) Swarm {
 	}
 	return r
 }
+
 func lastTool(items []Item) *Tool {
 	for i := len(items) - 1; i >= 0; i-- {
 		if t := items[i].Tool; t != nil {
@@ -173,6 +182,7 @@ func lastTool(items []Item) *Tool {
 	}
 	return nil
 }
+
 func agentMember(t *Tool) *Member {
 	in := decode[struct {
 		Tool                      string `json:"_toolName"`
@@ -183,12 +193,39 @@ func agentMember(t *Tool) *Member {
 		return nil
 	}
 	status := cmp.Or(map[string]string{"completed": "done", "pending": "queued", "failed": "failed"}[t.Status], "working")
-	return &Member{Key: t.ID, ToolCallID: t.ID, Label: cmp.Or(in.Description, strings.TrimSpace(agentTitle.ReplaceAllString(t.Title, "")), t.Title), AgentName: cmp.Or(value(t.Input.SubagentType), in.SubagentType, value(in.Agent), "Agent"), Status: status, Activity: value(lastTool(t.Children)).Title, Phase: -1, Attempt: 1, StartedAt: t.StartedAt, EndedAt: t.EndedAt}
+	return &Member{
+		Key:        t.ID,
+		ToolCallID: t.ID,
+		Label:      cmp.Or(in.Description, strings.TrimSpace(agentTitle.ReplaceAllString(t.Title, "")), t.Title),
+		AgentName:  cmp.Or(value(t.Input.SubagentType), in.SubagentType, value(in.Agent), "Agent"),
+		Status:     status,
+		Activity:   value(lastTool(t.Children)).Title,
+		Phase:      -1,
+		Attempt:    1,
+		StartedAt:  t.StartedAt,
+		EndedAt:    t.EndedAt,
+	}
 }
+
 func subMember(a p.SubagentInfo, tool string) Member {
 	status := cmp.Or(map[p.SubagentStatus]string{"starting": "working", "closed": "done", "cancelled": "stopped"}[a.Status], string(a.Status))
-	return Member{Key: a.ID, SubagentID: a.ID, AgentID: a.AgentID, AgentName: a.AgentName, Label: a.Title, Status: status, Activity: value(a.Activity), Branch: value(a.Branch), StartedAt: a.StartedAt, EndedAt: a.EndedAt, Phase: -1, Attempt: 1, ToolCallID: tool}
+	return Member{
+		Key:        a.ID,
+		SubagentID: a.ID,
+		AgentID:    a.AgentID,
+		AgentName:  a.AgentName,
+		Label:      a.Title,
+		Status:     status,
+		Activity:   value(a.Activity),
+		Branch:     value(a.Branch),
+		StartedAt:  a.StartedAt,
+		EndedAt:    a.EndedAt,
+		Phase:      -1,
+		Attempt:    1,
+		ToolCallID: tool,
+	}
 }
+
 func (s *State) Swarms() []Swarm {
 	var runs []Swarm
 	id, title := "start", ""

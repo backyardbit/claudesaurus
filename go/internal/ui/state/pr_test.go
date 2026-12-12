@@ -3,15 +3,17 @@ package state
 import (
 	"context"
 	"fmt"
-	"github.com/backyardbit/claudesaurus/go/internal/pr"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/backyardbit/claudesaurus/go/internal/pr"
 )
 
 func filePatch(f string, lines []string) string {
 	return fmt.Sprintf("diff --git a/%[1]s b/%[1]s\nindex 1111111..2222222 100644\n--- a/%[1]s\n+++ b/%[1]s\n@@ -1 +1,%[2]d @@\n+%[3]s\n", f, len(lines), strings.Join(lines, "\n+"))
 }
+
 func namesOf(files []DiffFile) []string {
 	var a []string
 	for _, f := range files {
@@ -20,6 +22,7 @@ func namesOf(files []DiffFile) []string {
 	slices.Sort(a)
 	return a
 }
+
 func TestPRInvariants(t *testing.T) {
 	t.Run("PullRequest.orderDiffFiles_perm: the Code tab shows every file once", func(t *testing.T) {
 		paths := strings.Fields("src/app.ts src/app.test.ts src/util.ts src/util.spec.ts lib/util.ts lib/deep/thing.tsx README.md pnpm-lock.yaml dist/bundle.js x.ts a/x.ts b/x.ts b/b/x.ts")
