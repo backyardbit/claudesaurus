@@ -52,8 +52,12 @@ The first answer appeared in one frame. A longer follow-up without tools showed 
 
 Five more passes of internal/term succeeded without tags. The native package is excluded in that configuration. With skia,native,cef, internal/term, internal/page/native and internal/ui/widgets/pr each passed five more iterations.
 
+## Narrow slash menu at 4adc7e3
+
+The live run exposed overlapping command names and descriptions. Commit c278569 preserves the command width and truncates long descriptions with a one-line ellipsis. TestNarrowSlashMenu passed against Chromium’s 320 CSS px measurements for /patches, /restart and /tiles. All six integrated slash, model and agent menu states matched the preceding sweep’s layout and pixel counts, with zero differing text pixels. Only those six states and the narrow regression were rerun for parity. The rebuilt native launcher reported 0.16.0 and go test ./... passed.
+
 ## Remaining coverage
 
-Inline formula heights, dark scrollbar rounding, agent rows, Swarms, panel geometry, Projects labels and PR structure and diffs still differ. At this pane width the long /agents-sdk suggestion overlapped its description in the slash menu (go/internal/ui/widgets/composer/menu.go:59). Standalone PR and Projects used local fixture responses only.
+Inline formula heights, dark scrollbar rounding, agent rows, Swarms, panel geometry, Projects labels and PR structure and diffs still differ. Standalone PR and Projects used local fixture responses only.
 
 Frozen install and build, Go vet and tests with and without skia,native,cef, and pnpm check passed. Rebuild the ui-media bundle after changing its probe or the scrollbars, since the tagged test launches the existing binary. The tagged linker reports duplicate system libraries.
