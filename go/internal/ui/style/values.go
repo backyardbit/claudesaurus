@@ -328,6 +328,10 @@ func (e Env) set(s *l.Style, k, v string) {
 				if len(a) == 1 {
 					s.Scale = num(a[0])
 				}
+			case "skew":
+				for i, angle := range a[:min(2, len(a))] {
+					s.SkewDeg[i] = num(strings.TrimSuffix(angle, "deg"))
+				}
 			case "rotate":
 				s.RotateDeg = num(strings.TrimSuffix(args, "deg"))
 			case "translateX", "translate":
