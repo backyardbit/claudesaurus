@@ -22,14 +22,14 @@ func (m listMarker) Paint(c paint.Canvas, n *ui.Node) {
 	col := gfx.Color(s.Color.Float32())
 	if m == "•" || m == "◦" || m == "▪" {
 		r := math.Round(a / 5)
-		x, y := float32(n.X-size*.7), float32(math.Round(base-a/3))
+		x, y := float32(n.X-size*.7), float32(math.Round(base-a*.3))
 		if m == "▪" {
 			side := float32(2 * r)
 			c.FillRRect(gfx.Rect{x - side/2, y - side/2, side, side}, gfx.Radii{}, col, false)
 		} else if m == "•" {
 			c.Oval(x, y, float32(r), float32(r), &col, nil)
 		} else {
-			c.Oval(x, y, float32(r-z/2), float32(r-z/2), nil, &gfx.Stroke{Width: float32(z), Color: col})
+			c.Oval(x, y, float32(r-z/2), float32(r-z/2), nil, &gfx.Stroke{Width: 1, Color: col})
 		}
 		return
 	}
@@ -49,7 +49,7 @@ func (b checkbox) Paint(c paint.Canvas, n *ui.Node) {
 	c.FillRRect(gfx.Rect{0, 0, 13, 13}, gfx.Uniform(2), gray(247./255), true)
 	if b {
 		c.FillRRect(gfx.Rect{0, 0, 13, 13}, gfx.Uniform(2), gray(208./255), true)
-		c.Path("M2.5 6.5L5.5 9.5L10.5 3.5", nil, &gfx.Stroke{Width: 2, Color: gray(236. / 255), Join: 1})
+		c.Path("M2.6 6.5L5.2 9.1L10.4 2.6", nil, &gfx.Stroke{Width: 2.08, Color: gray(236. / 255), Miter: 4})
 		return
 	}
 	c.FillDRRect(gfx.Rect{0, 0, 13, 13}, gfx.Uniform(2), gfx.Rect{1, 1, 11, 11}, gfx.Uniform(1), gray(208./255), true)

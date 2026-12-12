@@ -205,11 +205,13 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 				p.s.FillRRect(rect(f.SelectedX, f.Y, f.SelectedW, f.H), gfx.Radii{}, gfx.Color(n.S.Selection.Float32()), false)
 			}
 			if n.S.Decoration == "underline" || n.S.Decoration == "line-through" {
+				thickness := max(1, snap(n.S.FontSize*layout.Zoom/16))
 				y := f.Baseline + layout.Zoom
 				if n.S.Decoration == "line-through" {
 					y = f.Y + f.H/2
+					thickness = max(1, snap(n.S.FontSize*layout.Zoom/10))
 				}
-				p.s.FillRRect(rect(f.X, snap(y), f.W, max(1, snap(n.S.FontSize*layout.Zoom/16))), gfx.Radii{}, gfx.Color(n.S.Color.Float32()), false)
+				p.s.FillRRect(rect(f.X, snap(y), f.W, thickness), gfx.Radii{}, gfx.Color(n.S.Color.Float32()), true)
 			}
 			// Blink snaps each line's top to a whole pixel; the baseline keeps its offset.
 			p.text(&n.S, f.Text, f.X, snap(f.LineTop)+f.Baseline-f.LineTop, n.S.Color)

@@ -422,6 +422,15 @@ func (n *Node) layoutInline(cw float64) float64 {
 				_, _, a, d := strut(&it.n.S)
 				it.n.relTo = n
 				frag := Frag{X: gx, Y: pt + baseline - a, W: it.w, H: a + d, Baseline: pt + baseline, LineTop: pt + y, Text: it.text}
+				// Text in a decorated inline paints relative to the snapped
+				// border box of its slice, including on continuation lines.
+				for i := len(open) - 1; i >= 0; i-- {
+					k := open[i]
+					if k.S.Background.A > 0 || k.padY() != 0 {
+						frag.LineTop = k.Slices[len(k.Slices)-1].Y
+						break
+					}
+				}
 				// Hanging spaces in pre-wrap retain their own selectable range.
 				if it.n.S.Pre && !it.n.S.NoWrap && li+1 < len(lines) && it.x+it.w == width {
 					if t := strings.TrimRight(it.text, " "); t != "" && t != it.text {
