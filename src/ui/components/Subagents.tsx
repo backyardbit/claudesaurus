@@ -98,7 +98,10 @@ export function SubagentCard({ tool }: { tool: ToolState }) {
     >
       <AgentMark agentId={subagent?.agentId ?? input.agent ?? null} name={name} />
       <span className="subagent-title">{subagent?.title ?? input.title ?? "Subagent"}</span>
-      <span className="subagent-agent dim">{name}</span>
+      <span className="subagent-agent dim">
+        {name}
+        {subagent?.host && ` on ${subagent.host}`}
+      </span>
       {subagent?.branch && (
         <span className="subagent-branch mono" title={`Works on branch ${subagent.branch}`}>
           <GitBranch size={11} />

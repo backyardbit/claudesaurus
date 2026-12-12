@@ -296,7 +296,13 @@ func (b *Browser) FrameCommand(command string) {
 
 // CDP calls a DevTools protocol method and waits for its result.
 func (b *Browser) CDP(method string, params any, timeout time.Duration) (json.RawMessage, error) {
-	return b.cdp.call(method, params, timeout)
+	return b.CDPSession("", method, params, timeout)
+}
+
+// CDPSession sends a command to a child target attached with flatten=true.
+// An empty session addresses the page itself.
+func (b *Browser) CDPSession(session, method string, params any, timeout time.Duration) (json.RawMessage, error) {
+	return b.cdp.call(session, method, params, timeout)
 }
 
 // CDPSend calls a DevTools protocol method without waiting.
@@ -343,7 +349,7 @@ func newDevtools(id int) *devtools {
 	return &devtools{id: id, pending: map[int]chan cdpResult{}, handlers: map[string]func(json.RawMessage){}}
 }
 
-func (d *devtools) post(method string, params any, reply chan cdpResult) {
+func (d *devtools) post(session, method string, params any, reply chan cdpResult) {
 	d.mu.Lock()
 	if d.err != nil {
 		d.mu.Unlock()
@@ -362,10 +368,11 @@ func (d *devtools) post(method string, params any, reply chan cdpResult) {
 		params = struct{}{}
 	}
 	message, err := json.Marshal(struct {
-		ID     int    `json:"id"`
-		Method string `json:"method"`
-		Params any    `json:"params"`
-	}{id, method, params})
+		ID      int    `json:"id"`
+		Method  string `json:"method"`
+		Params  any    `json:"params"`
+		Session string `json:"sessionId,omitempty"`
+	}{id, method, params, session})
 	if err != nil {
 		if reply != nil {
 			d.mu.Lock()
@@ -380,11 +387,11 @@ func (d *devtools) post(method string, params any, reply chan cdpResult) {
 	C.cefp_devtools(C.int(d.id), c)
 }
 
-func (d *devtools) send(method string, params any) { d.post(method, params, nil) }
+func (d *devtools) send(method string, params any) { d.post("", method, params, nil) }
 
-func (d *devtools) call(method string, params any, timeout time.Duration) (json.RawMessage, error) {
+func (d *devtools) call(session, method string, params any, timeout time.Duration) (json.RawMessage, error) {
 	reply := make(chan cdpResult, 1)
-	d.post(method, params, reply)
+	d.post(session, method, params, reply)
 	if timeout <= 0 {
 		timeout = time.Duration(math.MaxInt64)
 	}

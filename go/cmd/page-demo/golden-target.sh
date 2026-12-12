@@ -11,7 +11,7 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 tools="$root/.tmp/golden-tools"
-clock="$root/.tmp/golden-clock.js"
+clock="${GOLDEN_CLOCK:-$root/.tmp/golden-clock.js}"
 if [ ! -f "$clock" ]; then
   if [ ! -d "$tools/node_modules/playwright-core" ]; then
     mkdir -p "$tools"

@@ -259,14 +259,25 @@ single run. `NAME` is `claude`, `codex`, `grok`, `cursor`, `antigravity`, `openc
 `muse`, `pi` or the agent's registry id. The composer shows the agent in a chip, which opens the
 tiles.
 
-Claude runs from the adapter that ships with Claudesaurus and needs no network. For any other
-agent, Claudesaurus reads the registry's index, which it keeps in `~/.cache/claudesaurus/` for
-when the network is down, and starts the agent as the registry says:
+Claude starts with the adapter that ships with Claudesaurus. For other agents, the first
+connection uses the ACP registry. Claudesaurus caches its index in `~/.cache/claudesaurus/`
+for when the network is down and starts each agent as the registry says:
 
 - An npm or PyPI package runs with `npx` or `uvx`, which download it the first time.
 - A binary release is downloaded once into `~/.cache/claudesaurus/agents/ID/VERSION/`, checked
   against the registry's SHA-256, and unpacked with the system's `unzip` or `tar`, which keep
   its symlinks. Antigravity's is about 100 MB to download and 300 MB unpacked.
+
+Claudesaurus checks for updates to connectors you've used on this machine when you connect and
+every 30 minutes. Click **Update** above the composer, or open `/agent` to see versions, check
+again, or retry a failed update. Codex's npm adapter and its `@openai/codex` CLI are checked
+separately so a cached adapter doesn't hide new models. Setting `CODEX_PATH` opts out of CLI
+management and uses that executable.
+
+Claudesaurus starts the new connector and checks that it responds before saving the version
+for future panes. It reopens an idle, resumable chat with the same model, effort and mode.
+If work is running, click **Reconnect** when it finishes. For an agent that can't reopen a
+conversation, the update takes effect on the next new chat. Each machine has its own cache.
 
 The pane shows the progress while an agent downloads and starts. Each agent uses its own login
 and settings (`~/.codex`, `~/.grok`, `~/.gemini`). An agent that needs a sign-in first shows its

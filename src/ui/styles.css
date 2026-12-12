@@ -1293,6 +1293,55 @@ kbd {
   color: var(--muted);
   font-size: 0.8rem;
 }
+.connector-banner,
+.connector-header,
+.connector-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.84rem;
+}
+.connector-banner {
+  margin-bottom: 0.45rem;
+  padding: 0.2rem 0.4rem 0.2rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--well);
+  & .connector-rows {
+    max-height: 20vh;
+    overflow: auto;
+  }
+}
+.connector-list {
+  margin: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+.connector-header {
+  justify-content: space-between;
+  margin-bottom: 0.3rem;
+}
+.connector-rows,
+.connector-info {
+  min-width: 0;
+  flex: 1;
+}
+.connector-row {
+  padding: 0.3rem 0;
+  overflow-wrap: anywhere;
+  & .agent-mark {
+    width: 1rem;
+    height: 1rem;
+  }
+  & .chip {
+    flex: none;
+  }
+}
+.connector-error {
+  color: var(--red);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
 .agent-tiles {
   display: grid;
   gap: 0.3rem;

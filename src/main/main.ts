@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import type { SessionConfigOption } from "@agentclientprotocol/sdk";
@@ -11,18 +12,22 @@ import {
   type UiMessage,
 } from "../shared/protocol";
 import { isLive, parentMessage } from "../shared/subagents";
-import { type Agent, createAgent, type ResumeTarget } from "./agent";
+import { type Agent, createAgent, type ResumeTarget, verifyLaunch } from "./agent";
 import { createAutoClose } from "./autoClose";
 import { backgroundInfo, createBackgroundWork } from "./background";
 import {
+  type ChatMessage,
   createChatSocket,
+  expandHome,
   publishSocket,
   sendToChat,
   socketOf,
   unpublishSocket,
 } from "./chatSocket";
+import { createConnectors } from "./connectors";
 import { startDebugCapture } from "./debug";
-import { agentChoices, openRexPane, prepareLaunch } from "./launch";
+import { createHostPreparer } from "./hosts";
+import { agentChoices, openRexPane, prepareLaunch, type Release } from "./launch";
 import { approvesEverything, modeOption, modeRank } from "./modes";
 import { openPage } from "./page";
 import { attachPrIpc } from "./prIpc";
@@ -57,7 +62,6 @@ import { type ReadyUpdate, startAutoUpdater } from "./updater";
 import { clip, writeToTerminal } from "./util";
 import { createWorkflowRuns } from "./workflowRuns";
 
-const cwd = process.cwd();
 const resumeToken = takeResumeToken();
 const RUNTIME_ENV_PREFIXES = ["ELECTRON_", "PIXEL_", "CHROME_"];
 const TRANSIENT = new Set([
@@ -83,6 +87,9 @@ const STRING_FLAGS = [
   "prompt-file",
   "result-file",
   "parent-block",
+  "parent-socket",
+  "chat-socket",
+  "folder",
   "mode-ceiling",
 ] as const;
 
@@ -97,6 +104,9 @@ const FlagsSchema = z.object({
   "prompt-file": optionalString,
   "result-file": optionalString,
   "parent-block": optionalString,
+  "parent-socket": optionalString,
+  "chat-socket": optionalString,
+  folder: optionalString,
   "mode-ceiling": z.coerce.number().int().optional().catch(undefined),
 });
 
@@ -111,43 +121,63 @@ const flags = FlagsSchema.parse(
   }).values,
 );
 
+const parentSocket = flags["parent-socket"] ? expandHome(flags["parent-socket"]) : null;
+const isSubagent = flags["result-file"] !== undefined || parentSocket !== null;
+const folder = flags.folder === undefined ? null : path.resolve(os.homedir(), flags.folder);
+const folderMissing =
+  folder !== null && !fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory();
+if (folder && !folderMissing) process.chdir(folder);
+const cwd = process.cwd();
+
 let draft = takeDraftFile(flags["draft-file"]);
 const firstPrompt = takeDraftFile(flags["prompt-file"]);
 
-const chatSocket = createChatSocket((message) => {
-  switch (message.type) {
-    case "celebrate":
-      emit(message);
-      return undefined;
-    case "spawnSubagent":
-      return subagents.spawn(message);
-    case "listSubagents":
-      return subagents.describe();
-    case "waitForBackground":
-      return background.waitFor(message.ids, message.waiting);
-    case "cancelSubagent":
-      return subagents.cancel(message.id);
-    case "askParent":
-      return askParent(message.question);
-    case "subagentQuestion":
-      return subagents.receiveQuestion(message.from, message.question);
-    case "messageSubagent":
-      return subagents.message(message.id, message.text);
-    case "parentMessage":
-      autoClose?.answered();
-      queueUpdate(parentMessage(message.text));
-      return "Delivered.";
-    case "draft":
-      if (pageReady) send(message);
-      else draft = message.text;
-      return undefined;
-  }
-});
+const chatSocket = createChatSocket(
+  (message) => {
+    switch (message.type) {
+      case "celebrate":
+        emit(message);
+        return undefined;
+      case "spawnSubagent":
+        return subagents.spawn(message);
+      case "listSubagents":
+        return subagents.describe();
+      case "waitForBackground":
+        return background.waitFor(message.ids, message.waiting);
+      case "cancelSubagent":
+        return subagents.cancel(message.id);
+      case "askParent":
+        return askParent(message.question);
+      case "subagentQuestion":
+        return subagents.receiveQuestion(message.from, message.question);
+      case "subagentReply":
+        subagents.receiveReply(message.from, message.reply, message.sessionId);
+        return undefined;
+      case "subagentFailed":
+        subagents.receiveFailure(message.from, message.reason);
+        return undefined;
+      case "messageSubagent":
+        return subagents.message(message.id, message.text);
+      case "parentMessage":
+        autoClose?.answered();
+        queueUpdate(parentMessage(message.text));
+        return "Delivered.";
+      case "draft":
+        if (pageReady) send(message);
+        else draft = message.text;
+        return undefined;
+    }
+  },
+  flags["chat-socket"] ? expandHome(flags["chat-socket"]) : null,
+);
+
+const tellParent = (message: ChatMessage) =>
+  parentSocket ? sendToChat(parentSocket, message) : Promise.resolve(null);
 
 async function askParent(question: string) {
   const parent = flags["parent-block"];
   if (!parent || !rexBlock) throw new Error("You were not started as a subagent.");
-  const socket = socketOf(parent);
+  const socket = parentSocket ?? socketOf(parent);
   if (!socket) throw new Error("The agent that started you is not running any more.");
   const answer = await sendToChat(socket, { type: "subagentQuestion", from: rexBlock, question });
   autoClose?.asked();
@@ -156,8 +186,17 @@ async function askParent(question: string) {
 
 if (rexBlock) publishSocket(rexBlock, chatSocket.path());
 
+if (folderMissing && rexBlock) {
+  const reason = `${folder} does not exist on ${os.hostname()}`;
+  writeToTerminal(`${reason}.\r\n`);
+  void tellParent({ type: "subagentFailed", from: rexBlock, reason })
+    .catch(() => {})
+    .finally(() => process.exit(1));
+}
+
 let subagentList: Subagent[] = [];
 let currentModel: string | null = null;
+let currentEffort: string | null = null;
 let currentMode: string | null = null;
 let updates: string[] = [];
 let turnRunning = false;
@@ -202,7 +241,7 @@ const background = createBackgroundWork({
   },
 });
 
-const autoClose = flags["result-file"]
+const autoClose = isSubagent
   ? createAutoClose({
       busy: () =>
         !canResumeSession ||
@@ -219,6 +258,11 @@ const subagents = createSubagents({
   currentModel: () => currentModel,
   modeCeiling: () => (currentMode === null ? null : modeRank(currentMode)),
   chatTitle: () => (sessionId ? (sessionStore.get(sessionId)?.title ?? null) : null),
+  chatSocket: () => chatSocket.path(),
+  hosts: createHostPreparer({
+    ownVersion: readAppVersion(),
+    checkScript: path.join(__dirname, "host-check.cjs"),
+  }),
   theme: () => page.theme(),
   onChange(list) {
     subagentList = list;
@@ -230,14 +274,16 @@ const subagents = createSubagents({
 });
 
 function rememberModel(options: SessionConfigOption[]) {
+  const effort = options.find((o) => o.category === "thought_level");
+  if (effort?.type === "select") currentEffort = effort.currentValue;
   const model = options.find((o) => o.id === "model" || o.category === "model");
   if (model?.type === "select") currentModel = model.currentValue;
   currentMode = modeOption(options)?.currentValue ?? currentMode;
 }
 
 function recordReply(message: MainMessage) {
+  if (!isSubagent) return;
   const file = flags["result-file"];
-  if (!file) return;
   if (message.type === "turnStarted") {
     reply = "";
     replyEnded = false;
@@ -254,9 +300,14 @@ function recordReply(message: MainMessage) {
     }
     reply += message.update.content.text;
   } else if (message.type === "turnEnded") {
+    const sessionId = canResumeSession ? message.sessionId : null;
+    if (rexBlock) {
+      void tellParent({ type: "subagentReply", from: rexBlock, reply, sessionId }).catch(() => {});
+    }
+    if (!file) return;
     try {
       fs.writeFileSync(file, reply);
-      if (canResumeSession) fs.writeFileSync(sessionFile(file), message.sessionId);
+      if (sessionId) fs.writeFileSync(sessionFile(file), sessionId);
     } catch {}
   }
 }
@@ -364,6 +415,9 @@ function emit(original: MainMessage) {
   status.observe(message);
 
   if (message.type === "connecting") {
+    currentModel = null;
+    currentMode = null;
+    currentEffort = null;
     history = [];
     currentAgentId = message.agent.id;
     sessionId = null;
@@ -455,6 +509,7 @@ function emit(original: MainMessage) {
 
 const adapterPackage = require.resolve("@agentclientprotocol/claude-agent-acp/package.json");
 const claude = {
+  version: String(JSON.parse(fs.readFileSync(adapterPackage, "utf8")).version),
   nodePath: process.env.CLAUDESAURUS_NODE ?? "node",
   adapterEntry: path.join(path.dirname(adapterPackage), "dist", "index.js"),
 };
@@ -466,12 +521,7 @@ const firstAgentId = resolveAgentId(
 );
 let currentAgentId = firstAgentId;
 
-function startAgent(
-  agentId: string,
-  target: ResumeTarget | null,
-  config = new Map<string, string>(),
-  prompt: string | null = null,
-): Agent {
+function agentEnv() {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (
@@ -482,15 +532,39 @@ function startAgent(
       env[key] = value;
     }
   }
+  return env;
+}
+
+const connectors = createConnectors({
+  bundledVersion: claude.version,
+  notify(state) {
+    if (pageReady) send({ type: "connectors", state });
+  },
+  async verify(release) {
+    const { launch } = await prepareLaunch(release, claude, () => {});
+    await verifyLaunch(launch, agentEnv());
+  },
+});
+
+function startAgent(
+  agentId: string,
+  target: ResumeTarget | null,
+  config = new Map<string, string>(),
+  prompt: string | null = null,
+): Agent {
+  let release: Release | undefined;
   const started = createAgent({
     cwd,
-    env,
+    env: agentEnv(),
     agent: { id: agentId, name: agentName(agentId, null) },
-    prepare: (report) => prepareLaunch(agentId, claude, report),
+    async prepare(report) {
+      release = await connectors.resolve(agentId);
+      return prepareLaunch(release, claude, report);
+    },
     startupConfig: config,
     defaultMode: settings.mode,
     resume: target,
-    systemPromptAppend: flags["result-file"]
+    systemPromptAppend: isSubagent
       ? `${SYSTEM_PROMPT_APPEND}\n\n${SUBAGENT_PROMPT_APPEND}`
       : SYSTEM_PROMPT_APPEND,
     mcpServers: [
@@ -509,7 +583,13 @@ function startAgent(
     approvesEverything: () => approvesEverything(agentId, currentMode),
     openTerminal: (command, label) => openRexPane(command, cwd, label),
     openInBrowser: (url) => void openInBrowser(url),
-    emit,
+    emit(message) {
+      if (release && (message.type === "session" || message.type === "auth")) {
+        void connectors.connected(release);
+        release = undefined;
+      }
+      emit(message);
+    },
   });
   void started.start();
   return started;
@@ -529,7 +609,7 @@ const initialResume: ResumeTarget | null =
 
 let agent: Agent = process.env.CLAUDESAURUS_REPLAY
   ? createReplayAgent(process.env.CLAUDESAURUS_REPLAY, emit)
-  : startAgent(firstAgentId, initialResume, startupConfig, firstPrompt);
+  : startAgent(firstAgentId, initialResume, startupConfig, folderMissing ? null : firstPrompt);
 if (process.env.CLAUDESAURUS_REPLAY) void agent.start();
 
 const updateUrl = process.env.CLAUDESAURUS_UPDATE_URL;
@@ -552,7 +632,47 @@ const updater =
       })
     : null;
 
+async function updateConnector(id: string) {
+  const previous = agent;
+  const session = sessionId;
+  if (!(await connectors.update(id))) return;
+  if (id !== currentAgentId || previous !== agent || session !== sessionId) {
+    send({ type: "toast", text: `${agentName(id, null)} updated` });
+    return;
+  }
+  if (
+    turnRunning ||
+    background.held() ||
+    background.list().some((item) => item.endedAt === null) ||
+    subagentList.some(isLive) ||
+    updates.length
+  ) {
+    send({ type: "toast", text: "Update installed. Reconnect when the chat is idle." });
+    return;
+  }
+  if (hasConversation && !canResumeSession) {
+    send({ type: "toast", text: "Update installed for the next chat." });
+    return;
+  }
+  reconnect(hasConversation ? session : null);
+}
+
+function reconnect(resumeId: string | null) {
+  const config = new Map<string, string>();
+  if (currentModel) config.set("model", currentModel);
+  if (currentEffort) config.set("effort", currentEffort);
+  if (currentMode) config.set("mode", currentMode);
+  pendingResumeId = resumeId;
+  agent.dispose();
+  agent = startAgent(
+    currentAgentId,
+    pendingResumeId ? { kind: "session", sessionId: pendingResumeId } : null,
+    config,
+  );
+}
+
 function quit(clearResume = true) {
+  connectors.stop();
   updater?.stop();
   debug?.stop();
   if (rexBlock) unpublishSocket(rexBlock, chatSocket.path());
@@ -622,6 +742,7 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
   switch (message.type) {
     case "ready":
       pageReady = true;
+      send({ type: "connectors", state: connectors.state() });
       if (readyUpdate) send({ type: "updateReady", version: readyUpdate.version });
       if (draft !== null) {
         send({ type: "draft", text: draft });
@@ -657,17 +778,24 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       void agent.setConfig(message.configId, message.value);
       break;
     case "newSession":
-      void agent.newSession();
+      if (connectors.needsReconnect(currentAgentId)) reconnect(null);
+      else void agent.newSession();
       break;
     case "listSessions":
       void agent.listSessions();
       break;
     case "resume":
-      void agent.resume(message.sessionId);
+      if (connectors.needsReconnect(currentAgentId)) reconnect(message.sessionId);
+      else void agent.resume(message.sessionId);
+      break;
+    case "checkConnectors":
+      void connectors.check();
+      break;
+    case "updateConnector":
+      void updateConnector(message.agentId);
       break;
     case "listAgents": {
-      const version = JSON.parse(fs.readFileSync(adapterPackage, "utf8")).version ?? "";
-      void agentChoices(String(version)).then((agents) => emit({ type: "agents", agents }));
+      void agentChoices(claude.version).then((agents) => emit({ type: "agents", agents }));
       break;
     }
     case "listProjects":

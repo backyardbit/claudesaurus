@@ -73,6 +73,7 @@ func golden(args []string) {
 	logFile := fs.String("log", "", "log file (default: GOLDEN_OUT with .log)")
 	emulate := fs.Bool("emulate", false, "set the viewport with Emulation.setDeviceMetricsOverride, as Playwright does")
 	screen1x := fs.Bool("screen1x", false, "with -emulate: a 1x screen, as headless Chromium has (only the -cdpshot image is right)")
+	preview := fs.Bool("verify-preview", false, "check the conversation canvas in the simulated terminal")
 	cdpShot := fs.Bool("cdpshot", false, "also save CEF's own Page.captureScreenshot next to GOLDEN_OUT (.cdp.png), to tell the frame path from the engine")
 	fs.Parse(args)
 
@@ -121,7 +122,7 @@ func golden(args []string) {
 	}
 	settleMs := settleFor(*repo, st.State)
 	cef.Main(cef.Config{Stderr: *logFile + ".stderr", Locale: "en-US", Switches: switches}, func() int {
-		if err := renderGolden(logger, *repo, *dist, st, string(clock), settleMs, *software, out, *cdpShot, *emulate, *screen1x); err != nil {
+		if err := renderGolden(*preview, logger, *repo, *dist, st, string(clock), settleMs, *software, out, *cdpShot, *emulate, *screen1x); err != nil {
 			logger.Println("error:", err)
 			fmt.Fprintf(os.Stderr, "golden %s: %v\n", st.State, err)
 			return 1
@@ -213,10 +214,11 @@ type goldenRun struct {
 	scale float64
 
 	mu       sync.Mutex
-	contexts map[int]bool // default execution contexts, one per frame
+	contexts map[int]bool    // default execution contexts in the page process
+	iframes  map[string]bool // DevTools sessions for out-of-process frames
 }
 
-func renderGolden(logger *log.Logger, repo, dist string, st goldenState, clock string, settle time.Duration, software bool, out string, cdpShot, emulate, screen1x bool) error {
+func renderGolden(verifyPreview bool, logger *log.Logger, repo, dist string, st goldenState, clock string, settle time.Duration, software bool, out string, cdpShot, emulate, screen1x bool) error {
 	if dist == "" {
 		dist = filepath.Join(repo, "dist")
 	}
@@ -249,7 +251,7 @@ func renderGolden(logger *log.Logger, repo, dist string, st goldenState, clock s
 	}
 	g := &goldenRun{log: logger, scale: scale, contexts: map[int]bool{}}
 	loaded := make(chan struct{}, 4)
-	host, err := cef.OpenHost(cef.Options{
+	opts := cef.Options{
 		Terminal:    goldenTerm{width: width, height: height},
 		URL:         "about:blank",
 		NoBridge:    true,
@@ -260,13 +262,50 @@ func renderGolden(logger *log.Logger, repo, dist string, st goldenState, clock s
 		Zoom:        1,
 		ColorScheme: "light",
 		Log:         logger.Printf,
-	})
+	}
+	var v *verifier
+	if verifyPreview {
+		v, err = newVerifier(logger, filepath.Dir(out), width/verifyCellW, height/verifyCellH)
+		if err != nil {
+			return err
+		}
+		defer v.close()
+		v.surface = v.t.NewSurface(term.SurfaceOptions{Z: 1})
+		opts.Surface, opts.FrameTap = v, v.tap
+	}
+	host, err := cef.OpenHost(opts)
 	if err != nil {
 		return err
 	}
 	defer host.Close()
 	g.host = host
 	b := host.Browser()
+	// Sandboxed srcdoc previews run in their own renderer. They get the
+	// paused clock at document creation, but the page's Runtime domain
+	// never sees their contexts. Drive each child target directly.
+	g.iframes = make(map[string]bool)
+	b.OnCDPEvent("Target.attachedToTarget", func(p json.RawMessage) {
+		var e struct{ SessionID string }
+		if json.Unmarshal(p, &e) == nil {
+			g.mu.Lock()
+			g.iframes[e.SessionID] = true
+			g.mu.Unlock()
+		}
+	})
+	b.OnCDPEvent("Target.detachedFromTarget", func(p json.RawMessage) {
+		var e struct{ SessionID string }
+		if json.Unmarshal(p, &e) == nil {
+			g.mu.Lock()
+			delete(g.iframes, e.SessionID)
+			g.mu.Unlock()
+		}
+	})
+	if _, err := b.CDP("Target.setAutoAttach", map[string]any{
+		"autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true,
+		"filter": []map[string]string{{"type": "iframe"}},
+	}, 5*time.Second); err != nil {
+		return err
+	}
 	b.OnCDPEvent("Runtime.executionContextCreated", func(p json.RawMessage) {
 		var e struct {
 			Context struct {
@@ -378,7 +417,13 @@ func renderGolden(logger *log.Logger, repo, dist string, st goldenState, clock s
 			os.WriteFile(strings.TrimSuffix(out, ".png")+".cdp.png", data, 0o644)
 		}
 	}
-	return cef.WritePNG(out, pix, w, h)
+	if err := cef.WritePNG(out, pix, w, h); err != nil {
+		return err
+	}
+	if v != nil {
+		return v.checkPreview(g)
+	}
+	return nil
 }
 
 func nullable(raw json.RawMessage) json.RawMessage {
@@ -430,11 +475,15 @@ const prepareForScreenshot = `(() => {
 
 // eval evaluates in the main frame (context 0) or a given context, awaiting promises.
 func (g *goldenRun) eval(context int, expression string) (json.RawMessage, error) {
+	return g.evalSession("", context, expression)
+}
+
+func (g *goldenRun) evalSession(session string, context int, expression string) (json.RawMessage, error) {
 	params := map[string]any{"expression": expression, "awaitPromise": true, "returnByValue": true}
 	if context != 0 {
 		params["contextId"] = context
 	}
-	result, err := g.host.Browser().CDP("Runtime.evaluate", params, 20*time.Second)
+	result, err := g.host.Browser().CDPSession(session, "Runtime.evaluate", params, 20*time.Second)
 	if err != nil {
 		return nil, err
 	}
@@ -458,18 +507,25 @@ func (g *goldenRun) eval(context int, expression string) (json.RawMessage, error
 
 func (g *goldenRun) evalAll(expression string) {
 	g.mu.Lock()
-	ids := make([]int, 0, len(g.contexts))
+	type frame struct {
+		session string
+		id      int
+	}
+	frames := make([]frame, 0, len(g.contexts)+len(g.iframes))
+	for session := range g.iframes {
+		frames = append(frames, frame{session: session})
+	}
 	for id := range g.contexts {
-		ids = append(ids, id)
+		frames = append(frames, frame{id: id})
 	}
 	g.mu.Unlock()
 	var wg sync.WaitGroup
-	for _, id := range ids {
+	for _, f := range frames {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := g.eval(id, expression); err != nil {
-				g.log.Printf("eval in context %d: %v", id, err)
+			if _, err := g.evalSession(f.session, f.id, expression); err != nil {
+				g.log.Printf("eval in frame %+v: %v", f, err)
 			}
 		}()
 	}

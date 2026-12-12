@@ -30,6 +30,7 @@ import type {
   AuthRequest,
   BackgroundCommand,
   Bridge,
+  ConnectorState,
   Drawing,
   MainMessage,
   PastSession,
@@ -116,6 +117,7 @@ export type State = {
   commands: AvailableCommand[];
   pastSessions: PastSession[] | null;
   agents: AgentChoice[] | null;
+  connectors: ConnectorState;
   projects: ProjectChoice[] | null;
   projectsProblem: string | null;
   replaying: boolean;
@@ -158,6 +160,7 @@ export const initialState: State = {
   commands: [],
   pastSessions: null,
   agents: null,
+  connectors: { connectors: [], checking: false, problem: null },
   projects: null,
   projectsProblem: null,
   replaying: false,
@@ -498,6 +501,7 @@ export function reduce(state: State, message: MainMessage, now: number): State {
           ? state
           : initialState),
         phase: "connecting",
+        connectors: state.connectors,
         agent: message.agent,
         connectingDetail: message.detail,
         queue: state.queue,
@@ -510,6 +514,8 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       return { ...state, phase: "auth", auth: message.auth };
     case "agents":
       return { ...state, agents: message.agents };
+    case "connectors":
+      return { ...state, connectors: message.state };
     case "projects":
       loadProjectIconFont(message.iconFont);
       return { ...state, projects: message.projects ?? [], projectsProblem: message.problem };
@@ -517,6 +523,7 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       return {
         ...initialState,
         phase: "ready",
+        connectors: state.connectors,
         agent: message.session.agent,
         account: state.account,
         session: message.session,
@@ -758,6 +765,8 @@ export function createStore(bridge: Bridge) {
       send({ type: "listProjects" });
     },
     openProject: (projectId: string) => send({ type: "openProject", projectId }),
+    checkConnectors: () => send({ type: "checkConnectors" }),
+    updateConnector: (agentId: string) => send({ type: "updateConnector", agentId }),
     listAgents() {
       patch({ agents: null });
       send({ type: "listAgents" });

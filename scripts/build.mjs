@@ -39,6 +39,12 @@ await esbuild({
 
 await esbuild({
   ...node,
+  entryPoints: ["src/main/hostCheck.ts"],
+  outfile: "dist/host-check.cjs",
+});
+
+await esbuild({
+  ...node,
   entryPoints: ["src/preload/preload.ts"],
   outfile: "dist/preload.cjs",
   external: ["electron"],

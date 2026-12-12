@@ -55,7 +55,7 @@ func verify(args []string) {
 	}
 	logger := log.New(tty, "verify: ", log.Lmicroseconds) // stdout goes to CEF's log
 	cef.Main(cef.Config{Stderr: filepath.Join(*out, "cef.stderr"), Locale: "en-US"}, func() int {
-		v, err := newVerifier(logger, *out)
+		v, err := newVerifier(logger, *out, verifyCols, verifyRows)
 		if err != nil {
 			logger.Println(err)
 			return 1
@@ -118,15 +118,15 @@ const (
 	verifyCellW, verifyCellH = 8, 16
 )
 
-func newVerifier(logger *log.Logger, out string) (*verifier, error) {
+func newVerifier(logger *log.Logger, out string, cols, rows int) (*verifier, error) {
 	master, slave, err := term.OpenPty()
 	if err != nil {
 		return nil, err
 	}
-	term.SetWinsize(master.Fd(), term.Winsize{Rows: verifyRows, Cols: verifyCols,
-		XPixel: verifyCols * verifyCellW, YPixel: verifyRows * verifyCellH})
+	term.SetWinsize(master.Fd(), term.Winsize{Rows: uint16(rows), Cols: uint16(cols),
+		XPixel: uint16(cols * verifyCellW), YPixel: uint16(rows * verifyCellH)})
 	v := &verifier{log: logger, out: out, master: master, slave: slave,
-		sim: kittysim.New(verifyCols, verifyRows, verifyCellW, verifyCellH)}
+		sim: kittysim.New(cols, rows, verifyCellW, verifyCellH)}
 	v.sim.ReadShm = term.ReadSharedMemory
 	v.sim.Reply = func(b []byte) { master.Write(b) }
 	go func() {
@@ -456,4 +456,53 @@ func shown(r, g, b, a byte) [4]byte {
 		out[i] = uint8(straight * uint32(a) / 255)
 	}
 	return out
+}
+
+// The conversation mock draws a moving 36x24 orange rectangle every 100ms.
+// Check the terminal pixels inside the auto-sized sandbox, then advance one tick.
+func (v *verifier) checkPreview(g *goldenRun) error {
+	raw, err := g.eval(0, `document.querySelector(".html-frame").getBoundingClientRect().toJSON()`)
+	if err != nil {
+		return err
+	}
+	var box struct{ X, Y, Width, Height float64 }
+	if err := json.Unmarshal(raw, &box); err != nil {
+		return err
+	}
+	if box.Height != 64 {
+		return fmt.Errorf("preview height %v, want 40px canvas plus 12px margins", box.Height)
+	}
+	px := func(css float64) int { return int(css * g.scale) }
+	area := image.Rect(px(box.X), px(box.Y), px(box.X+box.Width), px(box.Y+box.Height))
+	previous := -1
+	for tick := range 2 {
+		if tick > 0 {
+			g.runFor(100)
+			if _, _, _, err := g.capture(); err != nil {
+				return err
+			}
+		}
+		if err := v.failed(); err != nil {
+			return err
+		}
+		v.mu.Lock()
+		pane := v.sim.Render()
+		v.mu.Unlock()
+		left, count := area.Max.X, 0
+		for y := area.Min.Y; y < area.Max.Y; y++ {
+			for x := area.Min.X; x < area.Max.X; x++ {
+				p := pane.RGBAAt(x, y)
+				if p.R == 0xd9 && p.G == 0x77 && p.B == 0x57 {
+					left = min(left, x)
+					count++
+				}
+			}
+		}
+		// Ignore a one-CSS-pixel fringe on each edge of the scaled canvas.
+		if count < px(36-2)*px(24-2) || left == previous {
+			return fmt.Errorf("preview tick %d: %d orange pixels at x=%d, previous x=%d", tick, count, left, previous)
+		}
+		previous = left
+	}
+	return nil
 }
