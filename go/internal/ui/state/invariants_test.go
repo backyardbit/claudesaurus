@@ -2,16 +2,18 @@ package state
 
 import (
 	"fmt"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"math"
 	"slices"
 	"testing"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 func seeded(seed int) func(int) int {
 	x := float64(seed)
 	return func(n int) int { x = math.Mod(x*1103515245+12345, 2147483648); return int(x / 2147483648 * float64(n)) }
 }
+
 func recording(steer bool) (*State, *[]string) {
 	var sent []string
 	s := New(func(m p.UiMessage) {
@@ -26,6 +28,7 @@ func recording(steer bool) (*State, *[]string) {
 	s.Session.Features.Steer = steer
 	return s, &sent
 }
+
 func allItems(items []Item) []Item {
 	var a []Item
 	for _, it := range items {
@@ -36,6 +39,7 @@ func allItems(items []Item) []Item {
 	}
 	return a
 }
+
 func traces(check func(*State)) {
 	for seed := 1; seed <= 300; seed++ {
 		pick := seeded(seed)
@@ -96,6 +100,7 @@ func traces(check func(*State)) {
 		check(s)
 	}
 }
+
 func checkPrompts(t *testing.T, fold bool) {
 	traces(func(s *State) {
 		for _, id := range []string{"t0", "t1", "t2", "t3", "t9"} {
@@ -117,6 +122,7 @@ func checkPrompts(t *testing.T, fold bool) {
 		}
 	})
 }
+
 func TestInvariants(t *testing.T) {
 	t.Run("Items.turnEnded_settles_every_call: a turn's end leaves no call running and no thought open, at any depth", func(t *testing.T) {
 		traces(func(s *State) {

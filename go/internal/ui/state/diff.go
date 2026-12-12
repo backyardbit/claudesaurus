@@ -3,12 +3,13 @@ package state
 import (
 	"cmp"
 	"fmt"
-	"github.com/backyardbit/claudesaurus/go/internal/pr"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"path"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/backyardbit/claudesaurus/go/internal/pr"
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 type DiffFile struct {
@@ -137,6 +138,7 @@ func ParsePatch(patch string) []DiffFile {
 	}
 	return slices.DeleteFunc(files, func(f DiffFile) bool { return f.Name == "" })
 }
+
 func DiffFileTier(s string) string {
 	if generated.MatchString(s) {
 		return "generated"
@@ -146,6 +148,7 @@ func DiffFileTier(s string) string {
 	}
 	return "source"
 }
+
 func stripExt(s string) string { return strings.TrimSuffix(s, path.Ext(s)) }
 func base(s string) string     { return stripExt(path.Base(s)) }
 func OrderDiffFiles(files []DiffFile) []DiffFile {
@@ -247,6 +250,7 @@ func (f DiffFile) find(n int, side string) int {
 	}
 	return -1
 }
+
 func (f DiffFile) Position(n int, side string) *pr.ReviewPosition {
 	i := f.find(n, side)
 	if i < 0 {
@@ -268,6 +272,7 @@ func (f DiffFile) Position(n int, side string) *pr.ReviewPosition {
 	}
 	return &v
 }
+
 func (f DiffFile) Excerpt(sel LineRange) string {
 	a, b := f.find(sel.Start, sel.Side), f.find(sel.End, cmp.Or(sel.EndSide, sel.Side))
 	if a < 0 || b < 0 {
@@ -288,6 +293,7 @@ func (f DiffFile) Excerpt(sel LineRange) string {
 	}
 	return fmt.Sprintf("@@ -%d,%d +%d,%d @@\n%s", old, n, next, m, strings.Join(lines, "\n"))
 }
+
 func (f DiffFile) Draft(sel LineRange, body string) *pr.ReviewCommentDraft {
 	pos := f.Position(sel.End, cmp.Or(sel.EndSide, sel.Side))
 	if pos == nil {

@@ -3,10 +3,11 @@ package state
 import (
 	"cmp"
 	"fmt"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"math"
 	"slices"
 	"strings"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 type Option struct {
@@ -15,15 +16,18 @@ type Option struct {
 	Selected                  bool
 	Fraction                  float64
 }
+
 type Chip struct {
 	ID, Name, Label, Category, Color string
 	Options                          []Option
 	Index                            int
 }
+
 type ConfigView struct {
 	Models, Primary, Rest []Chip
 	Context               Context
 }
+
 type Context struct {
 	Known                        bool
 	Fraction, Ring               float64
@@ -38,6 +42,7 @@ func SettingChoices(o p.SessionConfigOption) []p.ConfigChoice {
 	}
 	return a
 }
+
 func EffortColor(values []string, index int) string {
 	if index < 0 || index >= len(values) || values[index] == "default" {
 		return ""
@@ -65,6 +70,7 @@ type Effort struct {
 func (e *Effort) Move(s *State, id string, index int) {
 	*e = Effort{ID: id, Index: index, due: s.Now() + 250}
 }
+
 func (e *Effort) Tick(s *State) {
 	if e.ID == "" || s.Now() < e.due {
 		return
@@ -85,6 +91,7 @@ func (e *Effort) Tick(s *State) {
 	}
 	*e = Effort{}
 }
+
 func (s *State) Config(e *Effort) ConfigView {
 	v := ConfigView{Context: Context{Tone: "muted", Hint: "Shows after " + cmp.Or(value(s.Agent).Name, "the agent") + "'s next reply"}}
 	if u := s.Usage; u != nil && u.Size > 0 {
@@ -165,6 +172,7 @@ type ConnectorRow struct {
 	Detail, Action, Title, Label string
 	Disabled                     bool
 }
+
 type ConnectorView struct {
 	Key, Problem string
 	Checking     bool

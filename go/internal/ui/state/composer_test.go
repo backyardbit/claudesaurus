@@ -1,11 +1,12 @@
 package state
 
 import (
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 var past = []p.PastSession{{SessionID: "aaaa-1", Title: p.Ptr("Fix the scroll jump")}, {SessionID: "bbbb-2", Title: p.Ptr("Add a resume picker")}, {SessionID: "cccc-3"}}
@@ -18,6 +19,7 @@ func selectOption(cat string, values ...string) p.SessionConfigOption {
 	}
 	return o
 }
+
 func TestComposer(t *testing.T) {
 	t.Run("lists every session but the open one when nothing is typed", func(t *testing.T) {
 		eq(t, len(MatchSessions(past, "", "")), 3)
