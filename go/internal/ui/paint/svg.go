@@ -146,9 +146,25 @@ func drawShape(s Canvas, sh *Shape, node *layout.Node) {
 		s.Oval(float32(sh.Cx), float32(sh.Cy), float32(sh.Rx), float32(sh.Ry), fill, st)
 	case "rect":
 		r := gfx.Rect{float32(sh.X), float32(sh.Y), float32(sh.W), float32(sh.H)}
-		rx := sh.Rx
+		rx := float32(sh.Rx)
 		if fill != nil {
-			s.FillRRect(r, gfx.Uniform(float32(rx)), *fill, true)
+			s.FillRRect(r, gfx.Uniform(rx), *fill, true)
+		}
+		if st != nil {
+			// SVG strokes straddle the rectangle. A centred ring preserves
+			// the rounded corners without approximating arcs with SVG paths.
+			half := st.Width / 2
+			outer := gfx.Rect{r[0] - half, r[1] - half, r[2] + st.Width, r[3] + st.Width}
+			inner := gfx.Rect{r[0] + half, r[1] + half, r[2] - st.Width, r[3] - st.Width}
+			radius := rx + half
+			if rx == 0 && st.Join != 1 {
+				radius = 0
+			}
+			if inner[2] <= 0 || inner[3] <= 0 {
+				s.FillRRect(outer, gfx.Uniform(radius), st.Color, true)
+			} else {
+				s.FillDRRect(outer, gfx.Uniform(radius), inner, gfx.Uniform(max(0, rx-half)), st.Color, true)
+			}
 		}
 	}
 }
