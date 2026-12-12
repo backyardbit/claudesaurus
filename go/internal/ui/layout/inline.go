@@ -310,7 +310,7 @@ func (n *Node) layoutInline(cw float64) float64 {
 			case itemAtomic:
 				mt, _, mb, _ := it.n.margins(cw)
 				base := it.n.H + mt
-				if it.n.baseline >= 0 && !it.n.Replaced {
+				if it.n.baseline >= 0 {
 					base = it.n.baseline + mt
 				}
 				above = math.Max(above, base)
@@ -345,7 +345,7 @@ func (n *Node) layoutInline(cw float64) float64 {
 				k := it.n
 				mt, _, _, ml := k.margins(cw)
 				base := k.H + mt
-				if k.baseline >= 0 && !k.Replaced {
+				if k.baseline >= 0 {
 					base = k.baseline + mt
 				}
 				k.relTo = n

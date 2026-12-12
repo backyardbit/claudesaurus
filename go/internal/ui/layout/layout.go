@@ -6,9 +6,26 @@ import (
 	"math"
 )
 
+// Intrinsic lets inline content measure itself after the cascade. Sizes are
+// CSS pixels, including the distance from the top to the first baseline.
+type Intrinsic interface {
+	Measure(*Style) (width, height, baseline float64)
+}
+
 // Layout lays the tree out in a viewport of w x h CSS px, then resolves absolute positions.
 func Layout(root *Node, w, h float64) {
-	root.Walk(func(n *Node) { n.laid = false; n.Frags = nil; n.rx, n.ry, n.W, n.H = 0, 0, 0, 0; n.relTo = nil })
+	root.Walk(func(n *Node) {
+		n.laid = false
+		n.baseline = -1
+		n.Frags = nil
+		n.rx, n.ry, n.W, n.H = 0, 0, 0, 0
+		n.relTo = nil
+		if c, ok := n.Content.(Intrinsic); ok && n.Replaced {
+			var base float64
+			n.IW, n.IH, base = c.Measure(&n.S)
+			n.baseline = D(base)
+		}
+	})
 	vw, vh := LU(w*Zoom), LU(h*Zoom)
 	root.layout(vw, vh, vw, vh)
 	root.relTo = nil
@@ -140,7 +157,6 @@ func (n *Node) shrinkToFit(avail float64) float64 {
 // cbW and cbH are its containing block's content size, for percentages (-1 = indefinite).
 func (n *Node) layout(w, h, cbW, cbH float64) {
 	n.laid = true
-	n.baseline = -1
 	if n.Replaced {
 		n.W = w
 		if h < 0 {

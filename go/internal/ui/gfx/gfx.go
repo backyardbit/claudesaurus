@@ -281,3 +281,11 @@ func BlendText(img *image.NRGBA, f Font, size, wght float32, text, features stri
 	C.nui_text_blend((*C.uchar)(&img.Pix[0]), C.int(b.Dx()), C.int(b.Dy()), C.int(f), C.float(size), C.float(wght),
 		ct, C.size_t(len(text)), cfeat, C.float(x), C.float(baseline), cf(&c), C.float(letterSpacing), C.int(clip.Min.X), C.int(clip.Min.Y), C.int(clip.Max.X), C.int(clip.Max.Y))
 }
+
+// BGRA draws a premultiplied frame through the current transform and clip.
+func (s *Surface) BGRA(pix []byte, w, h int, dst Rect) {
+	if w <= 0 || h <= 0 || len(pix)/4/w < h {
+		return
+	}
+	C.nui_bgra(s.p, unsafe.Pointer(&pix[0]), C.int(w), C.int(h), cr(&dst))
+}

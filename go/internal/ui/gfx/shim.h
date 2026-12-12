@@ -18,6 +18,7 @@ void nui_set_float_colors(int on);
 // Copies the surface out as unpremultiplied RGBA8888 (width*height*4 bytes).
 int nui_surface_read(nui_surface*, void* rgba);
 
+void nui_bgra(nui_surface*, const void* pixels, int w, int h, const float dst[4]);
 void nui_clear(nui_surface*, const float rgba[4]);
 void nui_save(nui_surface*);
 void nui_restore(nui_surface*);

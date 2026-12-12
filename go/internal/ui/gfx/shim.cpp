@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "include/core/SkCanvas.h"
+#include "include/core/SkImage.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkData.h"
 #include "include/core/SkFont.h"
@@ -403,4 +404,11 @@ extern "C" int nui_breaks(const char* text, int len, int graphemes, int* out) {
   for (int pos = iter->first(); !iter->isDone(); pos = iter->next())
     if (pos > 0 && pos <= len) out[count++] = pos;
   return count;
+}
+
+extern "C" void nui_bgra(nui_surface* s, const void* pixels, int w, int h, const float dst[4]) {
+  auto info = SkImageInfo::Make(w, h, kBGRA_8888_SkColorType, kPremul_SkAlphaType);
+  // The producer may recycle its buffer before the GPU submits this draw.
+  auto image = SkImages::RasterFromPixmapCopy(SkPixmap(info, pixels, w * 4));
+  if (image) s->canvas->drawImageRect(image, rect(dst), SkSamplingOptions(), nullptr);
 }
