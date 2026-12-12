@@ -280,7 +280,7 @@ async function captureWeb(chosenStates, out) {
         query: input.query,
         fixture: state.fixture ?? null,
         pr: state.pr ?? null,
-        ...(state.projects ? { projects: state.projects } : {}),
+        projects: state.projects,
         steps,
       };
       if (errors.length > 0) console.warn(`${state.name}: page errors: ${errors.join(" | ")}`);
