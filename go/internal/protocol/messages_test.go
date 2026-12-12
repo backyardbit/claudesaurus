@@ -24,6 +24,14 @@ func lines(t *testing.T, file string) []string {
 	return found
 }
 
+// testdata/ui.jsonl and testdata/main.jsonl hold every variant of UiMessage and MainMessage of
+// src/shared/protocol.ts, as the TypeScript side builds it and JSON.stringify writes it. They are
+// written by
+//
+//	node go/internal/protocol/testdata/messages.gen.mjs
+//
+// and each line must decode and encode back to the same bytes.
+
 // testdata/ui.jsonl holds every UiMessage variant as JSON.stringify wrote it.
 func TestUiMessagesRoundTripToTheBytesTheTypeScriptWrites(t *testing.T) {
 	seen := map[string]bool{}

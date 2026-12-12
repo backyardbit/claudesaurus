@@ -1,8 +1,3 @@
-// Writes ui.jsonl and main.jsonl beside this file: every variant of UiMessage and MainMessage of
-// src/shared/protocol.ts, as the TypeScript side builds and JSON.stringify writes it. The Go
-// round-trip test decodes each line and must encode it back to the same bytes.
-//
-//   node go/internal/protocol/testdata/messages.gen.mjs
 import fs from "node:fs";
 import path from "node:path";
 
@@ -17,7 +12,11 @@ const ui = [
   { type: "cancel" },
   { type: "permission", requestId: "r1", optionId: "allow" },
   { type: "permission", requestId: "r1", optionId: null },
-  { type: "answer", requestId: "q1", answer: { action: "accept", content: { question_0: "b", a: ["x", "y"], n: 2, ok: true } } },
+  {
+    type: "answer",
+    requestId: "q1",
+    answer: { action: "accept", content: { question_0: "b", a: ["x", "y"], n: 2, ok: true } },
+  },
   { type: "answer", requestId: "q1", answer: { action: "accept" } },
   { type: "answer", requestId: "q1", answer: { action: "decline" } },
   { type: "answer", requestId: "q1", answer: { action: "cancel" } },
@@ -65,7 +64,13 @@ const configOptions = [
       { group: "fast", name: "Fast", options: [{ value: "auto", name: "Auto" }] },
     ],
   },
-  { id: "fast", name: "Fast mode", type: "boolean", currentValue: false, somethingNew: [1, 2.5, null] },
+  {
+    id: "fast",
+    name: "Fast mode",
+    type: "boolean",
+    currentValue: false,
+    somethingNew: [1, 2.5, null],
+  },
 ];
 
 const main = [
@@ -86,7 +91,12 @@ const main = [
   {
     type: "agents",
     agents: [
-      { id: "claude-acp", name: "Claude", version: "0.110.0", description: "Anthropic's Claude Code, built in" },
+      {
+        id: "claude-acp",
+        name: "Claude",
+        version: "0.110.0",
+        description: "Anthropic's Claude Code, built in",
+      },
       { id: "kiro", name: "Kiro", version: "3.0.0", description: null },
     ],
   },
@@ -153,8 +163,24 @@ const main = [
   {
     type: "background",
     commands: [
-      { id: "ci", command: "gh pr checks 39 --watch", description: null, startedAt: 1, endedAt: null, exitCode: null, awaited: true },
-      { id: "t", command: null, description: "Run the tests", startedAt: 1, endedAt: 2, exitCode: 3, awaited: false },
+      {
+        id: "ci",
+        command: "gh pr checks 39 --watch",
+        description: null,
+        startedAt: 1,
+        endedAt: null,
+        exitCode: null,
+        awaited: true,
+      },
+      {
+        id: "t",
+        command: null,
+        description: "Run the tests",
+        startedAt: 1,
+        endedAt: 2,
+        exitCode: 3,
+        awaited: false,
+      },
     ],
   },
   { type: "background", commands: [] },
@@ -197,7 +223,15 @@ const main = [
   {
     type: "workflowRun",
     toolCallId: "wf-2",
-    report: { status: "running", name: null, description: null, phases: [], startedAt: null, endedAt: null, agents: [] },
+    report: {
+      status: "running",
+      name: null,
+      description: null,
+      phases: [],
+      startedAt: null,
+      endedAt: null,
+      agents: [],
+    },
   },
   { type: "backgroundTask", toolCallId: "call-1", taskId: "e8eb", command: "/tmp/ticks.sh" },
   { type: "backgroundTask", toolCallId: "call-1", taskId: "e8eb", command: null },
@@ -218,7 +252,11 @@ const main = [
   { type: "userMessage", text: "", images },
   {
     type: "update",
-    update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: odd }, messageId: "m1" },
+    update: {
+      sessionUpdate: "agent_message_chunk",
+      content: { type: "text", text: odd },
+      messageId: "m1",
+    },
   },
   {
     type: "update",
@@ -229,19 +267,34 @@ const main = [
       kind: "edit",
       status: "completed",
       rawInput: { file_path: "/work/project/hello.txt", content: "hello\n" },
-      content: [{ type: "diff", path: "/work/project/hello.txt", oldText: null, newText: "hello\n" }],
+      content: [
+        { type: "diff", path: "/work/project/hello.txt", oldText: null, newText: "hello\n" },
+      ],
       _meta: { claudeCode: { toolName: "Write" } },
     },
   },
   {
     type: "update",
-    update: { sessionUpdate: "usage_update", used: 1200, size: 200000, cost: { amount: 0.25, currency: "USD" } },
+    update: {
+      sessionUpdate: "usage_update",
+      used: 1200,
+      size: 200000,
+      cost: { amount: 0.25, currency: "USD" },
+    },
   },
-  { type: "update", update: { sessionUpdate: "a_variant_from_the_future", anything: { goes: [1, "two", null] } } },
+  {
+    type: "update",
+    update: { sessionUpdate: "a_variant_from_the_future", anything: { goes: [1, "two", null] } },
+  },
   {
     type: "permissionRequest",
     requestId: "p1",
-    toolCall: { toolCallId: "t2", title: "rm -rf build", kind: "execute", rawInput: { command: "rm -rf build" } },
+    toolCall: {
+      toolCallId: "t2",
+      title: "rm -rf build",
+      kind: "execute",
+      rawInput: { command: "rm -rf build" },
+    },
     options: [
       { optionId: "allow", name: "Allow", kind: "allow_once" },
       { optionId: "reject", name: "Reject", kind: "reject_once", _meta: { why: "<none>" } },
