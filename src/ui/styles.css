@@ -1537,7 +1537,6 @@ kbd {
   text-align: left;
 }
 .subagent-title {
-  flex-shrink: 0.3;
   font-weight: 550;
   overflow-wrap: anywhere;
 }
@@ -1572,7 +1571,7 @@ kbd {
   transition: opacity 120ms ease;
 }
 .subagent-branch {
-  min-width: 0;
+  min-width: 3.5rem;
   max-width: 40%;
   & svg {
     flex-shrink: 0;
