@@ -33,7 +33,7 @@ type oracle struct {
 	Children           []*oracle
 }
 type capture struct {
-	WorkingTick int64
+	WorkingTick float64
 	Timers      [][2]float64
 	Random      []float64
 	Messages    [][2]json.RawMessage
