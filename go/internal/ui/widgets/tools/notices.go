@@ -60,5 +60,9 @@ func UpdateToast(chat *state.Chat, label string) *ui.Node {
 	dismiss := button("icon-button", chat.DismissUpdate, Icon("X", 13, ""))
 	dismiss.Attr["title"] = "Dismiss"
 	dismiss.Attr["aria-label"] = "Dismiss update notification"
-	return ui.El("output", "update-toast", Icon("RefreshCw", 14, "update-toast-icon"), span("update-toast-label", label), restart, dismiss)
+	caption := span("update-toast-label", label)
+	if label == "v"+chat.UpdateVersion+" ready" {
+		caption = ui.El("span", "update-toast-label", ui.Text("v"), ui.Text(chat.UpdateVersion), ui.Text(" ready"))
+	}
+	return ui.El("output", "update-toast", Icon("RefreshCw", 14, "update-toast-icon"), caption, restart, dismiss)
 }

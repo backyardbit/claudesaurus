@@ -16,9 +16,12 @@ type View struct {
 	Stage    func() Stage
 	Schedule func(func())
 	Reduced  bool
-	current  *state.Celebration
-	party    Party
-	timer    *time.Timer
+	// Replay supplies virtual elapsed seconds and random values for headless tests.
+	ReplaySeconds func() float64
+	ReplayRandom  func() float64
+	current       *state.Celebration
+	party         Party
+	timer         *time.Timer
 }
 
 // Measure uses the previous frame's composer in device coordinates. Width,
@@ -55,12 +58,14 @@ func (v *View) Celebration(model state.ChatView) *ui.Node {
 	if v.current != model.Celebration {
 		v.Close()
 		v.current = model.Celebration
-		v.party = Party{Stage: v.Stage(), Still: v.Reduced, PR: v.current.PR}
+		v.party = Party{Stage: v.Stage(), Still: v.Reduced, PR: v.current.PR, Random: v.ReplayRandom}
 	}
 	elapsed := max(0, v.Chat.Now()-v.current.ID)
 	// Unrelated shell invalidations must not add physics steps.
 	seconds := float64(elapsed) / 1000
-	if v.timer != nil {
+	if v.ReplaySeconds != nil {
+		seconds = v.ReplaySeconds()
+	} else if v.timer != nil {
 		seconds = v.party.last
 	}
 	n, done := v.party.Frame(seconds)
