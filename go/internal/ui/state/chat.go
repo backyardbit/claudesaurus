@@ -41,8 +41,14 @@ func (c *Chat) Apply(m p.MainMessage) {
 	c.State.apply(m)
 	if !running && c.Running {
 		c.Word = rand.IntN(len(words))
+		// A tool update can arrive before the first frame of this turn.
+		// Remember the send while the user message is still last.
+		if n := len(c.Items); n > 0 && c.Items[n-1].Kind == "user" {
+			c.Scroll.pending = c.Items[n-1].ID
+		}
 	}
 	if c.Session != session {
+		c.Scroll = Scroll{}
 		clear(c.Open)
 		clear(c.Forms)
 		clear(c.Feedback)
@@ -190,22 +196,29 @@ func (c *Chat) View() ChatView {
 }
 
 type Scroll struct {
-	Away bool
-	sent string
+	Away          bool
+	sent, pending string
 }
 
 func (v *Scroll) Scrolled(top, height, end int) { v.Away = end > top+height+24 }
 func (v *Scroll) Follow(s *State, top, height, end, userTop int) int {
-	if n := len(s.Items); n > 0 && s.Items[n-1].Kind == "user" {
-		id := s.Items[n-1].ID
-		sent := s.Running && id != v.sent
+	id := v.pending
+	v.pending = ""
+	n := len(s.Items)
+	lastUser := n > 0 && s.Items[n-1].Kind == "user"
+	if lastUser {
+		id = s.Items[n-1].ID
+	}
+	if id != "" && id != v.sent {
 		v.sent = id
-		if sent {
+		if s.Running {
 			v.Away = false
 			if userTop >= 0 {
-				return max(0, userTop-16)
+				top = max(0, userTop-16)
 			}
-			return top
+			if lastUser {
+				return top
+			}
 		}
 	}
 	if v.Away {
