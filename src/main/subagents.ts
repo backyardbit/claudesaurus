@@ -63,6 +63,7 @@ type SpawnRequest = {
   title: string;
   task: string;
   model: string | null;
+  effort: string | null;
   isolation: "shared" | "worktree";
   host: string | null;
 };
@@ -903,6 +904,7 @@ export function createSubagents(options: {
         ...subagentCommand(placement),
         ...(await promptArgs(placement, request.task)),
         ...(model ? ["--model", model] : []),
+        ...(request.effort ? ["--effort", request.effort] : []),
       ];
       const isolated =
         request.isolation === "worktree"

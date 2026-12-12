@@ -71,6 +71,11 @@ const TOOLS: ToolDef[] = [
         type: "string",
         description: "A model to start the subagent with, if not its default.",
       },
+      effort: {
+        type: "string",
+        description:
+          "A reasoning effort to start the subagent with, such as low, medium, high or xhigh, if not its default. Agents that offer no such level ignore it.",
+      },
       isolation: {
         type: "string",
         enum: ["shared", "worktree"],
@@ -182,6 +187,7 @@ const SpawnInputSchema = z.object({
   title: nonEmpty,
   task: nonEmpty,
   model: z.string().optional(),
+  effort: nonEmpty.optional(),
   isolation: z.enum(["shared", "worktree"]).optional(),
   host: nonEmpty.optional(),
 });
@@ -219,6 +225,7 @@ function chatMessage({
           ...p.data,
           agent: p.data.agent ?? null,
           model: p.data.model ?? null,
+          effort: p.data.effort ?? null,
           isolation: p.data.isolation ?? "shared",
           host: p.data.host ?? null,
         },
