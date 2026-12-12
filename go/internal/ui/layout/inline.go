@@ -108,6 +108,15 @@ func edgeEnd(k *Node, cbW float64) float64 {
 	return mr + D(k.S.Border[1]) + D(k.S.Padding[1])
 }
 
+// A details disclosure is an inside marker. Its shape and trailing gap
+// truncate independently to LayoutUnits and only indent the first line.
+func (n *Node) disclosureWidth() float64 {
+	if n.Tag == "summary" && n.Parent != nil && n.Parent.Tag == "details" {
+		return D(n.S.FontSize*.66) + D(n.S.FontSize*.2)
+	}
+	return 0
+}
+
 func (n *Node) inlineIntrinsic(min bool) float64 {
 	items := n.inlineItems()
 	if min {
@@ -124,7 +133,7 @@ func (n *Node) inlineIntrinsic(min bool) float64 {
 		}
 		return best
 	}
-	total, longest := 0.0, 0.0
+	total, longest := n.disclosureWidth(), 0.0
 	for i, it := range items {
 		if it.kind == itemBreak {
 			longest = max(longest, total)
@@ -222,7 +231,7 @@ func (n *Node) layoutInline(cw float64) float64 {
 	// Break into lines (greedy, at spaces), unless white-space: nowrap.
 	var lines [][]lineItem
 	var cur []lineItem
-	x := 0.0
+	x := n.disclosureWidth()
 	for idx, it := range items {
 		switch it.kind {
 		case itemBreak:
