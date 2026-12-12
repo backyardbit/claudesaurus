@@ -45,6 +45,11 @@ func Color(v string) css.Color {
 		if len(v) == 4 {
 			v = "#" + strings.Repeat(v[1:2], 2) + strings.Repeat(v[2:3], 2) + strings.Repeat(v[3:], 2)
 		}
+		if len(v) == 9 {
+			if rgba, err := strconv.ParseUint(v[1:], 16, 32); err == nil {
+				return css.RGB(uint8(rgba>>24), uint8(rgba>>16), uint8(rgba>>8)).WithAlpha(float64(rgba&255) / 255)
+			}
+		}
 		if len(v) == 7 {
 			if _, err := strconv.ParseUint(v[1:], 16, 32); err == nil {
 				return css.Hex(v)

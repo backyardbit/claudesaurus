@@ -44,3 +44,9 @@ func TestLeftBorderAccent(t *testing.T) {
 		t.Fatal("shorthand did not reset left accent")
 	}
 }
+
+func TestHexAlpha(t *testing.T) {
+	if got := Color("#1020301a"); got != Color("#102030").WithAlpha(26.0/255) {
+		t.Fatalf("unexpected sRGB shadow %v", got)
+	}
+}
