@@ -8,6 +8,7 @@ import (
 	api "github.com/backyardbit/claudesaurus/go/internal/pr"
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
@@ -115,9 +116,9 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 	}
 	n := box("--muted:var(--muted-foreground);--mono:var(--font-mono);--sans:var(--font-sans);--faint:var(--muted-foreground);display:flex;position:relative;flex-direction:column;width:100%;height:100%;min-height:0;overflow:hidden;background:var(--bg);color:var(--fg);font-size:11.25px;line-height:1.3333333334")
 	n.Cls = "flex h-full min-h-0 w-full flex-col bg-background"
-	style(n, "--positive:#009966;--pending:#e17100")
+	style(n, "--positive:oklch(59.6% 0.145 163.225);--pending:oklch(66.6% 0.179 58.318)")
 	if p.Dark {
-		style(n, "--positive:color-mix(in srgb, #5ee9b5 90%, transparent);--pending:color-mix(in srgb, #ffb900 90%, transparent)")
+		style(n, "--positive:color-mix(in srgb, oklch(84.5% 0.143 164.978) 90%, transparent);--pending:color-mix(in srgb, oklch(82.8% 0.189 84.429) 90%, transparent)")
 	}
 	if v.Loading {
 		return n.Add(dim("Loading pull request…"))
@@ -344,6 +345,12 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 	nav.Cls = "mx-3 mt-2 mb-3 flex h-11 shrink-0 items-center gap-0.5 rounded-full border bg-card pr-4 pl-1.5"
 	if embedded {
 		nav = style(row(), "flex:none;gap:1.875px;height:36px;padding:0 11.25px;border-top:1px solid color-mix(in oklab, var(--line) 60%, transparent);background:var(--bg)")
+		// Chromium rounds the iframe viewport height independently of its origin.
+		nav.BeforeScroll = func(n *ui.Node) {
+			f := n.Parent
+			dh := math.Round(f.H) - f.H
+			n.S.TranslateY = layout.P(dh / layout.Zoom)
+		}
 		nav.Tag = "nav"
 		nav.Cls = "flex h-[2.4rem] shrink-0 items-center gap-0.5 border-t border-border/60 bg-background px-3"
 	}
@@ -613,6 +620,7 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 		dot := asSpan(box("width:7.5px;height:7.5px;border-radius:4px;background:" + color))
 		dot.Cls = "size-2 shrink-0 rounded-full bg-muted-foreground"
 		chip := asSpan(style(row(dot, class(label(l.Name), "truncate")), "line-height:1.3333333334;border:1px solid color-mix(in oklab, var(--line) 70%, transparent);background:color-mix(in oklab, var(--well) 40%, transparent);border-radius:12px;padding:1.875px 7.5px 1.875px 5.625px;gap:5.625px"))
+		tintPill(chip)
 		labels.Add(class(chip, "inline-flex max-w-48 items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 py-0.5 pr-2 pl-1.5 text-xs"))
 	}
 	comments := field("Comments", "MessageSquare")
@@ -789,6 +797,9 @@ func (p *Viewer) reactionBar(parent *ui.Node, v state.PRView, subject string) {
 		b.Attr = map[string]string{"title": r.Tooltip}
 		b.Kids = nil
 		b.Add(label(r.Emoji), style(class(label(fmt.Sprint(r.Count)), "tabular-nums"), "font-variant-numeric:tabular-nums"))
+		if !r.ViewerHasReacted {
+			tintPill(b)
+		}
 		bar.Add(b)
 	}
 	if v.ViewerPermissions.Comment {
@@ -880,6 +891,13 @@ func (p *Viewer) timeline(n *ui.Node, v state.PRView) {
 				glyph.Cls += " opacity-45 grayscale"
 				body.Cls += " text-muted-foreground opacity-55"
 				style(glyph, "opacity:0.45")
+				glyph.BeforeScroll = func(n *ui.Node) {
+					col := n.S.Color
+					gray := .2126*col.R + .7152*col.G + .0722*col.B
+					col.R, col.G, col.B = gray, gray, gray
+					n.S.Color = col
+					n.Kids[0].S.Color = col
+				}
 				style(body, "color:var(--muted);opacity:0.55")
 				body.BeforeScroll = func(n *ui.Node) {
 					if n.Hover || n.FocusVisible {
@@ -957,4 +975,32 @@ func (p *Viewer) timeline(n *ui.Node, v state.PRView) {
 			}
 		}
 	}
+}
+
+// Chromium clips the translucent pill once, after compositing the fill and border.
+type pillPaint struct{ bg, stroke gfx.Color }
+
+func tintPill(n *ui.Node) {
+	t := new(pillPaint)
+	n.Content = t
+	n.BeforeScroll = func(n *ui.Node) {
+		if n.S.BorderColor.A > 0 {
+			t.bg = gfx.Color(n.S.Background.Float32())
+			t.stroke = gfx.Color(n.S.BorderColor.Float32())
+			n.S.Background.A = 0
+			n.S.BorderColor.A = 0
+		}
+	}
+}
+func (t *pillPaint) Paint(c paint.Canvas, n *ui.Node) {
+	x, y, w, h := paint.SnapRect(n.X, n.Y, n.W, n.H)
+	r := gfx.Rect{float32(x), float32(y), float32(w), float32(h)}
+	rad := gfx.Uniform(float32(min(w, h) / 2))
+	z := layout.Zoom
+	inner := gfx.Rect{float32(x + z), float32(y + z), float32(w - 2*z), float32(h - 2*z)}
+	c.ClipRRect(r, rad, true, false)
+	c.SaveLayerAlpha(1)
+	c.FillRRect(r, gfx.Radii{}, t.bg, false)
+	c.FillDRRect(r, gfx.Radii{}, inner, gfx.Uniform(float32(min(w, h)/2-z)), t.stroke, true)
+	c.Restore()
 }
