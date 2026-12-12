@@ -16,6 +16,9 @@ import (
 var sections = []ThreadGroup{{ID: "review", Heading: "Ready for review", FirstRows: 5}, {ID: "needs", Heading: "Waiting on you", FirstRows: 5}, {ID: "running", Heading: "Working", FirstRows: 5}, {ID: "idle", Heading: "Idle", FirstRows: 5}, {ID: "later", Heading: "Reminder set", FirstRows: 5}, {ID: "done", Heading: "Resolved", FirstRows: 20}}
 
 type ThreadGroup struct {
+	Count             int
+	Collapsed         bool
+	More              string
 	ID, Heading       string
 	FirstRows, Hidden int
 	Threads           []ThreadRow

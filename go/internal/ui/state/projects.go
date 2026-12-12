@@ -17,6 +17,8 @@ type ProjectStatus struct {
 	Message *string `json:"message"`
 }
 type ProjectView struct {
+	Dashboard                                DashboardView
+	Sheet                                    SheetView
 	Project                                  *projects.Summary
 	Rail                                     []projects.Summary
 	ShowChat, ShowPane                       bool
@@ -41,6 +43,8 @@ type ProjectPage struct {
 	*ProjectData
 }
 type ProjectData struct {
+	OutputName                                  string
+	Collapsed                                   map[string]bool
 	Project                                     projects.Summary
 	Pane, Tab, ThreadID, Query, Overlay, Target string
 	Live                                        bool
@@ -180,6 +184,7 @@ func (s *ProjectPage) dashboard() {
 }
 func (s *ProjectPage) OpenOverlay(kind, target string) {
 	s.Overlay, s.Target = kind, target
+	s.OutputName = ""
 	s.Preview = ProjectPreview{}
 	delete(s.Requests, "overlay")
 	switch kind {
@@ -212,6 +217,7 @@ func (s *ProjectPage) ShowPane(pane, tab, thread string) {
 	}
 	s.Query = ""
 	clear(s.Shown)
+	clear(s.Collapsed)
 	s.dashboard()
 	s.effects()
 }
@@ -464,6 +470,18 @@ func (s *ProjectPage) View() ProjectView {
 		g := &v.Groups[i]
 		n := min(len(g.Threads), max(g.FirstRows, s.Shown[g.ID]))
 		g.Hidden = len(g.Threads) - n
+		g.Count = len(g.Threads)
+		g.Collapsed = s.Collapsed[g.ID]
+		if g.Collapsed {
+			g.Threads = nil
+			continue
+		}
+		if g.Count > g.FirstRows {
+			g.More = "Show more"
+			if g.Hidden == 0 {
+				g.More = "Show less"
+			}
+		}
 		g.Threads = g.Threads[:n]
 		for j := range g.Threads {
 			r := &g.Threads[j]
@@ -473,6 +491,12 @@ func (s *ProjectPage) View() ProjectView {
 				}
 			}
 		}
+	}
+	if s.Pane == "dashboard" {
+		v.Dashboard = s.dashboardView(v, now)
+	}
+	if s.Overlay != "" {
+		v.Sheet = s.sheetView()
 	}
 	v.Chat = BuildRows(chat)
 	v.Thread = BuildRows(thread)

@@ -133,3 +133,32 @@ func TestProjectEventsAndStaleResponses(t *testing.T) {
 	s.Apply(projects.Event{Type: "activity", ProjectID: "b", SessionID: "agent", Working: true})
 	eq(t, s.View().Status.State, "working")
 }
+
+func TestProjectDashboardAndOverlay(t *testing.T) {
+	s := NewProjects(PageBridge{}, 1000)
+	s.List = []projects.Summary{{ID: "p", Name: "Editor"}}
+	s.Select("p")
+	s.ShowPane("dashboard", "library", "")
+	s.Files.Entries = []projects.FileEntry{{Path: "lib", IsDirectory: true}, {Path: "lib/a.js", SizeBytes: p.Ptr(1200.)}}
+	d := s.View().Dashboard
+	eq(t, d.FileCount, 1)
+	eq(t, d.Files[1].Icon, "FileCode")
+	eq(t, d.Files[1].Detail, "1 kB")
+	s.OpenOutput("a", "results.log")
+	eq(t, s.View().Sheet.Title, "results.log")
+	s.OpenOverlay("settings", "")
+	s.Requests["overlay"] = &RequestState{Loaded: true}
+	eq(t, s.View().Sheet.Model, "Default")
+	s.ShowPane("dashboard", "threads", "")
+	for i := range 7 {
+		m := thread("working")
+		m.ID = string(rune('a' + i))
+		s.Roots = append(s.Roots, m)
+	}
+	g := s.View().Groups[0]
+	eq(t, g.More, "Show more")
+	s.ShowMore(g)
+	eq(t, s.View().Groups[0].More, "Show less")
+	s.ToggleGroup(g.ID)
+	eq(t, len(s.View().Groups[0].Threads), 0)
+}
