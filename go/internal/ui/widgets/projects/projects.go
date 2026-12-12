@@ -9,6 +9,8 @@ import (
 	api "github.com/backyardbit/claudesaurus/go/internal/projects"
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/pr/view"
@@ -28,7 +30,8 @@ var row = view.Row
 var button = view.Button
 var dim = view.Dim
 var label = view.Label
-var fill = view.Fill
+
+func fill() *ui.Node { return ui.El("span", "spacer") }
 
 func icon(name, title string, f func()) *ui.Node {
 	b := button("", f)
@@ -40,7 +43,11 @@ func icon(name, title string, f func()) *ui.Node {
 	if name == "RefreshCw" {
 		size = 15
 	}
-	return b.Add(a.Icon(name, size, ""))
+	glyph := a.Icon(name, size, "")
+	if name == "Settings2" {
+		glyph.Cls = "lucide lucide-settings-2"
+	}
+	return b.Add(glyph)
 }
 func logo(p api.Summary, size int) *ui.Node {
 	color := ""
@@ -67,12 +74,16 @@ func (p *Viewer) Tree() *ui.Node {
 		b.Kids = nil
 		b.Add(logo(r, 30))
 		b.Key = r.ID
-		b.Cls = "rail-item"
+		classes := []string{"rail-item", "", ""}
 		b.Attr = map[string]string{"title": r.Name}
 		if v.Project != nil && v.Project.ID == r.ID {
 			style(b, "opacity:1;box-shadow:0 0 0 2px var(--accent)")
-			b.Cls += " rail-item-on"
+			classes[1] = "rail-item-on"
 		}
+		if r.Closed {
+			classes[2] = "rail-item-closed"
+		}
+		b.Cls = strings.Join(classes, " ")
 		if r.WaitingCount > 0 || r.HasUnread {
 			pip := ""
 			if r.WaitingCount > 0 {
@@ -253,6 +264,7 @@ func (p *Viewer) dashboard(n *ui.Node, v state.ProjectView) {
 func (p *Viewer) conversation(c state.Conversation, id string) *ui.Node {
 	s := p.Page
 	scroll := box("flex:1;overflow:auto;padding:13px 11.7px")
+	scroll.Cls = "scroller scroller-latest"
 	if c.HasMore {
 		scroll.Add(button("Load earlier", s.LoadEarlier))
 	}
@@ -348,12 +360,31 @@ func (p *Viewer) conversation(c state.Conversation, id string) *ui.Node {
 		sendButton.Attr["disabled"] = ""
 		sendButton.Handler = nil
 		style(input.Kids[0], "color:var(--faint)")
+		input.Content = paint.Layer(func(*ui.Node) bool { return true })
 	}
 	form := ui.El("form", "composer", input, sendButton)
-	style(form, "margin:0 11.7px 11.7px;box-shadow:none;border:1px solid var(--line);padding:4.2px 4.2px 4.2px 10.7px")
+	style(form, "margin:0 11.7px 11.7px")
+	form.Content = insetFrame{}
 	n := view.Col(scroll, form)
 	n.Key = key
 	n.Tag = "section"
 	n.Cls = "pane pane-chat"
 	return n
+}
+
+// Projects uses an inset shadow so focus changes the outline without moving the editor.
+type insetFrame struct{}
+
+func (insetFrame) Paint(c paint.Canvas, n *ui.Node) {
+	x, y, w, h := paint.SnapRect(n.X, n.Y, n.W, n.H)
+	for _, sh := range n.S.Shadows {
+		if !sh.Inset || sh.Spread <= 0 {
+			continue
+		}
+		spread := sh.Spread * layout.Zoom
+		r := n.S.Radius * layout.Zoom
+		outer := gfx.Rect{float32(x), float32(y), float32(w), float32(h)}
+		inner := gfx.Rect{float32(x + spread), float32(y + spread), float32(w - 2*spread), float32(h - 2*spread)}
+		c.FillDRRect(outer, gfx.Uniform(float32(r)), inner, gfx.Uniform(float32(r-spread)), gfx.Color(sh.Color.Float32()), true)
+	}
 }
