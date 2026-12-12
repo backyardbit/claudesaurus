@@ -751,5 +751,1427 @@
       { "Text": "\"Hello!\"", "Scopes": ["string"] },
       { "Text": ")", "Scopes": null }
     ]
+  },
+  {
+    "language": "arduino",
+    "tokens": [
+      { "Text": "// ", "Scopes": ["comment"] },
+      { "Text": "TODO:", "Scopes": ["comment", "doctag"] },
+      { "Text": " fix 42", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "arduino",
+    "tokens": [
+      { "Text": "name ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount = ", "Scopes": null },
+      { "Text": "-1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "arduino",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "(x != null)", "Scopes": null },
+      { "Text": " { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": ";", "Scopes": null },
+      { "Text": " }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "arduino",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123", "Scopes": ["number"] },
+      { "Text": "_456 ", "Scopes": null },
+      { "Text": "# end", "Scopes": ["meta"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "bash",
+    "tokens": [{ "Text": "// TODO: fix 42\n/* multi\n line */", "Scopes": null }]
+  },
+  {
+    "language": "bash",
+    "tokens": [
+      { "Text": "name = ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount = -1.25e3\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "bash",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " (x != null) { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["built_in"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "bash",
+    "tokens": [
+      { "Text": "αβ café 123_456", "Scopes": null },
+      { "Text": " ", "Scopes": null },
+      { "Text": "# end", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "c",
+    "tokens": [
+      { "Text": "// ", "Scopes": ["comment"] },
+      { "Text": "TODO:", "Scopes": ["comment", "doctag"] },
+      { "Text": " fix 42", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "c",
+    "tokens": [
+      { "Text": "name ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount = ", "Scopes": null },
+      { "Text": "-1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "c",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "(x != null)", "Scopes": null },
+      { "Text": " { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": ";", "Scopes": null },
+      { "Text": " }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "c",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123", "Scopes": ["number"] },
+      { "Text": "_456 ", "Scopes": null },
+      { "Text": "# end", "Scopes": ["meta"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "cpp",
+    "tokens": [
+      { "Text": "// ", "Scopes": ["comment"] },
+      { "Text": "TODO:", "Scopes": ["comment", "doctag"] },
+      { "Text": " fix 42", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "cpp",
+    "tokens": [
+      { "Text": "name ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount = ", "Scopes": null },
+      { "Text": "-1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "cpp",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "(x != null)", "Scopes": null },
+      { "Text": " { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": ";", "Scopes": null },
+      { "Text": " }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "cpp",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123", "Scopes": ["number"] },
+      { "Text": "_456 ", "Scopes": null },
+      { "Text": "# end", "Scopes": ["meta"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "csharp",
+    "tokens": [
+      { "Text": "// ", "Scopes": ["comment"] },
+      { "Text": "TODO:", "Scopes": ["comment", "doctag"] },
+      { "Text": " fix 42", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "csharp",
+    "tokens": [
+      { "Text": "name = ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount = ", "Scopes": null },
+      { "Text": "-1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "csharp",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " (x != ", "Scopes": null },
+      { "Text": "null", "Scopes": ["literal"] },
+      { "Text": ") { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "csharp",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123_456", "Scopes": ["number"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "# end", "Scopes": ["meta"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "css",
+    "tokens": [
+      { "Text": "// TODO", "Scopes": null },
+      { "Text": ": fix ", "Scopes": null },
+      { "Text": "42", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "css",
+    "tokens": [
+      { "Text": "name = \"hello, 世界\"\ncount = -", "Scopes": null },
+      { "Text": "1.25", "Scopes": ["number"] },
+      { "Text": "e3\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "css",
+    "tokens": [
+      { "Text": "if (", "Scopes": null },
+      { "Text": "x", "Scopes": ["attribute"] },
+      { "Text": " != null) { return true; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "css",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123", "Scopes": ["number"] },
+      { "Text": "_456 # end\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "diff",
+    "tokens": [{ "Text": "// TODO: fix 42\n/* multi\n line */", "Scopes": null }]
+  },
+  {
+    "language": "diff",
+    "tokens": [{ "Text": "name = \"hello, 世界\"\ncount = -1.25e3\n", "Scopes": null }]
+  },
+  { "language": "diff", "tokens": [{ "Text": "if (x != null) { return true; }", "Scopes": null }] },
+  { "language": "diff", "tokens": [{ "Text": "αβ café 123_456 # end\n", "Scopes": null }] },
+  {
+    "language": "go",
+    "tokens": [
+      { "Text": "// ", "Scopes": ["comment"] },
+      { "Text": "TODO:", "Scopes": ["comment", "doctag"] },
+      { "Text": " fix 42", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "go",
+    "tokens": [
+      { "Text": "name = ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount = ", "Scopes": null },
+      { "Text": "-1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "go",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " (x != null) { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "go",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123_456", "Scopes": ["number"] },
+      { "Text": " # end\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "graphql",
+    "tokens": [
+      { "Text": "// ", "Scopes": null },
+      { "Text": "TODO", "Scopes": ["symbol"] },
+      { "Text": ":", "Scopes": ["punctuation"] },
+      { "Text": " fix ", "Scopes": null },
+      { "Text": "42", "Scopes": ["number"] },
+      { "Text": "\n/* multi\n line */", "Scopes": null }
+    ]
+  },
+  {
+    "language": "graphql",
+    "tokens": [
+      { "Text": "name ", "Scopes": null },
+      { "Text": "=", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount ", "Scopes": null },
+      { "Text": "=", "Scopes": ["punctuation"] },
+      { "Text": " -", "Scopes": null },
+      { "Text": "1.25", "Scopes": ["number"] },
+      { "Text": "e3\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "graphql",
+    "tokens": [
+      { "Text": "if ", "Scopes": null },
+      { "Text": "(", "Scopes": ["punctuation"] },
+      { "Text": "x ", "Scopes": null },
+      { "Text": "!", "Scopes": ["punctuation"] },
+      { "Text": "=", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "null", "Scopes": ["literal"] },
+      { "Text": ")", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "{", "Scopes": ["punctuation"] },
+      { "Text": " return ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; ", "Scopes": null },
+      { "Text": "}", "Scopes": ["punctuation"] }
+    ]
+  },
+  {
+    "language": "graphql",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123", "Scopes": ["number"] },
+      { "Text": "_456 ", "Scopes": null },
+      { "Text": "# end", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "ini",
+    "tokens": [{ "Text": "// TODO: fix 42\n/* multi\n line */", "Scopes": null }]
+  },
+  {
+    "language": "ini",
+    "tokens": [
+      { "Text": "name", "Scopes": ["attr"] },
+      { "Text": " = ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "count", "Scopes": ["attr"] },
+      { "Text": " = -", "Scopes": null },
+      { "Text": "1.25", "Scopes": ["number"] },
+      { "Text": "e3", "Scopes": null },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "ini",
+    "tokens": [
+      { "Text": "if (x != null) { return true", "Scopes": null },
+      { "Text": "; }", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "ini",
+    "tokens": [
+      { "Text": "αβ café 123_456 ", "Scopes": null },
+      { "Text": "# end", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "java",
+    "tokens": [
+      { "Text": "// ", "Scopes": ["comment"] },
+      { "Text": "TODO:", "Scopes": ["comment", "doctag"] },
+      { "Text": " fix 42", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "java",
+    "tokens": [
+      { "Text": "name = ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount = -", "Scopes": null },
+      { "Text": "1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "java",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " (x != ", "Scopes": null },
+      { "Text": "null", "Scopes": ["literal"] },
+      { "Text": ") { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "java",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123_456", "Scopes": ["number"] },
+      { "Text": " # end\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "javascript",
+    "tokens": [
+      { "Text": "// ", "Scopes": ["comment"] },
+      { "Text": "TODO:", "Scopes": ["comment", "doctag"] },
+      { "Text": " fix 42", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "javascript",
+    "tokens": [
+      { "Text": "name ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "-", "Scopes": null },
+      { "Text": "1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "javascript",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "(", "Scopes": null },
+      { "Text": "x ", "Scopes": null },
+      { "Text": "!", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "null", "Scopes": ["literal"] },
+      { "Text": ") ", "Scopes": null },
+      { "Text": "{ ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; ", "Scopes": null },
+      { "Text": "}", "Scopes": null }
+    ]
+  },
+  {
+    "language": "javascript",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123_456", "Scopes": ["number"] },
+      { "Text": " # end\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "json",
+    "tokens": [
+      { "Text": "// ", "Scopes": ["comment"] },
+      { "Text": "TODO:", "Scopes": ["comment", "doctag"] },
+      { "Text": " fix 42", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "json",
+    "tokens": [
+      { "Text": "name = ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount = ", "Scopes": null },
+      { "Text": "-1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "json",
+    "tokens": [
+      { "Text": "if (x != ", "Scopes": null },
+      { "Text": "null", "Scopes": ["literal", "keyword"] },
+      { "Text": ") ", "Scopes": null },
+      { "Text": "{", "Scopes": ["punctuation"] },
+      { "Text": " return ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal", "keyword"] },
+      { "Text": "; ", "Scopes": null },
+      { "Text": "}", "Scopes": ["punctuation"] }
+    ]
+  },
+  {
+    "language": "json",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123", "Scopes": ["number"] },
+      { "Text": "_456 # end\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "kotlin",
+    "tokens": [
+      { "Text": "// ", "Scopes": ["comment"] },
+      { "Text": "TODO:", "Scopes": ["comment", "doctag"] },
+      { "Text": " fix 42", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "kotlin",
+    "tokens": [
+      { "Text": "name = ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount = -", "Scopes": null },
+      { "Text": "1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "kotlin",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " (x != ", "Scopes": null },
+      { "Text": "null", "Scopes": ["literal"] },
+      { "Text": ") { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "kotlin",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123_456", "Scopes": ["number"] },
+      { "Text": " # end\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "less",
+    "tokens": [
+      { "Text": "// ", "Scopes": ["comment"] },
+      { "Text": "TODO:", "Scopes": ["comment", "doctag"] },
+      { "Text": " fix 42", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "less",
+    "tokens": [
+      { "Text": "name", "Scopes": ["selector-tag"] },
+      { "Text": " = \"", "Scopes": null },
+      { "Text": "hello", "Scopes": ["selector-tag"] },
+      { "Text": ", 世界\"\n", "Scopes": null },
+      { "Text": "count", "Scopes": ["selector-tag"] },
+      { "Text": " = ", "Scopes": null },
+      { "Text": "-1", "Scopes": ["selector-tag"] },
+      { "Text": ".25e3", "Scopes": ["selector-class"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "less",
+    "tokens": [
+      { "Text": "if", "Scopes": ["selector-tag"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "(x != null)", "Scopes": null },
+      { "Text": " ", "Scopes": null },
+      { "Text": "{ ", "Scopes": null },
+      { "Text": "return", "Scopes": ["selector-tag"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["selector-tag"] },
+      { "Text": "; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "less",
+    "tokens": [
+      { "Text": "αβ ", "Scopes": null },
+      { "Text": "caf", "Scopes": ["selector-tag"] },
+      { "Text": "é ", "Scopes": null },
+      { "Text": "123", "Scopes": ["number"] },
+      { "Text": "_456", "Scopes": ["selector-tag"] },
+      { "Text": " # ", "Scopes": null },
+      { "Text": "end", "Scopes": ["selector-tag"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "lua",
+    "tokens": [
+      { "Text": "// TODO: fix ", "Scopes": null },
+      { "Text": "42", "Scopes": ["number"] },
+      { "Text": "\n/* multi\n line */", "Scopes": null }
+    ]
+  },
+  {
+    "language": "lua",
+    "tokens": [
+      { "Text": "name = ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount = ", "Scopes": null },
+      { "Text": "-1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "lua",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " (x != null) { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "lua",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123", "Scopes": ["number"] },
+      { "Text": "_456 # ", "Scopes": null },
+      { "Text": "end", "Scopes": ["keyword"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "makefile",
+    "tokens": [{ "Text": "// TODO: fix 42\n/* multi\n line */", "Scopes": null }]
+  },
+  {
+    "language": "makefile",
+    "tokens": [
+      { "Text": "name ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "count ", "Scopes": null },
+      { "Text": "= -1.25e3\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "makefile",
+    "tokens": [{ "Text": "if (x != null) { return true; }", "Scopes": null }]
+  },
+  {
+    "language": "makefile",
+    "tokens": [
+      { "Text": "αβ café 123_456 ", "Scopes": null },
+      { "Text": "# end", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "markdown",
+    "tokens": [
+      { "Text": "// TODO: fix 42\n/* multi\n line ", "Scopes": null },
+      { "Text": "*/", "Scopes": ["emphasis"] }
+    ]
+  },
+  {
+    "language": "markdown",
+    "tokens": [{ "Text": "name = \"hello, 世界\"\ncount = -1.25e3\n", "Scopes": null }]
+  },
+  {
+    "language": "markdown",
+    "tokens": [{ "Text": "if (x != null) { return true; }", "Scopes": null }]
+  },
+  {
+    "language": "markdown",
+    "tokens": [
+      { "Text": "αβ café 123", "Scopes": null },
+      { "Text": "_456 # end\n", "Scopes": ["emphasis"] }
+    ]
+  },
+  {
+    "language": "objectivec",
+    "tokens": [
+      { "Text": "// ", "Scopes": ["comment"] },
+      { "Text": "TODO:", "Scopes": ["comment", "doctag"] },
+      { "Text": " fix 42", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "objectivec",
+    "tokens": [
+      { "Text": "name = ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount = ", "Scopes": null },
+      { "Text": "-1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "objectivec",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " (x != null) { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "objectivec",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123", "Scopes": ["number"] },
+      { "Text": "_456 ", "Scopes": null },
+      { "Text": "# end", "Scopes": ["meta"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "perl",
+    "tokens": [
+      { "Text": "// ", "Scopes": null },
+      { "Text": "TODO", "Scopes": null },
+      { "Text": ": ", "Scopes": null },
+      { "Text": "fix ", "Scopes": null },
+      { "Text": "42", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/", "Scopes": null },
+      { "Text": "* ", "Scopes": null },
+      { "Text": "multi\n line ", "Scopes": null },
+      { "Text": "*", "Scopes": null },
+      { "Text": "/", "Scopes": null }
+    ]
+  },
+  {
+    "language": "perl",
+    "tokens": [
+      { "Text": "name ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "-", "Scopes": null },
+      { "Text": "1", "Scopes": ["number"] },
+      { "Text": ".25e3\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "perl",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "(", "Scopes": null },
+      { "Text": "x", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "!", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "null) ", "Scopes": null },
+      { "Text": "{ ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": null },
+      { "Text": "; ", "Scopes": null },
+      { "Text": "}", "Scopes": null }
+    ]
+  },
+  {
+    "language": "perl",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123_456", "Scopes": ["number"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "# end", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "php",
+    "tokens": [
+      { "Text": "// ", "Scopes": ["comment"] },
+      { "Text": "TODO:", "Scopes": ["comment", "doctag"] },
+      { "Text": " fix 42", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "php",
+    "tokens": [
+      { "Text": "name = ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount = -", "Scopes": null },
+      { "Text": "1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "php",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " (x != ", "Scopes": null },
+      { "Text": "null", "Scopes": ["literal"] },
+      { "Text": ") { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "php",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123_456", "Scopes": ["number"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "# end", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "php-template",
+    "tokens": [{ "Text": "// TODO: fix 42\n/* multi\n line */", "Scopes": ["language:xml"] }]
+  },
+  {
+    "language": "php-template",
+    "tokens": [{ "Text": "name = \"hello, 世界\"\ncount = -1.25e3\n", "Scopes": ["language:xml"] }]
+  },
+  {
+    "language": "php-template",
+    "tokens": [{ "Text": "if (x != null) { return true; }", "Scopes": ["language:xml"] }]
+  },
+  {
+    "language": "php-template",
+    "tokens": [{ "Text": "αβ café 123_456 # end\n", "Scopes": ["language:xml"] }]
+  },
+  {
+    "language": "plaintext",
+    "tokens": [{ "Text": "// TODO: fix 42\n/* multi\n line */", "Scopes": null }]
+  },
+  {
+    "language": "plaintext",
+    "tokens": [{ "Text": "name = \"hello, 世界\"\ncount = -1.25e3\n", "Scopes": null }]
+  },
+  {
+    "language": "plaintext",
+    "tokens": [{ "Text": "if (x != null) { return true; }", "Scopes": null }]
+  },
+  { "language": "plaintext", "tokens": [{ "Text": "αβ café 123_456 # end\n", "Scopes": null }] },
+  {
+    "language": "python",
+    "tokens": [
+      { "Text": "// TODO: fix ", "Scopes": null },
+      { "Text": "42", "Scopes": ["number"] },
+      { "Text": "\n/* multi\n line */", "Scopes": null }
+    ]
+  },
+  {
+    "language": "python",
+    "tokens": [
+      { "Text": "name = ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount = -", "Scopes": null },
+      { "Text": "1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "python",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " (x != null) { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " true; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "python",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123_456", "Scopes": ["number"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "# end", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "python-repl",
+    "tokens": [{ "Text": "// TODO: fix 42\n/* multi\n line */", "Scopes": null }]
+  },
+  {
+    "language": "python-repl",
+    "tokens": [{ "Text": "name = \"hello, 世界\"\ncount = -1.25e3\n", "Scopes": null }]
+  },
+  {
+    "language": "python-repl",
+    "tokens": [{ "Text": "if (x != null) { return true; }", "Scopes": null }]
+  },
+  { "language": "python-repl", "tokens": [{ "Text": "αβ café 123_456 # end\n", "Scopes": null }] },
+  {
+    "language": "r",
+    "tokens": [
+      { "Text": "/", "Scopes": ["operator"] },
+      { "Text": "/", "Scopes": ["operator"] },
+      { "Text": " TODO", "Scopes": null },
+      { "Text": ":", "Scopes": ["operator"] },
+      { "Text": " fix", "Scopes": null },
+      { "Text": " ", "Scopes": null },
+      { "Text": "42", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/", "Scopes": ["operator"] },
+      { "Text": "*", "Scopes": ["operator"] },
+      { "Text": " multi\n line ", "Scopes": null },
+      { "Text": "*", "Scopes": ["operator"] },
+      { "Text": "/", "Scopes": ["operator"] }
+    ]
+  },
+  {
+    "language": "r",
+    "tokens": [
+      { "Text": "name ", "Scopes": null },
+      { "Text": "=", "Scopes": ["operator"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount ", "Scopes": null },
+      { "Text": "=", "Scopes": ["operator"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "-", "Scopes": ["operator"] },
+      { "Text": "1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "r",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "(", "Scopes": ["punctuation"] },
+      { "Text": "x ", "Scopes": null },
+      { "Text": "!=", "Scopes": ["operator"] },
+      { "Text": " null", "Scopes": null },
+      { "Text": ")", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "{", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "return", "Scopes": ["built_in"] },
+      { "Text": " true; ", "Scopes": null },
+      { "Text": "}", "Scopes": ["punctuation"] }
+    ]
+  },
+  {
+    "language": "r",
+    "tokens": [
+      { "Text": "αβ café", "Scopes": null },
+      { "Text": " ", "Scopes": null },
+      { "Text": "123", "Scopes": ["number"] },
+      { "Text": "_456 ", "Scopes": null },
+      { "Text": "# end", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "ruby",
+    "tokens": [
+      { "Text": "/", "Scopes": null },
+      { "Text": "/ TODO: fix 42\n/", "Scopes": ["regexp"] },
+      { "Text": "* ", "Scopes": null },
+      { "Text": "multi\n line ", "Scopes": null },
+      { "Text": "*", "Scopes": null },
+      { "Text": "/", "Scopes": ["regexp"] }
+    ]
+  },
+  {
+    "language": "ruby",
+    "tokens": [
+      { "Text": "name ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "-", "Scopes": null },
+      { "Text": "1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "ruby",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "(", "Scopes": null },
+      { "Text": "x ", "Scopes": null },
+      { "Text": "!", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "null) ", "Scopes": null },
+      { "Text": "{ ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; ", "Scopes": null },
+      { "Text": "}", "Scopes": null }
+    ]
+  },
+  {
+    "language": "ruby",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123_456", "Scopes": ["number"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "# end", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "rust",
+    "tokens": [
+      { "Text": "// ", "Scopes": ["comment"] },
+      { "Text": "TODO:", "Scopes": ["comment", "doctag"] },
+      { "Text": " fix 42", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "rust",
+    "tokens": [
+      { "Text": "name = ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount = -", "Scopes": null },
+      { "Text": "1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "rust",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " (x != null) { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "rust",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123_456", "Scopes": ["number"] },
+      { "Text": " # end\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "scss",
+    "tokens": [
+      { "Text": "// ", "Scopes": ["comment"] },
+      { "Text": "TODO:", "Scopes": ["comment", "doctag"] },
+      { "Text": " fix 42", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "scss",
+    "tokens": [
+      { "Text": "name = \"hello, 世界\"\ncount = -", "Scopes": null },
+      { "Text": "1.25", "Scopes": ["number"] },
+      { "Text": "e3\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "scss",
+    "tokens": [
+      { "Text": "if ", "Scopes": null },
+      { "Text": "(x != null)", "Scopes": null },
+      { "Text": " { return true; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "scss",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123", "Scopes": ["number"] },
+      { "Text": "_456 # end\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "shell",
+    "tokens": [{ "Text": "// TODO: fix 42\n/* multi\n line */", "Scopes": null }]
+  },
+  {
+    "language": "shell",
+    "tokens": [{ "Text": "name = \"hello, 世界\"\ncount = -1.25e3\n", "Scopes": null }]
+  },
+  {
+    "language": "shell",
+    "tokens": [{ "Text": "if (x != null) { return true; }", "Scopes": null }]
+  },
+  { "language": "shell", "tokens": [{ "Text": "αβ café 123_456 # end\n", "Scopes": null }] },
+  {
+    "language": "sql",
+    "tokens": [
+      { "Text": "/", "Scopes": ["operator"] },
+      { "Text": "/", "Scopes": ["operator"] },
+      { "Text": " TODO: fix ", "Scopes": null },
+      { "Text": "42", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "sql",
+    "tokens": [
+      { "Text": "name ", "Scopes": null },
+      { "Text": "=", "Scopes": ["operator"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": null },
+      { "Text": "\ncount ", "Scopes": null },
+      { "Text": "=", "Scopes": ["operator"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "-1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "sql",
+    "tokens": [
+      { "Text": "if (x ", "Scopes": null },
+      { "Text": "!=", "Scopes": ["operator"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "null", "Scopes": ["keyword"] },
+      { "Text": ") { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "sql",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123", "Scopes": ["number"] },
+      { "Text": "_456 # ", "Scopes": null },
+      { "Text": "end", "Scopes": ["keyword"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "swift",
+    "tokens": [
+      { "Text": "// ", "Scopes": ["comment"] },
+      { "Text": "TODO:", "Scopes": ["comment", "doctag"] },
+      { "Text": " fix 42", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "swift",
+    "tokens": [
+      { "Text": "name ", "Scopes": null },
+      { "Text": "=", "Scopes": ["operator"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount ", "Scopes": null },
+      { "Text": "=", "Scopes": ["operator"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "-", "Scopes": ["operator"] },
+      { "Text": "1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "swift",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "(x ", "Scopes": null },
+      { "Text": "!=", "Scopes": ["operator"] },
+      { "Text": " null)", "Scopes": null },
+      { "Text": " { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "swift",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123_456", "Scopes": ["number"] },
+      { "Text": " # end\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "typescript",
+    "tokens": [
+      { "Text": "// ", "Scopes": ["comment"] },
+      { "Text": "TODO:", "Scopes": ["comment", "doctag"] },
+      { "Text": " fix 42", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/* multi\n line */", "Scopes": ["comment"] }
+    ]
+  },
+  {
+    "language": "typescript",
+    "tokens": [
+      { "Text": "name ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "-", "Scopes": null },
+      { "Text": "1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "typescript",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "(", "Scopes": null },
+      { "Text": "x ", "Scopes": null },
+      { "Text": "!", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "null", "Scopes": ["literal"] },
+      { "Text": ") ", "Scopes": null },
+      { "Text": "{ ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; ", "Scopes": null },
+      { "Text": "}", "Scopes": null }
+    ]
+  },
+  {
+    "language": "typescript",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123_456", "Scopes": ["number"] },
+      { "Text": " # end\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "vbnet",
+    "tokens": [
+      { "Text": "// TODO: fix ", "Scopes": null },
+      { "Text": "42", "Scopes": ["number"] },
+      { "Text": "\n/* multi\n line */", "Scopes": null }
+    ]
+  },
+  {
+    "language": "vbnet",
+    "tokens": [
+      { "Text": "name = ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount = -", "Scopes": null },
+      { "Text": "1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "vbnet",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " (x != null) { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "vbnet",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123_456", "Scopes": ["number"] },
+      { "Text": " # ", "Scopes": null },
+      { "Text": "end", "Scopes": ["keyword"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "wasm",
+    "tokens": [
+      { "Text": "// TODO: fix ", "Scopes": null },
+      { "Text": "42", "Scopes": ["number"] },
+      { "Text": "\n/* multi\n line */", "Scopes": null }
+    ]
+  },
+  {
+    "language": "wasm",
+    "tokens": [
+      { "Text": "name = ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\ncount = ", "Scopes": null },
+      { "Text": "-1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "wasm",
+    "tokens": [
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "(", "Scopes": ["punctuation"] },
+      { "Text": "x != null", "Scopes": null },
+      { "Text": ")", "Scopes": ["punctuation"] },
+      { "Text": " { ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " true; }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "wasm",
+    "tokens": [
+      { "Text": "αβ café ", "Scopes": null },
+      { "Text": "123_456", "Scopes": ["number"] },
+      { "Text": " # ", "Scopes": null },
+      { "Text": "end", "Scopes": ["keyword"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "xml",
+    "tokens": [{ "Text": "// TODO: fix 42\n/* multi\n line */", "Scopes": null }]
+  },
+  {
+    "language": "xml",
+    "tokens": [{ "Text": "name = \"hello, 世界\"\ncount = -1.25e3\n", "Scopes": null }]
+  },
+  { "language": "xml", "tokens": [{ "Text": "if (x != null) { return true; }", "Scopes": null }] },
+  { "language": "xml", "tokens": [{ "Text": "αβ café 123_456 # end\n", "Scopes": null }] },
+  {
+    "language": "yaml",
+    "tokens": [
+      { "Text": "//", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "TODO:", "Scopes": ["attr"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "fix", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "42", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "/*", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "multi", "Scopes": ["string"] },
+      { "Text": "\n ", "Scopes": null },
+      { "Text": "line", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "*/", "Scopes": ["string"] }
+    ]
+  },
+  {
+    "language": "yaml",
+    "tokens": [
+      { "Text": "name", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "=", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "\"hello, 世界\"", "Scopes": ["string"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "count", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "=", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "-1.25e3", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "yaml",
+    "tokens": [
+      { "Text": "if", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "(x", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "!=", "Scopes": ["type"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "null", "Scopes": ["literal"] },
+      { "Text": ")", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "{", "Scopes": null },
+      { "Text": " ", "Scopes": null },
+      { "Text": "return", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": ";", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "}", "Scopes": null }
+    ]
+  },
+  {
+    "language": "yaml",
+    "tokens": [
+      { "Text": "αβ", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "café", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "123_456", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "# end", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null }
+    ]
   }
 ]

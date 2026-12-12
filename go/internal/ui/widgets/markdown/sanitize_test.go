@@ -1,8 +1,15 @@
 package markdown
 
 import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
+
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 func TestSanitize(t *testing.T) {
@@ -40,4 +47,64 @@ func TestMathPreservesTeX(t *testing.T) {
 	if n.content() != `x_1 = \alpha and $5`+"\n" {
 		t.Fatal(n.content())
 	}
+}
+
+// Generated from hast-util-from-html, Markdown.tsx's rehype-sanitize schema,
+// react-markdown's URL transform, and hast-util-to-html, in that order.
+func TestSanitizerOracle(t *testing.T) {
+	b, err := os.ReadFile("sanitize.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct{ Input, Output string }
+	if err = json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) != 152 {
+		t.Fatal(len(cases))
+	}
+	for _, tc := range cases {
+		got, want := fragment(tc.Input), oracleFragment(t, tc.Output)
+		if !reflect.DeepEqual(got, want) {
+			dump := func(root *element) string {
+				var s strings.Builder
+				var walk func(*element)
+				walk = func(e *element) {
+					fmt.Fprint(&s, e.tag, e.attr, e.text)
+					for _, k := range e.children {
+						walk(k)
+					}
+				}
+				walk(root)
+				return s.String()
+			}
+			t.Errorf("%s got %s want %s", tc.Input, dump(got), dump(want))
+		}
+	}
+}
+
+func oracleFragment(t *testing.T, input string) *element {
+	nodes, err := html.ParseFragment(strings.NewReader(input), &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var convert func(*html.Node) *element
+	convert = func(n *html.Node) *element {
+		if n.Type == html.TextNode {
+			return &element{text: n.Data}
+		}
+		e := &element{tag: n.Data, attr: map[string]string{}}
+		for _, a := range n.Attr {
+			e.attr[a.Key] = a.Val
+		}
+		for k := n.FirstChild; k != nil; k = k.NextSibling {
+			e.children = append(e.children, convert(k))
+		}
+		return e
+	}
+	root := &element{tag: "div"}
+	for _, n := range nodes {
+		root.children = append(root.children, convert(n))
+	}
+	return root
 }
