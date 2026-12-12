@@ -273,9 +273,12 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 			order = "Oldest first"
 		}
 		info := asSpan(style(row(asSpan(style(row(a.Icon("MessageSquare", 11.25, ""), ui.Text(fmt.Sprint(v.Activity.CommentCount))), "gap:3.75px")), dim("·"), asSpan(style(row(a.Icon("GitCommitHorizontal", 11.25, ""), ui.Text(fmt.Sprint(len(v.Commits)))), "gap:3.75px"))), "gap:5.625px;font-size:11px;color:var(--muted)"))
-		orderButton := style(button("", func() { s.Oldest = !s.Oldest }), "height:26.25px;padding:0 7.5px;gap:3.75px;color:var(--muted);font-weight:400")
+		orderButton := style(button("", func() { s.Oldest = !s.Oldest }), "height:26.25px;padding:0 8.5px;gap:3.75px;color:var(--muted);font-weight:400")
 		orderButton.Kids = nil
 		orderButton.Add(a.Icon("ArrowDownUp", 11.25, ""), ui.Text(order))
+		if !embedded {
+			style(nav, "padding-right:26.25px")
+		}
 		nav.Add(fill(), row(info, orderButton))
 	} else if v.Tab != "code" {
 		nav.Add(fill(), asSpan(style(row(checkIcon(), ui.Text(v.ChecksSummary)), "gap:5.625px;color:var(--muted)")))
@@ -498,7 +501,7 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 			if s.OldestComments {
 				order = "Oldest first"
 			}
-			b := style(button("", func() { s.OldestComments = !s.OldestComments }), "height:26.25px;padding:0 7.5px;gap:3.75px;color:var(--muted);line-height:15px;font-size:11.25px;font-weight:400")
+			b := style(button("", func() { s.OldestComments = !s.OldestComments }), "height:26.25px;padding:0 8.5px;gap:3.75px;color:var(--muted);line-height:15px;font-size:11.25px;font-weight:400")
 			b.Kids = nil
 			bar.Add(b.Add(a.Icon("ArrowDownUp", 11.25, ""), ui.Text(order)))
 		}
@@ -637,20 +640,26 @@ func avatar(name string, size float64) *ui.Node {
 	return n
 }
 func (p *Viewer) timeline(n *ui.Node, v state.PRView) {
-	list := box("max-width:720px;margin:0 auto;padding:18.75px 0;font-size:11.25px;line-height:1.3333333334")
-	n.Add(list)
-	for _, g := range v.Rows {
+	list := box("position:relative;max-width:720px;margin:0 auto;font-size:11.25px;line-height:1.3333333334")
+	n.Add(box("padding:18.75px 0", list))
+	if len(v.Rows) > 1 {
+		list.Add(asSpan(box("position:absolute;left:15px;top:3.75px;bottom:18.75px;width:1px;background:color-mix(in oklab, var(--line) 45%, transparent)")))
+	}
+	for gi, g := range v.Rows {
 		if len(g.Events) == 0 {
 			continue
 		}
 		e := g.Events[0]
 		key := "group:" + e.ID
 		item := box("position:relative;margin-bottom:18.75px;padding-left:45px")
+		if gi == len(v.Rows)-1 {
+			style(item, "margin-bottom:0")
+		}
 		item.Key = key
 		list.Add(item)
-		glyph := avatar(actor(e.Actor), 26.25)
+		glyph := style(avatar(actor(e.Actor), 26.25), "font-size:9px")
 		body := style(row(), "height:45px;width:100%;cursor:pointer")
-		mark := asSpan(style(row(glyph), "position:absolute;left:0;top:7.5px;width:30px;height:30px;justify-content:center"))
+		mark := asSpan(style(row(glyph), "position:absolute;left:0;top:7.5px;width:30px;height:30px;justify-content:center;background:var(--bg)"))
 		item.Add(mark)
 		if g.Kind == "comments" {
 			item.Add(box("", body))
@@ -674,6 +683,18 @@ func (p *Viewer) timeline(n *ui.Node, v state.PRView) {
 			title = count(len(g.Events), "comment")
 			meta = count(len(authors), "author") + " · " + meta
 			body.Tag = "button"
+			style(body, "gap:11.25px")
+			if !p.folded[key] {
+				style(glyph, "opacity:0.45")
+				style(body, "color:var(--muted);opacity:0.55")
+				body.BeforeScroll = func(n *ui.Node) {
+					if n.Hover || n.FocusVisible {
+						n.S.Opacity = 1
+					} else {
+						n.S.Opacity = 0.55
+					}
+				}
+			}
 			body.Handler = func(ev *ui.Event) {
 				if ev.Type == "click" {
 					p.folded[key] = !p.folded[key]
@@ -700,10 +721,10 @@ func (p *Viewer) timeline(n *ui.Node, v state.PRView) {
 		switch {
 		case e.Kind == "opened":
 			mark.Kids = nil
-			mark.Add(asSpan(style(row(a.Icon("GitPullRequest", 13.125, "")), "width:26.25px;height:26.25px;justify-content:center;background:var(--well);border-radius:50%")))
+			mark.Add(asSpan(style(row(a.Icon("GitPullRequest", 13.125, "")), "width:26.25px;height:26.25px;justify-content:center;color:var(--muted);background:var(--bg)")))
 			style(mark, "top:6.39px")
 			style(body, "display:block;height:auto;padding:5.625px 0")
-			body.Add(style(row(label(actor(e.Actor)), dim("Pull request opened")), "gap:5.625px"), box("margin-top:1.875px;font-size:11px;color:var(--muted)", ui.Text(meta)))
+			body.Add(style(row(label(actor(e.Actor)), label("Pull request opened")), "gap:5.625px;font-weight:600"), box("margin-top:1.875px;font-size:11px;color:var(--muted)", ui.Text(meta)))
 		case e.Kind == "commit":
 			detail := style(row(ui.El("code", "font-mono", ui.Text(strings.TrimPrefix(e.Title, "Commit "))), label(p.age(e.At))), "font-size:10px;line-height:15px;color:var(--muted);margin-top:3.75px")
 			body.Add(box("flex:1;min-width:0", box("font-weight:600;white-space:nowrap;overflow:hidden", ui.Text(title)), detail))
@@ -713,7 +734,11 @@ func (p *Viewer) timeline(n *ui.Node, v state.PRView) {
 		default:
 			body.Add(asSpan(box("display:block;flex:1;text-align:left", style(label(title), "display:block;font-weight:600"), style(dim(meta), "display:block;font-size:10px;line-height:1.5"))))
 			if g.Kind == "comments" {
-				body.Add(a.Icon("ChevronDown", 15, ""))
+				arrow := "ChevronDown"
+				if p.folded[key] {
+					arrow = "ChevronUp"
+				}
+				body.Add(style(a.Icon(arrow, 13.125, ""), "color:var(--muted)"))
 			}
 		}
 	}
