@@ -153,6 +153,19 @@ func SnapRect(x, y, w, h float64) (float64, float64, float64, float64) {
 	return x0, y0, snap(x+w) - x0, snap(y+h) - y0
 }
 
+// The scrollbar uses an integer track. Round its proportional thumb length
+// before computing the offset, which truncates to a device pixel.
+func thumbGeometry(track, scroll, limit, zoom float64) (start, length float64) {
+	if limit <= 0 {
+		return 0, 0
+	}
+	length = max(12*zoom, snap(track*track/(track+limit)))
+	if length >= track {
+		return 0, 0
+	}
+	return math.Floor((track - length) * (scroll / limit)), length
+}
+
 func rect(x, y, w, h float64) gfx.Rect {
 	return gfx.Rect{float32(x), float32(y), float32(w), float32(h)}
 }
@@ -327,20 +340,20 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		}
 		p.node(k, later)
 	}
-	if n.MaxScrollX > 0 && n.Computed["scrollbar-width"] != "none" {
+	if n.Computed["scrollbar-width"] != "none" && (n.MaxScrollX > 0 || n.MaxScrollY > 0) {
 		z := layout.Zoom
-		thumb := max(12*z, w*w/(w+n.MaxScrollX))
-		if thumb < w {
-			left := x + (w-thumb)*n.ScrollX/n.MaxScrollX
-			s.FillRRect(rect(left+2*z, y+h-8*z, thumb-4*z, 6*z), gfx.Uniform(float32(3*z)), gfx.Color(n.S.Thumb.Float32()), true)
+		// A composited thumb is rasterized on transparent first. Drawing its
+		// antialiased ends directly over the track changes their coverage.
+		drawThumb := func(r gfx.Rect) {
+			s.SaveLayerAlpha(1)
+			s.FillRRect(r, gfx.Uniform(float32(3*z)), gfx.Color(n.S.Thumb.Float32()), true)
+			s.Restore()
 		}
-	}
-	if n.MaxScrollY > 0 && n.Computed["scrollbar-width"] != "none" {
-		z := layout.Zoom
-		hThumb := max(12*z, h*h/(h+n.MaxScrollY))
-		if hThumb < h {
-			top := y + (h-hThumb)*n.ScrollY/n.MaxScrollY
-			s.FillRRect(rect(x+w-8*z, top+2*z, 6*z, hThumb-4*z), gfx.Uniform(float32(3*z)), gfx.Color(n.S.Thumb.Float32()), true)
+		if start, length := thumbGeometry(w, n.ScrollX, n.MaxScrollX, z); length > 0 {
+			drawThumb(rect(x+start+2*z, y+h-8*z, length-4*z, 6*z))
+		}
+		if start, length := thumbGeometry(h, n.ScrollY, n.MaxScrollY, z); length > 0 {
+			drawThumb(rect(x+w-8*z, y+start+2*z, 6*z, length-4*z))
 		}
 	}
 	p.clip, p.alpha, p.phaseX = clip, alpha, phaseX

@@ -29,3 +29,17 @@ func TestFoldSingleFill(t *testing.T) {
 		}
 	}
 }
+func TestThumbGeometry(t *testing.T) {
+	for _, tt := range []struct{ track, scroll, limit, start, length float64 }{
+		{100, 0, 0, 0, 0},
+		{100, 6, 51, 4, 66}, // The ideal offset is 4 after rounding the thumb.
+		{100, 7, 51, 4, 66},
+		{100, 51, 51, 34, 66},
+		{100, 900, 900, 76, 24},
+		{12, 20, 20, 0, 0},
+	} {
+		if x, w := thumbGeometry(tt.track, tt.scroll, tt.limit, 2); x != tt.start || w != tt.length {
+			t.Errorf("%+v got %g,%g", tt, x, w)
+		}
+	}
+}
