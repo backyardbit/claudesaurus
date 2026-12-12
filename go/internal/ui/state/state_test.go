@@ -214,3 +214,14 @@ func TestStore(t *testing.T) {
 		eq(t, value(s.Items[0].Tool.Output), "Exit code 1\nls: /nowhere")
 	})
 }
+
+func TestFollowBatchedTurn(t *testing.T) {
+	c := NewChat(nil)
+	for _, m := range []p.MainMessage{session, user, start, call} {
+		c.Apply(m)
+	}
+	eq(t, c.Scroll.Follow(c.State, 0, 436, 149, 24), 8)
+	// Once consumed, the same turn must not move the user back to the top.
+	eq(t, c.Scroll.Follow(c.State, 20, 436, 149, 24), 20)
+	eq(t, c.Scroll.Follow(c.State, 20, 436, 600, 24), 188)
+}

@@ -114,7 +114,7 @@ func (s *Scene) Frame(w, h int, now time.Time) (term.Frame, []term.Rect, bool, e
 		}
 	})
 	active := s.clock.Apply(s.Env, s.Root, now)
-	layout.LayoutWithGutter(s.Root, s.Env.Width, s.Env.Height, s.ScrollbarGutter)
+	layout.MeasureWithGutter(s.Root, s.Env.Width, s.Env.Height, s.ScrollbarGutter)
 	resize := false
 	s.Root.Walk(func(n *Node) {
 		if n.Computed["container-type"] != "" || n.Computed["container"] != "" {
@@ -123,8 +123,9 @@ func (s *Scene) Frame(w, h int, now time.Time) (term.Frame, []term.Rect, bool, e
 	})
 	if resize {
 		active = s.clock.Apply(s.Env, s.Root, now)
-		layout.LayoutWithGutter(s.Root, s.Env.Width, s.Env.Height, s.ScrollbarGutter)
+		layout.MeasureWithGutter(s.Root, s.Env.Width, s.Env.Height, s.ScrollbarGutter)
 	}
+	layout.ResolveScroll(s.Root)
 	s.Input.Selection(s.Root)
 	if s.CornerRadius != s.radius {
 		s.tiles = paint.TileCache{}
