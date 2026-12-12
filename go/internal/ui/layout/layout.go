@@ -122,14 +122,18 @@ func (n *Node) replacedWidth(cbW float64) float64 {
 	if !n.S.Height.Auto() && n.Aspect > 0 {
 		return LU(n.S.Height.resolve(-1, 0) * n.Aspect)
 	}
-	return D(n.IW)
+	w := D(n.IW)
+	if cbW >= 0 {
+		w = clampLen(w, n.S.MinWidth, n.S.MaxWidth, cbW)
+	}
+	return w
 }
 
 func (n *Node) replacedHeight(w float64) float64 {
 	if !n.S.Height.Auto() {
 		return n.S.Height.resolve(-1, 0)
 	}
-	if !n.S.Width.Auto() && n.Aspect > 0 {
+	if n.Aspect > 0 && (!n.S.Width.Auto() || w != D(n.IW)) {
 		return LU(w / n.Aspect)
 	}
 	return D(n.IH)
