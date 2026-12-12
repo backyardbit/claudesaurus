@@ -42,13 +42,13 @@ the complete PNG, equal across three independent captures in that column.
 Pixel counts compare decoded images to Chromium over all 1,920,000 pixels,
 including the preview and the Latest button.
 
-| State | Chromium | CEF | Native | CEF px | Native px |
-| --- | --- | --- | --- | ---: | ---: |
-| conversation | 817fb7f388e1 | 27ddb220a381 | a3eb797717ce | 0 | 126 |
-| conversation-dark | fdcb5fa7144f | 2b64eca09b67 | faadf1ac7947 | 0 | 132 |
-| conversation-copied-toast | 2d1eeae9167d | 19d6f056dab4 | e6656d335fa9 | 11 | 302 |
-| conversation-jump-latest | cb1d18d91bb0 | 79b1afb9bc71 | efc6cef3303d | 0 | 151 |
-| conversation-jump-latest-dark | 48678582bd62 | 223ef878d442 | 1aad4d6bca24 | 0 | 259 |
+| State                         | Chromium     | CEF          | Native       | CEF px | Native px |
+| ----------------------------- | ------------ | ------------ | ------------ | -----: | --------: |
+| conversation                  | 817fb7f388e1 | 27ddb220a381 | a3eb797717ce |      0 |       126 |
+| conversation-dark             | fdcb5fa7144f | 2b64eca09b67 | faadf1ac7947 |      0 |       132 |
+| conversation-copied-toast     | 2d1eeae9167d | 19d6f056dab4 | e6656d335fa9 |     11 |       302 |
+| conversation-jump-latest      | cb1d18d91bb0 | 79b1afb9bc71 | efc6cef3303d |      0 |       151 |
+| conversation-jump-latest-dark | 48678582bd62 | 223ef878d442 | 1aad4d6bca24 |      0 |       259 |
 
 To repeat, build the page-demo and ui-chat bundles and generate the
 [DOM oracle](../../internal/page/native/PARITY.md) first. Set ORACLE to
