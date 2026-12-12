@@ -90,13 +90,13 @@ var icons = map[string]struct {
 	"SquareTerminal": {"square-terminal", []paint.Shape{
 		{Kind: "path", D: "m7 11 2-2-2-2"},
 		{Kind: "path", D: "M11 13h4"},
-		{Kind: "path", D: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z"},
+		{Kind: "rect", X: 3, Y: 3, W: 18, H: 18, Rx: 2, Ry: 2},
 	}},
 	"Wrench": {"wrench", []paint.Shape{
 		{Kind: "path", D: "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"},
 	}},
 	"Copy": {"copy", []paint.Shape{
-		{Kind: "path", D: "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2Z"},
+		{Kind: "rect", X: 8, Y: 8, W: 14, H: 14, Rx: 2, Ry: 2},
 		{Kind: "path", D: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"},
 	}},
 	"Check": {"check", []paint.Shape{
@@ -125,10 +125,10 @@ var icons = map[string]struct {
 		{Kind: "path", D: "M12 17h.01"},
 	}},
 	"Square": {"square", []paint.Shape{
-		{Kind: "path", D: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z"},
+		{Kind: "rect", X: 3, Y: 3, W: 18, H: 18, Rx: 2, Ry: 2},
 	}},
 	"SquareCheck": {"square-check", []paint.Shape{
-		{Kind: "path", D: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z"},
+		{Kind: "rect", X: 3, Y: 3, W: 18, H: 18, Rx: 2, Ry: 2},
 		{Kind: "path", D: "m16 9-5.5 5.5L8 12"},
 	}},
 	"CircleCheck": {"circle-check", []paint.Shape{
