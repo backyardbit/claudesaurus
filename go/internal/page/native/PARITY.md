@@ -37,10 +37,10 @@ The right column identifies the leading visible discrepancy or the first compone
 | conversation-dark             | 45/278 | 35/118 |  13,020 |  230,771 |       54/278 |      35/118 |       13,020 / 215,909 | Live canvas phase and iframe height move the bottom-anchored reply (htmlblock/preview.go:170)                                      |
 | conversation-copied-toast     | 46/279 | 36/119 |  11,923 |  232,328 |       55/279 |      36/119 |       11,923 / 218,432 | Live canvas phase and iframe height move the bottom-anchored reply (htmlblock/preview.go:170)                                      |
 | conversation-unfolded         | 75/311 | 63/136 |  11,976 |   15,054 |      109/311 |      66/136 |          1,434 / 1,453 | Much smaller with the gutter hidden. Expanded turn controls and row widths (timeline/timeline.go:65)                               |
-| conversation-jump-latest      | 60/311 | 34/136 |   4,286 |   21,500 |      109/311 |      66/136 |          1,799 / 4,463 | Much smaller with the gutter hidden. Scroll offset and unfolded row alignment under the Latest chip (shell/shell.go:291)           |
-| conversation-jump-latest-dark | 75/311 | 63/136 |   4,295 |   21,194 |      109/311 |      66/136 |          1,824 / 4,006 | Much smaller with the gutter hidden. Scroll offset and unfolded row alignment under the Latest chip (shell/shell.go:291)           |
+| conversation-jump-latest      | 60/311 | 34/136 |   4,286 |   21,500 |       81/311 |      37/136 |          1,799 / 4,463 | Much smaller with the gutter hidden. Scroll offset and unfolded row alignment under the Latest chip (shell/shell.go:291)           |
+| conversation-jump-latest-dark | 60/311 | 34/136 |   4,295 |   20,980 |       81/311 |      37/136 |          1,824 / 3,994 | Much smaller with the gutter hidden. Scroll offset and unfolded row alignment under the Latest chip (shell/shell.go:291)           |
 | streaming                     | 30/287 |  6/107 |  41,136 |  238,425 |       30/287 |       6/107 |       41,136 / 231,427 | Partial answer, live preview sizing and follow position (shell/shell.go:291)                                                       |
-| markdown-top                  | 76/396 | 75/188 |  14,145 |   12,618 |      109/396 |      80/188 |            139 / 1,662 | Much smaller with the gutter hidden. List and checkbox edges near the top of the transcript (markdown/view.go:40)                  |
+| markdown-top                  | 76/396 | 75/188 |  14,145 |   12,490 |      109/396 |      80/188 |            139 / 1,662 | Much smaller with the gutter hidden. List and checkbox edges near the top of the transcript (markdown/view.go:40)                  |
 | markdown-table-math           | 76/396 | 75/188 |   1,745 |   24,306 |      109/396 |      80/188 |              0 / 2,106 | Much smaller with the gutter hidden. Table and equation placement relative to the scroll target (math/math.go:46)                  |
 | markdown-blocks               | 30/394 |  6/187 |  22,337 |  641,314 |       30/394 |       6/187 |       18,598 / 477,345 | Missing path line in the failure card changes bottom alignment of SVG and HTML (video/video.go:73)                                 |
 | markdown-html-source          | 30/413 |  6/216 |  43,427 |  324,430 |       30/413 |       6/216 |       43,689 / 303,784 | Missing path line in the failure card changes bottom alignment of SVG and HTML (video/video.go:73)                                 |
@@ -93,33 +93,33 @@ The right column identifies the leading visible discrepancy or the first compone
 | question-form     | 57/60 | 15/15 |       0 |        0 |        57/60 |       15/15 |                  0 / 0 | Exact pixels, differing structure (prompts/prompts.go:214)                                                        |
 | question-link     | 42/43 | 10/10 |       0 |        0 |        42/43 |       10/10 |                  0 / 0 | Exact pixels, differing structure (prompts/prompts.go:214)                                                        |
 | question-preview  | 40/70 | 19/20 |       0 |   41,848 |        67/70 |       20/20 |                0 / 127 | Much smaller with the gutter hidden. Choice and preview wrappers, selected control paint (prompts/prompts.go:214) |
-| celebration-enter | 37/39 |   6/8 |   2,525 |   46,243 |        37/39 |         6/8 |         2,525 / 46,316 | Dinosaur pose, confetti seed and simulation timing (celebration/view.go:51)                                       |
-| celebration-roar  | 37/39 |   6/8 |     237 |   54,955 |        37/39 |         6/8 |           266 / 56,078 | Dinosaur pose, confetti seed and simulation timing (celebration/view.go:51)                                       |
+| celebration-enter | 37/39 |   6/8 |   2,525 |   46,760 |        37/39 |         6/8 |         2,525 / 45,804 | Dinosaur pose, confetti seed and simulation timing (celebration/view.go:51)                                       |
+| celebration-roar  | 37/39 |   6/8 |     150 |   53,455 |        37/39 |         6/8 |           185 / 54,988 | Dinosaur pose, confetti seed and simulation timing (celebration/view.go:51)                                       |
 
 ## Activity and subagents
 
 | State                      |    Boxes |   Runs | Text px | Other px | Hidden boxes | Hidden runs | Hidden text / other px | Main difference and owner                                                                                                   |
 | -------------------------- | -------: | -----: | ------: | -------: | -----------: | ----------: | ---------------------: | --------------------------------------------------------------------------------------------------------------------------- |
-| subagents-timeline         | 61/148+8 |  28/63 |  22,897 |   29,700 |    109/148+8 |       42/63 |             63 / 5,099 | Much smaller with the gutter hidden. Agent row wrappers, status icons and event labels (subagents/rows.go:100)              |
-| subagents-updates          | 34/146+8 |   7/62 |  52,135 |  124,738 |    107/146+8 |       41/62 |            798 / 9,224 | Much smaller with the gutter hidden. Agent row wrappers, status icons and event labels (subagents/rows.go:100)              |
-| side-panel-toggle          | 61/148+8 |  28/63 |  22,897 |   29,700 |    109/148+8 |       42/63 |             63 / 5,099 | Much smaller with the gutter hidden. Agent row wrappers, status icons and event labels (subagents/rows.go:100)              |
-| side-panel-activity        | 59/244+7 | 31/102 |  24,280 |   34,502 |    111/244+7 |      43/102 |          1,319 / 5,634 | Much smaller with the gutter hidden. Activity card widths, elapsed labels and narrow scrim compositing (panel/panel.go:218) |
-| side-panel-activity-dark   | 59/244+7 | 31/102 |  24,373 |   33,646 |    111/244+7 |      43/102 |          1,453 / 4,778 | Much smaller with the gutter hidden. Activity card widths, elapsed labels and narrow scrim compositing (panel/panel.go:218) |
-| side-panel-activity-narrow | 59/244+7 | 33/100 |  16,079 |   70,126 |    111/244+7 |      43/100 |         7,566 / 62,956 | Activity card widths, elapsed labels and narrow scrim compositing (panel/panel.go:218)                                      |
-| side-panel-pr              |   76/414 | 77/196 |  38,372 |   36,107 |      109/414 |      84/196 |        24,233 / 24,517 | Embedded PR stage, header allocation and transcript reflow (panel/panel.go:175)                                             |
-| side-panel-pr-narrow       |   76/414 | 77/191 |  10,877 |    9,238 |      106/414 |      75/191 |         10,877 / 9,238 | Embedded PR stage, header allocation and transcript reflow (panel/panel.go:175)                                             |
+| subagents-timeline         | 73/148+8 |  41/63 |  22,877 |   29,700 |    121/148+8 |       55/63 |             43 / 5,099 | Much smaller with the gutter hidden. Agent row wrappers, status icons and event labels (subagents/rows.go:100)              |
+| subagents-updates          | 34/146+8 |   7/62 |  52,144 |  124,742 |    119/146+8 |       54/62 |            213 / 9,224 | Much smaller with the gutter hidden. Agent row wrappers, status icons and event labels (subagents/rows.go:100)              |
+| side-panel-toggle          | 73/148+8 |  41/63 |  22,877 |   29,700 |    121/148+8 |       55/63 |             43 / 5,099 | Much smaller with the gutter hidden. Agent row wrappers, status icons and event labels (subagents/rows.go:100)              |
+| side-panel-activity        | 69/244+7 | 43/102 |  24,280 |   34,502 |    122/244+7 |      55/102 |          1,319 / 5,634 | Much smaller with the gutter hidden. Activity card widths, elapsed labels and narrow scrim compositing (panel/panel.go:218) |
+| side-panel-activity-dark   | 69/244+7 | 43/102 |  24,373 |   33,646 |    122/244+7 |      55/102 |          1,453 / 4,778 | Much smaller with the gutter hidden. Activity card widths, elapsed labels and narrow scrim compositing (panel/panel.go:218) |
+| side-panel-activity-narrow | 69/244+7 | 45/100 |  16,079 |   70,126 |    122/244+7 |      55/100 |         7,566 / 62,956 | Activity card widths, elapsed labels and narrow scrim compositing (panel/panel.go:218)                                      |
+| side-panel-pr              |   76/414 | 77/196 |  38,231 |   34,664 |      109/414 |      84/196 |        24,092 / 23,090 | Embedded PR stage, header allocation and transcript reflow (panel/panel.go:175)                                             |
+| side-panel-pr-narrow       |   76/414 | 77/191 |  10,817 |    9,071 |      106/414 |      75/191 |         10,817 / 9,071 | Embedded PR stage, header allocation and transcript reflow (panel/panel.go:175)                                             |
 
 ## Pull request viewer
 
 | State           | Boxes |  Runs | Text px | Other px | Hidden boxes | Hidden runs | Hidden text / other px | Main difference and owner                                                      |
 | --------------- | ----: | ----: | ------: | -------: | -----------: | ----------: | ---------------------: | ------------------------------------------------------------------------------ |
-| pr-summary      | 2/212 |  0/82 |  10,855 |    9,966 |        2/212 |        0/82 |         10,855 / 9,966 | Summary layout, badges and control styling (pr/page.go:382)                    |
-| pr-summary-dark | 2/212 |  0/82 |  15,763 |   22,604 |        2/212 |        0/82 |        15,763 / 22,604 | Summary layout, badges and control styling (pr/page.go:382)                    |
-| pr-timeline     | 2/273 | 0/118 |  14,066 |   12,958 |        2/273 |       0/118 |        14,066 / 12,958 | Timeline event groups, avatar and text positions (pr/page.go:571)              |
-| pr-actions-menu | 2/261 |  0/95 |  25,338 |   27,036 |        2/261 |        0/95 |        25,338 / 27,036 | Menu positioning, overlay shadow and action rows (pr/page.go:266)              |
-| pr-code         | 2/288 | 0/101 |  11,417 |   14,744 |        2/288 |       0/101 |        11,417 / 14,744 | Toolbar, file header and collapsed file geometry (pr/diff.go:39)               |
-| pr-code-diff    | 2/288 | 0/101 |  37,843 |   25,614 |        2/288 |       0/101 |        37,843 / 25,614 | Pierre line sizing, gutters, review controls and split columns (pr/diff.go:39) |
-| pr-code-split   | 2/288 | 0/101 |  43,691 |   51,098 |        2/288 |       0/101 |        43,691 / 51,098 | Pierre line sizing, gutters, review controls and split columns (pr/diff.go:39) |
+| pr-summary      | 2/212 |  0/82 |  10,795 |    9,799 |        2/212 |        0/82 |         10,795 / 9,799 | Summary layout, badges and control styling (pr/page.go:428)                    |
+| pr-summary-dark | 2/212 |  0/82 |  15,808 |   22,841 |        2/212 |        0/82 |        15,808 / 22,841 | Summary layout, badges and control styling (pr/page.go:428)                    |
+| pr-timeline     | 2/273 | 0/118 |  14,200 |   13,422 |        2/273 |       0/118 |        14,200 / 13,422 | Timeline event groups, avatar and text positions (pr/page.go:618)              |
+| pr-actions-menu | 2/261 |  0/95 |  25,278 |   26,867 |        2/261 |        0/95 |        25,278 / 26,867 | Menu positioning, overlay shadow and action rows (pr/page.go:312)              |
+| pr-code         | 2/288 | 0/101 |  11,551 |   15,208 |        2/288 |       0/101 |        11,551 / 15,208 | Toolbar, file header and collapsed file geometry (pr/diff.go:39)               |
+| pr-code-diff    | 2/288 | 0/101 |  37,977 |   26,078 |        2/288 |       0/101 |        37,977 / 26,078 | Pierre line sizing, gutters, review controls and split columns (pr/diff.go:39) |
+| pr-code-split   | 2/288 | 0/101 |  43,825 |   51,562 |        2/288 |       0/101 |        43,825 / 51,562 | Pierre line sizing, gutters, review controls and split columns (pr/diff.go:39) |
 
 ## Reproduce
 

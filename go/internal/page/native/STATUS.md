@@ -1,6 +1,6 @@
 # Native integration
 
-The tagged macOS build defaults to the native renderer. The eight branches are integrated, including timeline 0926631, composer b804332, tools 34a36b3, panel 91248ef and media 66aff79. See [PARITY.md](PARITY.md) for both 68-state sweeps and the component locations for remaining differences.
+The tagged macOS build defaults to the native renderer. The eight branches are integrated, including timeline 0926631, composer b804332, tools 34a36b3, panel a01b695 and media 66aff79. See [PARITY.md](PARITY.md) for both 68-state sweeps and the component locations for remaining differences.
 
 ## Run from the repository root
 
