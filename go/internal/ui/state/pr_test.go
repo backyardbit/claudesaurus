@@ -146,3 +146,30 @@ func TestGoldenPR(t *testing.T) {
 	s.Reviewers()
 	eq(t, len(s.View().Candidates) > 0, true)
 }
+
+func TestReviewSelectionAndReactions(t *testing.T) {
+	var replies []func(any, error)
+	s := NewPR(PageBridge{Invoke: func(reply func(any, error), args ...any) { replies = append(replies, reply) }}, &pr.Context{})
+	s.Select(pr.Context{Reference: pr.Ref{Repository: "org/repo", Number: 1}})
+	replies[0](pr.Detail{Title: "stale"}, nil)
+	eq(t, s.Detail.Title, "")
+	replies[2](pr.Detail{Title: "new"}, nil)
+	replies[3](pr.Activity{}, nil)
+	eq(t, s.View().Title, "new")
+	s.React("", "heart", true)
+	eq(t, s.View().Reactions[""][0].Tooltip, "You reacted with heart emoji")
+	replies[4](nil, nil)
+	replies[6](pr.Activity{}, nil)
+	eq(t, s.View().Reactions[""][0].Count, 1)
+	s.Refresh()
+	replies[8](pr.Activity{Reactions: []pr.Reaction{{Content: "heart", Count: 2, ViewerHasReacted: true}}}, nil)
+	eq(t, len(s.Reactions), 0)
+	s.Detail.ViewerPermissions.Comment = true
+	s.Slices = []pr.DiffResult{{Patch: filePatch("file", []string{"first", "last"})}}
+	s.ToggleFiles()
+	f := s.View().Files[0]
+	eq(t, f.Folded, false)
+	eq(t, s.BeginComment(f, LineRange{Start: 1, End: 2, Side: "right"}), true)
+	eq(t, s.FinishComment(" Nice ", false), true)
+	eq(t, s.View().Files[0].Pending[0].Body, "Nice")
+}

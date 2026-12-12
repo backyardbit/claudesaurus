@@ -282,3 +282,57 @@ func (s *PRPage) Scroll(top, foldHeight, condensedHeight int) int {
 	}
 	return top
 }
+
+func reactionsByID(a pr.Activity) map[string][]pr.Reaction {
+	m := map[string][]pr.Reaction{"": a.Reactions}
+	for _, c := range a.Comments {
+		m[c.ID] = c.Reactions
+	}
+	for _, th := range a.ReviewThreads {
+		for _, c := range th.Comments {
+			m[c.ID] = c.Reactions
+		}
+	}
+	return m
+}
+
+type LineSelection struct {
+	FileKey string
+	Range   LineRange
+	Draft   *pr.ReviewCommentDraft
+}
+
+func (s *PRPage) ToggleFile(key string) { s.Toggle[key] = !s.Toggle[key] }
+func (s *PRPage) ToggleFiles() {
+	s.ExpandAll = s.View().AllFolded
+	clear(s.Toggle)
+}
+func (s *PRPage) BeginComment(file DiffFile, sel LineRange) bool {
+	if !s.Detail.ViewerPermissions.Comment || s.Commit != "" {
+		return false
+	}
+	d := file.Draft(sel, "")
+	if d == nil {
+		return false
+	}
+	s.Selection = &LineSelection{file.Key, sel, d}
+	return true
+}
+func (s *PRPage) FinishComment(body string, ask bool) bool {
+	if s.Selection == nil || s.Selection.Draft == nil || strings.TrimSpace(body) == "" {
+		return false
+	}
+	for _, file := range s.View().Files {
+		if file.Key != s.Selection.FileKey {
+			continue
+		}
+		if ask {
+			s.AskLines(file, s.Selection.Range, body)
+		} else if !s.AddComment(file, s.Selection.Range, body) {
+			return false
+		}
+		s.Selection = nil
+		return true
+	}
+	return false
+}
