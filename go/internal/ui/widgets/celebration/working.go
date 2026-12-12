@@ -6,6 +6,7 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"math"
+	"strings"
 )
 
 const egg = "M32 5.5C40 5.5 45.5 17 45.5 25.5C45.5 32.5 39.5 37 32 37C24.5 37 18.5 32.5 18.5 25.5C18.5 17 24 5.5 32 5.5Z"
@@ -97,5 +98,5 @@ func Working(v state.ChatView, elapsedMS int64, still bool) *ui.Node {
 	if still {
 		seconds = 9
 	}
-	return ui.El("div", "working", Dinosaur(seconds), ui.Text(v.Working+" "), ui.El("span", "dim", ui.Text(v.Elapsed)))
+	return ui.El("div", "working", Dinosaur(seconds), ui.El("anon", "", ui.Text(strings.TrimSuffix(v.Working, "…")), ui.Text("… ")), ui.El("span", "dim", ui.Text(strings.TrimSuffix(v.Elapsed, " · esc to stop")), ui.Text(" · esc to stop")))
 }

@@ -70,7 +70,7 @@ func (p *Party) advance(t float64) bool {
 			continue
 		}
 		b.vx *= math.Pow(.985, steps)
-		b.vy = min(b.vy+.22*steps, 4)
+		b.vy = min(b.vy+.22*steps, 3.4)
 		b.x += (b.vx + math.Sin(b.flip)*.6) * steps
 		b.y += b.vy * steps
 		b.spin += b.spinSpeed * steps

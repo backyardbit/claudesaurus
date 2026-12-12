@@ -57,7 +57,7 @@ func (p *Party) Frame(seconds float64) (node *ui.Node, done bool) {
 	top := p.Stage.Ground - 49.3*unit + 3
 	svg.Inline = map[string]string{"transform": "translate(" + fixed(a.x) + "px, " + fixed(top) + "px)", "opacity": fixed(a.opacity)}
 	canvas := ui.El("canvas", "")
-	canvas.Replaced = true
+	canvas.Inline = map[string]string{"width": fmt.Sprintf("%gpx", p.Stage.Width), "height": fmt.Sprintf("%gpx", p.Stage.Height)}
 	canvas.Content = confetti(p.bits)
 	node = ui.El("div", "celebration", canvas, svg)
 	node.Attr = map[string]string{"aria-hidden": "true"}
@@ -66,7 +66,7 @@ func (p *Party) Frame(seconds float64) (node *ui.Node, done bool) {
 		if p.PR != nil {
 			text = fmt.Sprintf("PR #%d merged!", *p.PR)
 		}
-		bubble := ui.El("div", "party-bubble", ui.Text(text+" 🎉"))
+		bubble := ui.El("div", "party-bubble", ui.Text(text), ui.Text(" 🎉"))
 		bubble.Inline = map[string]string{"left": fmt.Sprintf("%gpx", min(a.x+150, p.Stage.Width-190)), "top": fmt.Sprintf("%gpx", top+(12-a.lift)*unit-40), "opacity": fixed(a.bubble), "transform": "scale(" + fixed(.6+.4*a.bubble) + ")"}
 		node.Add(bubble)
 	}

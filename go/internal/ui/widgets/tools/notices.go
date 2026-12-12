@@ -19,7 +19,9 @@ func Notice(r state.Row) *ui.Node {
 	if r.Kind == "error" {
 		body.Add(ui.Text(r.Text))
 	} else {
-		body.Add(ui.El("strong", "", ui.Text(r.Label)))
+		title := ui.El("strong", "", ui.Text(r.Label))
+		title.Inline = map[string]string{"font-weight": "700"}
+		body.Add(ui.El("anon", "", title))
 		if r.Text != "" {
 			body.Add(ui.El("div", "", ui.Text(r.Text)))
 		}

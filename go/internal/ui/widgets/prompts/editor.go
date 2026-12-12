@@ -37,7 +37,8 @@ func (v *View) input(id, key, class, kind, hint, value string, set func(string),
 	ed := &editor{c, value, kind, hint, set, func(s string) { v.Chat.Copy(s, "") }, submit}
 	n := ui.El("input", "question-input"+class)
 	n.Attr = map[string]string{"type": kind, "placeholder": hint}
-	n.Editor, n.Content, n.Replaced, n.IH = ed, ed, true, 15
+	n.Editor, n.Content = ed, ed
+	n.Inline = map[string]string{"display": "block", "height": "calc(1.395rem + 0.8rem + 2px)"}
 	return n
 }
 func (ed *editor) Handle(e *ui.Event) {

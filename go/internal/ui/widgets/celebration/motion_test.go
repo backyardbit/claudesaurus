@@ -30,3 +30,11 @@ func TestStill(t *testing.T) {
 		t.Fatal("reduced motion")
 	}
 }
+
+func TestConfettiTerminalVelocity(t *testing.T) {
+	p := Party{bits: []bit{{vy: 3.3}}, Stage: Stage{Height: 600}}
+	p.advance(1. / 30)
+	if p.bits[0].vy != 3.4 || p.bits[0].y != 6.8 {
+		t.Fatal(p.bits[0])
+	}
+}

@@ -10,6 +10,9 @@ import (
 func Icon(name string, size float64, class string) *ui.Node {
 	data := icons[name]
 	n := ui.El("svg", "lucide lucide-"+data.name+" "+class)
+	if name == "Info" || name == "TriangleAlert" || name == "CircleAlert" {
+		n.Inline = map[string]string{"align-self": "flex-start"}
+	}
 	n.Replaced, n.IW, n.IH, n.Aspect = true, size, size, 1
 	g := &paint.Shape{Kind: "g"}
 	for _, shape := range data.parts {
