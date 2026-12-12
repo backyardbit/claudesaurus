@@ -56,7 +56,7 @@ func col(c *css.Color, opacity float64) *gfx.Color {
 
 // drawSVG paints content into the box at device rect (x, y, w, h), mapping the viewBox with
 // preserveAspectRatio xMidYMid meet.
-func drawSVG(s *gfx.Surface, svg *SVG, x, y, w, h float64) {
+func drawSVG(s Canvas, svg *SVG, x, y, w, h float64) {
 	vb := svg.ViewBox
 	scale := math.Min(w/vb[2], h/vb[3])
 	tx := x + (w-vb[2]*scale)/2 - vb[0]*scale
@@ -67,7 +67,7 @@ func drawSVG(s *gfx.Surface, svg *SVG, x, y, w, h float64) {
 	s.Restore()
 }
 
-func drawShape(s *gfx.Surface, sh *Shape, inherited float64) {
+func drawShape(s Canvas, sh *Shape, inherited float64) {
 	op := sh.Opacity
 	if op == 0 {
 		op = 1

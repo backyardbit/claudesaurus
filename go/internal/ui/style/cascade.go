@@ -183,6 +183,13 @@ func (e Env) enabled(n *Node, r rule) bool {
 	return true
 }
 func (e Env) Apply(root *Node) {
+	if root.Attr == nil {
+		root.Attr = map[string]string{}
+	}
+	root.Attr["data-scheme"] = "light"
+	if e.Dark {
+		root.Attr["data-scheme"] = "dark"
+	}
 	root.Walk(func(n *Node) {
 		var parent = l.Style{Face: e.Sans, FontSize: 16, Weight: 400, LineHeight: 1.2}
 		n.Vars = map[string]string{}
@@ -239,7 +246,7 @@ func (e Env) Apply(root *Node) {
 		n.Computed = map[string]string{}
 		for i, d := range decl {
 			if strings.HasPrefix(d[0], "--") {
-				n.Vars[d[0]] = expand(d[1], n.Vars, 0)
+				n.Vars[d[0]] = expand(n.Vars[d[0]], n.Vars, 0)
 				continue
 			}
 			v := expand(d[1], n.Vars, 0)

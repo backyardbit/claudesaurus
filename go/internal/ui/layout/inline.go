@@ -3,6 +3,7 @@
 package layout
 
 import (
+	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
 	"math"
 	"strings"
 )
@@ -66,8 +67,8 @@ func (n *Node) inlineItems() []inlineItem {
 
 func splitWords(t string) []string {
 	var out []string
-	for _, w := range strings.Split(t, " ") {
-		if w != "" {
+	for _, w := range gfx.Segments(t, false) {
+		if w = trimSpaces(w); w != "" {
 			out = append(out, w)
 		}
 	}
@@ -173,7 +174,18 @@ func (n *Node) layoutInline(cw float64) float64 {
 				continue
 			}
 			// Word by word.
-			words := strings.SplitAfter(it.text, " ")
+			words := gfx.Segments(it.text, false)
+			if it.n.S.Anywhere {
+				var segments []string
+				for _, word := range words {
+					if it.n.S.TextWidth(word) > cw {
+						segments = append(segments, gfx.Segments(word, true)...)
+					} else {
+						segments = append(segments, word)
+					}
+				}
+				words = segments
+			}
 			seg := ""
 			for _, word := range words {
 				if word == "" {

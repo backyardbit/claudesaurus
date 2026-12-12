@@ -1,6 +1,8 @@
 #include "shim.h"
 
 #include <map>
+#include <mutex>
+#include "modules/skshaper/include/SkShaper_skunicode.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -187,17 +189,20 @@ extern "C" int nui_svg(nui_surface* s, const char* svg, size_t len, const float 
   return 1;
 }
 
+static std::mutex font_lock;
 static std::vector<sk_sp<SkTypeface>> g_fonts;
 static std::map<std::pair<int, float>, sk_sp<SkTypeface>> g_instances;
 
 extern "C" int nui_font_load(const void* data, size_t len) {
   auto tf = font_mgr()->makeFromData(SkData::MakeWithCopy(data, len));
   if (!tf) return -1;
+  std::lock_guard guard(font_lock);
   g_fonts.push_back(tf);
   return (int)g_fonts.size() - 1;
 }
 
 extern "C" int nui_font_axes(int font, char* out, int cap) {
+  std::lock_guard guard(font_lock);
   auto tf = g_fonts[font];
   int n = tf->getVariationDesignParameters({});
   if (n <= 0) return 0;
@@ -215,6 +220,7 @@ extern "C" int nui_font_axes(int font, char* out, int cap) {
 }
 
 static sk_sp<SkTypeface> instance(int font, float wght) {
+  std::lock_guard guard(font_lock);
   auto key = std::make_pair(font, wght);
   auto it = g_instances.find(key);
   if (it != g_instances.end()) return it->second;
@@ -251,14 +257,14 @@ struct Collect : SkShaper::RunHandler {
   std::vector<SkGlyphID> glyphs;
   std::vector<SkPoint> positions;
   SkPoint advance = {0, 0};
-  SkFont font;
+  std::vector<SkFont> fonts;
   std::vector<SkGlyphID> run_glyphs;
   std::vector<SkPoint> run_positions;
   void beginLine() override {}
   void runInfo(const RunInfo&) override {}
   void commitRunInfo() override {}
   Buffer runBuffer(const RunInfo& info) override {
-    font = info.fFont;
+    fonts.insert(fonts.end(), info.glyphCount, info.fFont);
     run_glyphs.assign(info.glyphCount, 0);
     run_positions.assign(info.glyphCount, {0, 0});
     return {run_glyphs.data(), run_positions.data(), nullptr, nullptr, advance};
@@ -290,15 +296,16 @@ std::vector<SkShaper::Feature> parse_features(const char* features, size_t len) 
 }
 
 Collect shape(const SkFont& font, const char* utf8, size_t len, const char* features) {
-  static std::unique_ptr<SkShaper> shaper =
-      SkShapers::HB::ShapeDontWrapOrReorder(SkUnicodes::ICU::Make(), nullptr);
+  static thread_local auto unicode = SkUnicodes::ICU::Make();
+  static thread_local auto shaper = SkShapers::HB::ShapeThenWrap(unicode, font_mgr());
   Collect c;
-  SkShaper::TrivialFontRunIterator fonts(font, len);
-  SkShaper::TrivialBiDiRunIterator bidi(0, len);
-  SkShaper::TrivialScriptRunIterator script(SkSetFourByteTag('l', 'a', 't', 'n'), len);
+  if (!len) return c;
+  auto fonts = SkShaper::MakeFontMgrRunIterator(utf8, len, font, font_mgr());
+  auto bidi = SkShapers::unicode::BidiRunIterator(unicode, utf8, len, 0);
+  auto script = SkShapers::HB::ScriptRunIterator(utf8, len);
   SkShaper::TrivialLanguageRunIterator lang("en-US", len);
   auto feats = parse_features(features, len);
-  shaper->shape(utf8, len, fonts, bidi, script, lang, feats.data(), feats.size(), 1e9f, &c);
+  shaper->shape(utf8, len, *fonts, *bidi, *script, lang, feats.data(), feats.size(), 1e9f, &c);
   return c;
 }
 }  // namespace
@@ -314,10 +321,11 @@ extern "C" void nui_text(nui_surface* s, int font, float size, float wght, const
   Collect run = shape(f, utf8, len, features);
   if (run.glyphs.empty()) return;
   SkTextBlobBuilder builder;
-  const auto& buf = builder.allocRunPos(f, (int)run.glyphs.size());
+
   for (size_t i = 0; i < run.glyphs.size(); i++) {
-    buf.glyphs[i] = run.glyphs[i];
-    buf.points()[i] = run.positions[i];
+    const auto& buf = builder.allocRunPos(run.fonts[i], 1);
+    buf.glyphs[0] = run.glyphs[i];
+    buf.points()[0] = run.positions[i];
   }
   SkPaint p(color(c));
   p.setAntiAlias(true);
@@ -336,7 +344,7 @@ extern "C" int nui_surface_write(nui_surface* s, const void* rgba) {
 // contrast/gamma, each glyph blended on its own into opaque 8-bit pixels, rounding once.
 extern "C" void nui_text_blend(unsigned char* pixels, int w, int h, int font, float size, float wght,
                                const char* utf8, size_t len, const char* features, float x, float y,
-                               const float c[4], float letter_spacing) {
+                               const float c[4], float letter_spacing, int left, int top, int right, int bottom) {
   SkFont f = make_font(font, size, wght, 1, 1, 0);
   f.setLinearMetrics(true);
   f.setEmbeddedBitmaps(false);
@@ -344,6 +352,7 @@ extern "C" void nui_text_blend(unsigned char* pixels, int w, int h, int font, fl
   SkSurfaceProps props(0, kUnknown_SkPixelGeometry, 0, 1);
   float col[3] = {c[0] * 255, c[1] * 255, c[2] * 255};
   for (size_t k = 0; k < run.glyphs.size(); ++k) {
+    const SkFont& f = run.fonts[k];
     SkGlyphID id = run.glyphs[k];
     SkPoint pt = run.positions[k];
     pt.fX += letter_spacing * k;  // CSS letter-spacing follows every character (one glyph each here)
@@ -352,7 +361,7 @@ extern "C" void nui_text_blend(unsigned char* pixels, int w, int h, int font, fl
     bounds.offset(x + pt.x(), y + pt.y());
     bounds.outset(1, 1);
     auto box = bounds.roundOut();
-    if (!box.intersect(SkIRect::MakeWH(w, h))) continue;
+    if (!box.intersect(SkIRect::MakeWH(w, h)) || !box.intersect(SkIRect::MakeLTRB(left,top,right,bottom))) continue;
     auto info = SkImageInfo::Make(box.width(), box.height(), kRGBA_8888_SkColorType, kPremul_SkAlphaType);
     auto surface = SkSurfaces::Raster(info, &props);
     auto canvas = surface->getCanvas();
@@ -366,11 +375,21 @@ extern "C" void nui_text_blend(unsigned char* pixels, int w, int h, int font, fl
       auto dst = pixels + 4 * ((j + box.top()) * w + box.left());
       auto src = (const unsigned char*)mask.addr(0, j);
       for (int i = 0; i < box.width(); i++, src += 4, dst += 4) {
-        int a = src[3];
+        int a = (int)(src[3] * c[3] + 0.5f);
         if (!a) continue;
         for (int ch = 0; ch < 3; ch++)
           dst[ch] = (unsigned char)((col[ch] * a + dst[ch] * (255 - a)) / 255 + 0.5f);
       }
     }
   }
+}
+
+extern "C" int nui_breaks(const char* text, int len, int graphemes, int* out) {
+  static thread_local auto unicode = SkUnicodes::ICU::Make();
+  auto iter = unicode->makeBreakIterator("en-US", graphemes ? SkUnicode::BreakType::kGraphemes : SkUnicode::BreakType::kLines);
+  if (!iter || !iter->setText(text, len)) return 0;
+  int count = 0;
+  for (int pos = iter->first(); !iter->isDone(); pos = iter->next())
+    if (pos > 0 && pos <= len) out[count++] = pos;
+  return count;
 }

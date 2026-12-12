@@ -19,6 +19,7 @@ import "C"
 import (
 	"errors"
 	"image"
+	"sync"
 	"unsafe"
 )
 
@@ -182,12 +183,61 @@ func cstr(s string) (*C.char, func()) {
 	return c, func() { C.free(unsafe.Pointer(c)) }
 }
 
+// Segments returns UTF-8 slices ending at ICU soft line or grapheme boundaries.
+func Segments(text string, graphemes bool) []string {
+	if text == "" {
+		return nil
+	}
+	ct, free := cstr(text)
+	defer free()
+	bounds := make([]C.int, len(text)+1)
+	n := int(C.nui_breaks(ct, C.int(len(text)), b2i(graphemes), &bounds[0]))
+	out := make([]string, 0, n)
+	start := 0
+	for _, v := range bounds[:n] {
+		out = append(out, text[start:int(v)])
+		start = int(v)
+	}
+	if start < len(text) {
+		out = append(out, text[start:])
+	}
+	return out
+}
+
+type widthKey struct {
+	font           Font
+	size, weight   float32
+	text, features string
+}
+
+var widths = map[widthKey]float32{}
+var widthMu sync.Mutex
+
 func (f Font) Width(size, wght float32, text, features string) float32 {
+	if text == "" {
+		return 0
+	}
+	key := widthKey{f, size, wght, text, features}
+	widthMu.Lock()
+	w, ok := widths[key]
+	widthMu.Unlock()
+	if ok {
+		return w
+	}
 	ct, freeT := cstr(text)
 	defer freeT()
 	cfeat, freeF := cstr(features)
 	defer freeF()
-	return float32(C.nui_text_width(C.int(f), C.float(size), C.float(wght), ct, C.size_t(len(text)), cfeat))
+	w = float32(C.nui_text_width(C.int(f), C.float(size), C.float(wght), ct, C.size_t(len(text)), cfeat))
+	if len(text) <= 1024 {
+		widthMu.Lock()
+		if len(widths) >= 4096 {
+			clear(widths)
+		}
+		widths[key] = w
+		widthMu.Unlock()
+	}
+	return w
 }
 
 // TextStyle is how glyphs are rasterized.
@@ -210,12 +260,12 @@ func (s *Surface) SetImage(img *image.NRGBA) { C.nui_surface_write(s.p, unsafe.P
 
 // BlendText draws text into opaque pixels as Chromium's macOS raster does: each glyph's
 // grayscale coverage blended on its own, in 8-bit sRGB, rounding once per glyph.
-func BlendText(img *image.NRGBA, f Font, size, wght float32, text, features string, x, baseline float32, c Color, letterSpacing float32) {
+func BlendText(img *image.NRGBA, f Font, size, wght float32, text, features string, x, baseline float32, c Color, letterSpacing float32, clip image.Rectangle) {
 	ct, freeT := cstr(text)
 	defer freeT()
 	cfeat, freeF := cstr(features)
 	defer freeF()
 	b := img.Bounds()
 	C.nui_text_blend((*C.uchar)(&img.Pix[0]), C.int(b.Dx()), C.int(b.Dy()), C.int(f), C.float(size), C.float(wght),
-		ct, C.size_t(len(text)), cfeat, C.float(x), C.float(baseline), cf(&c), C.float(letterSpacing))
+		ct, C.size_t(len(text)), cfeat, C.float(x), C.float(baseline), cf(&c), C.float(letterSpacing), C.int(clip.Min.X), C.int(clip.Min.Y), C.int(clip.Max.X), C.int(clip.Max.Y))
 }

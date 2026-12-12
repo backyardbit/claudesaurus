@@ -41,10 +41,11 @@ type Node struct {
 
 // Frag is a piece of a text node on one line.
 type Frag struct {
-	X, Y, W, H float64 // the text's content area (ascent + descent), as Range.getClientRects
-	Baseline   float64
-	LineTop    float64 // the line box's top; text paints at the snapped line top plus its baseline offset
-	Text       string
+	X, Y, W, H           float64 // the text's content area (ascent + descent), as Range.getClientRects
+	Baseline             float64
+	LineTop              float64 // the line box's top; text paints at the snapped line top plus its baseline offset
+	Text                 string
+	SelectedX, SelectedW float64
 }
 
 func (n *Node) Add(kids ...*Node) *Node {

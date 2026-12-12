@@ -256,8 +256,16 @@ func (e Env) set(s *l.Style, k, v string) {
 		s.Color = Color(v)
 	case "::selection/background":
 		s.Selection = Color(v)
+	case "::-webkit-scrollbar-thumb/background":
+		s.Thumb = Color(v)
 	case "::placeholder/color":
 		s.Placeholder = Color(v)
+	case "stroke-dasharray":
+		for i, x := range strings.Fields(strings.ReplaceAll(v, ",", " ")) {
+			if i < 2 {
+				s.Dash[i] = num(x)
+			}
+		}
 	case "opacity":
 		s.Opacity = math.Max(0, math.Min(1, num(v)))
 	case "transform":

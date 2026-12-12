@@ -60,9 +60,10 @@ void nui_text(nui_surface*, int font, float size, float wght, const char* utf8, 
 // Writes unpremultiplied RGBA8888 into the surface.
 int nui_surface_write(nui_surface*, const void* rgba);
 // Blends text into opaque RGBA8888 pixels glyph by glyph (see shim.cpp).
+int nui_breaks(const char*, int, int, int*);
 void nui_text_blend(unsigned char* pixels, int w, int h, int font, float size, float wght, const char* utf8,
                     size_t len, const char* features, float x, float baseline, const float rgba[4],
-                    float letter_spacing);
+                    float letter_spacing, int left, int top, int right, int bottom);
 
 #ifdef __cplusplus
 }

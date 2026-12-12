@@ -128,7 +128,7 @@ type Style struct {
 	Cursor, UserSelect, PointerEvents, Visibility string
 	ScrollX, ScrollY, Pre, Anywhere               bool
 	TranslateX, TranslateY                        Len
-	Placeholder, Selection                        css.Color
+	Placeholder, Selection, Thumb                 css.Color
 	Position                                      Position
 	ZIndex                                        int
 	Top                                           Len
@@ -149,6 +149,7 @@ type Style struct {
 	RadiusPct   bool
 	Shadows     []Shadow
 	Opacity     float64
+	Dash        [2]float64
 	RotateDeg   float64 // transform: rotate(), about the box's centre
 
 	Column     bool

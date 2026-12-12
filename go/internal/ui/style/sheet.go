@@ -18,6 +18,7 @@ type rule struct {
 var program struct {
 	Rules  []rule
 	Colors [2]string
+	Pulse  [][3]float64
 }
 
 func init() {

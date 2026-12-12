@@ -6,6 +6,7 @@
 package paint
 
 import (
+	"image"
 	"math"
 	"sort"
 
@@ -43,23 +44,27 @@ type textRun struct {
 	x, baseline float64
 	color       css.Color
 	letter      float64
+	clip        image.Rectangle
 }
 
 type painter struct {
-	s     *gfx.Surface
+	s     Canvas
 	opt   Options
 	texts []textRun
+	clip  image.Rectangle
+	alpha float64
 }
 
 // fontSize is the device font size after Blink's font cache precision: floored to hundredths.
 func fontSize(st *layout.Style) float64 { return math.Floor(st.FontSize*layout.Zoom*100+1e-6) / 100 }
 
 func (p *painter) text(st *layout.Style, text string, x, baseline float64, c css.Color) {
-	if p.opt.NoText {
+	c.A *= p.alpha
+	if p.opt.NoText || p.clip.Empty() {
 		return
 	}
 	if p.opt.BlendText {
-		p.texts = append(p.texts, textRun{st.Face, fontSize(st), st.Weight, text, st.Features, x, baseline, c, st.LetterSpacing * layout.Zoom})
+		p.texts = append(p.texts, textRun{st.Face, fontSize(st), st.Weight, text, st.Features, x, baseline, c, st.LetterSpacing * layout.Zoom, p.clip})
 		return
 	}
 	p.s.Text(st.Face.Font, float32(fontSize(st)), float32(st.Weight), text, st.Features,
@@ -74,22 +79,23 @@ func (p *painter) flush() {
 	img := p.s.Image()
 	for _, t := range p.texts {
 		gfx.BlendText(img, t.face.Font, float32(t.size), float32(t.wght), t.text, t.feat,
-			float32(t.x), float32(t.baseline), gfx.Color(t.color.Float32()), float32(t.letter))
+			float32(t.x), float32(t.baseline), gfx.Color(t.color.Float32()), float32(t.letter), t.clip)
 	}
 	p.s.SetImage(img)
 	p.texts = nil
 }
 
 // Paint draws the tree. Positioned boxes with a z-index paint after everything else, in z order.
-func Paint(s *gfx.Surface, root *layout.Node, opt Options) {
-	p := &painter{s: s, opt: opt}
+func Paint(s Canvas, root *layout.Node, opt Options) {
+	p := &painter{s: s, opt: opt, alpha: 1, clip: image.Rect(0, 0, int(root.W+0.5), int(root.H+0.5))}
 	var later []*layout.Node
 	p.node(root, &later)
 	p.flush()
-	sort.SliceStable(later, func(i, j int) bool { return later[i].S.ZIndex < later[j].S.ZIndex })
-	for _, n := range later {
-		var none []*layout.Node
-		p.node(n, &none)
+	for len(later) > 0 {
+		sort.SliceStable(later, func(i, j int) bool { return later[i].S.ZIndex < later[j].S.ZIndex })
+		n := later[0]
+		later = later[1:]
+		p.node(n, &later)
 		p.flush()
 	}
 }
@@ -146,8 +152,14 @@ func inset(x, y, w, h float64, r [4][2]float64, t, ri, b, l float64) (gfx.Rect, 
 }
 
 func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
+	if n.S.Visibility == "hidden" || n.S.Display == layout.None {
+		return
+	}
 	if n.IsText {
 		for _, f := range n.Frags {
+			if f.SelectedW > 0 {
+				p.s.FillRRect(rect(f.SelectedX, f.Y, f.SelectedW, f.H), gfx.Radii{}, gfx.Color(n.S.Selection.Float32()), false)
+			}
 			// Blink snaps each line's top to a whole pixel; the baseline keeps its offset.
 			p.text(&n.S, f.Text, f.X, snap(f.LineTop)+f.Baseline-f.LineTop, n.S.Color)
 		}
@@ -157,6 +169,8 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		return
 	}
 	s := p.s
+	clip, alpha := p.clip, p.alpha
+	p.alpha *= n.S.Opacity
 	opened := 0
 	if n.S.Opacity < 1 {
 		s.SaveLayerAlpha(float32(n.S.Opacity))
@@ -212,6 +226,7 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		s.Save()
 		r, rad := inset(x, y, w, h, rr, bt, br, bb, bl)
 		s.ClipRRect(r, rad, true, false)
+		p.clip = p.clip.Intersect(image.Rect(int(x+bl), int(y+bt), int(x+w-br), int(y+h-bb)))
 		opened++
 	}
 	for _, k := range n.Kids {
@@ -221,6 +236,15 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		}
 		p.node(k, later)
 	}
+	if n.MaxScrollY > 0 && n.Computed["scrollbar-width"] != "none" {
+		z := layout.Zoom
+		hThumb := max(12*z, h*h/(h+n.MaxScrollY))
+		if hThumb < h {
+			top := y + (h-hThumb)*n.ScrollY/n.MaxScrollY
+			s.FillRRect(rect(x+w-8*z, top+2*z, 6*z, hThumb-4*z), gfx.Uniform(float32(3*z)), gfx.Color(n.S.Thumb.Float32()), true)
+		}
+	}
+	p.clip, p.alpha = clip, alpha
 	for ; opened > 0; opened-- {
 		s.Restore()
 	}

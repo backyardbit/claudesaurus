@@ -8,7 +8,7 @@ import (
 
 // Layout lays the tree out in a viewport of w x h CSS px, then resolves absolute positions.
 func Layout(root *Node, w, h float64) {
-	root.Walk(func(n *Node) { n.Frags = nil; n.rx, n.ry, n.W, n.H = 0, 0, 0, 0; n.relTo = nil })
+	root.Walk(func(n *Node) { n.laid = false; n.Frags = nil; n.rx, n.ry, n.W, n.H = 0, 0, 0, 0; n.relTo = nil })
 	vw, vh := LU(w*Zoom), LU(h*Zoom)
 	root.layout(vw, vh, vw, vh)
 	root.relTo = nil
@@ -22,6 +22,8 @@ func Layout(root *Node, w, h float64) {
 	for _, n := range abs {
 		layoutAbsolute(n)
 	}
+	root.ranges()
+	root.offset(0, 0)
 }
 
 func finish(n *Node, ox, oy float64) {
