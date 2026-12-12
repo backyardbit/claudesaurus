@@ -37,9 +37,26 @@ func MeasureWithGutter(root *Node, w, h, gutter float64) {
 		})
 		if len(changed) > 0 {
 			place(root, w, h)
-			for _, n := range changed {
-				n.S.Padding[1] -= gutter
+			root.ranges(false)
+		}
+		// Narrowing the column for a vertical scrollbar can make an
+		// otherwise fitting pre overflow. Reserve its horizontal track in
+		// the auto height before committing the parent's scroll range.
+		var horizontal []*Node
+		root.Walk(func(n *Node) {
+			if n.MaxScrollX > 0 && n.S.ScrollX && n.Computed["scrollbar-width"] != "none" {
+				n.S.Padding[2] += gutter
+				horizontal = append(horizontal, n)
 			}
+		})
+		if len(horizontal) > 0 {
+			place(root, w, h)
+			for _, n := range horizontal {
+				n.S.Padding[2] -= gutter
+			}
+		}
+		for _, n := range changed {
+			n.S.Padding[1] -= gutter
 		}
 	}
 }
