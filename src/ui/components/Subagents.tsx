@@ -85,6 +85,7 @@ export function SubagentCard({ tool }: { tool: ToolState }) {
         ? "closed"
         : "starting";
   const name = subagent?.agentName ?? input.agent ?? "Subagent";
+  const agentLabel = subagent?.host ? `${name} on ${subagent.host}` : name;
   const activity = failedToStart ? text.trim() : (subagent?.activity ?? null);
   const reachable = subagent !== null && status !== "closed";
   return (
@@ -98,17 +99,18 @@ export function SubagentCard({ tool }: { tool: ToolState }) {
     >
       <AgentMark agentId={subagent?.agentId ?? input.agent ?? null} name={name} />
       <span className="subagent-title">{subagent?.title ?? input.title ?? "Subagent"}</span>
-      <span className="subagent-agent dim">
-        {name}
-        {subagent?.host && ` on ${subagent.host}`}
-      </span>
-      {subagent?.branch && (
-        <span className="subagent-branch mono" title={`Works on branch ${subagent.branch}`}>
-          <GitBranch size={11} />
-          {subagent.branch.replace(/^claudesaurus\//, "")}
+      <span className="subagent-details">
+        <span className="subagent-agent dim" title={agentLabel}>
+          {agentLabel}
         </span>
-      )}
-      <span className="subagent-activity mono">{activity}</span>
+        {subagent?.branch && (
+          <span className="subagent-branch mono" title={`Works on branch ${subagent.branch}`}>
+            <GitBranch size={11} />
+            <span>{subagent.branch.replace(/^claudesaurus\//, "")}</span>
+          </span>
+        )}
+        <span className="subagent-activity mono">{activity}</span>
+      </span>
       <span className="subagent-status">
         <span className="status-dot" />
         {statusLabel(status, subagent)}
