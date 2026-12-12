@@ -42,7 +42,15 @@ func (n *Node) inlineItems() []inlineItem {
 					if i > 0 {
 						items = append(items, inlineItem{kind: itemBreak, n: k})
 					}
-					items = append(items, inlineItem{kind: itemText, n: k, text: strings.ReplaceAll(part, "\t", "    ")})
+					part = strings.ReplaceAll(part, "\t", "    ")
+					if !k.S.NoWrap && i > 0 {
+						rest := strings.TrimLeft(part, " ")
+						if rest != part {
+							items = append(items, inlineItem{kind: itemText, n: k, text: part[:len(part)-len(rest)]})
+							part = rest
+						}
+					}
+					items = append(items, inlineItem{kind: itemText, n: k, text: part})
 				}
 			case k.IsText:
 				items = append(items, inlineItem{kind: itemText, n: k, text: collapse(k.Text)})
@@ -116,8 +124,13 @@ func (n *Node) inlineIntrinsic(min bool) float64 {
 		}
 		return best
 	}
-	total := 0.0
+	total, longest := 0.0, 0.0
 	for i, it := range items {
+		if it.kind == itemBreak {
+			longest = max(longest, total)
+			total = 0
+			continue
+		}
 		switch it.kind {
 		case itemText:
 			t := it.text
@@ -136,7 +149,7 @@ func (n *Node) inlineIntrinsic(min bool) float64 {
 			total += it.n.maxContent() + r + l
 		}
 	}
-	return total
+	return max(total, longest)
 }
 
 func lastText(items []inlineItem, i int) bool {
@@ -177,6 +190,9 @@ func (n *Node) layoutInline(cw float64) float64 {
 	for _, it := range items {
 		switch it.kind {
 		case itemBreak:
+			if it.n.IsText {
+				cur = append(cur, lineItem{inlineItem{kind: itemText, n: it.n}, x, 0})
+			}
 			lines = append(lines, cur)
 			cur = nil
 			x = 0
@@ -243,6 +259,21 @@ func (n *Node) layoutInline(cw float64) float64 {
 			_, r, _, l := k.margins(cw)
 			cur = append(cur, lineItem{it, x, w + l + r})
 			x += w + l + r
+		}
+	}
+	// Closing inline boxes after a final preserved newline belong to the
+	// preceding line. They must not create an additional empty line.
+	if len(cur) > 0 && len(lines) > 0 && cur[0].kind == itemClose {
+		last := len(lines) - 1
+		for len(cur) > 0 && cur[0].kind == itemClose {
+			end := 0.
+			if k := len(lines[last]); k > 0 {
+				prev := lines[last][k-1]
+				end = prev.x + prev.w
+			}
+			cur[0].x = end
+			lines[last] = append(lines[last], cur[0])
+			cur = cur[1:]
 		}
 	}
 	if len(cur) > 0 {
