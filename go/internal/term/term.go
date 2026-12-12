@@ -279,7 +279,15 @@ func (t *Terminal) Close() error {
 func (t *Terminal) readLoop() {
 	defer close(t.readDone)
 	chunks := make(chan []byte, 64)
-	go t.readInput(chunks)
+	// The reader works on the descriptors' numbers. Close closes them once this loop is done,
+	// so the loop is not done before the reader is: a reader left behind would go on to read
+	// whatever file is given its numbers next.
+	reading := make(chan struct{})
+	defer func() { <-reading }()
+	go func() {
+		defer close(reading)
+		t.readInput(chunks)
+	}()
 	flush := time.NewTimer(time.Hour)
 	flush.Stop()
 	defer close(t.events)

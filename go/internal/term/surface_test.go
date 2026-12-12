@@ -328,7 +328,12 @@ func TestSurfaceStrategies(t *testing.T) {
 				t.Fatalf("terminal errors: %v", errs)
 			}
 			checkShown(t, ft, f3, 2, 1)
+			// The terminal has read every transmit by now, but its answers are still on their
+			// way back through the pty and the parser.
 			st := s.Stats()
+			for deadline := time.Now().Add(5 * time.Second); st.Acks+st.Errors < st.Transmits && time.Now().Before(deadline); st = s.Stats() {
+				time.Sleep(time.Millisecond)
+			}
 			if st.Acks != st.Transmits || st.Errors != 0 {
 				t.Fatalf("acks %d of %d transmits, errors %d", st.Acks, st.Transmits, st.Errors)
 			}
