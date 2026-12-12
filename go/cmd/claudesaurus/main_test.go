@@ -56,7 +56,12 @@ type program struct {
 // and there is no Rex to reach.
 func environment(t *testing.T) (env []string, home, log string) {
 	t.Helper()
-	home = t.TempDir()
+	// The folder as the program will see it: on macOS the temporary folder is behind a link
+	// (/var to /private/var), and a process asked where it is gets the real path.
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	bin := filepath.Join(home, "bin")
 	if err := os.Mkdir(bin, 0o755); err != nil {
 		t.Fatal(err)
