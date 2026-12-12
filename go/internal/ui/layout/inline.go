@@ -190,7 +190,7 @@ func (n *Node) layoutInline(cw float64) float64 {
 	for idx, it := range items {
 		switch it.kind {
 		case itemBreak:
-			if it.n.IsText && !it.n.S.NoWrap {
+			if it.n.IsText && (!it.n.S.NoWrap || it.n.Parent.Tag == "code" || n.Tag == "pre" && it.n.Parent != n) {
 				cur = append(cur, lineItem{inlineItem{kind: itemText, n: it.n}, x, 0})
 			}
 			lines = append(lines, cur)
@@ -294,6 +294,9 @@ func (n *Node) layoutInline(cw float64) float64 {
 	if clamped {
 		lines = lines[:n.S.Clamp]
 	}
+	// Track open inlines across line breaks. Each slice shares the line's
+	// baseline but retains the inline's own font metrics and padding.
+	var open []*Node
 	y := 0.0
 	for li, line := range lines {
 		if len(line) > 0 && (clamped && li == len(lines)-1 || n.S.Ellipsis && line[len(line)-1].x+line[len(line)-1].w > cw) {
@@ -343,6 +346,10 @@ func (n *Node) layoutInline(cw float64) float64 {
 		}
 		// Vertical metrics: the root's strut, each inline box, each atomic inline.
 		above, below, _, _ := strut(&n.S)
+		for _, k := range open {
+			a, b, _, _ := strut(&k.S)
+			above, below = max(above, a), max(below, b)
+		}
 		for _, it := range line {
 			switch it.kind {
 			case itemOpen:
@@ -362,6 +369,25 @@ func (n *Node) layoutInline(cw float64) float64 {
 		if li == 0 {
 			n.baseline = pt + baseline
 		}
+		startSlice := func(k *Node, left float64) {
+			_, _, a, d := strut(&k.S)
+			top := pt + baseline - a - D(k.S.Padding[0]) - D(k.S.Border[0])
+			k.Slices = append(k.Slices, InlineRect{left, top, 0, a + d + k.padY()})
+		}
+		endSlice := func(k *Node, right float64) {
+			f := &k.Slices[len(k.Slices)-1]
+			f.W = max(0, right-f.X)
+			if len(k.Slices) == 1 {
+				k.rx, k.ry, k.W, k.H = f.X, f.Y, f.W, f.H
+				return
+			}
+			x, y := min(k.rx, f.X), min(k.ry, f.Y)
+			k.W, k.H = max(k.rx+k.W, right)-x, max(k.ry+k.H, f.Y+f.H)-y
+			k.rx, k.ry = x, y
+		}
+		for _, k := range open {
+			startSlice(k, pl+offset)
+		}
 		for _, it := range line {
 			gx := pl + offset + it.x
 			switch it.kind {
@@ -370,18 +396,16 @@ func (n *Node) layoutInline(cw float64) float64 {
 				it.n.relTo = n
 				it.n.Frags = append(it.n.Frags, Frag{X: gx, Y: pt + baseline - a, W: it.w, H: a + d, Baseline: pt + baseline, LineTop: pt + y, Text: it.text})
 			case itemOpen:
-				_, _, a, d := strut(&it.n.S)
-				_, _, _, ml := it.n.margins(cw)
 				k := it.n
-				k.relTo = n
-				k.rx = gx + ml
-				k.ry = pt + baseline - a - D(k.S.Padding[0]) - D(k.S.Border[0])
-				k.H = a + d + k.padY()
-				k.laid = true
+				_, _, _, ml := k.margins(cw)
+				k.laid, k.relTo, k.Slices = true, n, nil
+				open = append(open, k)
+				startSlice(k, gx+ml)
 			case itemClose:
-				_, mr, _, _ := it.n.margins(cw)
 				k := it.n
-				k.W = gx + it.w - mr - k.rx
+				_, mr, _, _ := k.margins(cw)
+				endSlice(k, gx+it.w-mr)
+				open = open[:len(open)-1]
 			case itemAtomic:
 				k := it.n
 				mt, _, _, ml := k.margins(cw)
@@ -394,7 +418,19 @@ func (n *Node) layoutInline(cw float64) float64 {
 				k.ry = pt + baseline - base + mt
 			}
 		}
+		for _, k := range open {
+			endSlice(k, pl+offset+width)
+		}
 		y += above + below
+	}
+	for _, it := range items {
+		if it.kind == itemOpen {
+			k := it.n
+			for i := range k.Slices {
+				k.Slices[i].X -= k.rx
+				k.Slices[i].Y -= k.ry
+			}
+		}
 	}
 	return y
 }

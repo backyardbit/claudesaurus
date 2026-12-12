@@ -34,13 +34,16 @@ type Node struct {
 
 	// Results, in device px. X, Y is the border box's absolute origin.
 	X, Y, W, H float64
-	Frags      []Frag // a text node's line fragments, absolute
+	Slices     []InlineRect // line boxes relative to the union, for box-decoration-break: slice
+	Frags      []Frag       // a text node's line fragments, absolute
 
 	rx, ry   float64 // origin relative to relTo's border box
 	relTo    *Node
 	baseline float64 // first baseline below the border box's top; -1 if none
 	laid     bool
 }
+
+type InlineRect struct{ X, Y, W, H float64 }
 
 // Frag is a piece of a text node on one line.
 type Frag struct {

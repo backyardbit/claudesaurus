@@ -37,7 +37,13 @@ func (n *Node) layoutTable(available float64) float64 {
 			var x float64
 			for j, cell := range row.Kids {
 				cell.relTo, cell.rx = row, x
+				// Interior rows have half the collapsed rule above and half below.
+				top, bottom := cell.S.Border[0], cell.S.Border[2]
+				if y+group.H > 0 {
+					cell.S.Border[0], cell.S.Border[2] = bottom/2, bottom/2
+				}
 				cell.layout(widths[j], -1, total, -1)
+				cell.S.Border[0], cell.S.Border[2] = top, bottom
 				row.H = max(row.H, cell.H)
 				x += widths[j]
 			}

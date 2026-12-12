@@ -8,7 +8,13 @@ import (
 
 // Layout lays the tree out in a viewport of w x h CSS px, then resolves absolute positions.
 func Layout(root *Node, w, h float64) {
-	root.Walk(func(n *Node) { n.laid = false; n.Frags = nil; n.rx, n.ry, n.W, n.H = 0, 0, 0, 0; n.relTo = nil })
+	root.Walk(func(n *Node) {
+		n.laid = false
+		n.Frags = nil
+		n.Slices = nil
+		n.rx, n.ry, n.W, n.H = 0, 0, 0, 0
+		n.relTo = nil
+	})
 	vw, vh := LU(w*Zoom), LU(h*Zoom)
 	root.layout(vw, vh, vw, vh)
 	root.relTo = nil
@@ -476,6 +482,10 @@ func (n *Node) layoutFlex(cw, ch, cbH float64) float64 {
 		lineCross = 0
 		for _, f := range fi {
 			lineCross = math.Max(lineCross, f.cross+f.cStart+f.cEnd)
+		}
+		if !column {
+			// Center children within the used content height, including the min-height constraint.
+			lineCross = clampLen(lineCross+n.padY(), n.S.MinHeight, n.S.MaxHeight, cbH) - n.padY()
 		}
 		// Stretched items in an auto-height row take the line's height.
 		if !column {
