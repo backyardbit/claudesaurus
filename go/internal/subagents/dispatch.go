@@ -13,6 +13,9 @@ type Chat struct {
 	// ParentBlock is the pane of the chat that started this one as a subagent (the
 	// --parent-block flag), "" for a chat that is no subagent.
 	ParentBlock string
+	// ParentSocket is where a subagent on another machine reaches the chat that started it
+	// (the --parent-socket flag, with its ~ expanded), "" for one started on this machine.
+	ParentSocket string
 	// Asked is told that a question went to the parent, which keeps a subagent's pane open
 	// for the answer. It may be nil.
 	Asked func()
@@ -39,7 +42,7 @@ func (m *Manager) Handler(chat Chat) chatsocket.Handler {
 		case chatsocket.SpawnSubagent:
 			return answer(m.Spawn(Request{
 				Agent: message.Agent, Title: message.Title, Task: message.Task, Model: message.Model,
-				Isolation: message.Isolation,
+				Isolation: message.Isolation, Host: message.Host,
 			}))
 		case chatsocket.ListSubagents:
 			return answer(m.Describe(), nil)
@@ -48,13 +51,17 @@ func (m *Manager) Handler(chat Chat) chatsocket.Handler {
 		case chatsocket.CancelSubagent:
 			return answer(m.Cancel(message.ID))
 		case chatsocket.AskParent:
-			reply, err := chatsocket.QuestionParent(chat.ParentBlock, m.options.Rex.Block, message.Question)
+			reply, err := chatsocket.QuestionParent(chat.ParentBlock, chat.ParentSocket, m.options.Rex.Block, message.Question)
 			if err == nil && chat.Asked != nil {
 				chat.Asked()
 			}
 			return answer(reply, err)
 		case chatsocket.SubagentQuestion:
 			return answer(m.ReceiveQuestion(message.From, message.Question))
+		case chatsocket.SubagentReply:
+			return nil, m.ReceiveReply(message.From, message.Reply, message.SessionID)
+		case chatsocket.SubagentFailed:
+			return nil, m.ReceiveFailure(message.From, message.Reason)
 		case chatsocket.MessageSubagent:
 			return answer(m.Message(message.ID, message.Text))
 		case chatsocket.ParentMessage:

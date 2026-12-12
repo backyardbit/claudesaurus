@@ -16,6 +16,8 @@
 {"type":"listSessions"}
 {"type":"resume","sessionId":"s1"}
 {"type":"listAgents"}
+{"type":"listProjects"}
+{"type":"openProject","projectId":"chan_01abc"}
 {"type":"switchAgent","agentId":"codex-acp"}
 {"type":"authenticate","methodId":"claude-login"}
 {"type":"retryAuth"}

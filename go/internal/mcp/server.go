@@ -95,14 +95,15 @@ func chatMessage(name string, arguments json.RawMessage) (message chatsocket.Mes
 		task, okTask := input.String("task")
 		model, okModel := input.OptionalString("model")
 		isolation, okIsolation := input.OptionalString("isolation")
-		if !isObject || !okAgent || !okTitle || !okTask || !okModel || !okIsolation ||
-			(agent != nil && *agent == "") || title == "" || task == "" ||
+		host, okHost := input.OptionalString("host")
+		if !isObject || !okAgent || !okTitle || !okTask || !okModel || !okIsolation || !okHost ||
+			(agent != nil && *agent == "") || title == "" || task == "" || (host != nil && *host == "") ||
 			(isolation != nil && *isolation != "shared" && *isolation != "worktree") {
 			return message, "spawn_subagent needs a title and a task."
 		}
 		message = chatsocket.Message{
 			Type: chatsocket.SpawnSubagent, Agent: agent, Title: title, Task: task, Model: model,
-			Isolation: "shared",
+			Isolation: "shared", Host: host,
 		}
 		if isolation != nil {
 			message.Isolation = *isolation

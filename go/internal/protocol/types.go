@@ -276,6 +276,19 @@ type SubagentInfo struct {
 	StartedAt int64          `json:"startedAt"`
 	EndedAt   *int64         `json:"endedAt"`
 	Branch    *string        `json:"branch"`
+	// Host is the machine a subagent runs on, by its label in Rex. Nil is this one.
+	Host *string `json:"host"`
+}
+
+// ProjectChoice is a Claude Code Project as the chat's /project menu lists it.
+type ProjectChoice struct {
+	ID             string  `json:"id"`
+	Name           string  `json:"name"`
+	Icon           *string `json:"icon"`
+	Color          *string `json:"color"`
+	HasUnread      bool    `json:"hasUnread"`
+	WaitingCount   float64 `json:"waitingCount"`
+	LastActivityAt *string `json:"lastActivityAt"`
 }
 
 // WorkflowState is where one agent of a Claude workflow stands.

@@ -150,6 +150,28 @@ func (m UiListAgents) MarshalJSON() ([]byte, error) {
 	return tagged("listAgents", plain(m))
 }
 
+// UiListProjects is the UiMessage of type "listProjects".
+type UiListProjects struct{}
+
+func (UiListProjects) MessageType() string { return "listProjects" }
+func (UiListProjects) isUiMessage()        {}
+func (m UiListProjects) MarshalJSON() ([]byte, error) {
+	type plain UiListProjects
+	return tagged("listProjects", plain(m))
+}
+
+// UiOpenProject is the UiMessage of type "openProject".
+type UiOpenProject struct {
+	ProjectID string `json:"projectId"`
+}
+
+func (UiOpenProject) MessageType() string { return "openProject" }
+func (UiOpenProject) isUiMessage()        {}
+func (m UiOpenProject) MarshalJSON() ([]byte, error) {
+	type plain UiOpenProject
+	return tagged("openProject", plain(m))
+}
+
 // UiSwitchAgent is the UiMessage of type "switchAgent".
 type UiSwitchAgent struct {
 	AgentID string `json:"agentId"`
@@ -321,6 +343,15 @@ func DecodeUiMessage(data []byte) (UiMessage, error) {
 		return UiResume(m), nil
 	case "listAgents":
 		return UiListAgents{}, nil
+	case "listProjects":
+		return UiListProjects{}, nil
+	case "openProject":
+		type plain UiOpenProject
+		var m plain
+		if err := json.Unmarshal(data, &m); err != nil {
+			return nil, err
+		}
+		return UiOpenProject(m), nil
 	case "switchAgent":
 		type plain UiSwitchAgent
 		var m plain
@@ -424,6 +455,22 @@ func (m MainAgents) MarshalJSON() ([]byte, error) {
 		fields.Agents = []AgentChoice{}
 	}
 	return tagged("agents", fields)
+}
+
+// MainProjects is the MainMessage of type "projects": the Claude Code Projects for the chat's
+// /project menu, or the problem that kept them from being listed. IconFont is the address of
+// the font the Claude desktop app draws their icons with, when it is installed.
+type MainProjects struct {
+	Projects []ProjectChoice `json:"projects"`
+	Problem  *string         `json:"problem"`
+	IconFont *string         `json:"iconFont"`
+}
+
+func (MainProjects) MessageType() string { return "projects" }
+func (MainProjects) isMainMessage()      {}
+func (m MainProjects) MarshalJSON() ([]byte, error) {
+	type plain MainProjects
+	return tagged("projects", plain(m))
 }
 
 // MainSession is the MainMessage of type "session".
@@ -772,6 +819,13 @@ func DecodeMainMessage(data []byte) (MainMessage, error) {
 			return nil, err
 		}
 		return MainAgents(m), nil
+	case "projects":
+		type plain MainProjects
+		var m plain
+		if err := json.Unmarshal(data, &m); err != nil {
+			return nil, err
+		}
+		return MainProjects(m), nil
 	case "session":
 		type plain MainSession
 		var m plain

@@ -14,6 +14,9 @@ const STRING_FLAGS = [
   "prompt-file",
   "result-file",
   "parent-block",
+  "parent-socket",
+  "chat-socket",
+  "folder",
   "mode-ceiling",
 ];
 const optionalString = z.string().optional().catch(undefined);
@@ -28,6 +31,9 @@ const FlagsSchema = z.object({
   "prompt-file": optionalString,
   "result-file": optionalString,
   "parent-block": optionalString,
+  "parent-socket": optionalString,
+  "chat-socket": optionalString,
+  folder: optionalString,
   "mode-ceiling": z.coerce.number().int().optional().catch(undefined),
 });
 
@@ -70,6 +76,14 @@ const commandLines = [
   ["--chat-socket"],
   ["--chat-socket", "/tmp/s.sock", "--chat-block"],
   ["-3"],
+  [
+    "--parent-socket",
+    "~/.local/state/claudesaurus/links/ab12/parent.sock",
+    "--folder",
+    "workspace/app",
+  ],
+  ["--chat-socket=~/x/chat.sock", "--folder=", "--parent-socket"],
+  ["--folder", "/opt/app", "--folder", "."],
   [
     "--prompt-file",
     "p",

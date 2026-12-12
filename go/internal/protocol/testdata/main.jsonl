@@ -3,6 +3,9 @@
 {"type":"auth","auth":{"methods":[{"id":"login","name":"Log in","description":null,"kind":"terminal"},{"id":"api","name":"API key","description":"Use a key","kind":"agent"}],"status":"Trying again…","command":null}}
 {"type":"auth","auth":{"methods":[],"status":null,"command":"claude 'log in'"}}
 {"type":"agents","agents":[{"id":"claude-acp","name":"Claude","version":"0.110.0","description":"Anthropic's Claude Code, built in"},{"id":"kiro","name":"Kiro","version":"3.0.0","description":null}]}
+{"type":"projects","projects":[{"id":"chan_01abc","name":"Field notes","icon":"Beaker","color":"aqua","hasUnread":true,"waitingCount":2,"lastActivityAt":"2026-12-11T10:00:00.000Z"},{"id":"chan_02","name":"Plain","icon":null,"color":null,"hasUnread":false,"waitingCount":0,"lastActivityAt":null}],"problem":null,"iconFont":"file:///Applications/Claude.app/Contents/Resources/fonts/anthropicons-variable.woff2"}
+{"type":"projects","projects":[],"problem":null,"iconFont":null}
+{"type":"projects","projects":null,"problem":"Claude Code is not signed in to claude.ai. Run `claude` and /login, then reopen this.","iconFont":null}
 {"type":"session","session":{"sessionId":"s1","cwd":"/work/project","agent":{"id":"claude-acp","name":"Claude"},"agentVersion":"0.110.0","features":{"resume":true,"steer":true,"systemPrompt":true,"embeddedContext":false},"configOptions":[{"id":"model","name":"Model","description":"Which model answers","category":"model","type":"select","currentValue":"opus","options":[{"value":"opus","name":"Opus","description":"Most capable"},{"value":"haiku","name":"Haiku","_meta":{"fast":true}}]},{"id":"mode","name":"Mode","category":"mode","type":"select","currentValue":"default","options":[{"group":"safe","name":"Safe","options":[{"value":"default","name":"Manual"}]},{"group":"fast","name":"Fast","options":[{"value":"auto","name":"Auto"}]}]},{"id":"fast","name":"Fast mode","type":"boolean","currentValue":false,"somethingNew":[1,2.5,null]}],"loadingHistory":false}}
 {"type":"session","session":{"sessionId":"s2","cwd":"/w","agent":{"id":"claude-acp","name":"Claude"},"agentVersion":"","features":{"resume":false,"steer":false,"systemPrompt":false,"embeddedContext":false},"configOptions":[],"loadingHistory":true}}
 {"type":"account","account":{"label":"Claude Max","email":"someone@example.com"}}
@@ -13,7 +16,7 @@
 {"type":"toast","text":"Link copied"}
 {"type":"celebrate","pr":64}
 {"type":"celebrate","pr":null}
-{"type":"subagents","subagents":[{"id":"sub-1","agentId":"codex-acp","agentName":"Codex","title":"Port the tests","status":"working","activity":"Read a.ts","startedAt":1795543200000,"endedAt":null,"branch":"claudesaurus/port-tests"},{"id":"sub-2","agentId":"claude-acp","agentName":"Claude","title":"Review","status":"done","activity":null,"startedAt":1795543200000,"endedAt":1795543260000,"branch":null}]}
+{"type":"subagents","subagents":[{"id":"sub-1","agentId":"codex-acp","agentName":"Codex","title":"Port the tests","status":"working","activity":"Read a.ts","startedAt":1795543200000,"endedAt":null,"branch":"claudesaurus/port-tests","host":"odyssey"},{"id":"sub-2","agentId":"claude-acp","agentName":"Claude","title":"Review","status":"done","activity":null,"startedAt":1795543200000,"endedAt":1795543260000,"branch":null,"host":null}]}
 {"type":"subagents","subagents":[]}
 {"type":"background","commands":[{"id":"ci","command":"gh pr checks 39 --watch","description":null,"startedAt":1,"endedAt":null,"exitCode":null,"awaited":true},{"id":"t","command":null,"description":"Run the tests","startedAt":1,"endedAt":2,"exitCode":3,"awaited":false}]}
 {"type":"background","commands":[]}

@@ -297,6 +297,15 @@ func TestPrPicksTheViewerAndAResumeFileIsResolvedFirst(t *testing.T) {
 		t.Errorf("spawned %q with entry %q", command.Args, env[EntryEnv])
 	}
 
+	// So does projects, whose argument is the project to open.
+	w.spawned = nil
+	w.run(false, "projects", "chan_abc")
+	command = w.spawned[0]
+	if env := envMap(command.Env); env[EntryEnv] != "projects" || !reflect.DeepEqual(command.Args, []string{"chan_abc"}) {
+		t.Errorf("spawned %q with entry %q", command.Args, env[EntryEnv])
+	}
+	w.spawned = nil
+
 	resume := filepath.Join(w.home, "resume.json")
 	writeFile(t, resume, `{"version":1,"kind":"pr","target":"owner/repo#42"}`, 0o600)
 	w.spawned = nil
@@ -445,8 +454,14 @@ func TestAPackagedLauncherHandsOverToANewerInstalledVersion(t *testing.T) {
 }
 
 type recordingApps struct {
-	chat *ChatSession
-	pr   *PullRequestSession
+	chat     *ChatSession
+	pr       *PullRequestSession
+	projects *ProjectsSession
+}
+
+func (r *recordingApps) RunProjects(_ context.Context, session ProjectsSession) int {
+	r.projects = &session
+	return 13
 }
 
 func (r *recordingApps) RunChat(_ context.Context, session ChatSession) int {
@@ -481,7 +496,7 @@ func TestTheAppsSideReadsWhatTheLauncherLeftInTheEnvironment(t *testing.T) {
 
 	apps := &recordingApps{}
 	var stderr bytes.Buffer
-	wiring := Apps{Chat: apps, PullRequest: apps, Terminal: fakeTerminal{tty: true, graphics: false}}
+	wiring := Apps{Chat: apps, PullRequest: apps, Projects: apps, Terminal: fakeTerminal{tty: true, graphics: false}}
 	status := RunEntry(context.Background(), "main", []string{"--agent", "codex", "--mode-ceiling", "2", "--continue"}, wiring, &stderr)
 	if status != 11 || apps.chat == nil {
 		t.Fatalf("status %d, stderr %q", status, stderr.String())
@@ -517,6 +532,12 @@ func TestTheAppsSideReadsWhatTheLauncherLeftInTheEnvironment(t *testing.T) {
 	if status != 12 || apps.pr == nil || apps.pr.Target != "owner/repo#3" || apps.pr.Chat == nil || apps.pr.Chat.Socket != "/tmp/s" || *apps.pr.Chat.Block != "b" {
 		t.Errorf("status %d, pr = %+v", status, apps.pr)
 	}
+
+	t.Setenv("CLAUDESAURUS_PROJECTS_READ_ONLY", "1")
+	status = RunEntry(context.Background(), "projects", []string{"chan_abc"}, wiring, &stderr)
+	if status != 13 || apps.projects == nil || !apps.projects.ReadOnly || !reflect.DeepEqual(apps.projects.Args, []string{"chan_abc"}) {
+		t.Errorf("status %d, projects = %+v", status, apps.projects)
+	}
 }
 
 func TestTheAppsSideRefusesWithoutATerminalOrAnApp(t *testing.T) {
@@ -528,6 +549,7 @@ func TestTheAppsSideRefusesWithoutATerminalOrAnApp(t *testing.T) {
 		{"main", fakeTerminal{tty: false}, "claudesaurus: tty required\n"},
 		{"main", fakeTerminal{tty: true, graphics: true}, "claudesaurus: the chat is not part of this build yet.\n"},
 		{"pr", fakeTerminal{tty: true, graphics: true}, "claudesaurus pr: the pull request viewer's page is not part of this build yet.\n"},
+		{"projects", fakeTerminal{tty: true, graphics: true}, "claudesaurus projects: the Projects viewer is not part of this build yet.\n"},
 		{"other", fakeTerminal{tty: true, graphics: true}, "claudesaurus: there is no \"other\" app.\n"},
 	} {
 		var stderr bytes.Buffer

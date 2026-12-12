@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,7 +16,9 @@ import (
 	"time"
 
 	"github.com/backyardbit/claudesaurus/go/internal/chatsocket"
+	"github.com/backyardbit/claudesaurus/go/internal/hosts"
 	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 	"github.com/backyardbit/claudesaurus/go/internal/rex"
 	"github.com/backyardbit/claudesaurus/go/internal/worktree"
 )
@@ -43,6 +46,26 @@ type Request struct {
 	Model *string
 	// Isolation is "shared" or "worktree".
 	Isolation string
+	// Host is another of the user's machines to run it on, by its label in `rex hosts`. Nil
+	// is this machine.
+	Host *string
+}
+
+// Hosts makes another machine ready for a subagent: hosts.Preparer. Each returns what to tell
+// the agent about an update it made, "" when there was none.
+type Hosts interface {
+	// Rex makes sure the Rex there is new enough.
+	Rex(ctx context.Context, host string) (note string, err error)
+	// Claudesaurus makes sure the Claudesaurus there is new enough, with a check that runs in
+	// a pane of session.
+	Claudesaurus(ctx context.Context, host, session string) (note string, err error)
+}
+
+// Link is an open link to a subagent on another machine: LocalChat is the socket here that
+// reaches its chat there, and Close ends the forwarding.
+type Link struct {
+	LocalChat string
+	Close     func()
 }
 
 // Options is what a chat gives its Manager. Every function is called from any goroutine.
@@ -63,6 +86,10 @@ type Options struct {
 	ModeCeiling func() *int
 	// ChatTitle is the title of the chat's session, nil while it has none.
 	ChatTitle func() *string
+	// ChatSocket is where the chat listens, for a subagent on another machine to reach it by.
+	ChatSocket func() string
+	// Hosts makes another machine ready for a subagent. Without it subagents run only here.
+	Hosts Hosts
 	// Theme is the chat's terminal theme; it may be nil, and may return nil for no theme.
 	Theme func() rex.Theme
 	// OnChange is told the whole list after every change, in the order of the changes.
@@ -75,6 +102,11 @@ type Options struct {
 	SocketOf func(block string) string
 	// Send sends to a chat socket; chatsocket.Send unless set.
 	Send func(socketPath string, message chatsocket.Message) (*string, error)
+	// OpenLink has Rex forward the chat's socket to another machine and a subagent's back;
+	// hosts.OpenLink unless set.
+	OpenLink func(options hosts.LinkOptions) (Link, error)
+	// Home is the home folder; the user's unless set.
+	Home string
 }
 
 type delays struct {
@@ -89,11 +121,16 @@ type Manager struct {
 	delays  delays
 	ctx     context.Context
 
-	mu         sync.Mutex
-	subagents  []Subagent
-	watching   bool
-	watcher    io.Closer
-	rexSession string
+	mu        sync.Mutex
+	subagents []Subagent
+	// watchers are the streams of Rex's events, one for each machine with subagents, by its
+	// label ("" for this one). A machine in watching has one, or is about to.
+	watching map[string]bool
+	watchers map[string]io.Closer
+	// sessions are the Rex sessions the subagents' panes are in, one on each machine.
+	sessions map[string]string
+	// links are the open links to subagents on other machines, by their names.
+	links      map[string]Link
 	opening    int
 	disposed   bool
 	gone       map[string]bool
@@ -121,6 +158,18 @@ func New(options Options) *Manager {
 	if options.OnFinished == nil {
 		options.OnFinished = func(string) {}
 	}
+	if options.OpenLink == nil {
+		options.OpenLink = func(link hosts.LinkOptions) (Link, error) {
+			opened, err := hosts.OpenLink(link)
+			if err != nil {
+				return Link{}, err
+			}
+			return Link{LocalChat: opened.LocalChat, Close: opened.Close}, nil
+		}
+	}
+	if options.Home == "" {
+		options.Home = paths.Home()
+	}
 	return &Manager{
 		options: options,
 		delays: delays{
@@ -130,6 +179,10 @@ func New(options Options) *Manager {
 			tidy:      time.Second,
 		},
 		ctx:       context.Background(),
+		watching:  map[string]bool{},
+		watchers:  map[string]io.Closer{},
+		sessions:  map[string]string{},
+		links:     map[string]Link{},
 		gone:      map[string]bool{},
 		stopping:  map[string]bool{},
 		reopening: map[string]bool{},
@@ -173,6 +226,42 @@ func (m *Manager) liveLocked() []Subagent {
 		}
 	}
 	return live
+}
+
+// liveOnLocked reports whether a subagent on a machine is still at work.
+func (m *Manager) liveOnLocked(host string) bool {
+	for _, s := range m.subagents {
+		if s.IsLive() && s.host() == host {
+			return true
+		}
+	}
+	return false
+}
+
+// on is the rex client for a machine, "" for this one.
+func (m *Manager) on(host string) *rex.Client { return m.options.Rex.On(host) }
+
+func (m *Manager) closeLinkLocked(key *string) {
+	if key == nil || *key == "" {
+		return
+	}
+	if link, open := m.links[*key]; open {
+		delete(m.links, *key)
+		go link.Close()
+	}
+}
+
+func (m *Manager) closeLink(key *string) {
+	m.mu.Lock()
+	m.closeLinkLocked(key)
+	m.mu.Unlock()
+}
+
+func (m *Manager) closeAllLinksLocked() {
+	for key, link := range m.links {
+		delete(m.links, key)
+		go link.Close()
+	}
 }
 
 func (m *Manager) label() string {
@@ -345,8 +434,10 @@ func (m *Manager) onEvent(line []byte) {
 		return
 	}
 	if event.Type == "block_closed" {
+		m.closeLinkLocked(subagent.Link)
 		m.updateLocked(subagent.ID, paneClosed(at), true)
-		time.AfterFunc(m.delays.tidy, m.tidy)
+		host := subagent.host()
+		time.AfterFunc(m.delays.tidy, func() { m.tidy(host) })
 		return
 	}
 	if event.Name != "program_status_changed" || event.Record == nil {
@@ -361,24 +452,29 @@ func (m *Manager) onEvent(line []byte) {
 	m.updateLocked(subagent.ID, paneStatus(*event.Record, at), true)
 }
 
-// watch follows Rex's events, and starts over two seconds after the stream ends.
-func (m *Manager) watch(reconnecting bool) {
+// watch follows Rex's events on a machine, and starts over two seconds after the stream ends,
+// unless the machine is another one and no subagent is at work there any more.
+func (m *Manager) watch(host string, reconnecting bool) {
 	m.mu.Lock()
-	if m.watching || m.disposed {
+	if m.watching[host] || m.disposed || (host != "" && reconnecting && !m.liveOnLocked(host)) {
 		m.mu.Unlock()
 		return
 	}
-	m.watching = true
+	m.watching[host] = true
 	var live []Subagent
 	if reconnecting {
-		live = m.liveLocked()
+		for _, s := range m.liveLocked() {
+			if s.host() == host {
+				live = append(live, s)
+			}
+		}
 	}
 	m.mu.Unlock()
 
-	stream, err := m.options.Rex.Events(m.ctx)
+	stream, err := m.on(host).Events(m.ctx)
 	if err == nil {
 		m.mu.Lock()
-		m.watcher = stream
+		m.watchers[host] = stream
 		disposed := m.disposed
 		m.mu.Unlock()
 		if disposed {
@@ -400,10 +496,10 @@ func (m *Manager) watch(reconnecting bool) {
 			stream.Close()
 		}
 		m.mu.Lock()
-		m.watcher = nil
-		m.watching = false
+		delete(m.watchers, host)
+		delete(m.watching, host)
 		m.mu.Unlock()
-		time.AfterFunc(m.delays.restart, func() { m.watch(true) })
+		time.AfterFunc(m.delays.restart, func() { m.watch(host, true) })
 	}()
 	for _, s := range live {
 		go m.check(s, true)
@@ -419,8 +515,9 @@ func (m *Manager) check(subagent Subagent, notify bool) {
 		return
 	}
 	at := now()
-	records, err := m.options.Rex.ProgramStatus(m.ctx, subagent.pane())
+	records, err := m.on(subagent.host()).ProgramStatus(m.ctx, subagent.pane())
 	if err != nil {
+		m.closeLink(subagent.Link)
 		m.update(subagent.ID, paneClosed(at), notify)
 		return
 	}
@@ -429,14 +526,19 @@ func (m *Manager) check(subagent Subagent, notify bool) {
 	}
 }
 
+// paneExists reports whether a pane on this machine is still there.
 func (m *Manager) paneExists(ctx context.Context, id string) bool {
+	return m.paneExistsOn(ctx, id, "")
+}
+
+func (m *Manager) paneExistsOn(ctx context.Context, id, host string) bool {
 	m.mu.Lock()
 	gone := m.gone[id]
 	m.mu.Unlock()
 	if gone {
 		return false
 	}
-	exists := m.options.Rex.BlockExists(ctx, id)
+	exists := m.on(host).BlockExists(ctx, id)
 	if !exists {
 		m.mu.Lock()
 		m.gone[id] = true
@@ -445,21 +547,23 @@ func (m *Manager) paneExists(ctx context.Context, id string) bool {
 	return exists
 }
 
-func (m *Manager) sessionWindows(session string) (windows int, ok bool) {
-	windows, err := m.options.Rex.SessionWindows(m.ctx, session)
+func (m *Manager) sessionWindows(session, host string) (windows int, ok bool) {
+	windows, err := m.on(host).SessionWindows(m.ctx, session)
 	return windows, err == nil
 }
 
-// openPane opens a pane for a subagent: a window in the chat's subagents session, or the
-// first window of a new one.
-func (m *Manager) openPane(title, cwd string, args []string) (string, error) {
-	client := m.options.Rex
+// openPane opens a pane for a subagent on a machine: a window in the chat's subagents session
+// there, or the first window of a new one. An empty cwd leaves the folder to the command.
+// prepare, if there is one, is what has to be done in the session before the pane opens; for
+// that the session is made first when there is none.
+func (m *Manager) openPane(host, title, cwd string, args []string, prepare func(session string) error) (string, error) {
+	client := m.on(host)
 	if client.Block == "" {
 		return "", errors.New("Subagents need Claudesaurus running in Rex.")
 	}
 	m.mu.Lock()
 	m.opening++
-	session := m.rexSession
+	session := m.sessions[host]
 	m.mu.Unlock()
 	defer func() {
 		m.mu.Lock()
@@ -469,8 +573,23 @@ func (m *Manager) openPane(title, cwd string, args []string) (string, error) {
 	theme := m.theme()
 	envArgs := rex.ThemeEnvArgs(theme)
 	if session != "" {
-		if _, ok := m.sessionWindows(session); !ok {
+		if _, ok := m.sessionWindows(session, host); !ok {
 			session = ""
+		}
+	}
+	if session == "" && prepare != nil {
+		created, err := client.NewEmptySession(m.ctx, m.label())
+		if err != nil {
+			return "", err
+		}
+		session = created
+		m.mu.Lock()
+		m.sessions[host] = session
+		m.mu.Unlock()
+	}
+	if session != "" && prepare != nil {
+		if err := prepare(session); err != nil {
+			return "", err
 		}
 	}
 	block := ""
@@ -491,7 +610,7 @@ func (m *Manager) openPane(title, cwd string, args []string) (string, error) {
 			return "", err
 		}
 		m.mu.Lock()
-		m.rexSession = created
+		m.sessions[host] = created
 		m.mu.Unlock()
 		block = first
 	}
@@ -502,42 +621,79 @@ func (m *Manager) openPane(title, cwd string, args []string) (string, error) {
 	return block, nil
 }
 
-// tidy ends the subagents session once it is empty and nothing is about to use it.
-func (m *Manager) tidy() {
+// tidy ends the subagents session on a machine once it is empty and nothing is about to use it.
+func (m *Manager) tidy(host string) {
 	m.mu.Lock()
-	session := m.rexSession
-	busy := session == "" || len(m.liveLocked()) > 0 || m.opening > 0
+	session := m.sessions[host]
+	busy := session == "" || m.liveOnLocked(host) || m.opening > 0
 	m.mu.Unlock()
 	if busy {
 		return
 	}
-	windows, ok := m.sessionWindows(session)
+	windows, ok := m.sessionWindows(session, host)
 	m.mu.Lock()
-	if (ok && windows > 0) || session != m.rexSession {
+	if (ok && windows > 0) || session != m.sessions[host] {
 		m.mu.Unlock()
 		return
 	}
-	m.rexSession = ""
+	delete(m.sessions, host)
 	m.mu.Unlock()
 	if ok {
-		_ = m.options.Rex.KillSession(m.ctx, session)
+		_ = m.on(host).KillSession(m.ctx, session)
 	}
 }
 
-func (m *Manager) sessionOf(block string) string {
-	session, err := m.options.Rex.SessionOf(m.ctx, block)
+func (m *Manager) sessionOf(block, host string) string {
+	session, err := m.on(host).SessionOf(m.ctx, block)
 	if err != nil {
 		return ""
 	}
 	return session
 }
 
-func (m *Manager) subagentCommand(agentID, resultFile string) ([]string, error) {
-	command, err := m.options.Rex.Command()
-	if err != nil {
-		return nil, err
+// FolderOnHost is the chat's folder as another machine finds it: its path under the home
+// folder, or the path itself when it is not under it.
+func FolderOnHost(cwd, home string) string {
+	relative, err := filepath.Rel(home, cwd)
+	if err != nil || strings.HasPrefix(relative, "..") || filepath.IsAbs(relative) {
+		return cwd
 	}
-	command = append(slices.Clone(command), "--agent", agentID, "--result-file", resultFile)
+	return relative
+}
+
+func shownFolder(folder string) string {
+	if filepath.IsAbs(folder) {
+		return folder
+	}
+	return "~/" + folder
+}
+
+// linkKey is Math.random().toString(36).slice(2, 10): the name of a link.
+func linkKey() string { return worktree.Suffix() + worktree.Suffix() }
+
+// subagentCommand is the command line that starts a subagent's chat: this machine's
+// Claudesaurus with the file its reply goes to, or on another machine the `claudesaurus`
+// there, with the two sockets of its link and the folder to work in.
+func (m *Manager) subagentCommand(subagent Subagent) ([]string, error) {
+	command := []string{"claudesaurus"}
+	if subagent.Host == nil {
+		own, err := m.options.Rex.Command()
+		if err != nil {
+			return nil, err
+		}
+		command = slices.Clone(own)
+	}
+	command = append(command, "--agent", subagent.AgentID)
+	if subagent.Link != nil {
+		sockets := hosts.RemoteSockets(*subagent.Link)
+		folder := "."
+		if subagent.Cwd != nil {
+			folder = *subagent.Cwd
+		}
+		command = append(command, "--parent-socket", sockets.Parent, "--chat-socket", sockets.Chat, "--folder", folder)
+	} else {
+		command = append(command, "--result-file", subagent.ResultFile)
+	}
 	if block := m.options.Rex.Block; block != "" {
 		command = append(command, "--parent-block", block)
 	}
@@ -545,6 +701,77 @@ func (m *Manager) subagentCommand(agentID, resultFile string) ([]string, error) 
 		command = append(command, "--mode-ceiling", strconv.Itoa(*ceiling))
 	}
 	return command, nil
+}
+
+// promptArgs writes a subagent's next prompt to a file and returns the arguments that hand it
+// over. For a subagent on another machine the file is copied there first.
+func (m *Manager) promptArgs(subagent Subagent, text string) ([]string, error) {
+	file, err := writePrompt(filepath.Dir(subagent.ResultFile), text)
+	if err != nil {
+		return nil, err
+	}
+	if subagent.Host == nil {
+		return []string{"--prompt-file", file}, nil
+	}
+	local := filepath.Dir(file)
+	defer os.RemoveAll(local)
+	link := ""
+	if subagent.Link != nil {
+		link = *subagent.Link
+	}
+	remote := "/tmp/claudesaurus-" + link + "-" + filepath.Base(local)
+	if _, err := m.on(*subagent.Host).Run(m.ctx, "cp", "-r", local, ":"+remote); err != nil {
+		return nil, err
+	}
+	return []string{"--prompt-file", remote + "/prompt.md"}, nil
+}
+
+// linkUp is what links the chat to a subagent on another machine, in a session there. It is
+// nil for a subagent on this machine.
+func (m *Manager) linkUp(subagent Subagent) func(session string) error {
+	if subagent.Host == nil || subagent.Link == nil {
+		return nil
+	}
+	host, key := *subagent.Host, *subagent.Link
+	return func(session string) error {
+		m.closeLink(&key)
+		socket := ""
+		if m.options.ChatSocket != nil {
+			socket = m.options.ChatSocket()
+		}
+		link, err := m.options.OpenLink(hosts.LinkOptions{
+			Host: host, Session: session, Key: key, ParentSocket: socket,
+			LocalChat: filepath.Join(filepath.Dir(subagent.ResultFile), "link.sock"),
+		})
+		if err != nil {
+			return err
+		}
+		m.mu.Lock()
+		m.links[key] = link
+		m.mu.Unlock()
+		return nil
+	}
+}
+
+// prepareOnHost is what has to happen in a session on another machine before a subagent's
+// pane opens there: its Claudesaurus is checked, and updated if need be, and the chat is
+// linked to it. What the check has to tell the agent is added to notes.
+func (m *Manager) prepareOnHost(subagent Subagent, notes *[]string) func(session string) error {
+	link := m.linkUp(subagent)
+	if link == nil {
+		return nil
+	}
+	host := *subagent.Host
+	return func(session string) error {
+		note, err := m.options.Hosts.Claudesaurus(m.ctx, host, session)
+		if err != nil {
+			return err
+		}
+		if note != "" && notes != nil {
+			*notes = append(*notes, note)
+		}
+		return link(session)
+	}
 }
 
 func writePrompt(folder, text string) (string, error) {
@@ -576,30 +803,42 @@ func (m *Manager) reopen(subagent Subagent, prompt *string) (string, error) {
 		m.mu.Unlock()
 	}()
 
-	args, err := m.subagentCommand(subagent.AgentID, subagent.ResultFile)
+	host := subagent.host()
+	if host != "" {
+		if m.options.Hosts == nil {
+			return "", errors.New("This chat cannot run subagents on other machines.")
+		}
+		if _, err := m.options.Hosts.Rex(m.ctx, host); err != nil {
+			return "", err
+		}
+	}
+	args, err := m.subagentCommand(subagent)
 	if err != nil {
 		return "", err
 	}
 	args = append(args, "--resume", string(session))
 	if prompt != nil {
-		file, err := writePrompt(filepath.Dir(subagent.ResultFile), *prompt)
+		handed, err := m.promptArgs(subagent, *prompt)
 		if err != nil {
 			return "", err
 		}
-		args = append(args, "--prompt-file", file)
+		args = append(args, handed...)
 	}
-	m.watch(false)
+	m.watch(host, false)
 	if subagent.Worktree != nil {
 		owner := worktree.Owner{Title: subagent.Title, Pane: subagent.pane(), Worktree: *subagent.Worktree}
 		if err := worktree.Reclaim(m.ctx, m.options.Cwd, owner, m.paneExists); err != nil {
 			return "", err
 		}
 	}
-	cwd := m.options.Cwd
-	if subagent.Cwd != nil {
-		cwd = *subagent.Cwd
+	cwd := ""
+	if host == "" {
+		cwd = m.options.Cwd
+		if subagent.Cwd != nil {
+			cwd = *subagent.Cwd
+		}
 	}
-	pane, err := m.openPane(subagent.Title, cwd, args)
+	pane, err := m.openPane(host, subagent.Title, cwd, args, m.prepareOnHost(subagent, nil))
 	if err != nil {
 		return "", err
 	}
@@ -626,11 +865,38 @@ func (m *Manager) cancelLocked(ids []string) []Subagent {
 		stopped = append(stopped, subagent)
 		m.updateLocked(id, func(s Subagent) (Subagent, bool) { return ended(s, Cancelled, at), true }, false)
 		m.stopping[id] = true
-		pane := subagent.pane()
-		go func() { _ = m.options.Rex.SendEscape(m.ctx, pane) }()
+		pane, client := subagent.pane(), m.on(subagent.host())
+		go func() { _ = client.SendEscape(m.ctx, pane) }()
 	}
 	return stopped
 }
+
+// send hands a message to a subagent's chat, and reports false when the chat is not running:
+// on this machine by the socket its pane published, on another through its link.
+func (m *Manager) send(subagent Subagent, text string) (bool, error) {
+	message := chatsocket.Message{Type: chatsocket.ParentMessage, Text: text}
+	if subagent.Host == nil {
+		socket := m.options.SocketOf(subagent.pane())
+		if socket == "" {
+			return false, nil
+		}
+		_, err := m.options.Send(socket, message)
+		return err == nil, err
+	}
+	m.mu.Lock()
+	link, linked := Link{}, false
+	if subagent.Link != nil {
+		link, linked = m.links[*subagent.Link]
+	}
+	m.mu.Unlock()
+	if !linked {
+		return false, nil
+	}
+	_, err := m.options.Send(link.LocalChat, message)
+	return err == nil, nil
+}
+
+var errNotListed = errors.New("The agent that started you no longer lists you as its subagent.")
 
 // Spawn starts a subagent and returns what to tell the agent that asked for it.
 func (m *Manager) Spawn(request Request) (string, error) {
@@ -642,24 +908,48 @@ func (m *Manager) Spawn(request Request) (string, error) {
 	if !m.options.Registry.IsSupported(agentID) {
 		return "", errors.New(m.options.Registry.UnsupportedAgent(agentID))
 	}
+	host := ""
+	if request.Host != nil {
+		host = *request.Host
+	}
+	if host != "" && request.Isolation == "worktree" {
+		return "", errors.New("isolation: worktree works only on this machine for now, not on " + host + ". Use shared there, or run the subagent here.")
+	}
+	if host != "" && m.options.Hosts == nil {
+		return "", errors.New("This chat cannot run subagents on other machines.")
+	}
 	folder, err := os.MkdirTemp("", "claudesaurus-subagent-")
 	if err != nil {
 		return "", err
 	}
-	resultFile := filepath.Join(folder, "reply.md")
+	placement := Subagent{AgentID: agentID, ResultFile: filepath.Join(folder, "reply.md")}
+	if host != "" {
+		key, there := linkKey(), FolderOnHost(m.options.Cwd, m.options.Home)
+		placement.Host, placement.Link, placement.Cwd = &host, &key, &there
+	}
+	var notes []string
+	if host != "" {
+		note, err := m.options.Hosts.Rex(m.ctx, host)
+		if err != nil {
+			return "", err
+		}
+		if note != "" {
+			notes = append(notes, note)
+		}
+	}
 	model := request.Model
 	if model == nil && !named {
 		model = m.options.CurrentModel()
 	}
-	args, err := m.subagentCommand(agentID, resultFile)
+	args, err := m.subagentCommand(placement)
 	if err != nil {
 		return "", err
 	}
-	promptFile, err := writePrompt(folder, request.Task)
+	handed, err := m.promptArgs(placement, request.Task)
 	if err != nil {
 		return "", err
 	}
-	args = append(args, "--prompt-file", promptFile)
+	args = append(args, handed...)
 	if model != nil && *model != "" {
 		args = append(args, "--model", *model)
 	}
@@ -672,8 +962,12 @@ func (m *Manager) Spawn(request Request) (string, error) {
 		}
 		isolated, cwd = &taken.Worktree, taken.Cwd
 	}
-	m.watch(false)
-	id, err := m.openPane(request.Title, cwd, args)
+	m.watch(host, false)
+	paneCwd := cwd
+	if host != "" {
+		paneCwd = ""
+	}
+	id, err := m.openPane(host, request.Title, paneCwd, args, m.prepareOnHost(placement, &notes))
 	if err != nil {
 		return "", err
 	}
@@ -683,9 +977,11 @@ func (m *Manager) Spawn(request Request) (string, error) {
 		}
 	}
 	name := m.options.Registry.AgentName(agentID)
-	created := Subagent{
-		ID: id, AgentID: agentID, AgentName: name, Title: request.Title, Status: Starting,
-		StartedAt: now(), ResultFile: resultFile, Worktree: isolated, Pane: &id, Cwd: &cwd,
+	created := placement
+	created.ID, created.AgentName, created.Title, created.Status = id, name, request.Title, Starting
+	created.StartedAt, created.Worktree, created.Pane = now(), isolated, &id
+	if created.Cwd == nil {
+		created.Cwd = &cwd
 	}
 	m.mu.Lock()
 	m.thisTurn = append(m.thisTurn, id)
@@ -696,8 +992,14 @@ func (m *Manager) Spawn(request Request) (string, error) {
 	where := ""
 	if isolated != nil {
 		where = " It works in the git worktree " + isolated.Path + " on branch " + isolated.Branch + ", made from HEAD, so uncommitted changes are not there."
+	} else if host != "" {
+		where = " It runs on " + host + ", in " + shownFolder(*placement.Cwd) + " there, so it sees that machine's copy of the files, not your uncommitted or unpushed changes."
 	}
-	return "Started subagent " + id + ": " + name + ` is working on "` + request.Title + `" in its own Rex pane.` + where + " When it finishes, the chat sends you its reply in a " + UpdateTag + " message. Do not wait for it, sleep or poll list_subagents: carry on with other work, and end your turn when none is left.", nil
+	updated := ""
+	if len(notes) > 0 {
+		updated = " " + strings.Join(notes, " ")
+	}
+	return "Started subagent " + id + ": " + name + ` is working on "` + request.Title + `" in its own Rex pane.` + where + updated + " When it finishes, the chat sends you its reply in a " + UpdateTag + " message. Do not wait for it, sleep or poll list_subagents: carry on with other work, and end your turn when none is left.", nil
 }
 
 // ReceiveQuestion takes a question from the subagent in the pane from, for the chat's agent.
@@ -707,7 +1009,7 @@ func (m *Manager) ReceiveQuestion(from, question string) (string, error) {
 	defer m.mu.Unlock()
 	subagent, found := m.inPaneLocked(from)
 	if !found {
-		return "", errors.New("The agent that started you no longer lists you as its subagent.")
+		return "", errNotListed
 	}
 	m.updateLocked(subagent.ID, func(s Subagent) (Subagent, bool) {
 		s.Question = &question
@@ -721,6 +1023,54 @@ func (m *Manager) ReceiveQuestion(from, question string) (string, error) {
 	return "Your question went to the agent that started you. Its answer will come as a message wrapped in <parent-message>. Carry on with work that does not depend on the answer, then end your turn; do not sleep or poll.", nil
 }
 
+// ReceiveReply takes the reply a subagent's turn ended with, from the subagent in the pane
+// from, and its session if that can be resumed: what a subagent on this machine leaves in its
+// result file, one on another machine sends.
+func (m *Manager) ReceiveReply(from, reply string, sessionID *string) error {
+	m.mu.Lock()
+	subagent, found := m.inPaneLocked(from)
+	m.mu.Unlock()
+	if !found {
+		return errNotListed
+	}
+	if err := os.WriteFile(subagent.ResultFile, []byte(reply), 0o666); err != nil {
+		return err
+	}
+	if sessionID != nil && *sessionID != "" {
+		if err := os.WriteFile(SessionFile(subagent.ResultFile), []byte(*sessionID), 0o666); err != nil {
+			return err
+		}
+	}
+	line, _, _ := strings.Cut(jsfmt.Trim(reply), "\n")
+	if subagent.Status == Done && line != "" {
+		summary := jsfmt.Slice(line, summaryLength)
+		m.update(subagent.ID, func(s Subagent) (Subagent, bool) {
+			s.Activity = &summary
+			return s, true
+		}, false)
+	}
+	return nil
+}
+
+// ReceiveFailure takes word from the subagent in the pane from that it could not start, and
+// why.
+func (m *Manager) ReceiveFailure(from, reason string) error {
+	defer m.flush()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	subagent, found := m.inPaneLocked(from)
+	if !found {
+		return errNotListed
+	}
+	at := now()
+	m.updateLocked(subagent.ID, func(s Subagent) (Subagent, bool) {
+		s = ended(s, Failed, at)
+		s.Activity = &reason
+		return s, true
+	}, true)
+	return nil
+}
+
 // Message sends text to a subagent: into its turn if its chat is running, or as the first
 // message of its reopened chat if it has finished.
 func (m *Manager) Message(id, text string) (string, error) {
@@ -728,15 +1078,14 @@ func (m *Manager) Message(id, text string) (string, error) {
 	if !found {
 		return "", fmt.Errorf("This chat started no subagent %s.", id)
 	}
-	socket := m.options.SocketOf(subagent.pane())
 	if subagent.Status == Closed {
 		return "", fmt.Errorf(`"%s" is no longer running, so it cannot get messages.`, subagent.Title)
 	}
-	if socket != "" {
-		if _, err := m.options.Send(socket, chatsocket.Message{Type: chatsocket.ParentMessage, Text: text}); err != nil {
-			return "", err
-		}
-	} else {
+	sent, err := m.send(subagent, text)
+	if err != nil {
+		return "", err
+	}
+	if !sent {
 		prompt := ParentMessage(text)
 		if _, err := m.reopen(subagent, &prompt); err != nil {
 			return "", err
@@ -746,12 +1095,12 @@ func (m *Manager) Message(id, text string) (string, error) {
 		s.Question = nil
 		switch {
 		case s.Status == Blocked:
-		case socket != "":
+		case sent:
 			s.Status = Working
 		default:
 			s.Status = Starting
 		}
-		s.SeenWork = socket != ""
+		s.SeenWork = sent
 		s.EndedAt = nil
 		return s, true
 	}, false)
@@ -812,7 +1161,11 @@ func (m *Manager) Describe() string {
 	}
 	lines := make([]string, len(subagents))
 	for i, s := range subagents {
-		head := "- " + s.Title + " (" + s.AgentName + ", " + string(s.Status) + ") " + s.ID
+		where := ""
+		if s.Host != nil {
+			where = ", on " + *s.Host
+		}
+		head := "- " + s.Title + " (" + s.AgentName + where + ", " + string(s.Status) + ") " + s.ID
 		if s.Question != nil {
 			head += "\n  Asks you: " + *s.Question
 		}
@@ -828,14 +1181,18 @@ func (m *Manager) Describe() string {
 	return strings.Join(lines, "\n")
 }
 
-// Retitle renames the subagents session after the chat's new title.
+// Retitle renames the subagents sessions after the chat's new title.
 func (m *Manager) Retitle() {
 	m.mu.Lock()
-	session := m.rexSession
+	sessions := maps.Clone(m.sessions)
 	m.mu.Unlock()
-	if session != "" {
-		label := m.label()
-		go func() { _ = m.options.Rex.RenameSession(m.ctx, session, label) }()
+	if len(sessions) == 0 {
+		return
+	}
+	label := m.label()
+	for host, session := range sessions {
+		client := m.on(host)
+		go func() { _ = client.RenameSession(m.ctx, session, label) }()
 	}
 }
 
@@ -845,7 +1202,7 @@ func (m *Manager) Retheme(theme rex.Theme) {
 	live := m.liveLocked()
 	m.mu.Unlock()
 	for _, s := range live {
-		go m.options.Rex.SetBlockTheme(m.ctx, s.pane(), theme)
+		go m.on(s.host()).SetBlockTheme(m.ctx, s.pane(), theme)
 	}
 }
 
@@ -856,23 +1213,24 @@ func (m *Manager) Focus(id string) {
 		return
 	}
 	go func() {
-		pane := subagent.pane()
-		if !m.paneExists(m.ctx, pane) {
+		pane, host := subagent.pane(), subagent.host()
+		if !m.paneExistsOn(m.ctx, pane, host) {
 			reopened, err := m.reopen(subagent, nil)
 			if err != nil {
 				return
 			}
 			pane = reopened
 		}
-		m.options.Rex.FocusPane(m.ctx, pane)
+		m.on(host).FocusPane(m.ctx, pane)
 	}()
 }
 
-// Restore replaces the list with the subagents stored with a session the chat resumed, and
-// finds the Rex session their panes are in.
+// Restore replaces the list with the subagents stored with a session the chat resumed, finds
+// the Rex sessions their panes are in, and links the chat again to those on other machines.
 func (m *Manager) Restore(stored []Subagent) {
 	m.mu.Lock()
-	m.rexSession = ""
+	clear(m.sessions)
+	m.closeAllLinksLocked()
 	m.noticed = nil
 	m.thisTurn = nil
 	m.changeLocked(slices.Clone(stored))
@@ -886,27 +1244,41 @@ func (m *Manager) Restore(stored []Subagent) {
 	if len(stored) == 0 {
 		return
 	}
-	m.watch(false)
+	watched := map[string]bool{}
+	for _, s := range stored {
+		if host := s.host(); !watched[host] {
+			watched[host] = true
+			m.watch(host, false)
+		}
+	}
 	go func() {
 		own := ""
 		if block := m.options.Rex.Block; block != "" {
-			own = m.sessionOf(block)
+			own = m.sessionOf(block, "")
 		}
 		for _, s := range stored {
-			if s.Status == Closed || !m.paneExists(m.ctx, s.pane()) {
+			host := s.host()
+			if s.Status == Closed || !m.paneExistsOn(m.ctx, s.pane(), host) {
 				continue
 			}
-			if session := m.sessionOf(s.pane()); session != "" && session != own {
-				m.mu.Lock()
-				m.rexSession = session
-				m.mu.Unlock()
-				return
+			session := m.sessionOf(s.pane(), host)
+			if session == "" || session == own {
+				continue
+			}
+			m.mu.Lock()
+			if m.sessions[host] == "" {
+				m.sessions[host] = session
+			}
+			m.mu.Unlock()
+			if link := m.linkUp(s); link != nil {
+				_ = link(session)
 			}
 		}
 	}()
 }
 
-// Dispose stops the manager's timers and its watch on Rex. The subagents keep running.
+// Dispose stops the manager's timers, its watches on Rex and its links. The subagents keep
+// running.
 func (m *Manager) Dispose() {
 	m.mu.Lock()
 	m.disposed = true
@@ -917,9 +1289,10 @@ func (m *Manager) Dispose() {
 		close(m.reconcile)
 		m.reconcile = nil
 	}
-	watcher := m.watcher
+	watchers := slices.Collect(maps.Values(m.watchers))
+	m.closeAllLinksLocked()
 	m.mu.Unlock()
-	if watcher != nil {
+	for _, watcher := range watchers {
 		watcher.Close()
 	}
 }

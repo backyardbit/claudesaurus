@@ -193,11 +193,15 @@ func TestEachToolCallBecomesOneMessageToTheChat(t *testing.T) {
 		{"celebrate", `{}`, `{"type":"celebrate","pr":null}`},
 		{
 			"spawn_subagent", `{"title":"Fix it","task":"Do <this>."}`,
-			`{"type":"spawnSubagent","agent":null,"title":"Fix it","task":"Do <this>.","model":null,"isolation":"shared"}`,
+			`{"type":"spawnSubagent","agent":null,"title":"Fix it","task":"Do <this>.","model":null,"isolation":"shared","host":null}`,
 		},
 		{
 			"spawn_subagent", `{"agent":"codex","title":"Fix it","task":"x","model":"","isolation":"worktree","more":1}`,
-			`{"type":"spawnSubagent","agent":"codex","title":"Fix it","task":"x","model":"","isolation":"worktree"}`,
+			`{"type":"spawnSubagent","agent":"codex","title":"Fix it","task":"x","model":"","isolation":"worktree","host":null}`,
+		},
+		{
+			"spawn_subagent", `{"title":"Fix it","task":"x","host":"odyssey"}`,
+			`{"type":"spawnSubagent","agent":null,"title":"Fix it","task":"x","model":null,"isolation":"shared","host":"odyssey"}`,
 		},
 		{"list_subagents", `{}`, `{"type":"listSubagents"}`},
 		{"cancel_subagent", `{"id":"block:1"}`, `{"type":"cancelSubagent","id":"block:1"}`},
@@ -220,6 +224,10 @@ func TestEachToolCallBecomesOneMessageToTheChat(t *testing.T) {
 	}
 
 	sent = nil
+	if result, isError := call(t, server, "spawn_subagent", `{"title":"Fix it","task":"x","host":""}`); !isError ||
+		result != "spawn_subagent needs a title and a task." || sent != nil {
+		t.Errorf("an empty host: %q, %v, sent %q", result, isError, sent)
+	}
 	if result, isError := call(t, server, "spawn_subagent", `{"title":"Fix it"}`); !isError ||
 		result != "spawn_subagent needs a title and a task." || sent != nil {
 		t.Errorf("a call that does not fit: %q, %v, sent %q", result, isError, sent)

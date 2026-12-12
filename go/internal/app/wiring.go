@@ -14,6 +14,7 @@ import (
 
 	"github.com/backyardbit/claudesaurus/go/internal/agent"
 	"github.com/backyardbit/claudesaurus/go/internal/chatsocket"
+	"github.com/backyardbit/claudesaurus/go/internal/hosts"
 	"github.com/backyardbit/claudesaurus/go/internal/install"
 	"github.com/backyardbit/claudesaurus/go/internal/launcher"
 	"github.com/backyardbit/claudesaurus/go/internal/mcp"
@@ -29,6 +30,11 @@ import (
 // where the TypeScript app runs dist/mcp.cjs.
 const mcpEntry = "mcp"
 
+// hostCheckEntry is the value of launcher.EntryEnv that makes this program check, and if need
+// be update, the Claudesaurus installed on this machine, where the TypeScript app runs
+// dist/host-check.cjs.
+const hostCheckEntry = "host-check"
+
 // Apps is everything the launcher starts: the chat, the pull request viewer, the check of the
 // terminal they are drawn in, and the chat's MCP server.
 func Apps() launcher.Apps {
@@ -42,6 +48,9 @@ func Apps() launcher.Apps {
 				mcp.Main()
 				return 0
 			},
+			// What a chat on another machine runs here before it starts a subagent on this
+			// one: `claudesaurus --version REQUIRED RESULT` (see hosts.Main for the --version).
+			hostCheckEntry: func() int { return hosts.Main(os.Args[1:]) },
 		},
 	}
 }

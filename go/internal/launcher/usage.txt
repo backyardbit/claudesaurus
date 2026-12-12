@@ -1,5 +1,6 @@
 usage: claudesaurus [options]
        claudesaurus pr [PR]
+       claudesaurus projects
 
 Opens a graphical Claude Code chat in this terminal pane, working in the current directory.
 The terminal must draw images with the Kitty graphics protocol, as Rex, Ghostty and kitty do.
@@ -7,6 +8,10 @@ The terminal must draw images with the Kitty graphics protocol, as Rex, Ghostty 
 `claudesaurus pr` opens a GitHub pull request to read and review instead: PR is a number of
 this folder's repository, owner/repo#N, or the pull request's URL. Without PR it opens the pull
 request of the branch checked out here. It reads and writes GitHub through the gh CLI.
+
+`claudesaurus projects` is an experiment: it shows your Claude Code Projects (claude.ai/code),
+their messages and their threads, read-only. It uses Claude Code's own sign-in and an
+undocumented API, so a Claude Code release can break it.
 
 options:
   --agent NAME       chat with another agent for this run: codex, grok, cursor, antigravity,

@@ -17,10 +17,12 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/acp"
 	"github.com/backyardbit/claudesaurus/go/internal/agent"
 	"github.com/backyardbit/claudesaurus/go/internal/chatsocket"
+	"github.com/backyardbit/claudesaurus/go/internal/hosts"
 	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 	"github.com/backyardbit/claudesaurus/go/internal/launcher"
 	"github.com/backyardbit/claudesaurus/go/internal/mcp"
 	"github.com/backyardbit/claudesaurus/go/internal/page"
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 	"github.com/backyardbit/claudesaurus/go/internal/pr"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"github.com/backyardbit/claudesaurus/go/internal/rex"
@@ -84,6 +86,11 @@ type chat struct {
 	// generation counts the agents started, so that what one emitted before it was replaced
 	// is dropped.
 	generation int
+
+	// parentSocket is the socket of the chat that started this one on another machine, "" for
+	// any other chat. isSubagent says that another chat started this one, on either machine.
+	parentSocket string
+	isSubagent   bool
 
 	draft            *string
 	subagentList     []subagents.Subagent
@@ -180,8 +187,41 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 	c.write = terminalWriter()
 	c.claude = findClaudeAdapter(session.NodePath)
 
+	// A subagent on another machine is told where the chat that started it listens, and which
+	// folder to work in: the one that chat is in, by its path under the home folder.
+	if c.flags.ParentSocket != nil && *c.flags.ParentSocket != "" {
+		c.parentSocket = chatsocket.ExpandHome(*c.flags.ParentSocket)
+	}
+	c.isSubagent = c.flags.ResultFile != nil || c.parentSocket != ""
+	folderMissing := ""
+	if c.flags.Folder != nil {
+		folder := *c.flags.Folder
+		if !filepath.IsAbs(folder) {
+			folder = filepath.Join(paths.Home(), folder)
+		}
+		folder = filepath.Clean(folder)
+		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
+			folderMissing = folder
+		} else if os.Chdir(folder) == nil {
+			if cwd, err := os.Getwd(); err == nil {
+				c.cwd = cwd
+			}
+		}
+	}
+
 	c.draft = rex.TakeDraftFile(text(c.flags.DraftFile))
 	firstPrompt := rex.TakeDraftFile(text(c.flags.PromptFile))
+	if folderMissing != "" {
+		firstPrompt = nil
+		if c.rex.Block != "" {
+			// There is nowhere to work: say so here and to the chat that asked, and stop.
+			name, _ := os.Hostname()
+			reason := folderMissing + " does not exist on " + name
+			c.write(reason + ".\r\n")
+			c.tellParent(chatsocket.Message{Type: chatsocket.SubagentFailed, From: c.rex.Block, Reason: reason})
+			return 1
+		}
+	}
 
 	c.pendingResumeID = c.flags.Resume
 	c.store = agent.NewSessionStore(agent.SessionsFile(), nil)
@@ -227,7 +267,7 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 		},
 		Clock: clock,
 	})
-	if c.flags.ResultFile != nil {
+	if c.isSubagent {
 		c.autoClose = agent.NewAutoClose(func() bool {
 			if !c.canResumeSession || len(c.updates) > 0 || c.background.Held() != nil {
 				return true
@@ -248,6 +288,11 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 		StatusApp:    agent.StatusApp,
 		DefaultAgent: func() string { return c.shared.agentID.Load().(string) },
 		CurrentModel: func() *string { return c.shared.currentModel.Load() },
+		ChatSocket: func() string {
+			path, _ := c.socket.Path()
+			return path
+		},
+		Hosts: &hosts.Preparer{OwnVersion: session.Version},
 		ModeCeiling: func() *int {
 			mode := c.shared.mode.Load()
 			if mode == nil {
@@ -282,7 +327,11 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 		OnFinished: func(message string) { c.post(func() { c.queueUpdate(message) }) },
 	})
 
-	c.socket = chatsocket.New(c.subagents.Handler(subagents.Chat{
+	listenAt := ""
+	if c.flags.ChatSocket != nil && *c.flags.ChatSocket != "" {
+		listenAt = chatsocket.ExpandHome(*c.flags.ChatSocket)
+	}
+	c.socket = chatsocket.NewAt(c.subagents.Handler(subagents.Chat{
 		Celebrate: func(pullRequest *int64) {
 			var number *int
 			if pullRequest != nil {
@@ -294,7 +343,8 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 			c.do(func() { answer = c.background.WaitFor(ids, waiting) })
 			return answer, nil
 		},
-		ParentBlock: text(c.flags.ParentBlock),
+		ParentBlock:  text(c.flags.ParentBlock),
+		ParentSocket: c.parentSocket,
 		Asked: func() {
 			c.do(func() {
 				if c.autoClose != nil {
@@ -311,7 +361,7 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 			})
 		},
 		Draft: func(text string) { c.do(func() { c.takeDraft(text) }) },
-	}))
+	}), listenAt)
 	if path, err := c.socket.Path(); err == nil {
 		c.socketPath = path
 		if c.rex.Block != "" {
@@ -493,13 +543,22 @@ func (c *chat) rememberModel(options []protocol.SessionConfigOption) {
 	}
 }
 
-// recordReply keeps a subagent's last reply in its result file, for the chat that started it:
-// the text after the turn's last tool call.
+// tellParent sends a message to the chat that started this one on another machine, over the
+// socket Rex forwards. A subagent on the same machine has no such socket, and nothing to tell:
+// its parent reads its files.
+func (c *chat) tellParent(message chatsocket.Message) {
+	if c.parentSocket != "" {
+		chatsocket.Send(c.parentSocket, message)
+	}
+}
+
+// recordReply keeps a subagent's last reply for the chat that started it: the text after the
+// turn's last tool call. It goes in the result file, and to a parent on another machine over
+// its socket.
 func (c *chat) recordReply(message protocol.MainMessage) {
-	if c.flags.ResultFile == nil {
+	if !c.isSubagent {
 		return
 	}
-	file := *c.flags.ResultFile
 	switch message := message.(type) {
 	case protocol.MainTurnStarted:
 		c.reply, c.replyEnded = "", false
@@ -518,8 +577,20 @@ func (c *chat) recordReply(message protocol.MainMessage) {
 			c.reply += chunk
 		}
 	case protocol.MainTurnEnded:
-		if os.WriteFile(file, []byte(c.reply), 0o666) == nil && c.canResumeSession {
-			os.WriteFile(subagents.SessionFile(file), []byte(message.SessionID), 0o666)
+		var sessionID *string
+		if c.canResumeSession && message.SessionID != "" {
+			sessionID = &message.SessionID
+		}
+		if c.rex.Block != "" {
+			told := chatsocket.Message{Type: chatsocket.SubagentReply, From: c.rex.Block, Reply: c.reply, SessionID: sessionID}
+			go c.tellParent(told)
+		}
+		if c.flags.ResultFile == nil {
+			return
+		}
+		file := *c.flags.ResultFile
+		if os.WriteFile(file, []byte(c.reply), 0o666) == nil && sessionID != nil {
+			os.WriteFile(subagents.SessionFile(file), []byte(*sessionID), 0o666)
 		}
 	}
 }
@@ -739,7 +810,7 @@ func (c *chat) startAgent(agentID string, target *agent.ResumeTarget, startup []
 		}
 	}
 	guide := agent.SystemPromptAppend
-	if c.flags.ResultFile != nil {
+	if c.isSubagent {
 		guide += "\n\n" + agent.SubagentPromptAppend
 	}
 	started := agent.NewSession(agent.Options{

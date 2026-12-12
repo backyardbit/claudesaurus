@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,6 +71,38 @@ func FromEnv() *Client {
 
 func (c *Client) run(ctx context.Context, args ...string) ([]byte, error) {
 	return c.Runner.Run(ctx, args)
+}
+
+// Run makes a rex call of the caller's own, for the few that have no method here (copying files
+// to another machine, say), and returns what it printed.
+func (c *Client) Run(ctx context.Context, args ...string) ([]byte, error) {
+	return c.run(ctx, args...)
+}
+
+// On is the client for another of the user's machines, by its label in `rex hosts`: every call
+// it makes is made there (`rex -S host …`). Its Block is still the chat's own pane, on this
+// machine. An empty host is this machine, and gives the client itself.
+func (c *Client) On(host string) *Client {
+	if host == "" {
+		return c
+	}
+	there := *c
+	there.Runner = hostRunner{Runner: c.Runner, host: host}
+	return &there
+}
+
+// hostRunner runs every call on another machine.
+type hostRunner struct {
+	Runner
+	host string
+}
+
+func (r hostRunner) Run(ctx context.Context, args []string) ([]byte, error) {
+	return r.Runner.Run(ctx, append([]string{"-S", r.host}, args...))
+}
+
+func (r hostRunner) Stream(ctx context.Context, args []string) (io.ReadCloser, error) {
+	return r.Runner.Stream(ctx, append([]string{"-S", r.host}, args...))
 }
 
 func (c *Client) object(ctx context.Context, args ...string) (jsfmt.Object, error) {
@@ -163,6 +196,12 @@ func (c *Client) OpenChatPane(ctx context.Context, cwd string, draft *string, th
 		args = append(args, "--draft-file", file)
 	}
 	return c.splitWithClaudesaurus(ctx, cwd, "Claudesaurus", args, theme)
+}
+
+// OpenProjectsPane opens the Claude Projects viewer on a project in a split beside this chat.
+// It returns the new pane's block, or "" if Rex named none.
+func (c *Client) OpenProjectsPane(ctx context.Context, cwd, projectID string, theme Theme) (string, error) {
+	return c.splitWithClaudesaurus(ctx, cwd, "Claude Projects", []string{"projects", projectID}, theme)
 }
 
 // TakeDraftFile reads a draft or prompt file handed over on the command line and removes its

@@ -102,22 +102,33 @@ type ChatFlags struct {
 	PromptFile  *string
 	ResultFile  *string
 	ParentBlock *string
+	// ParentSocket is where a subagent on another machine reaches the chat that started it: a
+	// socket Rex forwards from that chat's machine. A leading ~ is the home folder.
+	ParentSocket *string
+	// ChatSocket is where the chat is to listen instead of a socket of its own choosing, so
+	// that the chat that started it can have Rex forward it. A leading ~ is the home folder.
+	ChatSocket *string
+	// Folder is the folder to work in, relative to the home folder unless it is absolute.
+	Folder *string
 	// ModeCeiling is the rank a subagent's permission mode may not exceed. Nil when it was not
 	// given or is not a whole number.
 	ModeCeiling *int
 }
 
 var chatStringFlags = map[string]bool{
-	"model":        true,
-	"effort":       true,
-	"mode":         true,
-	"resume":       true,
-	"agent":        true,
-	"draft-file":   true,
-	"prompt-file":  true,
-	"result-file":  true,
-	"parent-block": true,
-	"mode-ceiling": true,
+	"model":         true,
+	"effort":        true,
+	"mode":          true,
+	"resume":        true,
+	"agent":         true,
+	"draft-file":    true,
+	"prompt-file":   true,
+	"result-file":   true,
+	"parent-block":  true,
+	"parent-socket": true,
+	"chat-socket":   true,
+	"folder":        true,
+	"mode-ceiling":  true,
 }
 
 // ParseChatFlags reads the chat's flags. Unknown flags and positionals are ignored, a flag of
@@ -140,6 +151,10 @@ func ParseChatFlags(args []string) ChatFlags {
 		PromptFile:  text("prompt-file"),
 		ResultFile:  text("result-file"),
 		ParentBlock: text("parent-block"),
+
+		ParentSocket: text("parent-socket"),
+		ChatSocket:   text("chat-socket"),
+		Folder:       text("folder"),
 	}
 	flags.Continue = values["continue"] == true
 	if raw, given := values["mode-ceiling"]; given {

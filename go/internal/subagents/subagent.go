@@ -80,7 +80,22 @@ type Subagent struct {
 	Question *string `json:"question"`
 	// Pane is the block the subagent is in now, which differs from ID once it was reopened.
 	Pane *string `json:"pane"`
-	Cwd  *string `json:"cwd"`
+	// Cwd is the folder the subagent works in: a path here, or for one on another machine the
+	// path there, relative to the home folder unless it is absolute.
+	Cwd *string `json:"cwd"`
+	// Host is the machine the subagent runs on, by its label in Rex. Nil is this one.
+	Host *string `json:"host"`
+	// Link names the pair of sockets Rex forwards between the chat and a subagent on another
+	// machine. Nil for one on this machine.
+	Link *string `json:"link"`
+}
+
+// host is the machine the subagent runs on, "" for this one.
+func (s Subagent) host() string {
+	if s.Host == nil {
+		return ""
+	}
+	return *s.Host
 }
 
 // IsLive reports whether the subagent is still at work.
@@ -154,7 +169,7 @@ func InfoOf(s Subagent) protocol.SubagentInfo {
 	info := protocol.SubagentInfo{
 		ID: s.ID, AgentID: s.AgentID, AgentName: s.AgentName, Title: s.Title,
 		Status:   protocol.SubagentStatus(s.Status),
-		Activity: s.Activity, StartedAt: s.StartedAt, EndedAt: s.EndedAt,
+		Activity: s.Activity, StartedAt: s.StartedAt, EndedAt: s.EndedAt, Host: s.Host,
 	}
 	if s.Worktree != nil {
 		info.Branch = &s.Worktree.Branch

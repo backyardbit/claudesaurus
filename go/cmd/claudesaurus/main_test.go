@@ -14,6 +14,7 @@ import (
 
 	"github.com/backyardbit/claudesaurus/go/internal/agent/agenttest"
 	"github.com/backyardbit/claudesaurus/go/internal/app"
+	"github.com/backyardbit/claudesaurus/go/internal/chatsocket"
 	"github.com/backyardbit/claudesaurus/go/internal/chatsocket/sockettest"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
@@ -501,9 +502,13 @@ func TestARecordedConversationIsPlayedToAPageOnDescriptors(t *testing.T) {
 			t.Fatalf("got  %s\nwant %s", got, encoded)
 		}
 	}
-	for list, sent := range lists {
-		if !sent {
-			t.Errorf("the page was not sent %s", list)
+	// When the recording was played before the page was ready, the lists come after it.
+	for !lists[`{"type":"subagents","subagents":[]}`] || !lists[`{"type":"background","commands":[]}`] {
+		if line := p.next(); !strings.HasPrefix(line, `{"type":"page:`) {
+			if _, isList := lists[line]; !isList {
+				t.Fatalf("after the recording the page was sent %s", line)
+			}
+			lists[line] = true
 		}
 	}
 
@@ -616,5 +621,86 @@ func TestASubagentsPaneDoesItsTaskLeavesItsReplyAndCloses(t *testing.T) {
 	}
 	if waited := time.Since(started); waited < 2*time.Second || waited > 10*time.Second {
 		t.Errorf("the pane closed after %s", waited)
+	}
+}
+
+// A subagent on another machine than the chat that started it: it works in the folder it is
+// told, by its path under the home folder, listens where it is told, and sends its reply to
+// its parent's socket instead of leaving it in a file. With no such folder it says so and stops.
+func TestASubagentOnAnotherMachineWorksInItsFolderAndTellsItsParent(t *testing.T) {
+	env, home, _ := environment(t)
+	if err := os.Mkdir(filepath.Join(home, "work"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The parent's socket, as Rex would forward it.
+	received := make(chan chatsocket.Message, 8)
+	parent := chatsocket.NewAt(func(message chatsocket.Message) (*string, error) {
+		received <- message
+		return nil, nil
+	}, filepath.Join(sockettest.ShortTempDir(t), "parent.sock"))
+	parentSocket, err := parent.Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parent.Close()
+	told := func() chatsocket.Message {
+		t.Helper()
+		select {
+		case message := <-received:
+			return message
+		case <-time.After(20 * time.Second):
+			t.Fatal("the parent was told nothing")
+		}
+		return chatsocket.Message{}
+	}
+	task := filepath.Join(home, "task", "prompt.md")
+	os.Mkdir(filepath.Dir(task), 0o755)
+	os.WriteFile(task, []byte("count"), 0o644)
+	own := filepath.Join(sockettest.ShortTempDir(t), "links", "ab12", "chat.sock")
+	env = append(env, "REX_BLOCK=block:7")
+
+	p := open(t, env, home, "--parent-socket", parentSocket, "--chat-socket", own, "--folder", "work",
+		"--parent-block", "block:1", "--prompt-file", task)
+	p.send(`{"type":"ready"}`)
+	session := p.until(`"type":"session"`)
+	if got := str(t, session, "session", "cwd"); got != filepath.Join(home, "work") {
+		t.Errorf("it works in %s", got)
+	}
+	p.until(`{"type":"turnEnded","sessionId":"s1","stopReason":"end_turn"}`)
+	reply := told()
+	if reply.Type != chatsocket.SubagentReply || reply.From != "block:7" || reply.Reply != "Done: count" ||
+		reply.SessionID == nil || *reply.SessionID != "s1" {
+		t.Errorf("the parent was told %+v", reply)
+	}
+
+	// Its parent reaches it where it was told to listen.
+	if answer, err := chatsocket.Send(own, chatsocket.Message{Type: chatsocket.ParentMessage, Text: "Now the folders."}); err != nil || answer == nil || *answer != "Delivered." {
+		t.Errorf("the parent's message: %v, %v", answer, err)
+	}
+	p.until(`{"type":"userMessage","text":"<parent-message>\nNow the folders.\n</parent-message>","images":[]}`)
+	p.until(`"stopReason":"end_turn"`)
+	if again := told(); again.Type != chatsocket.SubagentReply || !strings.HasPrefix(again.Reply, "Done: ") {
+		t.Errorf("the parent was told %+v", again)
+	}
+	p.send(`{"type":"quit"}`)
+	if status := p.exit(); status != 0 {
+		t.Errorf("exit status %d", status)
+	}
+	if _, err := os.Stat(own); !os.IsNotExist(err) {
+		t.Errorf("its socket is still there: %v", err)
+	}
+
+	// A folder that is not there.
+	self, _ := os.Executable()
+	missing := exec.Command(self, "--parent-socket", parentSocket, "--folder", "nowhere", "--parent-block", "block:1")
+	missing.Dir = home
+	missing.Env = append(env, "CLAUDESAURUS_ENTRY=main")
+	if err := missing.Run(); missing.ProcessState == nil || missing.ProcessState.ExitCode() != 1 {
+		t.Errorf("with no folder: %v", err)
+	}
+	failed := told()
+	name, _ := os.Hostname()
+	if failed.Type != chatsocket.SubagentFailed || failed.From != "block:7" || failed.Reason != filepath.Join(home, "nowhere")+" does not exist on "+name {
+		t.Errorf("the parent was told %+v", failed)
 	}
 }
