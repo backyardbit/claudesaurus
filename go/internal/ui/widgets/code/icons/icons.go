@@ -4,9 +4,10 @@
 package icons
 
 import (
+	"strings"
+
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
-	"strings"
 )
 
 func New(name string, size float64, class string) *ui.Node {

@@ -2,11 +2,12 @@ package markdown
 
 import (
 	"bytes"
+	"html"
+	"strings"
+
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
-	"html"
-	"strings"
 )
 
 // Parse before emphasis and backslash escapes so TeX arrives at the math

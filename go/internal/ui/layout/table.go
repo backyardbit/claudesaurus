@@ -20,7 +20,7 @@ func (n *Node) layoutTable(available float64) float64 {
 			}
 		}
 	}
-	var total, y float64
+	var total, y, half float64
 	for _, w := range widths {
 		total += w
 	}
@@ -41,6 +41,11 @@ func (n *Node) layoutTable(available float64) float64 {
 				row.H = max(row.H, cell.H)
 				x += widths[j]
 			}
+			// Collapsed horizontal borders straddle adjacent rows.
+			if y == 0 && group.H == 0 && len(row.Kids) > 0 {
+				half = D(row.Kids[0].S.Border[2]) / 2
+				row.H -= half
+			}
 			for _, cell := range row.Kids {
 				cell.H = row.H
 			}
@@ -48,5 +53,5 @@ func (n *Node) layoutTable(available float64) float64 {
 		}
 		y += group.H
 	}
-	return y
+	return y + half
 }

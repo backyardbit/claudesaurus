@@ -20,7 +20,7 @@ func TestCommon(t *testing.T) {
 	if err := json.Unmarshal(b, &cases); err != nil {
 		t.Fatal(err)
 	}
-	if len(cases) != 37 {
+	if len(cases) != 51 {
 		t.Fatal(len(cases))
 	}
 	for _, c := range cases {

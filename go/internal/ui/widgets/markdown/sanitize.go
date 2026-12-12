@@ -4,6 +4,8 @@ package markdown
 
 import (
 	"bytes"
+	"strings"
+
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
 	gp "github.com/yuin/goldmark/parser"
@@ -11,7 +13,6 @@ import (
 	"github.com/yuin/goldmark/util"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
-	"strings"
 )
 
 var markdownParser = goldmark.New(goldmark.WithParserOptions(gp.WithInlineParsers(util.Prioritized(mathParser{}, 150))), goldmark.WithExtensions(extension.Linkify, extension.Strikethrough, extension.TaskList, extension.NewTable(extension.WithTableCellAlignMethod(extension.TableCellAlignAttribute)), extension.Footnote), goldmark.WithRendererOptions(gh.WithUnsafe()))
@@ -110,6 +111,7 @@ func (e *element) content() string {
 	walk(e)
 	return b.String()
 }
+
 func parse(source string) *element {
 	root := &element{tag: "div"}
 	var buf bytes.Buffer

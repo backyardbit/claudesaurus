@@ -237,6 +237,8 @@ func (e Env) Apply(root *Node) {
 		n.S = parent.Inherit()
 
 		switch n.Tag {
+		case "pre":
+			n.S.Pre, n.S.NoWrap = true, true
 		case "button":
 			n.S.Display = l.InlineBlock
 			n.S.TextAlign = l.TextCenter

@@ -2,1274 +2,754 @@
   {
     "language": "arduino",
     "tokens": [
-      {
-        "Text": "int",
-        "Scopes": ["type"]
-      },
-      {
-        "Text": " sensor ",
-        "Scopes": null
-      },
-      {
-        "Text": "= ",
-        "Scopes": null
-      },
-      {
-        "Text": "1",
-        "Scopes": ["number"]
-      },
-      {
-        "Text": ";",
-        "Scopes": null
-      }
+      { "Text": "int", "Scopes": ["type"] },
+      { "Text": " sensor ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "1", "Scopes": ["number"] },
+      { "Text": ";", "Scopes": null }
     ]
   },
   {
     "language": "bash",
     "tokens": [
-      {
-        "Text": "# comment",
-        "Scopes": ["comment"]
-      },
-      {
-        "Text": "\n",
-        "Scopes": null
-      },
-      {
-        "Text": "echo",
-        "Scopes": ["built_in"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "\"",
-        "Scopes": ["string"]
-      },
-      {
-        "Text": "$HOME",
-        "Scopes": ["string", "variable"]
-      },
-      {
-        "Text": "\"",
-        "Scopes": ["string"]
-      }
+      { "Text": "# comment", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "echo", "Scopes": ["built_in"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "\"", "Scopes": ["string"] },
+      { "Text": "$HOME", "Scopes": ["string", "variable"] },
+      { "Text": "\"", "Scopes": ["string"] }
     ]
   },
   {
     "language": "c",
     "tokens": [
-      {
-        "Text": "int",
-        "Scopes": ["type"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "main",
-        "Scopes": ["title.function"]
-      },
-      {
-        "Text": "(",
-        "Scopes": ["params"]
-      },
-      {
-        "Text": "void",
-        "Scopes": ["params", "type"]
-      },
-      {
-        "Text": ")",
-        "Scopes": ["params"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "{ ",
-        "Scopes": null
-      },
-      {
-        "Text": "return",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "0",
-        "Scopes": ["number"]
-      },
-      {
-        "Text": ";",
-        "Scopes": null
-      },
-      {
-        "Text": " }",
-        "Scopes": null
-      }
+      { "Text": "int", "Scopes": ["type"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "main", "Scopes": ["title.function"] },
+      { "Text": "(", "Scopes": ["params"] },
+      { "Text": "void", "Scopes": ["params", "type"] },
+      { "Text": ")", "Scopes": ["params"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "{ ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "0", "Scopes": ["number"] },
+      { "Text": ";", "Scopes": null },
+      { "Text": " }", "Scopes": null }
     ]
   },
   {
     "language": "cpp",
     "tokens": [
-      {
-        "Text": "auto",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " x ",
-        "Scopes": null
-      },
-      {
-        "Text": "= ",
-        "Scopes": null
-      },
-      {
-        "Text": "true",
-        "Scopes": ["literal"]
-      },
-      {
-        "Text": ";",
-        "Scopes": null
-      }
+      { "Text": "auto", "Scopes": ["keyword"] },
+      { "Text": " x ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": ";", "Scopes": null }
     ]
   },
   {
     "language": "csharp",
     "tokens": [
-      {
-        "Text": "public",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "class",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "Demo",
-        "Scopes": ["title"]
-      },
-      {
-        "Text": " {",
-        "Scopes": null
-      },
-      {
-        "Text": "}",
-        "Scopes": null
-      }
+      { "Text": "public", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "class", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "Demo", "Scopes": ["title"] },
+      { "Text": " {", "Scopes": null },
+      { "Text": "}", "Scopes": null }
     ]
   },
   {
     "language": "css",
     "tokens": [
-      {
-        "Text": "a",
-        "Scopes": ["selector-tag"]
-      },
-      {
-        "Text": " { ",
-        "Scopes": null
-      },
-      {
-        "Text": "color",
-        "Scopes": ["attribute"]
-      },
-      {
-        "Text": ": red;",
-        "Scopes": null
-      },
-      {
-        "Text": " }",
-        "Scopes": null
-      }
+      { "Text": "a", "Scopes": ["selector-tag"] },
+      { "Text": " { ", "Scopes": null },
+      { "Text": "color", "Scopes": ["attribute"] },
+      { "Text": ": red;", "Scopes": null },
+      { "Text": " }", "Scopes": null }
     ]
   },
   {
     "language": "diff",
     "tokens": [
-      {
-        "Text": "+new",
-        "Scopes": ["addition"]
-      },
-      {
-        "Text": "\n",
-        "Scopes": null
-      },
-      {
-        "Text": "-old",
-        "Scopes": ["deletion"]
-      }
+      { "Text": "+new", "Scopes": ["addition"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "-old", "Scopes": ["deletion"] }
     ]
   },
   {
     "language": "go",
     "tokens": [
-      {
-        "Text": "func",
-        "Scopes": ["function", "keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": ["function"]
-      },
-      {
-        "Text": "main",
-        "Scopes": ["function", "title"]
-      },
-      {
-        "Text": "()",
-        "Scopes": ["function", "params"]
-      },
-      {
-        "Text": " { ",
-        "Scopes": null
-      },
-      {
-        "Text": "println",
-        "Scopes": ["built_in"]
-      },
-      {
-        "Text": "(",
-        "Scopes": null
-      },
-      {
-        "Text": "\"Go\"",
-        "Scopes": ["string"]
-      },
-      {
-        "Text": ") }",
-        "Scopes": null
-      }
+      { "Text": "func", "Scopes": ["function", "keyword"] },
+      { "Text": " ", "Scopes": ["function"] },
+      { "Text": "main", "Scopes": ["function", "title"] },
+      { "Text": "()", "Scopes": ["function", "params"] },
+      { "Text": " { ", "Scopes": null },
+      { "Text": "println", "Scopes": ["built_in"] },
+      { "Text": "(", "Scopes": null },
+      { "Text": "\"Go\"", "Scopes": ["string"] },
+      { "Text": ") }", "Scopes": null }
     ]
   },
   {
     "language": "graphql",
     "tokens": [
-      {
-        "Text": "query",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "{",
-        "Scopes": ["punctuation"]
-      },
-      {
-        "Text": " user ",
-        "Scopes": null
-      },
-      {
-        "Text": "{",
-        "Scopes": ["punctuation"]
-      },
-      {
-        "Text": " id ",
-        "Scopes": null
-      },
-      {
-        "Text": "}",
-        "Scopes": ["punctuation"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "}",
-        "Scopes": ["punctuation"]
-      }
+      { "Text": "query", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "{", "Scopes": ["punctuation"] },
+      { "Text": " user ", "Scopes": null },
+      { "Text": "{", "Scopes": ["punctuation"] },
+      { "Text": " id ", "Scopes": null },
+      { "Text": "}", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "}", "Scopes": ["punctuation"] }
     ]
   },
   {
     "language": "ini",
     "tokens": [
-      {
-        "Text": "[name]",
-        "Scopes": ["section"]
-      },
-      {
-        "Text": "\n",
-        "Scopes": null
-      },
-      {
-        "Text": "key",
-        "Scopes": ["attr"]
-      },
-      {
-        "Text": "=",
-        "Scopes": null
-      },
-      {
-        "Text": "true",
-        "Scopes": ["literal"]
-      }
+      { "Text": "[name]", "Scopes": ["section"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "key", "Scopes": ["attr"] },
+      { "Text": "=", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] }
     ]
   },
   {
     "language": "java",
     "tokens": [
-      {
-        "Text": "class",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "Foo",
-        "Scopes": ["title.class"]
-      },
-      {
-        "Text": " { ",
-        "Scopes": null
-      },
-      {
-        "Text": "int",
-        "Scopes": ["type"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "n",
-        "Scopes": ["variable"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "=",
-        "Scopes": ["operator"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "0",
-        "Scopes": ["number"]
-      },
-      {
-        "Text": "; }",
-        "Scopes": null
-      }
+      { "Text": "class", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "Foo", "Scopes": ["title.class"] },
+      { "Text": " { ", "Scopes": null },
+      { "Text": "int", "Scopes": ["type"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "n", "Scopes": ["variable"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "=", "Scopes": ["operator"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "0", "Scopes": ["number"] },
+      { "Text": "; }", "Scopes": null }
     ]
   },
   {
     "language": "javascript",
     "tokens": [
-      {
-        "Text": "const",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "x",
-        "Scopes": ["title.function"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "= ",
-        "Scopes": null
-      },
-      {
-        "Text": "(",
-        "Scopes": null
-      },
-      {
-        "Text": "a",
-        "Scopes": ["params"]
-      },
-      {
-        "Text": ")",
-        "Scopes": null
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "=",
-        "Scopes": null
-      },
-      {
-        "Text": "> ",
-        "Scopes": null
-      },
-      {
-        "Text": "a ",
-        "Scopes": null
-      },
-      {
-        "Text": "+ ",
-        "Scopes": null
-      },
-      {
-        "Text": "1",
-        "Scopes": ["number"]
-      },
-      {
-        "Text": ";",
-        "Scopes": null
-      }
+      { "Text": "const", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "x", "Scopes": ["title.function"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "(", "Scopes": null },
+      { "Text": "a", "Scopes": ["params"] },
+      { "Text": ")", "Scopes": null },
+      { "Text": " ", "Scopes": null },
+      { "Text": "=", "Scopes": null },
+      { "Text": "> ", "Scopes": null },
+      { "Text": "a ", "Scopes": null },
+      { "Text": "+ ", "Scopes": null },
+      { "Text": "1", "Scopes": ["number"] },
+      { "Text": ";", "Scopes": null }
     ]
   },
   {
     "language": "json",
     "tokens": [
-      {
-        "Text": "{",
-        "Scopes": ["punctuation"]
-      },
-      {
-        "Text": "\"n\"",
-        "Scopes": ["attr"]
-      },
-      {
-        "Text": ":",
-        "Scopes": ["punctuation"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "42",
-        "Scopes": ["number"]
-      },
-      {
-        "Text": ",",
-        "Scopes": ["punctuation"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "\"ok\"",
-        "Scopes": ["attr"]
-      },
-      {
-        "Text": ":",
-        "Scopes": ["punctuation"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "true",
-        "Scopes": ["literal", "keyword"]
-      },
-      {
-        "Text": "}",
-        "Scopes": ["punctuation"]
-      }
+      { "Text": "{", "Scopes": ["punctuation"] },
+      { "Text": "\"n\"", "Scopes": ["attr"] },
+      { "Text": ":", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "42", "Scopes": ["number"] },
+      { "Text": ",", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "\"ok\"", "Scopes": ["attr"] },
+      { "Text": ":", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal", "keyword"] },
+      { "Text": "}", "Scopes": ["punctuation"] }
     ]
   },
   {
     "language": "kotlin",
     "tokens": [
-      {
-        "Text": "val",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " x = ",
-        "Scopes": null
-      },
-      {
-        "Text": "42",
-        "Scopes": ["number"]
-      }
+      { "Text": "val", "Scopes": ["keyword"] },
+      { "Text": " x = ", "Scopes": null },
+      { "Text": "42", "Scopes": ["number"] }
     ]
   },
   {
     "language": "less",
     "tokens": [
-      {
-        "Text": "@color:",
-        "Scopes": ["variable"]
-      },
-      {
-        "Text": " red",
-        "Scopes": null
-      },
-      {
-        "Text": ";",
-        "Scopes": null
-      }
+      { "Text": "@color:", "Scopes": ["variable"] },
+      { "Text": " red", "Scopes": null },
+      { "Text": ";", "Scopes": null }
     ]
   },
   {
     "language": "lua",
     "tokens": [
-      {
-        "Text": "local",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " x = ",
-        "Scopes": null
-      },
-      {
-        "Text": "true",
-        "Scopes": ["literal"]
-      }
+      { "Text": "local", "Scopes": ["keyword"] },
+      { "Text": " x = ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] }
     ]
   },
   {
     "language": "makefile",
     "tokens": [
-      {
-        "Text": "test:",
-        "Scopes": ["section"]
-      },
-      {
-        "Text": "\n\techo hello",
-        "Scopes": null
-      }
+      { "Text": "test:", "Scopes": ["section"] },
+      { "Text": "\n\techo hello", "Scopes": null }
     ]
   },
   {
     "language": "markdown",
     "tokens": [
-      {
-        "Text": "# hi ",
-        "Scopes": ["section"]
-      },
-      {
-        "Text": "**bold**",
-        "Scopes": ["section", "strong"]
-      }
+      { "Text": "# hi ", "Scopes": ["section"] },
+      { "Text": "**bold**", "Scopes": ["section", "strong"] }
     ]
   },
   {
     "language": "objectivec",
     "tokens": [
-      {
-        "Text": "@interface",
-        "Scopes": ["class", "keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": ["class"]
-      },
-      {
-        "Text": "Test",
-        "Scopes": ["class", "title"]
-      }
+      { "Text": "@interface", "Scopes": ["class", "keyword"] },
+      { "Text": " ", "Scopes": ["class"] },
+      { "Text": "Test", "Scopes": ["class", "title"] }
     ]
   },
   {
     "language": "perl",
     "tokens": [
-      {
-        "Text": "my",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "$x",
-        "Scopes": ["variable"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "= ",
-        "Scopes": null
-      },
-      {
-        "Text": "1",
-        "Scopes": ["number"]
-      },
-      {
-        "Text": ";",
-        "Scopes": null
-      }
+      { "Text": "my", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "$x", "Scopes": ["variable"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "1", "Scopes": ["number"] },
+      { "Text": ";", "Scopes": null }
     ]
   },
   {
     "language": "php",
     "tokens": [
-      {
-        "Text": "echo",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "\"hello\"",
-        "Scopes": ["string"]
-      },
-      {
-        "Text": ";",
-        "Scopes": null
-      }
+      { "Text": "echo", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "\"hello\"", "Scopes": ["string"] },
+      { "Text": ";", "Scopes": null }
     ]
   },
   {
     "language": "php-template",
     "tokens": [
-      {
-        "Text": "<?php",
-        "Scopes": ["language:php", "meta"]
-      },
-      {
-        "Text": " ",
-        "Scopes": ["language:php"]
-      },
-      {
-        "Text": "echo",
-        "Scopes": ["language:php", "keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": ["language:php"]
-      },
-      {
-        "Text": "1",
-        "Scopes": ["language:php", "number"]
-      },
-      {
-        "Text": "; ",
-        "Scopes": ["language:php"]
-      },
-      {
-        "Text": "?>",
-        "Scopes": ["language:php", "meta"]
-      }
+      { "Text": "<?php", "Scopes": ["language:php", "meta"] },
+      { "Text": " ", "Scopes": ["language:php"] },
+      { "Text": "echo", "Scopes": ["language:php", "keyword"] },
+      { "Text": " ", "Scopes": ["language:php"] },
+      { "Text": "1", "Scopes": ["language:php", "number"] },
+      { "Text": "; ", "Scopes": ["language:php"] },
+      { "Text": "?>", "Scopes": ["language:php", "meta"] }
     ]
   },
-  {
-    "language": "plaintext",
-    "tokens": [
-      {
-        "Text": "no language",
-        "Scopes": null
-      }
-    ]
-  },
+  { "language": "plaintext", "tokens": [{ "Text": "no language", "Scopes": null }] },
   {
     "language": "python",
     "tokens": [
-      {
-        "Text": "def",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "parse",
-        "Scopes": ["title.function"]
-      },
-      {
-        "Text": "(",
-        "Scopes": null
-      },
-      {
-        "Text": "tokens: ",
-        "Scopes": ["params"]
-      },
-      {
-        "Text": "list",
-        "Scopes": ["params", "built_in"]
-      },
-      {
-        "Text": "[",
-        "Scopes": ["params"]
-      },
-      {
-        "Text": "str",
-        "Scopes": ["params", "built_in"]
-      },
-      {
-        "Text": "]",
-        "Scopes": ["params"]
-      },
-      {
-        "Text": ")",
-        "Scopes": null
-      },
-      {
-        "Text": " -> Tree:\n    ",
-        "Scopes": null
-      },
-      {
-        "Text": "# one pass, no backtracking",
-        "Scopes": ["comment"]
-      },
-      {
-        "Text": "\n    ",
-        "Scopes": null
-      },
-      {
-        "Text": "return",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " Tree.build(t ",
-        "Scopes": null
-      },
-      {
-        "Text": "for",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " t ",
-        "Scopes": null
-      },
-      {
-        "Text": "in",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " tokens ",
-        "Scopes": null
-      },
-      {
-        "Text": "if",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " t.strip())\n",
-        "Scopes": null
-      }
+      { "Text": "def", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "parse", "Scopes": ["title.function"] },
+      { "Text": "(", "Scopes": null },
+      { "Text": "tokens: ", "Scopes": ["params"] },
+      { "Text": "list", "Scopes": ["params", "built_in"] },
+      { "Text": "[", "Scopes": ["params"] },
+      { "Text": "str", "Scopes": ["params", "built_in"] },
+      { "Text": "]", "Scopes": ["params"] },
+      { "Text": ")", "Scopes": null },
+      { "Text": " -> Tree:\n    ", "Scopes": null },
+      { "Text": "# one pass, no backtracking", "Scopes": ["comment"] },
+      { "Text": "\n    ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " Tree.build(t ", "Scopes": null },
+      { "Text": "for", "Scopes": ["keyword"] },
+      { "Text": " t ", "Scopes": null },
+      { "Text": "in", "Scopes": ["keyword"] },
+      { "Text": " tokens ", "Scopes": null },
+      { "Text": "if", "Scopes": ["keyword"] },
+      { "Text": " t.strip())\n", "Scopes": null }
     ]
   },
   {
     "language": "python-repl",
     "tokens": [
-      {
-        "Text": ">>>",
-        "Scopes": ["meta.prompt"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "print",
-        "Scopes": ["language:python", "built_in"]
-      },
-      {
-        "Text": "(",
-        "Scopes": ["language:python"]
-      },
-      {
-        "Text": "\"hi\"",
-        "Scopes": ["language:python", "string"]
-      },
-      {
-        "Text": ")",
-        "Scopes": ["language:python"]
-      }
+      { "Text": ">>>", "Scopes": ["meta.prompt"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "print", "Scopes": ["language:python", "built_in"] },
+      { "Text": "(", "Scopes": ["language:python"] },
+      { "Text": "\"hi\"", "Scopes": ["language:python", "string"] },
+      { "Text": ")", "Scopes": ["language:python"] }
     ]
   },
   {
     "language": "r",
     "tokens": [
-      {
-        "Text": "x",
-        "Scopes": null
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "<-",
-        "Scopes": ["operator"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "TRUE",
-        "Scopes": ["literal"]
-      }
+      { "Text": "x", "Scopes": null },
+      { "Text": " ", "Scopes": null },
+      { "Text": "<-", "Scopes": ["operator"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "TRUE", "Scopes": ["literal"] }
     ]
   },
   {
     "language": "ruby",
     "tokens": [
-      {
-        "Text": "def",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "test",
-        "Scopes": ["title.function"]
-      },
-      {
-        "Text": "(",
-        "Scopes": null
-      },
-      {
-        "Text": "x",
-        "Scopes": ["params"]
-      },
-      {
-        "Text": ")\n  x ",
-        "Scopes": null
-      },
-      {
-        "Text": "+ ",
-        "Scopes": null
-      },
-      {
-        "Text": "1",
-        "Scopes": ["number"]
-      },
-      {
-        "Text": "\n",
-        "Scopes": null
-      },
-      {
-        "Text": "end",
-        "Scopes": ["keyword"]
-      }
+      { "Text": "def", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "test", "Scopes": ["title.function"] },
+      { "Text": "(", "Scopes": null },
+      { "Text": "x", "Scopes": ["params"] },
+      { "Text": ")\n  x ", "Scopes": null },
+      { "Text": "+ ", "Scopes": null },
+      { "Text": "1", "Scopes": ["number"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "end", "Scopes": ["keyword"] }
     ]
   },
   {
     "language": "rust",
     "tokens": [
-      {
-        "Text": "fn",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "main",
-        "Scopes": ["title.function"]
-      },
-      {
-        "Text": "() { ",
-        "Scopes": null
-      },
-      {
-        "Text": "let",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "a",
-        "Scopes": ["variable"]
-      },
-      {
-        "Text": " = ",
-        "Scopes": null
-      },
-      {
-        "Text": "true",
-        "Scopes": ["literal"]
-      },
-      {
-        "Text": "; }",
-        "Scopes": null
-      }
+      { "Text": "fn", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "main", "Scopes": ["title.function"] },
+      { "Text": "() { ", "Scopes": null },
+      { "Text": "let", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "a", "Scopes": ["variable"] },
+      { "Text": " = ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] },
+      { "Text": "; }", "Scopes": null }
     ]
   },
   {
     "language": "scss",
-    "tokens": [
-      {
-        "Text": "$color",
-        "Scopes": ["variable"]
-      },
-      {
-        "Text": ": red;",
-        "Scopes": null
-      }
-    ]
+    "tokens": [{ "Text": "$color", "Scopes": ["variable"] }, { "Text": ": red;", "Scopes": null }]
   },
   {
     "language": "shell",
     "tokens": [
-      {
-        "Text": "$ ",
-        "Scopes": ["meta.prompt"]
-      },
-      {
-        "Text": "echo",
-        "Scopes": ["language:bash", "built_in"]
-      },
-      {
-        "Text": " ",
-        "Scopes": ["language:bash"]
-      },
-      {
-        "Text": "\"test\"",
-        "Scopes": ["language:bash", "string"]
-      }
+      { "Text": "$ ", "Scopes": ["meta.prompt"] },
+      { "Text": "echo", "Scopes": ["language:bash", "built_in"] },
+      { "Text": " ", "Scopes": ["language:bash"] },
+      { "Text": "\"test\"", "Scopes": ["language:bash", "string"] }
     ]
   },
   {
     "language": "sql",
     "tokens": [
-      {
-        "Text": "SELECT",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "*",
-        "Scopes": ["operator"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "FROM",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " users ",
-        "Scopes": null
-      },
-      {
-        "Text": "WHERE",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " id",
-        "Scopes": null
-      },
-      {
-        "Text": "=",
-        "Scopes": ["operator"]
-      },
-      {
-        "Text": "1",
-        "Scopes": ["number"]
-      }
+      { "Text": "SELECT", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "*", "Scopes": ["operator"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "FROM", "Scopes": ["keyword"] },
+      { "Text": " users ", "Scopes": null },
+      { "Text": "WHERE", "Scopes": ["keyword"] },
+      { "Text": " id", "Scopes": null },
+      { "Text": "=", "Scopes": ["operator"] },
+      { "Text": "1", "Scopes": ["number"] }
     ]
   },
   {
     "language": "swift",
     "tokens": [
-      {
-        "Text": "let",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " x ",
-        "Scopes": null
-      },
-      {
-        "Text": "=",
-        "Scopes": ["operator"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "1",
-        "Scopes": ["number"]
-      }
+      { "Text": "let", "Scopes": ["keyword"] },
+      { "Text": " x ", "Scopes": null },
+      { "Text": "=", "Scopes": ["operator"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "1", "Scopes": ["number"] }
     ]
   },
   {
     "language": "typescript",
     "tokens": [
-      {
-        "Text": "export",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "function",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "applyEnv",
-        "Scopes": ["title.function"]
-      },
-      {
-        "Text": "(",
-        "Scopes": null
-      },
-      {
-        "Text": "config",
-        "Scopes": ["params", "attr"]
-      },
-      {
-        "Text": ": ",
-        "Scopes": ["params"]
-      },
-      {
-        "Text": "Config",
-        "Scopes": ["params", "title.class"]
-      },
-      {
-        "Text": ")",
-        "Scopes": null
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "{\n  ",
-        "Scopes": null
-      },
-      {
-        "Text": "return",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "{ ",
-        "Scopes": null
-      },
-      {
-        "Text": "...",
-        "Scopes": null
-      },
-      {
-        "Text": "config",
-        "Scopes": null
-      },
-      {
-        "Text": ", ",
-        "Scopes": null
-      },
-      {
-        "Text": "theme",
-        "Scopes": ["attr"]
-      },
-      {
-        "Text": ": ",
-        "Scopes": null
-      },
-      {
-        "Text": "process.",
-        "Scopes": null
-      },
-      {
-        "Text": "env",
-        "Scopes": ["property"]
-      },
-      {
-        "Text": ".",
-        "Scopes": null
-      },
-      {
-        "Text": "TERN_THEME",
-        "Scopes": ["property"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "?",
-        "Scopes": null
-      },
-      {
-        "Text": "? ",
-        "Scopes": null
-      },
-      {
-        "Text": "config.",
-        "Scopes": null
-      },
-      {
-        "Text": "theme",
-        "Scopes": ["property"]
-      },
-      {
-        "Text": " }",
-        "Scopes": null
-      },
-      {
-        "Text": ";\n",
-        "Scopes": null
-      },
-      {
-        "Text": "}\n",
-        "Scopes": null
-      }
+      { "Text": "export", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "function", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "applyEnv", "Scopes": ["title.function"] },
+      { "Text": "(", "Scopes": null },
+      { "Text": "config", "Scopes": ["params", "attr"] },
+      { "Text": ": ", "Scopes": ["params"] },
+      { "Text": "Config", "Scopes": ["params", "title.class"] },
+      { "Text": ")", "Scopes": null },
+      { "Text": " ", "Scopes": null },
+      { "Text": "{\n  ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "{ ", "Scopes": null },
+      { "Text": "...", "Scopes": null },
+      { "Text": "config", "Scopes": null },
+      { "Text": ", ", "Scopes": null },
+      { "Text": "theme", "Scopes": ["attr"] },
+      { "Text": ": ", "Scopes": null },
+      { "Text": "process.", "Scopes": null },
+      { "Text": "env", "Scopes": ["property"] },
+      { "Text": ".", "Scopes": null },
+      { "Text": "TERN_THEME", "Scopes": ["property"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "?", "Scopes": null },
+      { "Text": "? ", "Scopes": null },
+      { "Text": "config.", "Scopes": null },
+      { "Text": "theme", "Scopes": ["property"] },
+      { "Text": " }", "Scopes": null },
+      { "Text": ";\n", "Scopes": null },
+      { "Text": "}\n", "Scopes": null }
     ]
   },
   {
     "language": "vbnet",
     "tokens": [
-      {
-        "Text": "Dim",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " a ",
-        "Scopes": null
-      },
-      {
-        "Text": "As",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "Integer",
-        "Scopes": ["type"]
-      }
+      { "Text": "Dim", "Scopes": ["keyword"] },
+      { "Text": " a ", "Scopes": null },
+      { "Text": "As", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "Integer", "Scopes": ["type"] }
     ]
   },
   {
     "language": "wasm",
     "tokens": [
-      {
-        "Text": "(",
-        "Scopes": ["punctuation"]
-      },
-      {
-        "Text": "module",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "(",
-        "Scopes": ["punctuation"]
-      },
-      {
-        "Text": "func",
-        "Scopes": ["keyword"]
-      },
-      {
-        "Text": "))",
-        "Scopes": ["punctuation"]
-      }
+      { "Text": "(", "Scopes": ["punctuation"] },
+      { "Text": "module", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "(", "Scopes": ["punctuation"] },
+      { "Text": "func", "Scopes": ["keyword"] },
+      { "Text": "))", "Scopes": ["punctuation"] }
     ]
   },
   {
     "language": "xml",
     "tokens": [
-      {
-        "Text": "<",
-        "Scopes": ["tag"]
-      },
-      {
-        "Text": "div",
-        "Scopes": ["tag", "name"]
-      },
-      {
-        "Text": " ",
-        "Scopes": ["tag"]
-      },
-      {
-        "Text": "id",
-        "Scopes": ["tag", "attr"]
-      },
-      {
-        "Text": "=",
-        "Scopes": ["tag"]
-      },
-      {
-        "Text": "\"a\"",
-        "Scopes": ["tag", "string"]
-      },
-      {
-        "Text": ">",
-        "Scopes": ["tag"]
-      },
-      {
-        "Text": "Hi",
-        "Scopes": null
-      },
-      {
-        "Text": "</",
-        "Scopes": ["tag"]
-      },
-      {
-        "Text": "div",
-        "Scopes": ["tag", "name"]
-      },
-      {
-        "Text": ">",
-        "Scopes": ["tag"]
-      }
+      { "Text": "<", "Scopes": ["tag"] },
+      { "Text": "div", "Scopes": ["tag", "name"] },
+      { "Text": " ", "Scopes": ["tag"] },
+      { "Text": "id", "Scopes": ["tag", "attr"] },
+      { "Text": "=", "Scopes": ["tag"] },
+      { "Text": "\"a\"", "Scopes": ["tag", "string"] },
+      { "Text": ">", "Scopes": ["tag"] },
+      { "Text": "Hi", "Scopes": null },
+      { "Text": "</", "Scopes": ["tag"] },
+      { "Text": "div", "Scopes": ["tag", "name"] },
+      { "Text": ">", "Scopes": ["tag"] }
     ]
   },
   {
     "language": "yaml",
     "tokens": [
-      {
-        "Text": "foo:",
-        "Scopes": ["attr"]
-      },
-      {
-        "Text": " ",
-        "Scopes": null
-      },
-      {
-        "Text": "true",
-        "Scopes": ["literal"]
-      }
+      { "Text": "foo:", "Scopes": ["attr"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "true", "Scopes": ["literal"] }
+    ]
+  },
+  {
+    "language": "typescript",
+    "tokens": [
+      { "Text": "interface", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "User", "Scopes": ["title.class"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "{ ", "Scopes": null },
+      { "Text": "id", "Scopes": ["attr"] },
+      { "Text": ": ", "Scopes": null },
+      { "Text": "number", "Scopes": ["built_in"] },
+      { "Text": "; ", "Scopes": null },
+      { "Text": "name", "Scopes": ["attr"] },
+      { "Text": "?", "Scopes": null },
+      { "Text": ": ", "Scopes": null },
+      { "Text": "string", "Scopes": ["built_in"] },
+      { "Text": " }\n", "Scopes": null },
+      { "Text": "const", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "greet", "Scopes": ["title.function"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "(", "Scopes": null },
+      { "Text": "u", "Scopes": ["params", "attr"] },
+      { "Text": ": ", "Scopes": ["params"] },
+      { "Text": "User", "Scopes": ["params", "title.class"] },
+      { "Text": ")", "Scopes": null },
+      { "Text": " ", "Scopes": null },
+      { "Text": "=", "Scopes": null },
+      { "Text": "> ", "Scopes": null },
+      { "Text": "`Hello ", "Scopes": ["string"] },
+      { "Text": "${u.name}", "Scopes": ["string", "subst"] },
+      { "Text": "`", "Scopes": ["string"] },
+      { "Text": ";", "Scopes": null }
+    ]
+  },
+  {
+    "language": "javascript",
+    "tokens": [
+      { "Text": "function", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "sum", "Scopes": ["title.function"] },
+      { "Text": "(", "Scopes": null },
+      { "Text": "a, b", "Scopes": ["params"] },
+      { "Text": ")", "Scopes": null },
+      { "Text": " ", "Scopes": null },
+      { "Text": "{ ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "a ", "Scopes": null },
+      { "Text": "+ ", "Scopes": null },
+      { "Text": "b", "Scopes": null },
+      { "Text": "; ", "Scopes": null },
+      { "Text": "}\n", "Scopes": null },
+      { "Text": "//", "Scopes": ["comment"] },
+      { "Text": " this is a ", "Scopes": ["comment"] },
+      { "Text": "comment", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "const", "Scopes": ["keyword"] },
+      { "Text": " p ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "/abc+/gi", "Scopes": ["regexp"] },
+      { "Text": ";", "Scopes": null }
+    ]
+  },
+  {
+    "language": "python",
+    "tokens": [
+      { "Text": "@decorator", "Scopes": ["meta"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "class", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "Foo", "Scopes": ["title.class"] },
+      { "Text": ":\n    ", "Scopes": null },
+      { "Text": "def", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "bar", "Scopes": ["title.function"] },
+      { "Text": "(", "Scopes": null },
+      { "Text": "self, x: ", "Scopes": ["params"] },
+      { "Text": "int", "Scopes": ["params", "built_in"] },
+      { "Text": " = ", "Scopes": ["params"] },
+      { "Text": "1", "Scopes": ["params", "number"] },
+      { "Text": ")", "Scopes": null },
+      { "Text": " -> ", "Scopes": null },
+      { "Text": "str", "Scopes": ["built_in"] },
+      { "Text": ":\n        ", "Scopes": null },
+      { "Text": "return", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "f\"X=", "Scopes": ["string"] },
+      { "Text": "{x}", "Scopes": ["string", "subst"] },
+      { "Text": "\"", "Scopes": ["string"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "go",
+    "tokens": [
+      { "Text": "package", "Scopes": ["keyword"] },
+      { "Text": " main\n", "Scopes": null },
+      { "Text": "import", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "\"fmt\"", "Scopes": ["string"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "func", "Scopes": ["function", "keyword"] },
+      { "Text": " ", "Scopes": ["function"] },
+      { "Text": "main", "Scopes": ["function", "title"] },
+      { "Text": "()", "Scopes": ["function", "params"] },
+      { "Text": " {\n  fmt.Println(", "Scopes": null },
+      { "Text": "\"hello\"", "Scopes": ["string"] },
+      { "Text": ", ", "Scopes": null },
+      { "Text": "42", "Scopes": ["number"] },
+      { "Text": ")\n}\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "rust",
+    "tokens": [
+      { "Text": "#[derive(Debug)]", "Scopes": ["meta"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "struct", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "Foo", "Scopes": ["title.class"] },
+      { "Text": "<T> { ", "Scopes": null },
+      { "Text": "pub", "Scopes": ["keyword"] },
+      { "Text": " v: T }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "bash",
+    "tokens": [
+      { "Text": "#!/usr/bin/env bash", "Scopes": ["meta"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "for", "Scopes": ["keyword"] },
+      { "Text": " name ", "Scopes": null },
+      { "Text": "in", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "\"", "Scopes": ["string"] },
+      { "Text": "$@", "Scopes": ["string", "variable"] },
+      { "Text": "\"", "Scopes": ["string"] },
+      { "Text": "; ", "Scopes": null },
+      { "Text": "do", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "echo", "Scopes": ["built_in"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "\"", "Scopes": ["string"] },
+      { "Text": "${name}", "Scopes": ["string", "variable"] },
+      { "Text": "\"", "Scopes": ["string"] },
+      { "Text": "; ", "Scopes": null },
+      { "Text": "done", "Scopes": ["keyword"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "json",
+    "tokens": [
+      { "Text": "{", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "\"lang\"", "Scopes": ["attr"] },
+      { "Text": ":", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "\"Go\"", "Scopes": ["string"] },
+      { "Text": ",", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "\"nested\"", "Scopes": ["attr"] },
+      { "Text": ":", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "[", "Scopes": ["punctuation"] },
+      { "Text": "1", "Scopes": ["number"] },
+      { "Text": ",", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "2", "Scopes": ["number"] },
+      { "Text": ",", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "null", "Scopes": ["literal", "keyword"] },
+      { "Text": ",", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "false", "Scopes": ["literal", "keyword"] },
+      { "Text": "]", "Scopes": ["punctuation"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "}", "Scopes": ["punctuation"] }
+    ]
+  },
+  {
+    "language": "xml",
+    "tokens": [
+      { "Text": "<", "Scopes": ["tag"] },
+      { "Text": "button", "Scopes": ["tag", "name"] },
+      { "Text": " ", "Scopes": ["tag"] },
+      { "Text": "style", "Scopes": ["tag", "attr"] },
+      { "Text": "=", "Scopes": ["tag"] },
+      { "Text": "\"margin:6px\"", "Scopes": ["tag", "string"] },
+      { "Text": ">", "Scopes": ["tag"] },
+      { "Text": "Two", "Scopes": null },
+      { "Text": "</", "Scopes": ["tag"] },
+      { "Text": "button", "Scopes": ["tag", "name"] },
+      { "Text": ">", "Scopes": ["tag"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "sql",
+    "tokens": [
+      { "Text": "select", "Scopes": ["keyword"] },
+      { "Text": " user_id, ", "Scopes": null },
+      { "Text": "count", "Scopes": ["built_in"] },
+      { "Text": "(", "Scopes": null },
+      { "Text": "*", "Scopes": ["operator"] },
+      { "Text": ") ", "Scopes": null },
+      { "Text": "as", "Scopes": ["keyword"] },
+      { "Text": " n ", "Scopes": null },
+      { "Text": "from", "Scopes": ["keyword"] },
+      { "Text": " events ", "Scopes": null },
+      { "Text": "where", "Scopes": ["keyword"] },
+      { "Text": " event ", "Scopes": null },
+      { "Text": "=", "Scopes": ["operator"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "'click'", "Scopes": ["string"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "group", "Scopes": ["keyword"] },
+      { "Text": " ", "Scopes": null },
+      { "Text": "by", "Scopes": ["keyword"] },
+      { "Text": " user_id;", "Scopes": null }
+    ]
+  },
+  {
+    "language": "css",
+    "tokens": [
+      { "Text": "/* note */", "Scopes": ["comment"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "#app", "Scopes": ["selector-id"] },
+      { "Text": ":hover", "Scopes": ["selector-pseudo"] },
+      { "Text": " { ", "Scopes": null },
+      { "Text": "color", "Scopes": ["attribute"] },
+      { "Text": ": ", "Scopes": null },
+      { "Text": "#ff0000", "Scopes": ["number"] },
+      { "Text": ";", "Scopes": null },
+      { "Text": " ", "Scopes": null },
+      { "Text": "margin", "Scopes": ["attribute"] },
+      { "Text": ": ", "Scopes": null },
+      { "Text": "4px", "Scopes": ["number"] },
+      { "Text": ";", "Scopes": null },
+      { "Text": " }", "Scopes": null }
+    ]
+  },
+  {
+    "language": "html",
+    "tokens": [
+      { "Text": "<", "Scopes": ["tag"] },
+      { "Text": "script", "Scopes": ["tag", "name"] },
+      { "Text": ">", "Scopes": ["tag"] },
+      { "Text": "const", "Scopes": ["language:javascript", "keyword"] },
+      { "Text": " x", "Scopes": ["language:javascript"] },
+      { "Text": "=", "Scopes": ["language:javascript"] },
+      { "Text": "42", "Scopes": ["language:javascript", "number"] },
+      { "Text": ";", "Scopes": ["language:javascript"] },
+      { "Text": "</", "Scopes": ["tag"] },
+      { "Text": "script", "Scopes": ["tag", "name"] },
+      { "Text": ">", "Scopes": ["tag"] },
+      { "Text": "\n", "Scopes": null },
+      { "Text": "<", "Scopes": ["tag"] },
+      { "Text": "style", "Scopes": ["tag", "name"] },
+      { "Text": ">", "Scopes": ["tag"] },
+      { "Text": "body", "Scopes": ["language:css", "selector-tag"] },
+      { "Text": " { ", "Scopes": ["language:css"] },
+      { "Text": "color", "Scopes": ["language:css", "attribute"] },
+      { "Text": ": red;", "Scopes": ["language:css"] },
+      { "Text": " }", "Scopes": ["language:css"] },
+      { "Text": "</", "Scopes": ["tag"] },
+      { "Text": "style", "Scopes": ["tag", "name"] },
+      { "Text": ">", "Scopes": ["tag"] }
+    ]
+  },
+  {
+    "language": "ts",
+    "tokens": [
+      { "Text": "type", "Scopes": ["keyword"] },
+      { "Text": " X ", "Scopes": null },
+      { "Text": "= ", "Scopes": null },
+      { "Text": "Record", "Scopes": ["title.class"] },
+      { "Text": "<", "Scopes": null },
+      { "Text": "string", "Scopes": ["built_in"] },
+      { "Text": ", ", "Scopes": null },
+      { "Text": "number", "Scopes": ["built_in"] },
+      { "Text": ">\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "sh",
+    "tokens": [
+      { "Text": "echo", "Scopes": ["built_in"] },
+      { "Text": " foo | grep ", "Scopes": null },
+      { "Text": "\"bar\"", "Scopes": ["string"] },
+      { "Text": "\n", "Scopes": null }
+    ]
+  },
+  {
+    "language": "py",
+    "tokens": [
+      { "Text": "print", "Scopes": ["built_in"] },
+      { "Text": "(", "Scopes": null },
+      { "Text": "\"Hello!\"", "Scopes": ["string"] },
+      { "Text": ")", "Scopes": null }
     ]
   }
 ]

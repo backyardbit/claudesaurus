@@ -16,6 +16,7 @@ func TestSanitize(t *testing.T) {
 		t.Error("interactive input")
 	}
 }
+
 func TestGFM(t *testing.T) {
 	n := parse("- [x] done\n\n|a|b|\n|--|--:|\n|1|2|\n\n~~old~~ <kbd>K</kbd>")
 	var tags []string
@@ -33,6 +34,7 @@ func TestGFM(t *testing.T) {
 		}
 	}
 }
+
 func TestMathPreservesTeX(t *testing.T) {
 	n := parse(`$x_1 = \alpha$ and ` + "\u0060$5\u0060")
 	if n.content() != `x_1 = \alpha and $5`+"\n" {
