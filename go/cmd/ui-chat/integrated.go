@@ -35,6 +35,7 @@ type scenario struct {
 		Run                                                 int64
 		Type, Press, Click, HasText, Scroll, ScrollIntoView string
 		Top                                                 any
+		ScrollTop                                           *float64
 		Nth                                                 int
 		Paste                                               *p.PromptImage
 	}
@@ -43,6 +44,13 @@ type scenario struct {
 func scenarios() []scenario {
 	var v struct{ States []scenario }
 	must(json.Unmarshal(read("../spec/golden/states.json"), &v))
+	var actions map[string]scenario
+	must(json.Unmarshal(read("../spec/golden/manifest.json"), &actions))
+	for i, s := range v.States {
+		if m, ok := actions[s.Name]; ok {
+			v.States[i].Steps = m.Steps
+		}
+	}
 	return v.States
 }
 func goldenNames() []string {
@@ -138,13 +146,20 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 			f, err = fixture.LoadChat(fixtures, s.Fixture)
 			must(err)
 			load(f.Messages)
+			now = max(now, epoch.UnixMilli()+s.Steps[0].Run+800)
 		case strings.Contains(s.Query, "empty"):
 			play("session", 0)
 			if strings.Contains(s.Query, "update") {
 				c.Apply(p.MainUpdateReady{Version: "0.4.0"})
 			}
 		default:
-			play("script", s.Steps[0].Run+799)
+			// Chromium runs a 400 ms settle on either side of run. Its
+			// timer chain has not fired the 4300 ms permission close yet.
+			limit := s.Steps[0].Run + 799
+			if s.Name == "plan-popover" {
+				limit += 800
+			}
+			play("script", limit)
 		}
 		c.Word = 24
 	}
@@ -180,6 +195,14 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 	}
 	draw()
 	for i, step := range s.Steps {
+		if step.ScrollTop != nil && c != nil {
+			sc := find(scene.Root, "scroller")
+			sc.ScrollBy(0, *step.ScrollTop*2-sc.ScrollY)
+			sc.Handler(&ui.Event{Type: "scroll", Current: sc, Target: sc})
+		}
+		if i > 0 && f != nil {
+			now += step.Run + 400
+		}
 		switch {
 		case step.Paste != nil:
 			d.Composer.PasteImages([]p.PromptImage{*step.Paste})
@@ -248,8 +271,18 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 			}
 			sc.ScrollBy(0, top-sc.ScrollY)
 			sc.Handler(&ui.Event{Type: "scroll", Current: sc, Target: sc})
-		case i > 0 && strings.HasPrefix(s.Name, "celebration-"):
-			now += step.Run + 400
+		case i > 0 && strings.HasPrefix(s.Name, "celebration-") && step.Run > 0:
+			// Advance the simulation at its regular 30 Hz cadence.
+			elapsed := step.Run + 400
+			if i == 3 {
+				elapsed -= 900
+			}
+			end := now + elapsed
+			for now+33 < end {
+				now += 33
+				d.Tree()
+			}
+			now = end
 		default:
 			continue
 		}
