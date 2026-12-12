@@ -6,7 +6,9 @@ The tagged macOS build defaults to the native renderer. All eight branches are i
 
 All 68 original states were recaptured from the rebuilt TypeScript UI. Swarms and Projects now use the same capture and replay path, bringing the total to 70. Removing the Playwright and CEF hide switches matched the persistent scrollbar in Pixel and the CEF client. Of the original 61 chat captures, 33 showed a 10px gutter and 28 had no overflow and no gutter. Swarms also reserves 10px. Seven states are standalone PRs and one is Projects. Thirty-seven PNGs changed. The new manifest moved six click points across five states. Those five CEF replays were repeated with the updated coordinates. Both new states matched CEF exactly. Across the expanded set CEF produced 49 exact frames, 16 with 1–29 different pixels, and five with a moving canvas.
 
-The integrated baseline at 4c9946c has 11 pixel-identical frames, 35 within 1–1,000 differing pixels and 24 above that threshold. It includes the terminal repair a57ba05 and automatic strategy test 22f33e8. The conversation and streaming states have no differing text pixels. Projects and Swarms account for two of the 24 larger differences.
+At a451942 the 70-state sweep has 11 exact frames, 39 within 1–1,000 pixels and 20 above 1,000. 50 states have no differing text pixels. This includes conversation, streaming and all four Markdown states. The comparison counts only the outer box of each math slot while retaining all pixels. The independent KaTeX corpus matched 338/338 boxes and images. Two inline slots have a remaining height discrepancy in the integrated page.
+
+This round includes timeline 2f28ac5 and panel a5d0296. The Latest chip, source scroll layers, Markdown previews, PR transcript compositing, header, summary and code toolbar changes are included. PR highlighting now loads 19 Shiki grammars on demand.
 
 ## Run from the repository root
 
@@ -40,6 +42,6 @@ That run exposed stale pixels near the working indicator and scrollbar. A statio
 
 ## Remaining coverage
 
-The moving canvas, Markdown source colors, notices, agent rows, Swarms, panel geometry, Projects labels and PR structure and diffs still differ. Standalone PR and Projects used local fixture responses only.
+The moving canvas, inline formula heights, agent rows, Swarms, panel geometry, Projects labels and PR structure and diffs still differ. Standalone PR and Projects used local fixture responses only.
 
 Frozen install and build, Go vet and tests with and without skia,native,cef, and pnpm check passed. Rebuild the ui-media bundle after changing its probe or the scrollbars, since the tagged test launches the existing binary. The tagged linker reports duplicate system libraries.

@@ -1,6 +1,6 @@
 # Full native golden sweep
 
-**Production** — 11 exact frames, 35 near and 24 far. 38 states match every checked box and fragment.
+**Production** — 11 exact frames, 39 near and 20 far. 40 states match every checked box and fragment.
 
 **CEF** — 49 exact frames, 16 near and 5 far.
 
@@ -19,8 +19,15 @@ Near means 1–1,000 different RGB pixels, far means more than 1,000. This repor
 | 251bbfb                                |     68 |    11 |         30 |            27 |
 | 4c9946c, original states               |     68 |    11 |         35 |            22 |
 | 4c9946c, including Projects and Swarms |     70 |    11 |         35 |            24 |
+| a451942                                |     70 |    11 |         39 |            20 |
 
-The last sweep has 49 states with zero differing text pixels. All conversation and streaming states are in that group. The canvas changes between captures. For example, the colored square moves independently of the mocked chat clock. The Projects dashboard matches all 47 nonempty boxes and all seven text runs when wrapper differences are ignored.
+The latest sweep has 50 states with zero differing text pixels, including every conversation, streaming and Markdown state. Animation phase affects the moving square in the HTML preview. The Projects dashboard matches all 47 nonempty boxes and seven text runs in the wrapper-independent check.
+
+## Formula comparisons
+
+Both layout checks compare the outer rectangle of each formula and stop there. Inline math uses `span.katex`. Display math uses `span.katex-display`. The strict checker still requires the correct tag, class and exact rectangle in tree order. Chromium exposes a nested KaTeX DOM where native Go measures and paints a single formula. The full-frame pixel comparison includes the entire formula.
+
+The separate KaTeX oracle matched 338/338 boxes and images with zero differing pixels. In the integrated Markdown states two inline formula boxes still measure 23.2734375 CSS px high in Go and 21.5 in Chromium. Their positions and widths agree. These remain strict mismatches at `go/internal/ui/widgets/math/math.go:76`. All Markdown text fragments match.
 
 ## Scrollbars in production and in the reference
 
@@ -47,20 +54,20 @@ The right column identifies the leading visible discrepancy or the first compone
 
 ## Timeline and Markdown
 
-| State                         |             Boxes |              Runs | Text px | Other px | CEF px | Prior px | Main difference and owner                                                                               |
-| ----------------------------- | ----------------: | ----------------: | ------: | -------: | -----: | -------: | ------------------------------------------------------------------------------------------------------- |
-| conversation                  |   95/278 · 94/236 |   62/118 · 62/118 |       0 |    4,326 |  2,600 |   29,038 | Live canvas animation phase and iframe edges (htmlblock/preview.go:188)                                 |
-| conversation-dark             |   95/278 · 94/236 |   62/118 · 62/118 |       0 |    4,332 |  2,600 |  243,791 | Live canvas animation phase and iframe edges (htmlblock/preview.go:188)                                 |
-| conversation-copied-toast     |   96/279 · 95/237 |   63/119 · 63/119 |       0 |    7,893 |  7,600 |  244,251 | Live canvas animation phase and iframe edges (htmlblock/preview.go:188)                                 |
-| conversation-unfolded         | 128/311 · 126/268 |   80/136 · 80/136 |       0 |      120 |      0 |   27,030 | Expanded turn controls and row widths (timeline/timeline.go:65)                                         |
-| conversation-jump-latest      | 128/311 · 126/268 |   80/136 · 80/136 |       0 |    3,191 |  2,320 |   25,988 | Scroll offset and unfolded row alignment under the Latest chip (shell/shell.go:295)                     |
-| conversation-jump-latest-dark | 128/311 · 126/268 |   80/136 · 80/136 |       0 |    3,299 |  1,760 |   25,489 | Scroll offset and unfolded row alignment under the Latest chip (shell/shell.go:295)                     |
-| streaming                     | 104/287 · 102/244 |   51/107 · 51/107 |       0 |       80 |      4 |  279,561 | Working animation and scrollbar paint (shell/shell.go:295)                                              |
-| markdown-top                  | 140/396 · 142/335 |   93/188 · 93/188 |       0 |      196 |     10 |   26,635 | Text and list marker edges at the top of the transcript (markdown/view.go:40)                           |
-| markdown-table-math           | 140/396 · 142/335 |   93/188 · 93/188 |       0 |       90 |      0 |   26,051 | Table and equation placement relative to the scroll target (math/math.go:46)                            |
-| markdown-blocks               | 138/394 · 140/333 |   92/187 · 92/187 |       0 |      129 |      0 |  511,444 | Composited SVG and HTML preview edges (htmlblock/preview.go:188)                                        |
-| markdown-html-source          | 157/413 · 159/352 | 121/216 · 121/216 |  13,427 |      608 |      0 |  367,857 | Small color deltas over source text. Only 89 pixels differ by more than three levels (code/block.go:89) |
-| streaming-html                |     51/51 · 50/50 |     20/20 · 20/20 |       0 |      452 |      0 |  117,909 | Pending preview pencil, frame edges and scrollbar (code/block.go:89)                                    |
+| State                         |             Boxes |              Runs | Text px | Other px | CEF px | Prior px | Main difference and owner                                                                     |
+| ----------------------------- | ----------------: | ----------------: | ------: | -------: | -----: | -------: | --------------------------------------------------------------------------------------------- |
+| conversation                  |     95/96 · 94/95 |     62/62 · 62/62 |       0 |    4,326 |  2,600 |   29,038 | Live canvas animation phase and iframe edges (htmlblock/preview.go:188)                       |
+| conversation-dark             |     95/96 · 94/95 |     62/62 · 62/62 |       0 |    4,332 |  2,600 |  243,791 | Live canvas animation phase and iframe edges (htmlblock/preview.go:188)                       |
+| conversation-copied-toast     |     96/97 · 95/96 |     63/63 · 63/63 |       0 |    7,693 |  7,600 |  244,251 | Live canvas animation phase and iframe edges (htmlblock/preview.go:188)                       |
+| conversation-unfolded         | 128/129 · 126/127 |     80/80 · 80/80 |       0 |      120 |      0 |   27,030 | Expanded turn controls and row widths (timeline/timeline.go:65)                               |
+| conversation-jump-latest      | 128/129 · 126/127 |     80/80 · 80/80 |       0 |      871 |  2,320 |   25,988 | Animated canvas in the visible preview behind Latest (htmlblock/preview.go:188)               |
+| conversation-jump-latest-dark | 128/129 · 126/127 |     80/80 · 80/80 |       0 |    1,059 |  1,760 |   25,489 | Animated canvas in the visible preview behind Latest (htmlblock/preview.go:188)               |
+| streaming                     | 104/105 · 102/103 |     51/51 · 51/51 |       0 |       80 |      4 |  279,561 | Working animation and scrollbar paint (shell/shell.go:295)                                    |
+| markdown-top                  | 141/143 · 140/142 |     93/93 · 93/93 |       0 |      196 |     10 |   26,635 | List marker and checkbox edges at the top of the transcript (markdown/view.go:40)             |
+| markdown-table-math           | 141/143 · 140/142 |     93/93 · 93/93 |       0 |       90 |      0 |   26,051 | Inline formula heights differ. Residual pixels are outside the formula text (math/math.go:46) |
+| markdown-blocks               | 139/141 · 138/140 |     92/92 · 92/92 |       0 |      127 |      0 |  511,444 | Composited SVG and HTML preview edges (htmlblock/preview.go:188)                              |
+| markdown-html-source          | 158/160 · 157/159 | 121/121 · 121/121 |       0 |      294 |      0 |  367,857 | Source scrollport and foreground layer edges (code/block.go:89)                               |
+| streaming-html                |     51/51 · 50/50 |     20/20 · 20/20 |       0 |      452 |      0 |  117,909 | Pending preview pencil, frame edges and scrollbar (code/block.go:89)                          |
 
 ## Composer and menus
 
@@ -95,8 +102,8 @@ The right column identifies the leading visible discrepancy or the first compone
 | tool-mcp              | 205/205 · 195/195 | 80/80 · 80/80 |       0 |      129 |      0 |   20,729 | Tool controls, outlined icons and scrollbar rounding (tools/cards.go:101)                |
 | tool-diff             | 109/109 · 108/108 | 58/58 · 58/58 |       0 |       92 |      0 |   37,035 | Diff card allocation and line backgrounds (tools/cards.go:67)                            |
 | tool-write-preview    |     59/59 · 58/58 | 28/28 · 28/28 |       0 |       18 |      0 |      397 | Preview surface and surrounding tool header (htmlblock/preview.go:235)                   |
-| notices               |     71/78 · 70/77 | 24/28 · 24/28 |       0 |       96 |      0 |   55,221 | Notice icons and thought and compaction row text alignment (tools/notices.go:10)         |
-| notices-top           |     80/87 · 79/86 | 29/33 · 29/33 |       0 |    2,251 |      0 |  244,091 | Notice icons and thought and compaction row text alignment (tools/notices.go:10)         |
+| notices               |     78/78 · 77/77 | 28/28 · 28/28 |       0 |       96 |      0 |   55,221 | Notice icons and disclosure edges (tools/notices.go:10)                                  |
+| notices-top           |     87/87 · 86/86 | 33/33 · 33/33 |       0 |       84 |      0 |  244,091 | Notice icons and disclosure edges (tools/notices.go:10)                                  |
 
 ## Prompts and animation
 
@@ -116,27 +123,27 @@ The right column identifies the leading visible discrepancy or the first compone
 
 | State                      |               Boxes |            Runs | Text px | Other px | CEF px | Prior px | Main difference and owner                                                                 |
 | -------------------------- | ------------------: | --------------: | ------: | -------: | -----: | -------: | ----------------------------------------------------------------------------------------- |
-| subagents-timeline         | 143/148+1 · 142/142 |   63/64 · 63/64 |       1 |    3,195 |      0 |   52,577 | Agent status icons, event labels and row wrappers (subagents/rows.go:139)                 |
-| subagents-updates          | 141/146+1 · 140/140 |   62/63 · 62/63 |       0 |    1,985 |      0 |  176,886 | Agent status icons, event labels and row wrappers (subagents/rows.go:139)                 |
-| side-panel-toggle          | 143/148+1 · 142/142 |   63/64 · 63/64 |       1 |    3,195 |      0 |   52,577 | Agent status icons, event labels and row wrappers (subagents/rows.go:139)                 |
-| side-panel-activity        |   244/244 · 242/242 | 90/102 · 90/102 |   1,238 |    2,748 |      0 |   58,782 | Activity card widths, elapsed labels and narrow scrim compositing (panel/panel.go:229)    |
-| side-panel-activity-dark   |   244/244 · 242/242 | 90/102 · 90/102 |   1,387 |    2,821 |      0 |   58,019 | Activity card widths, elapsed labels and narrow scrim compositing (panel/panel.go:229)    |
-| side-panel-activity-narrow |   143/244 · 242/242 | 62/100 · 90/100 |     339 |    2,133 |      0 |   86,205 | Activity card widths, elapsed labels and narrow scrim compositing (panel/panel.go:229)    |
-| side-panel-pr              | 158/414+1 · 159/352 | 98/196 · 98/196 |  12,569 |    2,534 |      8 |   73,015 | Embedded PR stage, header allocation and transcript reflow (panel/panel.go:186)           |
-| side-panel-pr-narrow       | 157/414+1 · 158/351 | 96/191 · 96/191 |   1,003 |    1,794 |      0 |   19,888 | Embedded PR stage, header allocation and transcript reflow (panel/panel.go:186)           |
+| subagents-timeline         | 143/148+1 · 142/142 |   63/64 · 63/64 |       1 |    1,631 |      0 |   52,577 | Agent status icons, event labels and row wrappers (subagents/rows.go:141)                 |
+| subagents-updates          | 141/146+1 · 140/140 |   62/63 · 62/63 |       0 |      547 |      0 |  176,886 | Agent status icons, event labels and row wrappers (subagents/rows.go:141)                 |
+| side-panel-toggle          | 143/148+1 · 142/142 |   63/64 · 63/64 |       1 |    1,631 |      0 |   52,577 | Agent status icons, event labels and row wrappers (subagents/rows.go:141)                 |
+| side-panel-activity        |   244/244 · 242/242 | 90/102 · 90/102 |   1,238 |    2,748 |      0 |   58,782 | Activity card widths, elapsed labels and narrow scrim compositing (panel/panel.go:232)    |
+| side-panel-activity-dark   |   244/244 · 242/242 | 90/102 · 90/102 |   1,387 |    2,821 |      0 |   58,019 | Activity card widths, elapsed labels and narrow scrim compositing (panel/panel.go:232)    |
+| side-panel-activity-narrow |   143/244 · 242/242 | 62/100 · 90/100 |     339 |    2,133 |      0 |   86,205 | Activity card widths, elapsed labels and narrow scrim compositing (panel/panel.go:232)    |
+| side-panel-pr              | 159/161+1 · 157/159 | 98/101 · 98/101 |     234 |    2,266 |      8 |   73,015 | Embedded PR stage, header allocation and transcript reflow (panel/panel.go:189)           |
+| side-panel-pr-narrow       | 158/161+1 · 156/158 |   96/96 · 96/96 |     237 |    1,741 |      0 |   19,888 | Embedded PR stage, header allocation and transcript reflow (panel/panel.go:189)           |
 | side-panel-swarms          | 245/337+2 · 243/250 | 79/100 · 79/100 |     529 |    2,763 |      0 |      New | Swarm rows, icons, membership labels and transcript behind the panel (panel/swarms.go:11) |
 
 ## Pull request viewer
 
-| State           |             Boxes |           Runs | Text px | Other px | CEF px | Prior px | Main difference and owner                                                      |
-| --------------- | ----------------: | -------------: | ------: | -------: | -----: | -------: | ------------------------------------------------------------------------------ |
-| pr-summary      |   3/212 · 197/208 |   0/82 · 64/82 |   1,001 |    2,340 |      0 |   20,594 | Summary layout, badges and control styling (pr/page.go:465)                    |
-| pr-summary-dark |   3/212 · 197/208 |   0/82 · 64/82 |   1,180 |    2,520 |      0 |   38,649 | Summary layout, badges and control styling (pr/page.go:465)                    |
-| pr-timeline     |   3/273 · 246/269 | 0/118 · 72/118 |   2,122 |    3,064 |      0 |   27,622 | Timeline event groups, avatar and text positions (pr/page.go:658)              |
-| pr-actions-menu | 3/261+2 · 233/255 |   0/95 · 74/95 |   1,001 |    2,436 |      0 |   52,145 | Action menu hover, shadow and header control edges (pr/page.go:349)            |
-| pr-code         |   3/288 · 230/256 | 0/101 · 65/101 |   1,190 |    4,064 |      0 |   26,759 | Toolbar, file header and collapsed file geometry (pr/diff.go:40)               |
-| pr-code-diff    |   3/288 · 230/256 | 0/101 · 65/101 |   2,503 |    4,115 |      0 |   64,055 | Pierre line sizing, gutters, review controls and split columns (pr/diff.go:40) |
-| pr-code-split   |   3/288 · 230/256 | 0/101 · 65/101 |   1,651 |    4,434 |      0 |   95,387 | Pierre line sizing, gutters, review controls and split columns (pr/diff.go:40) |
+| State           |               Boxes |            Runs | Text px | Other px | CEF px | Prior px | Main difference and owner                                                      |
+| --------------- | ------------------: | --------------: | ------: | -------: | -----: | -------: | ------------------------------------------------------------------------------ |
+| pr-summary      | 189/212+1 · 201/208 |   63/82 · 66/82 |     234 |    1,036 |      0 |   20,594 | Summary layout, badges and control styling (pr/page.go:564)                    |
+| pr-summary-dark | 189/212+1 · 201/208 |   63/82 · 66/82 |     475 |    1,147 |      0 |   38,649 | Summary layout, badges and control styling (pr/page.go:564)                    |
+| pr-timeline     | 188/273+2 · 250/269 | 62/118 · 74/118 |   2,122 |    1,769 |      0 |   27,622 | Timeline event groups, avatar and text positions (pr/page.go:813)              |
+| pr-actions-menu | 183/261+3 · 237/255 |   61/95 · 76/95 |     234 |    1,132 |      0 |   52,145 | Action menu hover, shadow and header control edges (pr/page.go:448)            |
+| pr-code         | 210/288+2 · 239/256 | 65/101 · 69/101 |   1,190 |    2,579 |      0 |   26,759 | Toolbar, file header and collapsed file geometry (pr/diff.go:40)               |
+| pr-code-diff    | 210/288+2 · 239/256 | 65/101 · 69/101 |   2,502 |    1,271 |      0 |   64,055 | Pierre line sizing, gutters, review controls and split columns (pr/diff.go:40) |
+| pr-code-split   | 210/288+2 · 239/256 | 65/101 · 69/101 |   1,648 |    1,591 |      0 |   95,387 | Pierre line sizing, gutters, review controls and split columns (pr/diff.go:40) |
 
 ## Projects
 
