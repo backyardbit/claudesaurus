@@ -114,7 +114,7 @@ func (n *Node) replacedWidth(cbW float64) float64 {
 		return n.S.Width.resolve(cbW, 0)
 	}
 	if !n.S.Height.Auto() && n.Aspect > 0 {
-		return LU(n.S.Height.resolve(-1, 0) * n.Aspect)
+		return LU(max(0, n.S.Height.resolve(-1, 0)-n.padY())*n.Aspect) + n.padX()
 	}
 	return D(n.IW)
 }
@@ -160,6 +160,14 @@ func (n *Node) layout(w, h, cbW, cbH float64) {
 		ch = h - n.padY()
 	}
 	var contentH float64
+	if n.Editor != nil && h < 0 {
+		// A multiline control only knows its intrinsic height after flex sizing.
+		if editor, ok := n.Editor.(interface{ AutoHeight(*Node, float64) float64 }); ok {
+			h = clampLen(editor.AutoHeight(n, cw), n.S.MinHeight, n.S.MaxHeight, cbH)
+			n.H = h
+			return
+		}
+	}
 	switch {
 	case n.Tag == "table":
 		contentH = n.layoutTable(cw)

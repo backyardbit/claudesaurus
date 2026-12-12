@@ -19,6 +19,12 @@ import (
 // Content lets an editor or a replaced widget draw within the current layer.
 type Content interface{ Paint(Canvas, *layout.Node) }
 
+// TextContent gives editors the same glyph blending and no-text pass as DOM text.
+// Coordinates are device pixels. The clip is the control border box.
+type TextContent interface {
+	PaintText(Canvas, *layout.Node, func(string, float64, float64, css.Color))
+}
+
 // Background is an element's CSS background-image: an SVG drawn with background-size: contain,
 // centred.
 type Background struct{ SVG *SVG }
@@ -235,7 +241,18 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 	if hasBorder && n.S.Dashed {
 		width := float32(bt)
 		path := fmt.Sprintf("M%g %g h%g v%g h%g Z", x+bt/2, y+bt/2, w-bt, h-bt, bt-w)
-		s.Path(path, nil, &gfx.Stroke{Color: gfx.Color(n.S.BorderColor.Float32()), Width: width, Dash: []float32{3 * width, 3 * width}})
+		dash, gap := 3*width, 3*width
+		if radius := rr[0][0] - bt/2; radius > 0 && bt > 0 {
+			// Follow the rounded border centreline. Fit a whole number of
+			// dash/gap pairs so the seam closes at the top-left tangent.
+			dx, dy := w-bt-2*radius, h-bt-2*radius
+			arc := func(dx, dy float64) string { return fmt.Sprintf("a%g %g 0 0 1 %g %g", radius, radius, dx, dy) }
+			path = fmt.Sprintf("M%g %gh%g%sv%g%sh%g%sv%g%sZ", x+rr[0][0], y+bt/2, dx, arc(radius, radius), dy, arc(-radius, radius), -dx, arc(-radius, -radius), -dy, arc(radius, -radius))
+			length := math.Floor(2*(dx+dy) + gfx.CircleLength(0, 0, radius))
+			pairs := max(1, math.Round(length/(5*bt)))
+			gap = max(0, float32(length/pairs)-dash)
+		}
+		s.Path(path, nil, &gfx.Stroke{Color: gfx.Color(n.S.BorderColor.Float32()), Width: width, Dash: []float32{dash, gap}})
 	} else if hasBorder {
 		r, rad := inset(x, y, w, h, rr, bt, br, bb, bl)
 		s.FillDRRect(rect(x, y, w, h), toRadii(rr), r, rad, gfx.Color(n.S.BorderColor.Float32()), true)
@@ -248,6 +265,14 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		s.FillDRRect(expand(d+width), rad(d+width), expand(d), rad(d), gfx.Color(n.S.OutlineColor.Float32()), true)
 	}
 	switch c := n.Content.(type) {
+	case TextContent:
+		s.Save()
+		s.ClipRRect(rect(x, y, w, h), gfx.Radii{}, false, false)
+		prev := p.clip
+		p.clip = p.clip.Intersect(image.Rect(int(x), int(y), int(x+w), int(y+h)))
+		c.PaintText(s, n, func(t string, x, y float64, color css.Color) { p.text(&n.S, t, x, y, color) })
+		p.clip = prev
+		s.Restore()
 	case Content:
 		s.Save()
 		c.Paint(s, n)
