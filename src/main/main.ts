@@ -25,6 +25,7 @@ import {
   unpublishSocket,
 } from "./chatSocket";
 import { startDebugCapture } from "./debug";
+import { createHostPreparer } from "./hosts";
 import { agentChoices, openRexPane, prepareLaunch } from "./launch";
 import { approvesEverything, modeOption, modeRank } from "./modes";
 import { openPage } from "./page";
@@ -256,6 +257,10 @@ const subagents = createSubagents({
   modeCeiling: () => (currentMode === null ? null : modeRank(currentMode)),
   chatTitle: () => (sessionId ? (sessionStore.get(sessionId)?.title ?? null) : null),
   chatSocket: () => chatSocket.path(),
+  hosts: createHostPreparer({
+    ownVersion: readAppVersion(),
+    checkScript: path.join(__dirname, "host-check.cjs"),
+  }),
   theme: () => page.theme(),
   onChange(list) {
     subagentList = list;

@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { SubagentInfo, SubagentStatus } from "../shared/protocol";
 import { isLive, parentMessage, UPDATE_TAG } from "../shared/subagents";
 import { sendToChat, socketOf } from "./chatSocket";
+import type { createHostPreparer } from "./hosts";
 import { type Link, openLink, remoteSockets } from "./links";
 import { agentName, isSupported, resolveAgentId, unsupportedAgent } from "./registry";
 import {
@@ -462,6 +463,7 @@ export function createSubagents(options: {
   chatTitle(): string | null;
   chatSocket(): string;
   theme?: () => TerminalTheme | null;
+  hosts: ReturnType<typeof createHostPreparer>;
   onChange(subagents: Subagent[]): void;
   onFinished(message: string): void;
 }) {
@@ -791,6 +793,17 @@ export function createSubagents(options: {
     };
   }
 
+  function prepareOnHost(subagent: Placement, notes: string[] = []) {
+    const { host } = subagent;
+    const link = linkUp(subagent);
+    if (!host || !link) return undefined;
+    return async (session: string) => {
+      const note = await options.hosts.claudesaurus(host, session);
+      if (note) notes.push(note);
+      await link(session);
+    };
+  }
+
   async function reopen(subagent: Subagent, prompt: string | null) {
     let session: string | null = null;
     try {
@@ -801,6 +814,7 @@ export function createSubagents(options: {
     if (reopening.has(subagent.id)) throw new Error(`"${subagent.title}" is already reopening.`);
     reopening.add(subagent.id);
     try {
+      if (subagent.host) await options.hosts.rex(subagent.host);
       const args = [
         ...subagentCommand(subagent),
         "--resume",
@@ -815,7 +829,7 @@ export function createSubagents(options: {
         subagent.title,
         subagent.host ? null : (subagent.cwd ?? options.cwd),
         args,
-        linkUp(subagent),
+        prepareOnHost(subagent),
       );
       if (worktree) occupy(worktree.path, pane);
       update(subagent.id, (c) => ({ ...c, pane }), false);
@@ -881,6 +895,9 @@ export function createSubagents(options: {
         link: host ? Math.random().toString(36).slice(2, 10) : null,
         cwd: host ? folderOnHost(options.cwd) : null,
       };
+      const notes: string[] = [];
+      const rexNote = host ? await options.hosts.rex(host) : null;
+      if (rexNote) notes.push(rexNote);
       const model = request.model ?? (request.agent ? null : options.currentModel());
       const args = [
         ...subagentCommand(placement),
@@ -893,7 +910,13 @@ export function createSubagents(options: {
           : null;
       watch(host);
       const cwd = isolated?.cwd ?? options.cwd;
-      const id = await openPane(host, request.title, host ? null : cwd, args, linkUp(placement));
+      const id = await openPane(
+        host,
+        request.title,
+        host ? null : cwd,
+        args,
+        prepareOnHost(placement, notes),
+      );
       if (isolated) occupy(isolated.worktree.path, id);
       thisTurn.add(id);
       const name = agentName(agentId, null);
@@ -919,7 +942,8 @@ export function createSubagents(options: {
         : host
           ? ` It runs on ${host}, in ${shownFolder(placement.cwd ?? ".")} there, so it sees that machine's copy of the files, not your uncommitted or unpushed changes.`
           : "";
-      return `Started subagent ${id}: ${name} is working on "${request.title}" in its own Rex pane.${where} When it finishes, the chat sends you its reply in a ${UPDATE_TAG} message. Do not wait for it, sleep or poll list_subagents: carry on with other work, and end your turn when none is left.`;
+      const updated = notes.length > 0 ? ` ${notes.join(" ")}` : "";
+      return `Started subagent ${id}: ${name} is working on "${request.title}" in its own Rex pane.${where}${updated} When it finishes, the chat sends you its reply in a ${UPDATE_TAG} message. Do not wait for it, sleep or poll list_subagents: carry on with other work, and end your turn when none is left.`;
     },
     receiveQuestion(from: string, question: string) {
       const subagent = fromPane(from);
