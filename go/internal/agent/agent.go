@@ -469,11 +469,17 @@ func (s *Session) connect(command LaunchCommand) *acp.Conn {
 		})
 	}()
 
+	disposed := false
 	s.locked(func() {
 		s.child = child
 		s.conn = conn
+		disposed = s.disposed
 	})
 	conn.Start(gatedReader{Reader: stdout, gate: exited}, stdin)
+	if disposed {
+		// Dispose came while the agent was starting, and found nothing to stop.
+		s.Dispose()
+	}
 	go func() {
 		<-conn.Done()
 		stdin.Close()
