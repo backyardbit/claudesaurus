@@ -29,6 +29,7 @@
 #include "include/effects/SkDashPathEffect.h"
 #ifdef SK_GRAPHITE
 #include "../../skia/graphite.h"
+#include "include/gpu/graphite/Image.h"
 #else
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
@@ -439,5 +440,8 @@ extern "C" void nui_bgra(nui_surface* s, const void* pixels, int w, int h, const
   auto info = SkImageInfo::Make(w, h, kBGRA_8888_SkColorType, kPremul_SkAlphaType);
   // The producer may recycle its buffer before the GPU submits this draw.
   auto image = SkImages::RasterFromPixmapCopy(SkPixmap(info, pixels, w * 4));
+#ifdef SK_GRAPHITE
+  if (s->gpu && image) image = SkImages::TextureFromImage(s->recorder, image);
+#endif
   if (image) s->canvas->drawImageRect(image, rect(dst), SkSamplingOptions(), nullptr);
 }
