@@ -608,7 +608,7 @@ func TestRestoreTakesAStoredListAndFindsItsSession(t *testing.T) {
 	b.eventually("the stored subagents' session", func() bool {
 		b.manager.mu.Lock()
 		defer b.manager.mu.Unlock()
-		return b.manager.rexSession == "s1"
+		return b.manager.sessions[""] == "s1"
 	})
 	if got := b.fake.Called("block inspect -s block:3"); got != nil {
 		t.Errorf("a closed subagent's pane was looked for: %q", got)
@@ -631,7 +631,7 @@ func TestTheWatchOnRexStartsOverWhenItEndsAndStopsWhenDisposed(t *testing.T) {
 	b.spawn(Request{Agent: text("codex"), Title: "One", Task: "x", Isolation: "shared"})
 	b.eventually("the watch on Rex", func() bool { return len(b.fake.Called("events")) == 1 })
 	b.manager.mu.Lock()
-	watcher := b.manager.watcher
+	watcher := b.manager.watchers[""]
 	b.manager.mu.Unlock()
 	watcher.Close()
 	b.eventually("a new watch, and a check of the live panes", func() bool {

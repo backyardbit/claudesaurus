@@ -15,23 +15,31 @@ unpacks it:
 
     claudesaurus-<version>-<os>-<arch>/
       bin/claudesaurus        the program
+      dist/ui, dist/pr, dist/projects
+                              the built pages (`pnpm build`), which the renderer loads
       rex/claudesaurus.lua    optional: lets an older launcher install this version's plugin
       README.md, LICENSE
 
-The program is built with the version and the release mark set, and without cgo so it runs on any
-machine of that platform:
+The program is built with the version and the release mark set:
 
-    CGO_ENABLED=0 GOOS=<os> GOARCH=<arch> go build -trimpath \
+    CGO_ENABLED=<0 or 1> GOOS=<os> GOARCH=<arch> go build -trimpath [-tags cef] \
       -ldflags "-s -w \
         -X github.com/backyardbit/claudesaurus/go/internal/launcher.Version=<version> \
         -X github.com/backyardbit/claudesaurus/go/internal/launcher.Release=1" \
       -o bin/claudesaurus ./cmd/claudesaurus
 
-On macOS that `CGO_ENABLED=0` costs something since the terminal engine was merged: its shared
-memory frames go through cgo there (`internal/term/shm_darwin.go`), and a build without cgo sends
-frames through temp files instead (`internal/term/NOTES.md`). So the `darwin` archives are to be
-built on a Mac with `CGO_ENABLED=1`, which links nothing but the system's own library; the `linux`
-ones need no cgo. Which of the two a macOS release uses is still to be decided and measured.
+**macOS archives are built on a Mac with `CGO_ENABLED=1` and `-tags cef`.** The page's renderer
+is CEF (`internal/page/cef`), which is linked in by that tag and reached through cgo, and the terminal engine's shared memory
+frames go through cgo there too (`internal/term/shm_darwin.go`). A `darwin` build without cgo
+still compiles, which is what lets `GOOS=darwin go vet` and `go build` run as a check on another
+machine, but it is not a release: it has no renderer, and it sends frames through temp files
+(`internal/term/NOTES.md`). So a `darwin` archive cannot be cross-compiled from Linux.
+
+The `linux` archives need no cgo for anything in the tree today (shared memory there is a file in
+`/dev/shm`) and can be built with `CGO_ENABLED=0`, until the renderer is built for Linux as well.
+
+What CEF itself adds to an archive (its framework and helper programs, and how they are signed)
+is the renderer's to settle and is not written down here yet.
 
 `Release=1` is what makes a build "packaged": it hands over to a newer installed version at
 start, and it keeps itself up to date. A plain `go build` or `go run` counts as running from
@@ -58,9 +66,10 @@ GitHub records each asset's SHA-256 as its `digest`, which the updater checks. T
 - `url` and `sha256` become per platform (`on_macos`/`on_linux` with `on_arm`/`on_intel`), one
   pair for each archive.
 
-The comment about signed programs goes with Electron. A Go program built without cgo has no
-library paths for Homebrew to rewrite, and on Apple silicon the linker signs it ad hoc; that it
-starts after `brew install` is still to be checked on a Mac. The caveats lose the "first run downloads the
+The comment about signed programs goes with Electron as far as the Go program is concerned: built
+with cgo and without CEF it links only the system's own library, so it has no library paths for
+Homebrew to rewrite, and on Apple silicon the linker signs it ad hoc. CEF's framework brings the
+question back, and that the program starts after `brew install` is still to be checked on a Mac. The caveats lose the "first run downloads the
 app's runtime" paragraph; `claudesaurus --setup` remains, for the Rex actions and for whatever the
 `Prepare` seam fetches (see `internal/install/RUNTIME.md`).
 

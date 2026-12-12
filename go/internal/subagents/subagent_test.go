@@ -265,16 +265,17 @@ func TestAStoredListIsWrittenAsTheTypeScriptWritesItAndReadStrictly(t *testing.T
 	ended := int64(20)
 	worked := started
 	worked.Status, worked.Activity, worked.StartedAt, worked.EndedAt = Done, text("a <b> & c"), 10, &ended
-	worked.SeenWork, worked.Pane, worked.Cwd = true, text("block:7"), text("/w/app")
+	worked.SeenWork, worked.Pane, worked.Cwd = true, text("block:7"), text("workspace/app")
+	worked.Host, worked.Link = text("odyssey"), text("ab12cd34")
 	worked.Worktree = &worktree.Worktree{Path: "/pool/app-fix-1a2b", Branch: "claudesaurus/fix-1a2b"}
 	Save("session/1-a", []Subagent{started, worked})
 	saved, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := `{"id":"block:1","agentId":"codex-acp","agentName":"Codex","title":"Fix the tests","status":"starting","activity":null,"startedAt":0,"endedAt":null,"resultFile":"/tmp/reply.md","seenWork":false,"worktree":null,"question":null,"pane":null,"cwd":null}`
+	first := `{"id":"block:1","agentId":"codex-acp","agentName":"Codex","title":"Fix the tests","status":"starting","activity":null,"startedAt":0,"endedAt":null,"resultFile":"/tmp/reply.md","seenWork":false,"worktree":null,"question":null,"pane":null,"cwd":null,"host":null,"link":null}`
 	want := "[" + first + "," +
-		`{"id":"block:1","agentId":"codex-acp","agentName":"Codex","title":"Fix the tests","status":"done","activity":"a <b> & c","startedAt":10,"endedAt":20,"resultFile":"/tmp/reply.md","seenWork":true,"worktree":{"path":"/pool/app-fix-1a2b","branch":"claudesaurus/fix-1a2b"},"question":null,"pane":"block:7","cwd":"/w/app"}]`
+		`{"id":"block:1","agentId":"codex-acp","agentName":"Codex","title":"Fix the tests","status":"done","activity":"a <b> & c","startedAt":10,"endedAt":20,"resultFile":"/tmp/reply.md","seenWork":true,"worktree":{"path":"/pool/app-fix-1a2b","branch":"claudesaurus/fix-1a2b"},"question":null,"pane":"block:7","cwd":"workspace/app","host":"odyssey","link":"ab12cd34"}]`
 	if string(saved) != want {
 		t.Errorf("saved\n%s\nwant\n%s", saved, want)
 	}
@@ -287,13 +288,13 @@ func TestAStoredListIsWrittenAsTheTypeScriptWritesItAndReadStrictly(t *testing.T
 		t.Errorf("an emptied list was saved as %q", saved)
 	}
 
-	// An entry from before worktree, question, pane and cwd were stored still loads; one that
-	// does not fit empties the list.
+	// An entry from before worktree, question, pane, cwd, host and link were stored still
+	// loads; one that does not fit empties the list.
 	old := map[string]any{}
 	if err := json.Unmarshal([]byte(first), &old); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"worktree", "question", "pane", "cwd"} {
+	for _, key := range []string{"worktree", "question", "pane", "cwd", "host", "link"} {
 		delete(old, key)
 	}
 	write := func(entries ...map[string]any) {
@@ -334,12 +335,13 @@ func TestAStoredListIsWrittenAsTheTypeScriptWritesItAndReadStrictly(t *testing.T
 func TestInfoIsWhatThePageShows(t *testing.T) {
 	worked := started
 	worked.Worktree = &worktree.Worktree{Path: "/pool/app-fix-1a2b", Branch: "claudesaurus/fix-1a2b"}
+	worked.Host = text("odyssey")
 	encoded, err := json.Marshal([]protocol.SubagentInfo{InfoOf(started), InfoOf(worked)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `[{"id":"block:1","agentId":"codex-acp","agentName":"Codex","title":"Fix the tests","status":"starting","activity":null,"startedAt":0,"endedAt":null,"branch":null},` +
-		`{"id":"block:1","agentId":"codex-acp","agentName":"Codex","title":"Fix the tests","status":"starting","activity":null,"startedAt":0,"endedAt":null,"branch":"claudesaurus/fix-1a2b"}]`
+	want := `[{"id":"block:1","agentId":"codex-acp","agentName":"Codex","title":"Fix the tests","status":"starting","activity":null,"startedAt":0,"endedAt":null,"branch":null,"host":null},` +
+		`{"id":"block:1","agentId":"codex-acp","agentName":"Codex","title":"Fix the tests","status":"starting","activity":null,"startedAt":0,"endedAt":null,"branch":"claudesaurus/fix-1a2b","host":"odyssey"}]`
 	if string(encoded) != want {
 		t.Errorf("info = %s", encoded)
 	}
@@ -354,5 +356,23 @@ func TestTheFirstFourStatusesAreLive(t *testing.T) {
 		if status.Live() != want {
 			t.Errorf("%s.Live() = %v", status, !want)
 		}
+	}
+}
+
+// src/main/subagents.test.ts: "another machine finds the chat's folder by its path under the
+// home folder".
+func TestAnotherMachineFindsTheChatsFolderByItsPathUnderTheHomeFolder(t *testing.T) {
+	for cwd, want := range map[string]string{
+		"/Users/me/workspace/app": "workspace/app",
+		"/Users/me":               ".",
+		"/opt/app":                "/opt/app",
+		"/Users/meadow/app":       "/Users/meadow/app",
+	} {
+		if got := FolderOnHost(cwd, "/Users/me"); got != want {
+			t.Errorf("FolderOnHost(%q) = %q, want %q", cwd, got, want)
+		}
+	}
+	if shownFolder("workspace/app") != "~/workspace/app" || shownFolder("/opt/app") != "/opt/app" || shownFolder(".") != "~/." {
+		t.Error("a folder on another machine is shown wrongly")
 	}
 }

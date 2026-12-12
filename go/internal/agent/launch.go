@@ -1,8 +1,8 @@
 package agent
 
 import (
-	"errors"
 	"fmt"
+	"os"
 
 	"github.com/backyardbit/claudesaurus/go/internal/acp"
 	"github.com/backyardbit/claudesaurus/go/internal/install"
@@ -36,14 +36,31 @@ type Prepared struct {
 	Launch LaunchCommand
 }
 
-// ClaudeLaunch is how Claude's adapter, a Node program, is started: the Node that runs it, and
-// either the adapter's entry file, for a copy that is on this computer already, or failing that
-// its npm package with a version ("@agentclientprotocol/claude-agent-acp@0.110.0"), which npx
-// fetches the first time and runs.
-type ClaudeLaunch struct {
+// ClaudeInstall is the copy of Claude's adapter, a Node program, that this build starts by
+// default: the Node that runs it, the adapter's version, and its entry file. A build that has
+// no copy of the adapter on this computer leaves AdapterEntry empty; its release of Claude then
+// names the adapter's npm package, which npx fetches (see ConnectorOptions.BundledPackage).
+type ClaudeInstall struct {
 	NodePath     string
 	AdapterEntry string
-	Package      string
+	Version      string
+}
+
+// Release is a version of an agent's connector: its entry in the ACP registry and, for Codex,
+// the version of the Codex CLI to run beside it (nil for whatever is newest, or for an agent
+// that has none).
+type Release struct {
+	Entry RegistryAgent
+	CLI   *string
+}
+
+// MarshalJSON writes a release as it is kept on disk: JSON.stringify of the TypeScript's.
+func (r Release) MarshalJSON() ([]byte, error) {
+	var cli any
+	if r.CLI != nil {
+		cli = *r.CLI
+	}
+	return protocol.Marshal(protocol.Object{{Key: "entry", Value: r.Entry}, {Key: "cli", Value: cli}})
 }
 
 // Installer downloads agents that are published as binaries. It is the launcher's install
@@ -57,52 +74,32 @@ type Installer interface {
 	CommandPath(folder, cmd string) (string, error)
 }
 
-// PrepareLaunch works out how to start an agent, downloading it first when it must: Claude
-// from its adapter (see ClaudeLaunch), and any other agent the app runs from the ACP registry,
-// as a binary, an npm package or a Python package.
-func PrepareLaunch(agentID string, claude ClaudeLaunch, installer Installer, report func(detail string)) (Prepared, error) {
-	if agentID == ClaudeID {
-		name := AgentName(agentID, nil)
-		if claude.AdapterEntry == "" && claude.Package != "" {
-			report(fmt.Sprintf("Starting %s, which npx may first download…", name))
-			return Prepared{
-				Name:   name,
-				Launch: LaunchCommand{Command: install.BesideNode(claude.NodePath, "npx"), Args: []string{"--yes", claude.Package}},
-			}, nil
-		}
+// PrepareLaunch works out how to start a release of an agent, downloading it first when it
+// must: Claude from the copy of its adapter this build has, when the release is that version,
+// and anything else as the registry publishes it, a binary, an npm package or a Python package.
+// home is the cache folder binaries are kept in; "" is the app's.
+func PrepareLaunch(release Release, claude ClaudeInstall, installer Installer, report func(detail string), home string) (Prepared, error) {
+	entry := release.Entry
+	agentID := entry.ID
+	if home == "" {
+		home = paths.Cache()
+	}
+	if agentID == ClaudeID && entry.Version == claude.Version && claude.AdapterEntry != "" {
 		return Prepared{
-			Name:   name,
+			Name:   AgentName(agentID, nil),
 			Launch: LaunchCommand{Command: claude.NodePath, Args: []string{claude.AdapterEntry}},
 		}, nil
 	}
-	if !IsSupported(agentID) {
-		return Prepared{}, errors.New(UnsupportedAgent(agentID))
-	}
-	report("Reading the ACP registry…")
-	agents, err := LoadRegistry(paths.Cache())
-	if err != nil {
-		return Prepared{}, err
-	}
-	var entry *RegistryAgent
-	for i := range agents {
-		if agents[i].ID == agentID {
-			entry = &agents[i]
-			break
-		}
-	}
-	if entry == nil {
-		return Prepared{}, fmt.Errorf("The ACP registry no longer lists %s.", AgentName(agentID, nil))
-	}
-	name := AgentName(agentID, entry)
-	distribution, ok := PickDistribution(*entry, CurrentTarget())
+	name := AgentName(agentID, &entry)
+	distribution, ok := PickDistribution(entry, CurrentTarget())
 	if !ok {
 		return Prepared{}, fmt.Errorf("%s publishes no build for this computer.", name)
 	}
 	if distribution.Kind == "binary" {
 		target := distribution.Target
-		named := *entry
+		named := entry
 		named.Name = name
-		folder, err := installer.InstallBinary(paths.Cache(), named, target, report)
+		folder, err := installer.InstallBinary(home, named, target, report)
 		if err != nil {
 			return Prepared{}, err
 		}
@@ -118,11 +115,38 @@ func PrepareLaunch(agentID string, claude ClaudeLaunch, installer Installer, rep
 	}
 	report(fmt.Sprintf("Starting %s, which %s may first download…", name, distribution.Kind))
 	if distribution.Kind == "npx" {
-		args := append([]string{"--yes", distribution.Package}, distribution.Args...)
-		return Prepared{Name: name, Launch: LaunchCommand{Command: install.BesideNode(claude.NodePath, "npx"), Args: args}}, nil
+		return Prepared{Name: name, Launch: NpmLaunch(agentID, claude.NodePath, Package{Package: distribution.Package, Args: distribution.Args}, release.CLI)}, nil
 	}
 	args := append([]string{distribution.Package}, distribution.Args...)
 	return Prepared{Name: name, Launch: LaunchCommand{Command: "uvx", Args: args}}, nil
+}
+
+// CodexID is the registry id of Codex, whose adapter runs the Codex CLI.
+const CodexID = "codex-acp"
+
+// NpmLaunch is the command that starts an agent published as an npm package, through npx.
+// Codex's adapter would run whatever Codex CLI npm cached as its dependency; unless CODEX_PATH
+// names a CLI of the user's own, it is started with a CLI package of its own beside it, of the
+// version given or else the latest, and told to run that.
+func NpmLaunch(agentID, nodePath string, distribution Package, cli *string) LaunchCommand {
+	launch := LaunchCommand{Command: install.BesideNode(nodePath, "npx")}
+	own := os.Getenv("CODEX_PATH")
+	if agentID == CodexID && own == "" {
+		version := "latest"
+		if cli != nil && *cli != "" {
+			version = *cli
+		}
+		launch.Args = append([]string{"--yes", "--package", distribution.Package, "--package", "@openai/codex@" + version, "--", "codex-acp"}, distribution.Args...)
+	} else {
+		launch.Args = append([]string{"--yes", distribution.Package}, distribution.Args...)
+	}
+	if agentID == CodexID {
+		if own == "" {
+			own = "codex"
+		}
+		launch.Env = []acp.EnvVariable{{Name: "CODEX_PATH", Value: own}}
+	}
+	return launch
 }
 
 // AgentChoices lists the agents to offer in the picker: Claude first, then the others the app

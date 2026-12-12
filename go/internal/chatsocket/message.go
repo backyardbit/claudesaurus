@@ -21,6 +21,8 @@ const (
 	CancelSubagent    = "cancelSubagent"
 	AskParent         = "askParent"
 	SubagentQuestion  = "subagentQuestion"
+	SubagentReply     = "subagentReply"
+	SubagentFailed    = "subagentFailed"
 	MessageSubagent   = "messageSubagent"
 	ParentMessage     = "parentMessage"
 )
@@ -29,12 +31,15 @@ const (
 //
 //	draft             Text
 //	celebrate         PR (nil when the caller named no pull request)
-//	spawnSubagent     Agent (nil for the chat's own), Title, Task, Model (nil for the default), Isolation
+//	spawnSubagent     Agent (nil for the chat's own), Title, Task, Model (nil for the default), Isolation,
+//	                  Host (nil for this machine)
 //	listSubagents
 //	waitForBackground IDs, Waiting
 //	cancelSubagent    ID
 //	askParent         Question
 //	subagentQuestion  From, Question
+//	subagentReply     From, Reply, SessionID (nil when the session cannot be resumed)
+//	subagentFailed    From, Reason
 //	messageSubagent   ID, Text
 //	parentMessage     Text
 type Message struct {
@@ -51,6 +56,10 @@ type Message struct {
 	ID        string
 	Question  string
 	From      string
+	Host      *string
+	Reply     string
+	SessionID *string
+	Reason    string
 }
 
 func nullable(text *string) string {
@@ -81,6 +90,7 @@ func (m Message) Encode() string {
 		field("task", jsfmt.Quote(m.Task))
 		field("model", nullable(m.Model))
 		field("isolation", jsfmt.Quote(m.Isolation))
+		field("host", nullable(m.Host))
 	case WaitForBackground:
 		ids := make([]string, len(m.IDs))
 		for i, id := range m.IDs {
@@ -95,6 +105,13 @@ func (m Message) Encode() string {
 	case SubagentQuestion:
 		field("from", jsfmt.Quote(m.From))
 		field("question", jsfmt.Quote(m.Question))
+	case SubagentReply:
+		field("from", jsfmt.Quote(m.From))
+		field("reply", jsfmt.Quote(m.Reply))
+		field("sessionId", nullable(m.SessionID))
+	case SubagentFailed:
+		field("from", jsfmt.Quote(m.From))
+		field("reason", jsfmt.Quote(m.Reason))
 	case MessageSubagent:
 		field("id", jsfmt.Quote(m.ID))
 		field("text", jsfmt.Quote(m.Text))
@@ -129,13 +146,14 @@ func Parse(line []byte) (message Message, ok bool) {
 			m.PR = &pr
 		}
 	case SpawnSubagent:
-		var okTitle, okTask, okModel, okIsolation bool
+		var okTitle, okTask, okModel, okIsolation, okHost bool
 		m.Agent, ok = object.NullableString("agent")
 		m.Title, okTitle = object.String("title")
 		m.Task, okTask = object.String("task")
 		m.Model, okModel = object.NullableString("model")
 		m.Isolation, okIsolation = object.String("isolation")
-		ok = ok && okTitle && okTask && okModel && okIsolation &&
+		m.Host, okHost = object.NullableString("host")
+		ok = ok && okTitle && okTask && okModel && okIsolation && okHost &&
 			(m.Isolation == "shared" || m.Isolation == "worktree")
 	case ListSubagents:
 	case WaitForBackground:
@@ -152,6 +170,17 @@ func Parse(line []byte) (message Message, ok bool) {
 		m.From, ok = object.String("from")
 		m.Question, okQuestion = object.String("question")
 		ok = ok && okQuestion
+	case SubagentReply:
+		var okReply, okSession bool
+		m.From, ok = object.String("from")
+		m.Reply, okReply = object.String("reply")
+		m.SessionID, okSession = object.NullableString("sessionId")
+		ok = ok && okReply && okSession
+	case SubagentFailed:
+		var okReason bool
+		m.From, ok = object.String("from")
+		m.Reason, okReason = object.String("reason")
+		ok = ok && okReason
 	case MessageSubagent:
 		var okText bool
 		m.ID, ok = object.String("id")

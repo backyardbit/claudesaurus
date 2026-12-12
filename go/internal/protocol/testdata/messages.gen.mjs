@@ -27,6 +27,10 @@ const ui = [
   { type: "listSessions" },
   { type: "resume", sessionId: "s1" },
   { type: "listAgents" },
+  { type: "checkConnectors" },
+  { type: "updateConnector", agentId: "codex-acp" },
+  { type: "listProjects" },
+  { type: "openProject", projectId: "chan_01abc" },
   { type: "switchAgent", agentId: "codex-acp" },
   { type: "authenticate", methodId: "claude-login" },
   { type: "retryAuth" },
@@ -101,6 +105,67 @@ const main = [
     ],
   },
   {
+    type: "connectors",
+    state: {
+      connectors: [
+        {
+          id: "codex-acp",
+          name: "Codex",
+          version: "2.14.0",
+          cli: "0.176.1",
+          changes: ["2.14.0 → 2.16.0", "CLI 0.176.1 → 0.177.3"],
+          status: "failed",
+          problem: "Connector stopped during initialization.",
+        },
+        {
+          id: "claude-acp",
+          name: "Claude",
+          version: "0.110.0",
+          cli: null,
+          changes: [],
+          status: "current",
+        },
+      ],
+      checking: true,
+      problem: "Could not check connector registry or Codex CLI. Try again later.",
+    },
+  },
+  { type: "connectors", state: { connectors: [], checking: false, problem: null } },
+  {
+    type: "projects",
+    projects: [
+      {
+        id: "chan_01abc",
+        name: "Field notes",
+        icon: "Beaker",
+        color: "aqua",
+        hasUnread: true,
+        waitingCount: 2,
+        lastActivityAt: "2026-12-11T10:00:00.000Z",
+      },
+      {
+        id: "chan_02",
+        name: "Plain",
+        icon: null,
+        color: null,
+        hasUnread: false,
+        waitingCount: 0,
+        lastActivityAt: null,
+      },
+    ],
+    problem: null,
+    iconFont:
+      "file:///Applications/Claude.app/Contents/Resources/fonts/anthropicons-variable.woff2",
+  },
+  { type: "projects", projects: [], problem: null, iconFont: null },
+  {
+    type: "projects",
+    projects: null,
+    problem:
+      "Claude Code is not signed in to claude.ai. Run `claude` and /login, then reopen this.",
+    iconFont: null,
+  },
+  {
     type: "session",
     session: {
       sessionId: "s1",
@@ -145,6 +210,7 @@ const main = [
         startedAt: 1795543200000,
         endedAt: null,
         branch: "claudesaurus/port-tests",
+        host: "odyssey",
       },
       {
         id: "sub-2",
@@ -156,6 +222,7 @@ const main = [
         startedAt: 1795543200000,
         endedAt: 1795543260000,
         branch: null,
+        host: null,
       },
     ],
   },

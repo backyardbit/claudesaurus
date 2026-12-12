@@ -119,8 +119,8 @@ Source: `src/shared/protocol.ts`.
 at each `connecting` and, at each `session`, keeping only `account` messages. A reloaded page is
 replayed this list. Source: `src/main/main.ts:59-68`, `:350-446`, `:611-624`.
 
-**2.2.2 Since 0.12.1 (release 0.13.0).** The rest of this document describes 0.12.1; these are
-the main-process changes of 0.13.0, which the Go port follows.
+**2.2.2 Since 0.12.1.** The rest of this document describes 0.12.1; these are the main-process
+changes of the releases since, up to 0.16.0, which the Go port follows. From 0.13.0:
 
 - `workflowRun` (`src/main/workflowRuns.ts`). When a `tool_call` or `tool_call_update` whose
   `_meta.claudeCode.toolName` is `Workflow` shows `Transcript dir: <session>/subagents/workflows/<run>`
@@ -140,6 +140,75 @@ phases?: {title}[], workflowProgress?: [...]}`, whose `workflow_agent` entries c
 - Permission requests (`src/main/agent.ts`): while the agent is `antigravity-acp` and its
   current mode is `auto`, every request is answered at once with its `allow_once` option, or
   failing that its `allow_always` one, and never reaches the page.
+
+From 0.14.0, the Projects view (`src/main/projects/*`, `src/shared/projects.ts`):
+
+- `claudesaurus projects [chan_…]` opens a third app, the Projects viewer
+  (`src/main/projectsViewer.ts`), on `projects/index.html`. Its page talks on
+  `claudesaurus:projects`: it invokes `start` (answer `{projectId, iconFont}`) and `call` with a
+  method of `PROJECTS_METHODS` and its input, and sends `watch` (a project id or null), `report`
+  (`{state: "idle" | "working" | "blocked", message}`, written to the terminal as a status),
+  `open` (an `https:` link), `copy` and `quit`. Main posts each event of the watched project on
+  `claudesaurus:projects:event` and the pane's focus on `claudesaurus:projects:focus`.
+  `CLAUDESAURUS_PROJECTS_READ_ONLY=1` refuses `send`, `choose`, `press`, `updateThread` and
+  `markRead`.
+- It reads Claude's servers (`https://api.anthropic.com/v1/code/channels…`) with Claude Code's
+  own sign-in: the token from the macOS keychain item `Claude Code-credentials` or
+  `$CLAUDE_CONFIG_DIR/.credentials.json`, the organization from `.claude.json`.
+- In the chat, `UiMessage` gains `listProjects` and `openProject {projectId}`, both only acted on
+  while the agent is `claude-acp`. `listProjects` is answered with the `MainMessage`
+  `projects {projects: ProjectChoice[] | null, problem: string | null, iconFont: string | null}`,
+  which is not recorded; `openProject` opens `claudesaurus projects <id>` in a pane beside the
+  chat.
+
+From 0.15.0, subagents on another of the user's machines (`src/main/hosts.ts`, `links.ts`,
+`hostCheck.ts`):
+
+- The MCP tool `spawn_subagent` takes `host`, a label from `rex hosts`; the chat socket's
+  `spawnSubagent` carries `host: string | null`, and `SubagentInfo` gains `host`.
+- For such a subagent every `rex` call is made with `-S <host>` in front. Its prompt is copied
+  to `/tmp/claudesaurus-<link>-…` there, and it is started as `claudesaurus --agent … --parent-socket
+~/.local/state/claudesaurus/links/<link>/parent.sock --chat-socket …/chat.sock --folder <the
+chat's folder under the home folder>`, with `rex forward` carrying the two sockets.
+- The chat's flags gain `--parent-socket`, `--chat-socket` and `--folder`. A chat with a parent
+  socket sends it `subagentReply {from, reply, sessionId}` when a turn ends, and
+  `subagentFailed {from, reason}` when its folder does not exist; both are new chat socket
+  messages.
+- Before the first subagent on a host, the chat checks that Rex there speaks API revision 28
+  (updating it with `rex server install` over ssh if not) and that Claudesaurus there is at
+  least the chat's version and 0.14.1, by running a check in a pane there that updates it. The
+  TypeScript app sends `dist/host-check.cjs` and runs it with Node; the Go build sends a shell
+  script that asks the `claudesaurus` there to check itself (`go/internal/hosts`). From 0.15.1 a
+  host whose Rex is its system package is updated with `--package`, and a server that still
+  speaks the old revision afterwards is restarted over ssh.
+
+From 0.16.0, connector updates (`src/main/connectors.ts`):
+
+- A release of a connector is `{entry, cli}`: the agent's entry in the ACP registry, and for
+  Codex the version of the Codex CLI run beside it (else null). The release an agent first
+  connected with is kept in `<cache>/connectors/<target>/<agent id>.json`, shared by every pane,
+  and is what the agent is started from after that. Claude starts from the bundled adapter
+  unless a later version was installed.
+- Codex (`codex-acp`) is started with `npx --yes --package <adapter> --package
+@openai/codex@<cli or latest> -- codex-acp …` and `CODEX_PATH=codex`, unless `CODEX_PATH` is
+  set, which leaves the CLI to the user.
+- Once an agent sends `session` or `auth`, and every half hour after, main reads the registry
+  and, for Codex, npm's latest CLI version. `MainMessage` gains
+  `connectors {state: {connectors: Connector[], checking, problem}}`, sent at `ready` and
+  whenever the state changes; a `Connector` is `{id, name, version, cli, changes: string[],
+status: "current" | "available" | "installing" | "reconnect" | "failed", problem?}`.
+- `UiMessage` gains `checkConnectors` and `updateConnector {agentId}`. An update starts the new
+  release, waits for its answer to `initialize` (two minutes at most), and only then writes the
+  file, under `<file>.lock`. The chat that asked then starts its agent again with the same
+  model, effort, mode and session when it is idle and can resume; otherwise it says so in a
+  `toast`. A chat whose connector another pane updated starts its agent again at its next
+  `newSession` or `resume`.
+- At `connecting`, main forgets the model, mode and effort it remembered.
+
+After 0.16.0 (`cfcb915`): a tool call whose id starts with `guardian_assessment:` and whose text
+content starts `Status: <In progress|Approved|Denied|Aborted|Timed out>` and then `Action: …` is
+reported to the terminal as `<Reviewing or the verdict> <action>` instead of its title
+(`src/shared/guardian.ts`).
 
 **2.2.2 Usage restore.** After `historyLoaded`, main emits a synthetic
 `update {sessionUpdate:"usage_update", used, size}` from `sessions.json` when it has one.

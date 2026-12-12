@@ -33,7 +33,7 @@ var Usage string
 // and a release build sets it with
 //
 //	-ldflags "-X github.com/backyardbit/claudesaurus/go/internal/launcher.Version=1.2.3"
-var Version = "0.13.0"
+var Version = "0.16.0"
 
 // Release is "1" in a release build, set the same way as Version. A release build counts as
 // packaged: it hands over to a newer installed version and keeps itself up to date. A build made
@@ -41,8 +41,8 @@ var Version = "0.13.0"
 // node_modules does.
 var Release = ""
 
-// EntryEnv tells a process the launcher started which app it is: "main" for the chat or "pr" for
-// the pull request viewer. It stands in for the entry file the TypeScript launcher passes to
+// EntryEnv tells a process the launcher started which app it is: "main" for the chat, "pr" for
+// the pull request viewer or "projects" for the Claude Projects viewer. It stands in for the entry file the TypeScript launcher passes to
 // PixelGUI. The app takes it out of its environment before it starts anything else.
 const EntryEnv = "CLAUDESAURUS_ENTRY"
 
@@ -187,10 +187,10 @@ func Run(options Options) int {
 	commandJSON := jsonCompact(command)
 
 	for {
-		viewingPullRequest := len(currentArgs) > 0 && currentArgs[0] == "pr"
+		// `claudesaurus pr` and `claudesaurus projects` are viewers, each an app of its own.
 		entry, appArgs := "main", currentArgs
-		if viewingPullRequest {
-			entry, appArgs = "pr", currentArgs[1:]
+		if len(currentArgs) > 0 && (currentArgs[0] == "pr" || currentArgs[0] == "projects") {
+			entry, appArgs = currentArgs[0], currentArgs[1:]
 		}
 		// The root this program is in runs this program; another root runs its own.
 		child := options.Executable

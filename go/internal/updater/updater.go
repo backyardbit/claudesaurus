@@ -321,9 +321,10 @@ func parseOwner(text string) (int, bool) {
 	return owner, err == nil
 }
 
-// acquireLock takes the install lock for one version. A lock is taken over when it is older than
+// AcquireLock takes a lock file, such as the install lock for one version, for this process.
+// It reports whether it got it. A lock is taken over when it is older than
 // staleLock or its owner is gone.
-func acquireLock(lockFile string, now time.Time) bool {
+func AcquireLock(lockFile string, now time.Time) bool {
 	tryCreate := func() error {
 		file, err := os.OpenFile(lockFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 		if err != nil {
@@ -394,7 +395,7 @@ func InstallUpdate(ctx context.Context, release ReleaseInfo, options InstallOpti
 		now = options.Now()
 	}
 	lockFile := filepath.Join(options.Home, release.Version+".lock")
-	if !acquireLock(lockFile, now) {
+	if !AcquireLock(lockFile, now) {
 		return nil, nil
 	}
 

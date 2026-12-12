@@ -1,0 +1,12 @@
+{"url":"https://claude.ai/code/artifact/455cfdf0","opens":true}
+{"url":"https://claude.ai/artifact/MAgtWWKVtcRc","opens":true}
+{"url":"https://www.claude.ai/x","opens":true}
+{"url":"https://CLAUDE.AI/x","opens":true}
+{"url":"https://claude.ai:8443/x","opens":true}
+{"url":"https://user@claude.ai/x","opens":true}
+{"url":"https://github.com/owner/repo/pull/4","opens":false}
+{"url":"http://claude.ai/code/artifact/1","opens":false}
+{"url":"https://claude.ai.example.com/x","opens":false}
+{"url":"not a url","opens":false}
+{"url":"https:claude.ai/x","opens":true}
+{"url":"","opens":false}

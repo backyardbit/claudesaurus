@@ -163,8 +163,11 @@ func TestTheWireFormatIsTheTypeScriptOne(t *testing.T) {
 		{`{"type":"cancelSubagent","id":"block:9"}` + "\n", `refused "This chat started no subagent block:9."` + "\n"},
 		{`{"type":"celebrate"}` + "\n", "refused\n"},
 		{`{"type":"celebrate","pr":1.5}` + "\n", "refused\n"},
-		{`{"type":"spawnSubagent","agent":null,"title":"t","task":"x","model":null,"isolation":"alone"}` + "\n", "refused\n"},
-		{`{"type":"spawnSubagent","title":"t","task":"x","model":null,"isolation":"shared"}` + "\n", "refused\n"},
+		{`{"type":"spawnSubagent","agent":null,"title":"t","task":"x","model":null,"isolation":"alone","host":null}` + "\n", "refused\n"},
+		{`{"type":"spawnSubagent","agent":null,"title":"t","task":"x","model":null,"isolation":"shared"}` + "\n", "refused\n"},
+		{`{"type":"subagentReply","from":"block:2","reply":"Done."}` + "\n", "refused\n"},
+		{`{"type":"subagentFailed","from":"block:2"}` + "\n", "refused\n"},
+		{`{"type":"spawnSubagent","title":"t","task":"x","model":null,"isolation":"shared","host":null}` + "\n", "refused\n"},
 		{`{"type":"waitForBackground","ids":["a",1],"waiting":true}` + "\n", "refused\n"},
 		{`{"type":"draft","text":null}` + "\n", "refused\n"},
 		{`{"type":"unknown"}` + "\n", "refused\n"},
@@ -192,11 +195,15 @@ func TestEveryMessageIsWrittenWithTheKeysTheSchemaRequires(t *testing.T) {
 		{Message{Type: Celebrate}, `{"type":"celebrate","pr":null}`},
 		{
 			Message{Type: SpawnSubagent, Title: "t", Task: "line\nbreak", Isolation: "shared"},
-			`{"type":"spawnSubagent","agent":null,"title":"t","task":"line\nbreak","model":null,"isolation":"shared"}`,
+			`{"type":"spawnSubagent","agent":null,"title":"t","task":"line\nbreak","model":null,"isolation":"shared","host":null}`,
 		},
 		{
 			Message{Type: SpawnSubagent, Agent: text("codex"), Title: "t", Task: "x", Model: text(""), Isolation: "worktree"},
-			`{"type":"spawnSubagent","agent":"codex","title":"t","task":"x","model":"","isolation":"worktree"}`,
+			`{"type":"spawnSubagent","agent":"codex","title":"t","task":"x","model":"","isolation":"worktree","host":null}`,
+		},
+		{
+			Message{Type: SpawnSubagent, Title: "t", Task: "x", Isolation: "shared", Host: text("odyssey")},
+			`{"type":"spawnSubagent","agent":null,"title":"t","task":"x","model":null,"isolation":"shared","host":"odyssey"}`,
 		},
 		{Message{Type: ListSubagents}, `{"type":"listSubagents"}`},
 		{Message{Type: WaitForBackground, IDs: []string{"a", "b"}, Waiting: true}, `{"type":"waitForBackground","ids":["a","b"],"waiting":true}`},
@@ -204,6 +211,15 @@ func TestEveryMessageIsWrittenWithTheKeysTheSchemaRequires(t *testing.T) {
 		{Message{Type: CancelSubagent, ID: "block:1"}, `{"type":"cancelSubagent","id":"block:1"}`},
 		{Message{Type: AskParent, Question: "Which?"}, `{"type":"askParent","question":"Which?"}`},
 		{Message{Type: SubagentQuestion, From: "block:2", Question: "Which?"}, `{"type":"subagentQuestion","from":"block:2","question":"Which?"}`},
+		{
+			Message{Type: SubagentReply, From: "block:2", Reply: "Done.\nAll of it.", SessionID: text("s1")},
+			`{"type":"subagentReply","from":"block:2","reply":"Done.\nAll of it.","sessionId":"s1"}`,
+		},
+		{Message{Type: SubagentReply, From: "block:2"}, `{"type":"subagentReply","from":"block:2","reply":"","sessionId":null}`},
+		{
+			Message{Type: SubagentFailed, From: "block:2", Reason: "/work/app does not exist on odyssey"},
+			`{"type":"subagentFailed","from":"block:2","reason":"/work/app does not exist on odyssey"}`,
+		},
 		{Message{Type: MessageSubagent, ID: "block:1", Text: "This one."}, `{"type":"messageSubagent","id":"block:1","text":"This one."}`},
 		{Message{Type: ParentMessage, Text: "This one."}, `{"type":"parentMessage","text":"This one."}`},
 	}
@@ -258,13 +274,13 @@ func TestAnAnswerThatIsNotOneIsARefusal(t *testing.T) {
 
 func TestASubagentsQuestionGoesToTheChatThatStartedIt(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	if _, err := QuestionParent("", "block:2", "Which?"); err == nil || err.Error() != "You were not started as a subagent." {
+	if _, err := QuestionParent("", "", "block:2", "Which?"); err == nil || err.Error() != "You were not started as a subagent." {
 		t.Errorf("err = %v", err)
 	}
-	if _, err := QuestionParent("block:1", "", "Which?"); err == nil || err.Error() != "You were not started as a subagent." {
+	if _, err := QuestionParent("block:1", "", "", "Which?"); err == nil || err.Error() != "You were not started as a subagent." {
 		t.Errorf("err = %v", err)
 	}
-	if _, err := QuestionParent("block:1", "block:2", "Which?"); err == nil ||
+	if _, err := QuestionParent("block:1", "", "block:2", "Which?"); err == nil ||
 		err.Error() != "The agent that started you is not running any more." {
 		t.Errorf("err = %v", err)
 	}
@@ -274,7 +290,7 @@ func TestASubagentsQuestionGoesToTheChatThatStartedIt(t *testing.T) {
 		asked = message
 		return answer, nil
 	}))
-	got, err := QuestionParent("block:1", "block:2", "Which?")
+	got, err := QuestionParent("block:1", "", "block:2", "Which?")
 	if err != nil || got != *answer {
 		t.Errorf("answer = %q, %v", got, err)
 	}
@@ -282,7 +298,59 @@ func TestASubagentsQuestionGoesToTheChatThatStartedIt(t *testing.T) {
 		t.Errorf("asked %+v", asked)
 	}
 	answer = nil
-	if got, _ := QuestionParent("block:1", "block:2", "Which?"); got != "Your question went to the agent that started you." {
+	if got, _ := QuestionParent("block:1", "", "block:2", "Which?"); got != "Your question went to the agent that started you." {
 		t.Errorf("answer = %q", got)
+	}
+
+	// A subagent on another machine has no record of its parent's pane to go by: it asks on
+	// the socket it was given.
+	Unpublish("block:1", SocketOf("block:1"))
+	answer = text("Over the link.")
+	forwarded := listen(t, func(message Message) (*string, error) {
+		asked = message
+		return answer, nil
+	})
+	if got, err := QuestionParent("block:1", forwarded, "block:7", "Where?"); err != nil || got != "Over the link." || asked.From != "block:7" {
+		t.Errorf("over the link: %q, %v, asked %+v", got, err, asked)
+	}
+}
+
+func TestAChatCanListenWhereItsParentSaysOverAStaleSocketAndLeavesTheFolderWhenItCloses(t *testing.T) {
+	folder := sockettest.ShortTempDir(t)
+	file := filepath.Join(folder, "links", "ab12", "chat.sock")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("stale"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	socket := NewAt(func(Message) (*string, error) { return text("here"), nil }, file)
+	path, err := socket.Path()
+	if err != nil || path != file {
+		t.Fatalf("Path = %q, %v", path, err)
+	}
+	if answer, err := Send(file, Message{Type: ListSubagents}); err != nil || answer == nil || *answer != "here" {
+		t.Errorf("answer = %v, %v", answer, err)
+	}
+	socket.Close()
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Errorf("the socket is still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Dir(file)); err != nil {
+		t.Errorf("the folder it was told to listen in is gone: %v", err)
+	}
+}
+
+func TestExpandHomeReadsALeadingTildeAsTheHomeFolderAndLeavesOtherPathsAlone(t *testing.T) {
+	t.Setenv("HOME", "/home/someone")
+	for file, want := range map[string]string{
+		"~/.local/x.sock": "/home/someone/.local/x.sock",
+		"~":               "/home/someone",
+		"/tmp/x.sock":     "/tmp/x.sock",
+		"~other/x":        "~other/x",
+	} {
+		if got := ExpandHome(file); got != want {
+			t.Errorf("ExpandHome(%q) = %q, want %q", file, got, want)
+		}
 	}
 }

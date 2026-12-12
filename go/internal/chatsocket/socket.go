@@ -25,6 +25,9 @@ type Handler func(Message) (answer *string, err error)
 type Socket struct {
 	handler Handler
 
+	// fixed is where the socket is to listen, "" for a folder of its own.
+	fixed string
+
 	mu       sync.Mutex
 	path     string
 	listener net.Listener
@@ -35,22 +38,49 @@ func New(handler Handler) *Socket {
 	return &Socket{handler: handler}
 }
 
-// Path is where the socket listens: chat.sock in a new folder claudesaurus-chat-… of the
-// temporary folder. The first call starts listening.
+// NewAt is New for a socket that listens at a path it is given, "" for one of its own
+// choosing. A subagent on another machine is told where to listen by the chat that started it,
+// which has Rex forward that path.
+func NewAt(handler Handler, path string) *Socket {
+	return &Socket{handler: handler, fixed: path}
+}
+
+// ExpandHome reads a leading ~ of a path as the home folder, and leaves any other path alone.
+func ExpandHome(file string) string {
+	if file == "~" || strings.HasPrefix(file, "~/") {
+		return filepath.Join(paths.Home(), file[1:])
+	}
+	return file
+}
+
+// Path is where the socket listens: the path it was given, over whatever an earlier chat left
+// there, or else chat.sock in a new folder claudesaurus-chat-… of the temporary folder. The
+// first call starts listening.
 func (s *Socket) Path() (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.path != "" {
 		return s.path, nil
 	}
-	folder, err := makeFolder()
-	if err != nil {
-		return "", err
+	var folder, path string
+	if s.fixed != "" {
+		if err := os.MkdirAll(filepath.Dir(s.fixed), 0o700); err != nil {
+			return "", err
+		}
+		_ = os.Remove(s.fixed)
+		path = s.fixed
+	} else {
+		made, err := makeFolder()
+		if err != nil {
+			return "", err
+		}
+		folder, path = made, filepath.Join(made, "chat.sock")
 	}
-	path := filepath.Join(folder, "chat.sock")
 	listener, err := net.Listen("unix", path)
 	if err != nil {
-		_ = os.RemoveAll(folder)
+		if folder != "" {
+			_ = os.RemoveAll(folder)
+		}
 		return "", err
 	}
 	s.path, s.listener = path, listener
@@ -77,16 +107,22 @@ func makeFolder() (string, error) {
 	}
 }
 
-// Close stops listening and removes the socket's folder.
+// Close stops listening and removes the socket's folder, or only the socket when it was told
+// where to listen: that folder is not its own.
 func (s *Socket) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.listener != nil {
 		_ = s.listener.Close()
 	}
-	if s.path != "" {
-		_ = os.RemoveAll(filepath.Dir(s.path))
+	if s.path == "" {
+		return
 	}
+	if s.fixed != "" {
+		_ = os.RemoveAll(s.path)
+		return
+	}
+	_ = os.RemoveAll(filepath.Dir(s.path))
 }
 
 func (s *Socket) accept(listener net.Listener) {
@@ -221,12 +257,17 @@ func Unpublish(block, socketPath string) {
 
 // QuestionParent sends a subagent's question to the chat that started it: the askParent of
 // src/main/main.ts. parentBlock is the pane of that chat (the --parent-block flag), ownBlock
-// this chat's pane (REX_BLOCK).
-func QuestionParent(parentBlock, ownBlock, question string) (string, error) {
+// this chat's pane (REX_BLOCK). parentSocket is that chat's socket for a subagent on another
+// machine, which Rex forwards (the --parent-socket flag), and "" for one on the same machine,
+// which finds the socket by the pane.
+func QuestionParent(parentBlock, parentSocket, ownBlock, question string) (string, error) {
 	if parentBlock == "" || ownBlock == "" {
 		return "", errors.New("You were not started as a subagent.")
 	}
-	socket := SocketOf(parentBlock)
+	socket := parentSocket
+	if socket == "" {
+		socket = SocketOf(parentBlock)
+	}
 	if socket == "" {
 		return "", errors.New("The agent that started you is not running any more.")
 	}

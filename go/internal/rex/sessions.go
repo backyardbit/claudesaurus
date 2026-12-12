@@ -93,11 +93,22 @@ type Opened struct {
 	Blocks []string
 }
 
+// cwdArgs is the --cwd argument for a folder, and nothing for "": a pane on another machine
+// finds its folder by itself.
+func cwdArgs(cwd string) []string {
+	if cwd == "" {
+		return nil
+	}
+	return []string{"--cwd", cwd}
+}
+
 // RunInSession runs a command in a new window of a session, without bringing it to the front.
+// An empty cwd leaves the folder to Rex.
 func (c *Client) RunInSession(
 	ctx context.Context, session, title, cwd string, envArgs, command []string,
 ) (Opened, error) {
-	args := []string{"run", "-s", session, "--focus=false", "--json", "--label", title, "--cwd", cwd}
+	args := []string{"run", "-s", session, "--focus=false", "--json", "--label", title}
+	args = append(args, cwdArgs(cwd)...)
 	args = append(args, envArgs...)
 	args = append(args, "--")
 	args = append(args, command...)
@@ -123,12 +134,27 @@ func (c *Client) RenameWindow(ctx context.Context, session, window, title string
 	return err
 }
 
+// NewEmptySession starts a session that runs nothing to speak of (`true`), for work that has to
+// be done in a session before the first pane that matters is opened in it.
+func (c *Client) NewEmptySession(ctx context.Context, label string) (session string, err error) {
+	parsed, err := c.object(ctx, "session", "new", label, "--json", "--", "true")
+	if err != nil {
+		return "", err
+	}
+	session, ok := parsed.String("session_id")
+	if _, okWindows := jsfmt.AsArray(parsed["initial_windows"]); !ok || !okWindows {
+		return "", errUnexpected
+	}
+	return session, nil
+}
+
 // NewSession starts a session whose first window runs a command. It returns the session and
-// the first pane of that window, "" if Rex named none.
+// the first pane of that window, "" if Rex named none. An empty cwd leaves the folder to Rex.
 func (c *Client) NewSession(
 	ctx context.Context, label, title, cwd string, envArgs, command []string,
 ) (session, block string, err error) {
-	args := []string{"session", "new", label, "--window", title, "--cwd", cwd}
+	args := []string{"session", "new", label, "--window", title}
+	args = append(args, cwdArgs(cwd)...)
 	args = append(args, envArgs...)
 	args = append(args, "--json", "--")
 	args = append(args, command...)

@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/backyardbit/claudesaurus/go/internal/agent"
+	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 )
 
@@ -80,4 +81,22 @@ func (t *Themes) Set(theme *agent.TerminalTheme) *agent.TerminalTheme {
 	t.current = theme
 	t.mu.Unlock()
 	return theme
+}
+
+// SizeOf is a pane's size as the terminal reports it, for Handler.Resize.
+func SizeOf(size term.ResizeEvent) Size {
+	return Size{
+		Cols: size.Cols, Rows: size.Rows, Width: size.Width, Height: size.Height,
+		CellWidth: size.CellWidth, CellHeight: size.CellHeight,
+	}
+}
+
+// Strategy is how a surface is to update the terminal for a drawing setting: "tiles" leaves
+// the choice to the surface, as PixelGUI's tiles: "auto" does, and "patches" rewrites only what
+// changed in one image, as its tiles: "off".
+func Strategy(drawing protocol.Drawing) term.Strategy {
+	if drawing == protocol.DrawingPatches {
+		return term.StrategyFrameEdits
+	}
+	return term.StrategyAuto
 }

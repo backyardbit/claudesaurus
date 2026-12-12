@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"regexp"
 	"strings"
 	"testing"
@@ -142,6 +143,23 @@ func TestReportsIdleThenWorkingWithWhatClaudeIsDoingThenDoneWhenOutOfSight(t *te
 		map[string]string{"state": "working", "msg": "Edit a.ts"},
 		state("done"),
 		map[string]string{"other": EncodeNotification("Claudesaurus", "Claude finished")},
+	)
+}
+
+// Codex's adapter titles every review by its Guardian alike: the report says what is reviewed.
+func TestAReviewOfAnActionIsReportedAsTheActionAndItsVerdict(t *testing.T) {
+	h := newStatusHarness()
+	h.status.Observe(statusSession)
+	h.status.Observe(statusPrompt)
+	title := "Guardian review"
+	h.status.Observe(protocol.MainUpdate{Update: protocol.SessionUpdate{
+		SessionUpdate: "tool_call", ToolCallID: "guardian_assessment:1", Title: &title,
+		Content: json.RawMessage(`[{"type":"content","content":{"type":"text","text":"Status: In progress\nAction: exec pnpm check"}}]`),
+	}})
+	h.expect(t,
+		state("idle"),
+		state("working"),
+		map[string]string{"state": "working", "msg": "Reviewing exec pnpm check"},
 	)
 }
 

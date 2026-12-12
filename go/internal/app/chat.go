@@ -17,11 +17,14 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/acp"
 	"github.com/backyardbit/claudesaurus/go/internal/agent"
 	"github.com/backyardbit/claudesaurus/go/internal/chatsocket"
+	"github.com/backyardbit/claudesaurus/go/internal/hosts"
 	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 	"github.com/backyardbit/claudesaurus/go/internal/launcher"
 	"github.com/backyardbit/claudesaurus/go/internal/mcp"
 	"github.com/backyardbit/claudesaurus/go/internal/page"
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 	"github.com/backyardbit/claudesaurus/go/internal/pr"
+	"github.com/backyardbit/claudesaurus/go/internal/projects"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"github.com/backyardbit/claudesaurus/go/internal/rex"
 	"github.com/backyardbit/claudesaurus/go/internal/subagents"
@@ -46,6 +49,7 @@ var runtimeEnvPrefixes = []string{"ELECTRON_", "PIXEL_", "CHROME_", page.Transpo
 var transient = map[string]bool{
 	"sessions":            true,
 	"agents":              true,
+	"projects":            true,
 	"celebrate":           true,
 	"subagents":           true,
 	"background":          true,
@@ -79,11 +83,17 @@ type chat struct {
 	debug      *agent.DebugCapture
 	updater    *updater.Updater
 	claude     claudeAdapter
+	connectors *agent.Connectors
 
 	agent agent.Agent
 	// generation counts the agents started, so that what one emitted before it was replaced
 	// is dropped.
 	generation int
+
+	// parentSocket is the socket of the chat that started this one on another machine, "" for
+	// any other chat. isSubagent says that another chat started this one, on either machine.
+	parentSocket string
+	isSubagent   bool
 
 	draft            *string
 	subagentList     []subagents.Subagent
@@ -98,6 +108,7 @@ type chat struct {
 	canResumeSession bool
 	hasConversation  bool
 	pendingResumeID  *string
+	currentEffort    *string
 	readyUpdate      *updater.ReadyUpdate
 	firstAgentID     string
 	currentAgentID   string
@@ -179,9 +190,58 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 	resumeToken := agent.TakeResumeToken(nil)
 	c.write = terminalWriter()
 	c.claude = findClaudeAdapter(session.NodePath)
+	c.connectors = c.claude.connectors(agent.ConnectorOptions{
+		Notify: func(state protocol.ConnectorState) {
+			c.post(func() {
+				if c.pageReady && !c.quitting {
+					page.Send(c.page, protocol.MainConnectors{State: state})
+				}
+			})
+		},
+		Verify: func(release agent.Release) error {
+			prepared, err := agent.PrepareLaunch(release, c.claude.install, installer{}, func(string) {}, "")
+			if err != nil {
+				return err
+			}
+			return agent.VerifyLaunch(prepared.Launch, agentEnv())
+		},
+	})
+
+	// A subagent on another machine is told where the chat that started it listens, and which
+	// folder to work in: the one that chat is in, by its path under the home folder.
+	if c.flags.ParentSocket != nil && *c.flags.ParentSocket != "" {
+		c.parentSocket = chatsocket.ExpandHome(*c.flags.ParentSocket)
+	}
+	c.isSubagent = c.flags.ResultFile != nil || c.parentSocket != ""
+	folderMissing := ""
+	if c.flags.Folder != nil {
+		folder := *c.flags.Folder
+		if !filepath.IsAbs(folder) {
+			folder = filepath.Join(paths.Home(), folder)
+		}
+		folder = filepath.Clean(folder)
+		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
+			folderMissing = folder
+		} else if os.Chdir(folder) == nil {
+			if cwd, err := os.Getwd(); err == nil {
+				c.cwd = cwd
+			}
+		}
+	}
 
 	c.draft = rex.TakeDraftFile(text(c.flags.DraftFile))
 	firstPrompt := rex.TakeDraftFile(text(c.flags.PromptFile))
+	if folderMissing != "" {
+		firstPrompt = nil
+		if c.rex.Block != "" {
+			// There is nowhere to work: say so here and to the chat that asked, and stop.
+			name, _ := os.Hostname()
+			reason := folderMissing + " does not exist on " + name
+			c.write(reason + ".\r\n")
+			c.tellParent(chatsocket.Message{Type: chatsocket.SubagentFailed, From: c.rex.Block, Reason: reason})
+			return 1
+		}
+	}
 
 	c.pendingResumeID = c.flags.Resume
 	c.store = agent.NewSessionStore(agent.SessionsFile(), nil)
@@ -227,7 +287,7 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 		},
 		Clock: clock,
 	})
-	if c.flags.ResultFile != nil {
+	if c.isSubagent {
 		c.autoClose = agent.NewAutoClose(func() bool {
 			if !c.canResumeSession || len(c.updates) > 0 || c.background.Held() != nil {
 				return true
@@ -248,6 +308,11 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 		StatusApp:    agent.StatusApp,
 		DefaultAgent: func() string { return c.shared.agentID.Load().(string) },
 		CurrentModel: func() *string { return c.shared.currentModel.Load() },
+		ChatSocket: func() string {
+			path, _ := c.socket.Path()
+			return path
+		},
+		Hosts: &hosts.Preparer{OwnVersion: session.Version},
 		ModeCeiling: func() *int {
 			mode := c.shared.mode.Load()
 			if mode == nil {
@@ -282,7 +347,11 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 		OnFinished: func(message string) { c.post(func() { c.queueUpdate(message) }) },
 	})
 
-	c.socket = chatsocket.New(c.subagents.Handler(subagents.Chat{
+	listenAt := ""
+	if c.flags.ChatSocket != nil && *c.flags.ChatSocket != "" {
+		listenAt = chatsocket.ExpandHome(*c.flags.ChatSocket)
+	}
+	c.socket = chatsocket.NewAt(c.subagents.Handler(subagents.Chat{
 		Celebrate: func(pullRequest *int64) {
 			var number *int
 			if pullRequest != nil {
@@ -294,7 +363,8 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 			c.do(func() { answer = c.background.WaitFor(ids, waiting) })
 			return answer, nil
 		},
-		ParentBlock: text(c.flags.ParentBlock),
+		ParentBlock:  text(c.flags.ParentBlock),
+		ParentSocket: c.parentSocket,
 		Asked: func() {
 			c.do(func() {
 				if c.autoClose != nil {
@@ -311,7 +381,7 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 			})
 		},
 		Draft: func(text string) { c.do(func() { c.takeDraft(text) }) },
-	}))
+	}), listenAt)
 	if path, err := c.socket.Path(); err == nil {
 		c.socketPath = path
 		if c.rex.Block != "" {
@@ -375,7 +445,7 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 					c.readyUpdate = &update
 					c.note("updateReady", update)
 					if c.pageReady {
-						c.page.Send(protocol.MainUpdateReady{Version: update.Version})
+						page.Send(c.page, protocol.MainUpdateReady{Version: update.Version})
 					}
 				})
 			})
@@ -395,11 +465,24 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 		Worktrees: pool{c.rex},
 	})
 	c.page.Run(ctx, page.Handler{
-		Message: func(message protocol.UiMessage) { c.do(func() { c.fromPage(message) }) },
-		Invoke: func(ctx context.Context, operation string, args ...json.RawMessage) (any, error) {
-			return ipc.Invoke(ctx, true, operation, args...)
+		Receive: func(channel string, args []json.RawMessage) {
+			switch channel {
+			case page.ChannelUI:
+				if message, err := page.UiMessage(args); err == nil {
+					c.do(func() { c.fromPage(message) })
+				}
+			case page.ChannelPR:
+				if len(args) > 0 {
+					ipc.Send(true, operation(args), args[1:]...)
+				}
+			}
 		},
-		Notify: func(operation string, args ...json.RawMessage) { ipc.Send(true, operation, args...) },
+		Invoke: func(ctx context.Context, channel string, args []json.RawMessage) (any, error) {
+			if channel != page.ChannelPR || len(args) == 0 {
+				return nil, errors.New("This window takes no such requests.")
+			}
+			return ipc.Invoke(ctx, true, operation(args), args[1:]...)
+		},
 		Quit:   func() { c.do(func() { c.quit(true) }) },
 		Resize: func(size page.Size) { c.do(func() { c.note("resize", size) }) },
 		Theme:  func(theme agent.TerminalTheme) { c.subagents.Retheme(theme) },
@@ -421,6 +504,12 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 	return 0
 }
 
+// operation is the first argument of a view's request: what it asks for.
+func operation(args []json.RawMessage) string {
+	name, _ := protocol.AsString(args[0])
+	return name
+}
+
 func infos(list []subagents.Subagent) []protocol.SubagentInfo {
 	shown := make([]protocol.SubagentInfo, len(list))
 	for i, subagent := range list {
@@ -438,7 +527,7 @@ func (c *chat) note(label string, value any) {
 // takeDraft puts text in the composer: now, or when the page is ready for it.
 func (c *chat) takeDraft(text string) {
 	if c.pageReady {
-		c.page.Send(protocol.MainDraft{Text: text})
+		page.Send(c.page, protocol.MainDraft{Text: text})
 	} else {
 		c.draft = &text
 	}
@@ -481,6 +570,14 @@ func (c *chat) prompt(text string, images []protocol.PromptImage) {
 
 func (c *chat) rememberModel(options []protocol.SessionConfigOption) {
 	for _, option := range options {
+		if option.CategoryText() == "thought_level" {
+			if option.Type == protocol.ConfigSelect {
+				c.currentEffort = protocol.Ptr(option.CurrentValue.Text)
+			}
+			break
+		}
+	}
+	for _, option := range options {
 		if option.ID == "model" || option.CategoryText() == "model" {
 			if option.Type == protocol.ConfigSelect {
 				c.shared.currentModel.Store(protocol.Ptr(option.CurrentValue.Text))
@@ -493,13 +590,22 @@ func (c *chat) rememberModel(options []protocol.SessionConfigOption) {
 	}
 }
 
-// recordReply keeps a subagent's last reply in its result file, for the chat that started it:
-// the text after the turn's last tool call.
+// tellParent sends a message to the chat that started this one on another machine, over the
+// socket Rex forwards. A subagent on the same machine has no such socket, and nothing to tell:
+// its parent reads its files.
+func (c *chat) tellParent(message chatsocket.Message) {
+	if c.parentSocket != "" {
+		chatsocket.Send(c.parentSocket, message)
+	}
+}
+
+// recordReply keeps a subagent's last reply for the chat that started it: the text after the
+// turn's last tool call. It goes in the result file, and to a parent on another machine over
+// its socket.
 func (c *chat) recordReply(message protocol.MainMessage) {
-	if c.flags.ResultFile == nil {
+	if !c.isSubagent {
 		return
 	}
-	file := *c.flags.ResultFile
 	switch message := message.(type) {
 	case protocol.MainTurnStarted:
 		c.reply, c.replyEnded = "", false
@@ -518,8 +624,20 @@ func (c *chat) recordReply(message protocol.MainMessage) {
 			c.reply += chunk
 		}
 	case protocol.MainTurnEnded:
-		if os.WriteFile(file, []byte(c.reply), 0o666) == nil && c.canResumeSession {
-			os.WriteFile(subagents.SessionFile(file), []byte(message.SessionID), 0o666)
+		var sessionID *string
+		if c.canResumeSession && message.SessionID != "" {
+			sessionID = &message.SessionID
+		}
+		if c.rex.Block != "" {
+			told := chatsocket.Message{Type: chatsocket.SubagentReply, From: c.rex.Block, Reply: c.reply, SessionID: sessionID}
+			go c.tellParent(told)
+		}
+		if c.flags.ResultFile == nil {
+			return
+		}
+		file := *c.flags.ResultFile
+		if os.WriteFile(file, []byte(c.reply), 0o666) == nil && sessionID != nil {
+			os.WriteFile(subagents.SessionFile(file), []byte(*sessionID), 0o666)
 		}
 	}
 }
@@ -601,6 +719,9 @@ func (c *chat) emit(message protocol.MainMessage) {
 
 	switch message := message.(type) {
 	case protocol.MainConnecting:
+		c.shared.currentModel.Store(nil)
+		c.shared.mode.Store(nil)
+		c.currentEffort = nil
 		c.history = nil
 		c.setAgentID(message.Agent.ID)
 		c.setSessionID("")
@@ -652,7 +773,7 @@ func (c *chat) emit(message protocol.MainMessage) {
 	c.background.Observe(message)
 	c.workflows.Observe(message)
 	if c.pageReady {
-		c.page.Send(message)
+		page.Send(c.page, message)
 	}
 
 	switch message := message.(type) {
@@ -725,8 +846,9 @@ func (c *chat) emitter() func(message protocol.MainMessage) {
 	}
 }
 
-// startAgent starts an agent and its first session. The caller holds the lock.
-func (c *chat) startAgent(agentID string, target *agent.ResumeTarget, startup []agent.StartupSetting, prompt *string) agent.Agent {
+// agentEnv is the environment an agent is started in: this process's, without what is the
+// terminal's or this app's own.
+func agentEnv() []string {
 	env := []string{}
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
@@ -738,16 +860,29 @@ func (c *chat) startAgent(agentID string, target *agent.ResumeTarget, startup []
 			env = append(env, entry)
 		}
 	}
+	return env
+}
+
+// startAgent starts an agent and its first session. The caller holds the lock.
+func (c *chat) startAgent(agentID string, target *agent.ResumeTarget, startup []agent.StartupSetting, prompt *string) agent.Agent {
+	// The release the agent was started from, until the connectors are told it connected.
+	var release atomic.Pointer[agent.Release]
+	emit := c.emitter()
 	guide := agent.SystemPromptAppend
-	if c.flags.ResultFile != nil {
+	if c.isSubagent {
 		guide += "\n\n" + agent.SubagentPromptAppend
 	}
 	started := agent.NewSession(agent.Options{
 		Cwd:   c.cwd,
-		Env:   env,
+		Env:   agentEnv(),
 		Agent: protocol.AgentIdentity{ID: agentID, Name: agent.AgentName(agentID, nil)},
 		Prepare: func(report func(detail string)) (agent.Prepared, error) {
-			return agent.PrepareLaunch(agentID, c.claude.launch, installer{}, report)
+			resolved, err := c.connectors.Resolve(agentID)
+			if err != nil {
+				return agent.Prepared{}, err
+			}
+			release.Store(&resolved)
+			return agent.PrepareLaunch(resolved, c.claude.install, installer{}, report, "")
 		},
 		StartupConfig:      startup,
 		DefaultMode:        c.settings.Mode,
@@ -772,7 +907,16 @@ func (c *chat) startAgent(agentID string, target *agent.ResumeTarget, startup []
 		},
 		// Called with the agent's lock held: the link is opened without it.
 		OpenInBrowser: func(url string) { go c.openInBrowser(url) },
-		Emit:          c.emitter(),
+		Emit: func(message protocol.MainMessage) {
+			switch message.(type) {
+			case protocol.MainSession, protocol.MainAuth:
+				// It answered: what it was started from is a release that works.
+				if connected := release.Swap(nil); connected != nil {
+					go c.connectors.Connected(*connected)
+				}
+			}
+			emit(message)
+		},
 	})
 	go started.Start()
 	return started
@@ -802,6 +946,68 @@ func (c *chat) mcpServer() acp.McpServer {
 	return server
 }
 
+// updateConnector installs the update of an agent's connector, and then moves this chat to it
+// when that is the agent it runs and nothing would be lost: otherwise it says what is left to
+// do. It is called without the lock.
+func (c *chat) updateConnector(id string) {
+	var previous agent.Agent
+	var session string
+	c.do(func() { previous, session = c.agent, c.sessionID })
+	if !c.connectors.Update(id) {
+		return
+	}
+	c.do(func() {
+		if c.quitting {
+			return
+		}
+		if id != c.currentAgentID || previous != c.agent || session != c.sessionID {
+			page.Send(c.page, protocol.MainToast{Text: agent.AgentName(id, nil) + " updated"})
+			return
+		}
+		busy := c.turnRunning || c.background.Held() != nil || len(c.updates) > 0
+		for _, command := range c.background.List() {
+			busy = busy || command.EndedAt == nil
+		}
+		for _, subagent := range c.subagentList {
+			busy = busy || subagent.IsLive()
+		}
+		if busy {
+			page.Send(c.page, protocol.MainToast{Text: "Update installed. Reconnect when the chat is idle."})
+			return
+		}
+		if c.hasConversation && !c.canResumeSession {
+			page.Send(c.page, protocol.MainToast{Text: "Update installed for the next chat."})
+			return
+		}
+		if c.hasConversation && session != "" {
+			c.reconnect(&session)
+		} else {
+			c.reconnect(nil)
+		}
+	})
+}
+
+// reconnect starts the agent again, with the model, effort and mode it had, and the session
+// given if there is one. The caller holds the lock.
+func (c *chat) reconnect(resumeID *string) {
+	startup := []agent.StartupSetting{}
+	for _, setting := range []struct {
+		name  string
+		value *string
+	}{{"model", c.shared.currentModel.Load()}, {"effort", c.currentEffort}, {"mode", c.shared.mode.Load()}} {
+		if setting.value != nil && *setting.value != "" {
+			startup = append(startup, agent.StartupSetting{Name: setting.name, Value: *setting.value})
+		}
+	}
+	c.pendingResumeID = resumeID
+	c.agent.Dispose()
+	var target *agent.ResumeTarget
+	if resumeID != nil && *resumeID != "" {
+		target = &agent.ResumeTarget{SessionID: *resumeID}
+	}
+	c.agent = c.startAgent(c.currentAgentID, target, startup, nil)
+}
+
 // quit closes the chat. The caller holds the lock. clearResume is false for a restart, which
 // wants the terminal to remember the pane.
 func (c *chat) quit(clearResume bool) {
@@ -809,6 +1015,7 @@ func (c *chat) quit(clearResume bool) {
 		return
 	}
 	c.quitting = true
+	c.connectors.Stop()
 	if c.updater != nil {
 		c.updater.Stop()
 	}
@@ -859,7 +1066,7 @@ func (c *chat) openInBrowser(url string) {
 		c.do(func() { c.note("openInRexClient", err.Error()) })
 	}
 	c.page.SetClipboard(url)
-	c.page.Send(protocol.MainToast{Text: "Link copied: open it in your browser"})
+	page.Send(c.page, protocol.MainToast{Text: "Link copied: open it in your browser"})
 }
 
 // fromPage takes a message from the page. The caller holds the lock.
@@ -870,22 +1077,23 @@ func (c *chat) fromPage(message protocol.UiMessage) {
 	switch message := message.(type) {
 	case protocol.UiReady:
 		c.pageReady = true
+		page.Send(c.page, protocol.MainConnectors{State: c.connectors.State()})
 		if c.readyUpdate != nil {
-			c.page.Send(protocol.MainUpdateReady{Version: c.readyUpdate.Version})
+			page.Send(c.page, protocol.MainUpdateReady{Version: c.readyUpdate.Version})
 		}
 		if c.draft != nil {
-			c.page.Send(protocol.MainDraft{Text: *c.draft})
+			page.Send(c.page, protocol.MainDraft{Text: *c.draft})
 			c.draft = nil
 		}
 		for _, earlier := range c.history {
-			c.page.Send(earlier)
+			page.Send(c.page, earlier)
 		}
-		c.page.Send(protocol.MainSubagents{Subagents: infos(c.subagentList)})
+		page.Send(c.page, protocol.MainSubagents{Subagents: infos(c.subagentList)})
 		commands := []protocol.BackgroundCommand{}
 		for _, command := range c.background.List() {
 			commands = append(commands, agent.BackgroundInfo(command))
 		}
-		c.page.Send(protocol.MainBackground{Commands: commands})
+		page.Send(c.page, protocol.MainBackground{Commands: commands})
 	case protocol.UiPrompt:
 		c.userWrote(message.Text, message.Images, true)
 	case protocol.UiSteer:
@@ -901,16 +1109,46 @@ func (c *chat) fromPage(message protocol.UiMessage) {
 	case protocol.UiSetConfig:
 		go c.agent.SetConfig(message.ConfigID, message.Value)
 	case protocol.UiNewSession:
-		go c.agent.NewSession()
+		if c.connectors.NeedsReconnect(c.currentAgentID) {
+			c.reconnect(nil)
+		} else {
+			go c.agent.NewSession()
+		}
 	case protocol.UiListSessions:
 		go c.agent.ListSessions()
 	case protocol.UiResume:
-		go c.agent.Resume(message.SessionID)
+		if c.connectors.NeedsReconnect(c.currentAgentID) {
+			c.reconnect(&message.SessionID)
+		} else {
+			go c.agent.Resume(message.SessionID)
+		}
+	case protocol.UiCheckConnectors:
+		go c.connectors.Check()
+	case protocol.UiUpdateConnector:
+		go c.updateConnector(message.AgentID)
 	case protocol.UiListAgents:
-		version := c.claude.version
+		version := c.claude.install.Version
 		go func() {
 			choices := agent.AgentChoices(version)
 			c.do(func() { c.emit(protocol.MainAgents{Agents: choices}) })
+		}()
+	case protocol.UiListProjects:
+		if c.currentAgentID != agent.ClaudeID {
+			break
+		}
+		go func() {
+			listed := listProjects(c.ctx, &projects.Client{}, projects.ClaudeIconFontURL)
+			c.do(func() { c.emit(listed) })
+		}()
+	case protocol.UiOpenProject:
+		if c.currentAgentID != agent.ClaudeID {
+			break
+		}
+		project, theme := message.ProjectID, agent.RexTheme(c.page.Theme())
+		go func() {
+			if _, err := c.rex.OpenProjectsPane(c.ctx, c.cwd, project, theme); err != nil {
+				page.Send(c.page, protocol.MainToast{Text: err.Error()})
+			}
 		}()
 	case protocol.UiSwitchAgent:
 		c.agent.Dispose()
@@ -931,7 +1169,7 @@ func (c *chat) fromPage(message protocol.UiMessage) {
 		c.page.SetClipboard(message.Text)
 	case protocol.UiOpenLink:
 		c.page.SetClipboard(message.URL)
-		c.page.Send(protocol.MainToast{Text: "Link copied"})
+		page.Send(c.page, protocol.MainToast{Text: "Link copied"})
 	case protocol.UiFocusSubagent:
 		go c.subagents.Focus(message.ID)
 	case protocol.UiLooked:

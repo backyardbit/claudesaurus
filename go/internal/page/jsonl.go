@@ -31,22 +31,28 @@ import (
 // CLAUDESAURUS_PAGE_FD, one number for a descriptor that is read and written (a socket pair) or
 // "read,write" for two; or standard input and output.
 //
-// What a real page does besides sending messages travels on the same streams as lines whose
-// type starts with "page:" or "pr:", which no protocol message does:
+// What a real page does besides the chat's messages travels on the same streams as lines whose
+// type has a colon in it, which no protocol message's has:
 //
 //	out {"type":"page:open","name":…,"html":…,"cells":…,"theme":…}   first line: the page to show
 //	out {"type":"page:title","title":…}                            the pane's name changed
 //	out {"type":"page:clipboard","text":…}                         text for the clipboard
 //	out {"type":"page:drawing","drawing":…,"render":…}             how frames are to be drawn
 //	out {"type":"page:error","message":…}                          a line in that could not be read
+//	out {"type":"page:post","channel":…,"value":…}                 a value posted on any other channel
 //	in  {"type":"page:focus","focused":true}                       the pane got or lost the focus
-//	in  {"type":"page:resize","cols":…,"rows":…,"width":…,"height":…}
+//	in  {"type":"page:resize","cols":…,"rows":…,"width":…,"height":…,"cellWidth":…,"cellHeight":…}
 //	in  {"type":"page:theme","theme":{background,foreground,ansi}} the terminal's colours changed
 //	in  {"type":"page:reload"}                                     the page started over
 //	in  {"type":"page:quit"}                                       Ctrl+Q
-//	in  {"type":"pr:invoke","id":…,"operation":…,"args":[…]}       a request on the pull request channel
+//
+// and, for the pull request view (pr) and the Projects view (projects) alike:
+//
+//	in  {"type":"pr:invoke","id":…,"operation":…,"args":[…]}       a request that wants an answer
 //	out {"type":"pr:result","id":…,"result":…} or {…,"error":…}    its answer
-//	in  {"type":"pr:send","operation":…,"args":[…]}                one that wants no answer
+//	in  {"type":"pr:send","operation":…,"args":[…]}                one that wants none
+//	out {"type":"projects:event","event":…}                        an event of a watched project
+//	out {"type":"projects:focus","focused":…}                      the Projects pane's focus
 //
 // The input ending is the page going away, and is handled as Ctrl+Q.
 
@@ -180,7 +186,21 @@ func (p *jsonlPage) line(value any) {
 	}
 }
 
-func (p *jsonlPage) Send(message protocol.MainMessage) { p.line(message) }
+// views are the channels whose requests travel as lines typed by a short name.
+var views = map[string]string{"pr": ChannelPR, "projects": ChannelProjects}
+
+func (p *jsonlPage) Post(channel string, value any) {
+	switch channel {
+	case ChannelMain:
+		p.line(value)
+	case ChannelProjectsEvent:
+		p.line(protocol.Object{{Key: "type", Value: "projects:event"}, {Key: "event", Value: value}})
+	case ChannelProjectsFocus:
+		p.line(protocol.Object{{Key: "type", Value: "projects:focus"}, {Key: "focused", Value: value}})
+	default:
+		p.line(protocol.Object{{Key: "type", Value: "page:post"}, {Key: "channel", Value: channel}, {Key: "value", Value: value}})
+	}
+}
 
 func (p *jsonlPage) SetTitle(title string) {
 	p.line(protocol.Object{{Key: "type", Value: "page:title"}, {Key: "title", Value: title}})
@@ -219,26 +239,36 @@ func (p *jsonlPage) fail(format string, args ...any) {
 	p.line(protocol.Object{{Key: "type", Value: "page:error"}, {Key: "message", Value: fmt.Sprintf(format, args...)}})
 }
 
-func arguments(line []byte) []json.RawMessage {
+// request is the arguments of a view's request as the page's bridge sends them: the
+// operation, then its own.
+func request(line []byte) []json.RawMessage {
+	operation, _ := protocol.Marshal(string(mustString(protocol.Field(line, "operation"))))
 	args, _ := protocol.AsArray(protocol.Field(line, "args"))
-	return args
+	return append([]json.RawMessage{operation}, args...)
+}
+
+func mustString(raw json.RawMessage) string {
+	text, _ := protocol.AsString(raw)
+	return text
 }
 
 // take handles one line from the other end.
 func (p *jsonlPage) take(ctx context.Context, line []byte, handler Handler) {
 	kind, _ := protocol.AsString(protocol.Field(line, "type"))
+	view, action, isRequest := strings.Cut(kind, ":")
+	channel, isView := views[view]
 	switch {
-	case kind == "pr:invoke":
+	case isView && action == "invoke":
 		id := protocol.Field(line, "id")
-		operation, _ := protocol.AsString(protocol.Field(line, "operation"))
-		args := arguments(line)
-		// A request may take as long as GitHub does, and the page sends others meanwhile.
+		args := request(line)
+		// A request may take as long as GitHub or Claude's servers do, and the page sends
+		// others meanwhile.
 		go func() {
-			answer := protocol.Object{{Key: "type", Value: "pr:result"}, {Key: "id", Value: id}}
+			answer := protocol.Object{{Key: "type", Value: view + ":result"}, {Key: "id", Value: id}}
 			var result any
-			err := errors.New("This window takes no pull request requests.")
+			err := errors.New("This window takes no such requests.")
 			if handler.Invoke != nil {
-				result, err = handler.Invoke(ctx, operation, args...)
+				result, err = handler.Invoke(ctx, channel, args)
 			}
 			if err != nil {
 				p.line(append(answer, protocol.Member{Key: "error", Value: err.Error()}))
@@ -246,10 +276,9 @@ func (p *jsonlPage) take(ctx context.Context, line []byte, handler Handler) {
 			}
 			p.line(append(answer, protocol.Member{Key: "result", Value: result}))
 		}()
-	case kind == "pr:send":
-		operation, _ := protocol.AsString(protocol.Field(line, "operation"))
-		if handler.Notify != nil {
-			handler.Notify(operation, arguments(line)...)
+	case isView && action == "send":
+		if handler.Receive != nil {
+			handler.Receive(channel, request(line))
 		}
 	case kind == "page:focus":
 		focused, ok := protocol.AsBool(protocol.Field(line, "focused"))
@@ -280,14 +309,13 @@ func (p *jsonlPage) take(ctx context.Context, line []byte, handler Handler) {
 		if handler.Quit != nil {
 			handler.Quit()
 		}
-	case strings.HasPrefix(kind, "page:") || strings.HasPrefix(kind, "pr:"):
+	case isRequest:
 		p.fail("there is no %s", kind)
 	default:
-		message, err := protocol.DecodeUiMessage(line)
-		if err != nil {
+		if _, err := protocol.DecodeUiMessage(line); err != nil {
 			p.fail("not a message of the page: %s", err)
-		} else if handler.Message != nil {
-			handler.Message(message)
+		} else if handler.Receive != nil {
+			handler.Receive(ChannelUI, []json.RawMessage{append(json.RawMessage(nil), line...)})
 		}
 	}
 }

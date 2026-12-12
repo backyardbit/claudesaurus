@@ -71,6 +71,10 @@ func stored(object jsfmt.Object) (Subagent, bool) {
 	read(fits)
 	s.Cwd, fits = object.NullishString("cwd")
 	read(fits)
+	s.Host, fits = object.NullishString("host")
+	read(fits)
+	s.Link, fits = object.NullishString("link")
+	read(fits)
 	return s, ok
 }
 

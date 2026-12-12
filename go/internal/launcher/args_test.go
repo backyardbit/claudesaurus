@@ -160,6 +160,7 @@ func TestFlagsAreReadAsNodesParseArgsReadsThem(t *testing.T) {
 			"model": flags.Model, "effort": flags.Effort, "mode": flags.Mode, "resume": flags.Resume,
 			"agent": flags.Agent, "draft-file": flags.DraftFile, "prompt-file": flags.PromptFile,
 			"result-file": flags.ResultFile, "parent-block": flags.ParentBlock,
+			"parent-socket": flags.ParentSocket, "chat-socket": flags.ChatSocket, "folder": flags.Folder,
 		} {
 			if value != nil {
 				got[name] = *value

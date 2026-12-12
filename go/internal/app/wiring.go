@@ -8,12 +8,14 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
 
 	"github.com/backyardbit/claudesaurus/go/internal/agent"
 	"github.com/backyardbit/claudesaurus/go/internal/chatsocket"
+	"github.com/backyardbit/claudesaurus/go/internal/hosts"
 	"github.com/backyardbit/claudesaurus/go/internal/install"
 	"github.com/backyardbit/claudesaurus/go/internal/launcher"
 	"github.com/backyardbit/claudesaurus/go/internal/mcp"
@@ -29,6 +31,11 @@ import (
 // where the TypeScript app runs dist/mcp.cjs.
 const mcpEntry = "mcp"
 
+// hostCheckEntry is the value of launcher.EntryEnv that makes this program check, and if need
+// be update, the Claudesaurus installed on this machine, where the TypeScript app runs
+// dist/host-check.cjs.
+const hostCheckEntry = "host-check"
+
 // Apps is everything the launcher starts: the chat, the pull request viewer, the check of the
 // terminal they are drawn in, and the chat's MCP server.
 func Apps() launcher.Apps {
@@ -36,12 +43,16 @@ func Apps() launcher.Apps {
 	return launcher.Apps{
 		Chat:        chatApp{terminal},
 		PullRequest: pullRequestApp{terminal},
+		Projects:    projectsApp{terminal},
 		Terminal:    terminal,
 		Servers: map[string]func() int{
 			mcpEntry: func() int {
 				mcp.Main()
 				return 0
 			},
+			// What a chat on another machine runs here before it starts a subagent on this
+			// one: `claudesaurus --version REQUIRED RESULT` (see hosts.Main for the --version).
+			hostCheckEntry: func() int { return hosts.Main(os.Args[1:]) },
 		},
 	}
 }
@@ -139,19 +150,23 @@ const (
 // AdapterEnv names the entry file of a copy of Claude's adapter to run instead of fetching one.
 const AdapterEnv = "CLAUDESAURUS_CLAUDE_ADAPTER"
 
-// claudeAdapter is how Claude is started, and the adapter's version for the agent picker.
+// claudeAdapter is the copy of Claude's adapter this build starts by default, and the npm
+// package it fetches that version as when it has no copy on this computer ("" when it has).
 type claudeAdapter struct {
-	launch  agent.ClaudeLaunch
-	version string
+	install agent.ClaudeInstall
+	fetched string
 }
 
 // findClaudeAdapter settles how a Go build starts Claude, whose adapter is a Node program that
 // the TypeScript app has in its node_modules. In order: the entry file AdapterEnv names; the
 // adapter in a node_modules beside this program (a checkout, or a runtime folder that still
-// has one); and otherwise none, which makes agent.PrepareLaunch start the pinned version with
-// npx, as it starts every other agent that is an npm package.
+// has one); and otherwise none, which makes the bundled release of Claude one that npx fetches,
+// the pinned version, as it fetches every other agent that is an npm package.
 func findClaudeAdapter(nodePath string) claudeAdapter {
-	adapter := claudeAdapter{launch: agent.ClaudeLaunch{NodePath: nodePath, Package: ClaudeAdapterPackage + "@" + ClaudeAdapterVersion}, version: ClaudeAdapterVersion}
+	adapter := claudeAdapter{
+		install: agent.ClaudeInstall{NodePath: nodePath, Version: ClaudeAdapterVersion},
+		fetched: ClaudeAdapterPackage + "@" + ClaudeAdapterVersion,
+	}
 	candidates := []string{os.Getenv(AdapterEnv)}
 	if program, err := os.Executable(); err == nil {
 		if program, err = filepath.EvalSymlinks(program); err == nil {
@@ -166,14 +181,20 @@ func findClaudeAdapter(nodePath string) claudeAdapter {
 		if info, err := os.Stat(entry); err != nil || info.IsDir() {
 			continue
 		}
-		adapter.launch.AdapterEntry = entry
+		adapter.install.AdapterEntry, adapter.fetched = entry, ""
 		manifest, err := os.ReadFile(filepath.Join(filepath.Dir(filepath.Dir(entry)), "package.json"))
 		if version, ok := protocol.AsString(protocol.Field(manifest, "version")); err == nil && ok {
-			adapter.version = version
+			adapter.install.Version = version
 		}
 		break
 	}
 	return adapter
+}
+
+// connectors are the connectors of a chat that starts Claude from this adapter.
+func (a claudeAdapter) connectors(options agent.ConnectorOptions) *agent.Connectors {
+	options.BundledVersion, options.BundledPackage = a.install.Version, a.fetched
+	return agent.NewConnectors(options)
 }
 
 func themeOrNil(theme *agent.TerminalTheme) any {
@@ -283,11 +304,18 @@ func (v *viewerPage) Theme() any { return themeOrNil(v.Page.Theme()) }
 
 func (v *viewerPage) Serve(ctx context.Context, ipc *pr.IPC) error {
 	return v.Page.Run(ctx, page.Handler{
-		Invoke: func(ctx context.Context, operation string, args ...json.RawMessage) (any, error) {
-			return ipc.Invoke(ctx, true, operation, args...)
+		Receive: func(channel string, args []json.RawMessage) {
+			if channel == page.ChannelPR && len(args) > 0 {
+				ipc.Send(true, operation(args), args[1:]...)
+			}
 		},
-		Notify: func(operation string, args ...json.RawMessage) { ipc.Send(true, operation, args...) },
-		Quit:   v.quit,
+		Invoke: func(ctx context.Context, channel string, args []json.RawMessage) (any, error) {
+			if channel != page.ChannelPR || len(args) == 0 {
+				return nil, errors.New("This window takes no such requests.")
+			}
+			return ipc.Invoke(ctx, true, operation(args), args[1:]...)
+		},
+		Quit: v.quit,
 		Note: func(label string, value any) {
 			if v.debug != nil {
 				v.debug.Note(label, value)

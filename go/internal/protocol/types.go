@@ -276,6 +276,62 @@ type SubagentInfo struct {
 	StartedAt int64          `json:"startedAt"`
 	EndedAt   *int64         `json:"endedAt"`
 	Branch    *string        `json:"branch"`
+	// Host is the machine a subagent runs on, by its label in Rex. Nil is this one.
+	Host *string `json:"host"`
+}
+
+// Connector is an agent's connector as the chat's settings show it: the version that runs, the
+// Codex CLI beside it when the app manages that, and what an update would change.
+type Connector struct {
+	ID      string  `json:"id"`
+	Name    string  `json:"name"`
+	Version string  `json:"version"`
+	CLI     *string `json:"cli"`
+	// Changes are what is different in the newest version known, such as "2.14.0 → 2.16.0".
+	Changes []string `json:"changes"`
+	// Status is "current", "available", "installing", "reconnect" or "failed".
+	Status string `json:"status"`
+	// Problem is why the last update failed. It is left out when there is none.
+	Problem *string `json:"problem,omitempty"`
+}
+
+// MarshalJSON writes Changes as a list when it is empty.
+func (c Connector) MarshalJSON() ([]byte, error) {
+	type plain Connector
+	fields := plain(c)
+	if fields.Changes == nil {
+		fields.Changes = []string{}
+	}
+	return Marshal(fields)
+}
+
+// ConnectorState is every connector the chat knows of, whether it is looking for updates, and
+// what kept it from looking.
+type ConnectorState struct {
+	Connectors []Connector `json:"connectors"`
+	Checking   bool        `json:"checking"`
+	Problem    *string     `json:"problem"`
+}
+
+// MarshalJSON writes Connectors as a list when it is empty.
+func (s ConnectorState) MarshalJSON() ([]byte, error) {
+	type plain ConnectorState
+	fields := plain(s)
+	if fields.Connectors == nil {
+		fields.Connectors = []Connector{}
+	}
+	return Marshal(fields)
+}
+
+// ProjectChoice is a Claude Code Project as the chat's /project menu lists it.
+type ProjectChoice struct {
+	ID             string  `json:"id"`
+	Name           string  `json:"name"`
+	Icon           *string `json:"icon"`
+	Color          *string `json:"color"`
+	HasUnread      bool    `json:"hasUnread"`
+	WaitingCount   float64 `json:"waitingCount"`
+	LastActivityAt *string `json:"lastActivityAt"`
 }
 
 // WorkflowState is where one agent of a Claude workflow stands.

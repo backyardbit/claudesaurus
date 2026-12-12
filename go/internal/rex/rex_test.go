@@ -362,3 +362,76 @@ func TestExecStreamsUntilClosed(t *testing.T) {
 		t.Fatal("closing the stream did not stop the program")
 	}
 }
+
+// A subagent on another of the user's machines: every call is made there, with -S and the
+// host in front, and a pane there is given no folder.
+func TestCallsOnAnotherMachineNameItFirst(t *testing.T) {
+	fake := &rextest.Fake{Reply: func(args []string) ([]byte, error) {
+		switch strings.Join(args[2:4], " ") {
+		case "run -s":
+			return []byte(`{"window_id":"w3","block_ids":["block:3"]}`), nil
+		case "session new":
+			return []byte(`{"session_id":"s9","initial_windows":[{"block_ids":["block:1"]}]}`), nil
+		case "block inspect":
+			return []byte(`{"session_id":"s1","block":{"window_id":"w2"}}`), nil
+		}
+		return nil, nil
+	}}
+	here := client(fake)
+	there := here.On("odyssey")
+	if here.On("") != here || there.Block != here.Block {
+		t.Error("On changed more than the machine")
+	}
+	ctx := context.Background()
+	command := []string{"claudesaurus", "--agent", "codex-acp"}
+	if session, err := there.NewEmptySession(ctx, "Subagents · app"); err != nil || session != "s9" {
+		t.Errorf("NewEmptySession = %q, %v", session, err)
+	}
+	if _, err := there.RunInSession(ctx, "s9", "Fix it", "", nil, command); err != nil {
+		t.Error(err)
+	}
+	if _, _, err := there.NewSession(ctx, "Subagents · app", "Fix it", "", rex.ThemeEnvArgs(theme{}), command); err != nil {
+		t.Error(err)
+	}
+	there.SetBlockTheme(ctx, "block:3", theme{})
+	there.FocusPane(ctx, "block:3")
+	_ = there.SendEscape(ctx, "block:3")
+	_ = there.KillSession(ctx, "s9")
+	if _, err := there.Run(ctx, "cp", "-r", "/tmp/local", ":/tmp/remote"); err != nil {
+		t.Error(err)
+	}
+	stream, err := there.Events(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream.Close()
+
+	want := []string{
+		"-S odyssey session new Subagents · app --json -- true",
+		"-S odyssey run -s s9 --focus=false --json --label Fix it -- claudesaurus --agent codex-acp",
+		`-S odyssey session new Subagents · app --window Fix it --env CLAUDESAURUS_THEME={"background":[25,23,36]} --json -- claudesaurus --agent codex-acp`,
+		`-S odyssey block call -s block:3 -b block:3 set_theme {"background":"#191724"}`,
+		"-S odyssey focus -s block:3 block:3",
+		"-S odyssey block inspect -s block:3 block:3 --json",
+		"-S odyssey do session.select session_id=s1 window_id=w2",
+		"-S odyssey send-key -s block:3 -b block:3 escape",
+		"-S odyssey session kill s9",
+		"-S odyssey cp -r /tmp/local :/tmp/remote",
+		"-S odyssey events --all --json",
+	}
+	if got := fake.Calls(); !reflect.DeepEqual(got, want) {
+		t.Errorf("calls\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestOpenProjectsPaneSplitsWithTheViewerOnTheProject(t *testing.T) {
+	fake := &rextest.Fake{Reply: func([]string) ([]byte, error) { return []byte(`{"block_ids":["block:new"]}`), nil }}
+	block, err := client(fake).OpenProjectsPane(context.Background(), "/work", "chan_01abc", nil)
+	if err != nil || block != "block:new" {
+		t.Fatalf("OpenProjectsPane = %q, %v", block, err)
+	}
+	want := "split -b block:me --cwd /work --label Claude Projects --json -- /bin/claudesaurus --flag projects chan_01abc"
+	if got := fake.Calls(); !reflect.DeepEqual(got, []string{want}) {
+		t.Errorf("calls = %q", got)
+	}
+}

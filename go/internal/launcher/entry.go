@@ -17,6 +17,8 @@ type Apps struct {
 	Chat ChatApp
 	// PullRequest is the pull request viewer: src/main/prViewer.ts.
 	PullRequest PullRequestApp
+	// Projects is the Claude Projects viewer: src/main/projectsViewer.ts.
+	Projects ProjectsApp
 	// Terminal answers what PixelGUI checks before it opens a page (internal/term). Nil means a
 	// plain check that stdin and stdout are terminals, and no graphics probe.
 	Terminal Terminal
@@ -36,6 +38,11 @@ type ChatApp interface {
 // PullRequestApp runs the pull request viewer until it quits and returns the exit status.
 type PullRequestApp interface {
 	RunPullRequest(ctx context.Context, session PullRequestSession) int
+}
+
+// ProjectsApp runs the Claude Projects viewer until it quits and returns the exit status.
+type ProjectsApp interface {
+	RunProjects(ctx context.Context, session ProjectsSession) int
 }
 
 // Terminal is what the launcher needs to know about the terminal it is in.
@@ -106,6 +113,14 @@ type PullRequestSession struct {
 	PullRequestArgs
 }
 
+// ProjectsSession is one run of the Claude Projects viewer. Its Args may name the project to
+// open (a chan_… id); the viewer finds it there.
+type ProjectsSession struct {
+	Session
+	// ReadOnly says that nothing may be sent or changed (CLAUDESAURUS_PROJECTS_READ_ONLY is 1).
+	ReadOnly bool
+}
+
 // RunEntry is the app's side of the launcher: the process the launcher started with EntryEnv
 // set to entry. It reads what the launcher left in the environment and hands over to the app.
 func RunEntry(ctx context.Context, entry string, args []string, apps Apps, stderr io.Writer) int {
@@ -148,6 +163,15 @@ func RunEntry(ctx context.Context, entry string, args []string, apps Apps, stder
 		return apps.PullRequest.RunPullRequest(ctx, PullRequestSession{
 			Session:         session,
 			PullRequestArgs: ParsePullRequestArgs(args),
+		})
+	case "projects":
+		if apps.Projects == nil {
+			fmt.Fprintln(stderr, "claudesaurus projects: the Projects viewer is not part of this build yet.")
+			return 1
+		}
+		return apps.Projects.RunProjects(ctx, ProjectsSession{
+			Session:  session,
+			ReadOnly: os.Getenv("CLAUDESAURUS_PROJECTS_READ_ONLY") == "1",
 		})
 	case "main":
 		if apps.Chat == nil {
