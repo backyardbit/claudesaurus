@@ -365,7 +365,10 @@ func (p *painter) decorate(n *layout.Node, x, y, w, h float64, rr [4][2]float64,
 			s.Restore()
 		}
 	}
-	if hasBorder && n.S.Dashed {
+	// A collapsed table rule is centered on the row boundary.
+	if hasBorder && (n.Tag == "td" || n.Tag == "th") && bt+br+bl == 0 {
+		s.FillRRect(rect(x, y+h-bb/2, w, bb), gfx.Radii{}, gfx.Color(n.S.BorderColor.Float32()), false)
+	} else if hasBorder && n.S.Dashed {
 		width := float32(bt)
 		path := fmt.Sprintf("M%g %g h%g v%g h%g Z", x+bt/2, y+bt/2, w-bt, h-bt, bt-w)
 		dash, gap := 3*width, 3*width

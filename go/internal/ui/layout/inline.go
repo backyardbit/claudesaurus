@@ -201,7 +201,13 @@ func (n *Node) layoutInline(cw float64) float64 {
 				continue
 			}
 			if it.n.S.NoWrap || x+LUCeil(it.n.S.TextWidth(strings.TrimRight(it.text, " "))) <= cw {
-				w := LUCeil(it.n.S.TextWidth(it.text))
+				advance := it.n.S.TextWidth(it.text)
+				// Snap the accumulated advance of a preformatted run before rounding
+				// outwards: sub-millipixel shaping noise can cross a LayoutUnit.
+				if it.n.S.Pre && it.n.S.NoWrap {
+					advance = math.Round(advance*1024) / 1024
+				}
+				w := LUCeil(advance)
 				cur = append(cur, lineItem{it, x, w})
 				x += w
 				continue
@@ -402,7 +408,17 @@ func (n *Node) layoutInline(cw float64) float64 {
 			case itemText:
 				_, _, a, d := strut(&it.n.S)
 				it.n.relTo = n
-				it.n.Frags = append(it.n.Frags, Frag{X: gx, Y: pt + baseline - a, W: it.w, H: a + d, Baseline: pt + baseline, LineTop: pt + y, Text: it.text})
+				frag := Frag{X: gx, Y: pt + baseline - a, W: it.w, H: a + d, Baseline: pt + baseline, LineTop: pt + y, Text: it.text}
+				// Hanging spaces in pre-wrap retain their own selectable range.
+				if it.n.S.Pre && !it.n.S.NoWrap && li+1 < len(lines) && it.x+it.w == width {
+					if t := strings.TrimRight(it.text, " "); t != "" && t != it.text {
+						first := frag
+						first.Text, first.W = t, LUCeil(it.n.S.TextWidth(t))
+						it.n.Frags = append(it.n.Frags, first)
+						frag.Text, frag.X, frag.W = it.text[len(t):], gx+first.W, it.w-first.W
+					}
+				}
+				it.n.Frags = append(it.n.Frags, frag)
 				if fullWidth > 0 && index == len(line)-1 {
 					f := &it.n.Frags[len(it.n.Frags)-1]
 					f.UnclippedW, f.PrefixW = fullWidth, visiblePrefix
