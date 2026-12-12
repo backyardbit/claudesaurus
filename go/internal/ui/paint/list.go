@@ -200,3 +200,38 @@ type pathClip string
 
 func (o pathClip) draw(c Canvas)  { c.ClipPath(string(o)) }
 func (l *list) ClipPath(d string) { l.add(pathClip(d)) }
+
+// Keep immutable widget images in the display list. Identity is enough for
+// bitmaps because widgets replace the image on change.
+type bitmapOp struct {
+	img *image.NRGBA
+	r   gfx.Rect
+}
+
+func (o bitmapOp) draw(c Canvas) {
+	if b, ok := c.(interface{ Bitmap(*image.NRGBA, gfx.Rect) }); ok {
+		b.Bitmap(o.img, o.r)
+	}
+}
+func (l *list) Bitmap(img *image.NRGBA, r gfx.Rect) {
+	if l.visible(r[1], r[3], 1) {
+		l.add(bitmapOp{img, r})
+	}
+}
+
+type svgOp struct {
+	doc string
+	r   gfx.Rect
+}
+
+func (o svgOp) draw(c Canvas) {
+	if b, ok := c.(interface{ SVG(string, gfx.Rect) bool }); ok {
+		b.SVG(o.doc, o.r)
+	}
+}
+func (l *list) SVG(doc string, r gfx.Rect) bool {
+	if l.visible(r[1], r[3], 1) {
+		l.add(svgOp{doc, r})
+	}
+	return true
+}

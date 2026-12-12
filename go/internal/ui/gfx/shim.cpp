@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "include/core/SkCanvas.h"
+#include "include/core/SkImage.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkData.h"
 #include "include/core/SkFont.h"
@@ -28,6 +29,7 @@
 #include "include/effects/SkDashPathEffect.h"
 #ifdef SK_GRAPHITE
 #include "../../skia/graphite.h"
+#include "include/gpu/graphite/Image.h"
 #else
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
@@ -36,6 +38,7 @@
 #endif
 #include "include/ports/SkFontMgr_mac_ct.h"
 #include "include/utils/SkParsePath.h"
+#include "include/utils/SkPaintFilterCanvas.h"
 #include "modules/skshaper/include/SkShaper.h"
 #include "modules/skshaper/include/SkShaper_harfbuzz.h"
 #include "modules/skshaper/include/SkShaper_skunicode.h"
@@ -207,6 +210,16 @@ static sk_sp<SkFontMgr> font_mgr() {
   return mgr;
 }
 
+extern "C" void nui_bitmap(nui_surface* s, const void* rgba, int width, int height, int stride,
+                           const float r[4]) {
+  auto info = SkImageInfo::Make(width, height, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType);
+  auto image = SkImages::RasterFromPixmapCopy(SkPixmap(info, rgba, stride));
+#ifdef SK_GRAPHITE
+  if (s->gpu && image) image = SkImages::TextureFromImage(s->recorder, image.get());
+#endif
+  if (image) s->canvas->drawImageRect(image, rect(r), SkSamplingOptions(SkFilterMode::kLinear), nullptr);
+}
+
 extern "C" int nui_svg(nui_surface* s, const char* svg, size_t len, const float r[4]) {
   SkMemoryStream stream(svg, len, false);
   auto dom = SkSVGDOM::Builder().setFontManager(font_mgr()).make(stream);
@@ -214,7 +227,21 @@ extern "C" int nui_svg(nui_surface* s, const char* svg, size_t len, const float 
   s->canvas->save();
   s->canvas->translate(r[0], r[1]);
   dom->setContainerSize(SkSize::Make(r[2], r[3]));
+#ifdef SK_GRAPHITE
+  // Blink dithers SVG gradients when painting into an 8-bit target.
+  class SVGCanvas final : public SkPaintFilterCanvas {
+   public:
+    using SkPaintFilterCanvas::SkPaintFilterCanvas;
+    bool onFilter(SkPaint& paint) const override {
+      if (paint.getShader()) paint.setDither(true);
+      return true;
+    }
+  };
+  SVGCanvas canvas(s->canvas);
+  dom->render(&canvas);
+#else
   dom->render(s->canvas);
+#endif
   s->canvas->restore();
   return 1;
 }
@@ -436,4 +463,12 @@ extern "C" int nui_breaks(const char* text, int len, int graphemes, int* out) {
   for (int pos = iter->first(); !iter->isDone(); pos = iter->next())
     if (pos > 0 && pos <= len) out[count++] = pos;
   return count;
+}
+
+// Composite from the same recorder without a readback.
+extern "C" void nui_draw_tile(nui_surface* dst, nui_surface* tile, int y, int inset) {
+  dst->canvas->save();
+  dst->canvas->clipRect(SkRect::MakeXYWH(0, y + inset, tile->width, tile->height - inset - 1));
+  tile->surface->draw(dst->canvas, 0, y, SkSamplingOptions(), nullptr);
+  dst->canvas->restore();
 }

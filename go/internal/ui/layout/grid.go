@@ -6,6 +6,10 @@ package layout
 // icon and followed by intrinsic columns. Subtitles span 2 / -1.
 func (n *Node) layoutGrid(cw float64) float64 {
 	tracks := n.S.Tracks
+	equal := n.Computed["grid-template-columns"] == "repeat(3, minmax(0, 1fr))"
+	if equal {
+		tracks = 3
+	}
 	if tracks == 0 {
 		tracks = 1
 	}
@@ -32,7 +36,7 @@ func (n *Node) layoutGrid(cw float64) float64 {
 			}
 			col, end = 1, tracks
 		}
-		if col > flex {
+		if !equal && col > flex {
 			widths[col] = max(widths[col], k.maxContent())
 		}
 		cells = append(cells, cell{k, row, col, end})
@@ -43,7 +47,14 @@ func (n *Node) layoutGrid(cw float64) float64 {
 	for _, v := range widths {
 		avail -= v
 	}
-	widths[flex] = max(0, avail)
+	if equal {
+		for i := range widths {
+			widths[i] = LU(max(0, avail) / float64(tracks-i))
+			avail -= widths[i]
+		}
+	} else {
+		widths[flex] = max(0, avail)
+	}
 	pt, _, _, pl := n.pad()
 	heights := make([]float64, row+1)
 	for _, c := range cells {

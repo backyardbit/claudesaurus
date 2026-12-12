@@ -296,6 +296,7 @@ func (n *Node) layoutInline(cw float64) float64 {
 	}
 	y := 0.0
 	for li, line := range lines {
+		var fullWidth, visiblePrefix float64
 		if len(line) > 0 && (clamped && li == len(lines)-1 || n.S.Ellipsis && line[len(line)-1].x+line[len(line)-1].w > cw) {
 			last := &line[len(line)-1]
 			if last.kind == itemText {
@@ -309,6 +310,10 @@ func (n *Node) layoutInline(cw float64) float64 {
 						hi = mid - 1
 					}
 				}
+				// Blink keeps the full logical line for range measurement and
+				// aligns overflowing right-justified text at the start before clipping.
+				fullWidth = last.w
+				visiblePrefix = LUCeil(last.n.S.TextWidth(strings.Join(parts[:lo], "")))
 				last.text = strings.Join(parts[:lo], "") + "…"
 				last.w = LUCeil(last.n.S.TextWidth(last.text))
 			}
@@ -337,6 +342,9 @@ func (n *Node) layoutInline(cw float64) float64 {
 			offset = LU((cw - width) / 2)
 		case TextRight:
 			offset = cw - width
+			if fullWidth > 0 {
+				offset = 0
+			}
 		}
 		if offset < 0 && n.S.TextAlign != TextRight {
 			offset = 0
@@ -362,13 +370,17 @@ func (n *Node) layoutInline(cw float64) float64 {
 		if li == 0 {
 			n.baseline = pt + baseline
 		}
-		for _, it := range line {
+		for index, it := range line {
 			gx := pl + offset + it.x
 			switch it.kind {
 			case itemText:
 				_, _, a, d := strut(&it.n.S)
 				it.n.relTo = n
 				it.n.Frags = append(it.n.Frags, Frag{X: gx, Y: pt + baseline - a, W: it.w, H: a + d, Baseline: pt + baseline, LineTop: pt + y, Text: it.text})
+				if fullWidth > 0 && index == len(line)-1 {
+					f := &it.n.Frags[len(it.n.Frags)-1]
+					f.UnclippedW, f.PrefixW = fullWidth, visiblePrefix
+				}
 			case itemOpen:
 				_, _, a, d := strut(&it.n.S)
 				_, _, _, ml := it.n.margins(cw)
