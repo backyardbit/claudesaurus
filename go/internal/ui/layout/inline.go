@@ -119,7 +119,8 @@ func (n *Node) disclosureWidth() float64 {
 
 func (n *Node) inlineIntrinsic(min bool) float64 {
 	items := n.inlineItems()
-	if min {
+	// A nowrap run has no soft break opportunities, even around slashes.
+	if min && !(len(items) == 1 && items[0].kind == itemText && items[0].n.S.NoWrap) {
 		best := 0.0
 		for _, it := range items {
 			switch it.kind {
@@ -372,10 +373,13 @@ func (n *Node) layoutInline(cw float64) float64 {
 			last := &line[len(line)-1]
 			if last.kind == itemText {
 				parts := gfx.Segments(last.text, true)
-				lo, hi := 0, len(parts)
+				// Blink reserves the separately shaped ellipsis advance. Joining
+				// it to the candidate prefix can kern the final glyph into it.
+				marker := last.n.S.TextWidth("…")
+				lo, hi := min(1, len(parts)), len(parts)
 				for lo < hi {
 					mid := (lo + hi + 1) / 2
-					if last.x+last.n.S.TextWidth(strings.Join(parts[:mid], "")+"…") <= cw {
+					if last.x+last.n.S.TextWidth(strings.Join(parts[:mid], ""))+marker <= cw {
 						lo = mid
 					} else {
 						hi = mid - 1
