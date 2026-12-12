@@ -77,6 +77,8 @@ type viewerBench struct {
 	rex     *rextest.Fake
 	written []string
 	watches []*fakeWatch
+	// mu guards browser, which links are added to from the goroutines that open them.
+	mu      sync.Mutex
 	browser []string
 	asked   []string
 }
@@ -84,6 +86,13 @@ type viewerBench struct {
 func (b *viewerBench) Do(request *http.Request) (*http.Response, error) {
 	b.asked = append(b.asked, request.Method+" "+request.URL.Path)
 	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"data":[{"id":"chan_01abc","name":"Reports","has_unread":true,"needs_attention_thread_count":2},{"id":"chan_02","name":"Old","archived_at":"2026-11-01"}]}`))}, nil
+}
+
+// browsed is the links opened in the terminal browser so far.
+func (b *viewerBench) browsed() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]string(nil), b.browser...)
 }
 
 func newViewer(t *testing.T, readOnly bool, args ...string) *viewerBench {
@@ -106,7 +115,9 @@ func newViewer(t *testing.T, readOnly bool, args ...string) *viewerBench {
 			return watch, nil
 		},
 		openInTerm: func(link string) error {
+			b.mu.Lock()
 			b.browser = append(b.browser, link)
+			b.mu.Unlock()
 			if strings.Contains(link, "fails") {
 				return errors.New("no terminal browser")
 			}
@@ -228,7 +239,7 @@ func TestThePageReportsItsStatusCopiesAndOpensLinks(t *testing.T) {
 		}
 	}
 	b.send(`"open"`, `"https://claude.ai/artifact/a1"`)
-	wait("the terminal browser", func() bool { return len(b.browser) == 1 })
+	wait("the terminal browser", func() bool { return len(b.browsed()) == 1 })
 	b.send(`"open"`, `"https://github.com/acme/site/pull/12"`)
 	wait("the user's browser", func() bool { return len(b.rex.Called("open https://github.com/acme/site/pull/12")) == 1 })
 	b.send(`"open"`, `"https://claude.ai/fails"`)
@@ -237,8 +248,8 @@ func TestThePageReportsItsStatusCopiesAndOpensLinks(t *testing.T) {
 		b.send(`"open"`, none)
 	}
 	time.Sleep(20 * time.Millisecond)
-	if len(b.browser) != 2 || len(b.rex.Calls()) != 2 {
-		t.Errorf("opened %q in the terminal browser and %q through Rex", b.browser, b.rex.Calls())
+	if len(b.browsed()) != 2 || len(b.rex.Calls()) != 2 {
+		t.Errorf("opened %q in the terminal browser and %q through Rex", b.browsed(), b.rex.Calls())
 	}
 	b.rex.Reply = func([]string) ([]byte, error) { return nil, &rex.ExitError{Code: 1, Stderr: "no client"} }
 	b.send(`"open"`, `"https://example.com/x"`)
