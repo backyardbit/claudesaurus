@@ -25,6 +25,7 @@ type Canvas interface {
 	Oval(float32, float32, float32, float32, *gfx.Color, *gfx.Stroke)
 	Image() *image.NRGBA
 	SetImage(*image.NRGBA)
+	BGRA([]byte, int, int, gfx.Rect)
 	Text(gfx.Font, float32, float32, string, string, float32, float32, gfx.Color, gfx.TextStyle)
 }
 

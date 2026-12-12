@@ -311,3 +311,11 @@ func (s *Surface) Bitmap(img *image.NRGBA, r Rect) {
 		C.nui_bitmap(s.p, unsafe.Pointer(&img.Pix[0]), C.int(img.Rect.Dx()), C.int(img.Rect.Dy()), C.int(img.Stride), cr(&r))
 	}
 }
+
+// BGRA draws a premultiplied frame through the current transform and clip.
+func (s *Surface) BGRA(pix []byte, w, h int, dst Rect) {
+	if w <= 0 || h <= 0 || len(pix)/4/w < h {
+		return
+	}
+	C.nui_bgra(s.p, unsafe.Pointer(&pix[0]), C.int(w), C.int(h), cr(&dst))
+}

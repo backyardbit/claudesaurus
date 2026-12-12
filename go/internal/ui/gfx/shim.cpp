@@ -449,3 +449,13 @@ extern "C" int nui_breaks(const char* text, int len, int graphemes, int* out) {
     if (pos > 0 && pos <= len) out[count++] = pos;
   return count;
 }
+
+extern "C" void nui_bgra(nui_surface* s, const void* pixels, int w, int h, const float dst[4]) {
+  auto info = SkImageInfo::Make(w, h, kBGRA_8888_SkColorType, kPremul_SkAlphaType);
+  // The producer may recycle its buffer before the GPU submits this draw.
+  auto image = SkImages::RasterFromPixmapCopy(SkPixmap(info, pixels, w * 4));
+#ifdef SK_GRAPHITE
+  if (s->gpu && image) image = SkImages::TextureFromImage(s->recorder, image);
+#endif
+  if (image) s->canvas->drawImageRect(image, rect(dst), SkSamplingOptions(), nullptr);
+}

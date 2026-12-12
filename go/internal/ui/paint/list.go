@@ -235,3 +235,12 @@ type pathClip string
 
 func (o pathClip) draw(c Canvas)  { c.ClipPath(string(o)) }
 func (l *list) ClipPath(d string) { l.add(pathClip(d)) }
+
+// A live frame is borrowed until BGRA returns. Replay the preceding draws
+// before the producer can recycle it, and leave unrelated tiles cached.
+func (l *list) BGRA(pix []byte, w, h int, dst gfx.Rect) {
+	if l.visible(dst[1], dst[3], 1) {
+		l.flush()
+		l.Canvas.BGRA(pix, w, h, dst)
+	}
+}
