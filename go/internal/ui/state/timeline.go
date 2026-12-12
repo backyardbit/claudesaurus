@@ -18,6 +18,7 @@ func (e Expansion) Preview(id string) {
 }
 
 type Row struct {
+	RunKey                               string // enclosing multi-item run (also set when no toggle is needed)
 	Kind, ID, Label, Text, Key, Severity string
 	Streaming, Expanded                  bool
 	Images                               []p.PromptImage
@@ -369,11 +370,15 @@ func (s *State) Timeline(open Expansion) []Row {
 					if expanded {
 						label = "Show fewer " + noun + "s"
 					}
-					rows = append(rows, Row{Kind: "run", Key: key, Expanded: expanded, Label: label})
+					rows = append(rows, Row{Kind: "run", RunKey: key, Key: key, Expanded: expanded, Label: label})
 				}
 			}
 			for i, it := range shown {
-				rows = append(rows, s.itemRow(it, stream && j == len(groups)-1 && i == len(shown)-1, open))
+				row := s.itemRow(it, stream && j == len(groups)-1 && i == len(shown)-1, open)
+				if len(g) > 1 {
+					row.RunKey = key
+				}
+				rows = append(rows, row)
 			}
 		}
 	}
