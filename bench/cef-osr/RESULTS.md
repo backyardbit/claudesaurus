@@ -19,23 +19,23 @@ buffer.
 
 ### Main: `--mode iosurface`
 
-| page | cold_start_ms | ready_ms | rss_mb | idle_cpu_pct | anim_fps | anim_cpu_pct | scroll p50 / p95 ms |
-|---|---|---|---|---|---|---|---|
-| katex.html | 323 | 326 | 718 | 1.7 | – | – | – |
-| d3-chart.html | 288 | 288 | 711 | 4.3 | – | – | – |
-| canvas-anim.html | 258 | 258 | 726 | 26.7 | 59.98 | 25.5 | – |
-| tailwind-mock.html | 364 | 405 | 737 | 3.3 | – | – | – |
-| scroll-long.html | 306 | 306 | 523 | 3.6 | – | – | 12.2 / 19.0 |
+| page               | cold_start_ms | ready_ms | rss_mb | idle_cpu_pct | anim_fps | anim_cpu_pct | scroll p50 / p95 ms |
+| ------------------ | ------------- | -------- | ------ | ------------ | -------- | ------------ | ------------------- |
+| katex.html         | 323           | 326      | 718    | 1.7          | –        | –            | –                   |
+| d3-chart.html      | 288           | 288      | 711    | 4.3          | –        | –            | –                   |
+| canvas-anim.html   | 258           | 258      | 726    | 26.7         | 59.98    | 25.5         | –                   |
+| tailwind-mock.html | 364           | 405      | 737    | 3.3          | –        | –            | –                   |
+| scroll-long.html   | 306           | 306      | 523    | 3.6          | –        | –            | 12.2 / 19.0         |
 
 ### `--mode cpu` (OnPaint)
 
-| page | cold_start_ms | ready_ms | rss_mb | idle_cpu_pct | anim_fps | anim_cpu_pct | scroll p50 / p95 ms |
-|---|---|---|---|---|---|---|---|
-| katex.html | 313 | 319 | 738 | 1.8 | – | – | – |
-| d3-chart.html | 298 | 298 | 715 | 3.3 | – | – | – |
-| canvas-anim.html | 246 | 246 | 756 | 25.9 | 59.98 | 24.8 | – |
-| tailwind-mock.html | 365 | 412 | 744 | 1.5 | – | – | – |
-| scroll-long.html | 327 | 327 | 718 | 2.2 | – | – | 12.6 / 18.8 |
+| page               | cold_start_ms | ready_ms | rss_mb | idle_cpu_pct | anim_fps | anim_cpu_pct | scroll p50 / p95 ms |
+| ------------------ | ------------- | -------- | ------ | ------------ | -------- | ------------ | ------------------- |
+| katex.html         | 313           | 319      | 738    | 1.8          | –        | –            | –                   |
+| d3-chart.html      | 298           | 298      | 715    | 3.3          | –        | –            | –                   |
+| canvas-anim.html   | 246           | 246      | 756    | 25.9         | 59.98    | 24.8         | –                   |
+| tailwind-mock.html | 365           | 412      | 744    | 1.5          | –        | –            | –                   |
+| scroll-long.html   | 327           | 327      | 718    | 2.2          | –        | –            | 12.6 / 18.8         |
 
 `frame_transport` is `iosurface` for the main mode and `bitmap-copy` for `cpu`. `damage_rects` is
 true in both modes, and `js` is true on every page.
@@ -82,7 +82,7 @@ in every engine that is Chromium-faithful.
 - **Scroll.** `SendMouseWheelEvent` with deltaY -100 at the view centre, posted to the CEF UI
   thread, 60 times at 16 ms intervals. Smooth scrolling is turned off
   (`--disable-smooth-scrolling`), so each event is one 100 px jump rather than an animation.
-  Latency for event *i* runs from the send to the first frame whose scroll offset (from
+  Latency for event _i_ runs from the send to the first frame whose scroll offset (from
   `OnScrollOffsetChanged`, which arrives just before that frame's paint) has reached
   start + 100·(i+1) CSS px. `OnScrollOffsetChanged` reports device pixels (12000 after scrolling
   6000 CSS px), which the code allows for. All 60 events were matched to a frame, and the page's

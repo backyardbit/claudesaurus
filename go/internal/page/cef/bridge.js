@@ -1,9 +1,3 @@
-// The page's preload, run by the CEF helper in the main frame before the page's own scripts.
-// It gives the page what src/preload/preload.ts and PixelGUI's API preload give it under Electron:
-// window.claudesaurus, window.claudesaurusPr, window.claudesaurusProjects and window.pixel, with
-// the same methods and the same channels. Messages cross as JSON: native.send(channel, args) is
-// ipcRenderer.send, native.invoke(id, channel, args) is ipcRenderer.invoke, and the function
-// returned here receives the main process's messages and replies.
 (function (native, themeJson) {
   "use strict";
   const UI_CHANNEL = "claudesaurus:ui";
@@ -26,10 +20,12 @@
       pending.set(id, { resolve, reject, channel });
       native.invoke(id, channel, JSON.stringify(args));
     });
-  // ipcRenderer.on; each listener gets its own copy, as contextBridge clones per call.
   const on = (channel, listener) => {
     let set = listeners.get(channel);
-    if (!set) listeners.set(channel, (set = new Set()));
+    if (!set) {
+      set = new Set();
+      listeners.set(channel, set);
+    }
     set.add(listener);
     return () => set.delete(listener);
   };

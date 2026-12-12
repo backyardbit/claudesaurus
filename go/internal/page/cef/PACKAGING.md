@@ -25,8 +25,8 @@ Chromium finds the helpers by name next to the framework, so the layout is fixed
 
 `build.sh NAME PACKAGE` lays exactly this out (with the framework symlinked rather than copied,
 to keep one copy on disk while developing). The helper is `native/helper.mm`: C++ only, it carries
-the renderer end of the page bridge. The pages are found by `cef.PagesDir`: `$CLAUDESAURUS_PAGES`,
-then `Contents/Resources/pages`, then a `dist/` above the executable (a checkout).
+the renderer end of the page bridge. The launcher wrapper sets `CLAUDESAURUS_PAGES` to the
+absolute path of `Contents/Resources/pages` (or the checkout's `dist/` for development).
 
 The program must be started as the binary inside the bundle (`…/Contents/MacOS/claudesaurus`):
 `CefScopedLibraryLoader` finds the framework relative to the executable, and Chromium launches the
@@ -35,30 +35,20 @@ the bundled binary (`write_env_script`, which the updater notes already propose 
 `CLAUDESAURUS_LAUNCHER`), not a copy of it. Nothing is drawn on screen: the activation policy is
 "prohibited" and every bundle is `LSUIElement`/`LSBackgroundOnly`.
 
-`cmd/claudesaurus` needs two changes to use it (it is not this package's to edit):
-
-```go
-import _ "github.com/backyardbit/claudesaurus/go/internal/page/cef" // sets page.Renderer
-
-func main() {
-	cef.Main(cef.Config{Lazy: true, LogFile: logPath}, func() int { return launcher.Main(app.Apps()) })
-}
-```
-
-`Lazy` starts CEF only when a page opens, so `--version`, `--setup`, the MCP server entry and the
-other entries of the one program never load the framework. `internal/page/cef/cmd/claudesaurus-cef`
-is that program.
+`go/internal/page/cef/build.sh claudesaurus ./cmd/claudesaurus` builds with `-tags cef`.
+The tagged main calls `cef.Main` with `Lazy: true`, so only processes that open a page load CEF.
+The launcher, MCP server and command-line queries run without the framework.
 
 ## Size
 
-| part | unpacked |
-|---|---|
-| framework binary (`Chromium Embedded Framework`) | 246 MB |
-| framework `Resources/` | 89 MB, of which 51 MB are the 200-odd `*.lproj` locale paks |
-| framework `Libraries/` (SwiftShader, Vulkan loader) | 17 MB |
-| Go program | 13 MB |
-| helpers | 1.2 MB × 5 |
-| pages | ~4 MB |
+| part                                                | unpacked                                                    |
+| --------------------------------------------------- | ----------------------------------------------------------- |
+| framework binary (`Chromium Embedded Framework`)    | 246 MB                                                      |
+| framework `Resources/`                              | 89 MB, of which 51 MB are the 200-odd `*.lproj` locale paks |
+| framework `Libraries/` (SwiftShader, Vulkan loader) | 17 MB                                                       |
+| Go program                                          | 13 MB                                                       |
+| helpers                                             | 1.2 MB × 5                                                  |
+| pages                                               | ~4 MB                                                       |
 
 About 360 MB unpacked; the whole bundle compresses to **127 MB** with `zstd -19` (tar). Keeping
 only `en.lproj` (the page is English and `Config.Locale` is `en-US`) takes 50 MB off unpacked and

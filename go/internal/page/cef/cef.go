@@ -182,6 +182,8 @@ func initialize(cfg Config) (cache string, temporary bool, err error) {
 	return cache, temporary, nil
 }
 
+func systemDark() bool { return C.cefp_system_dark() != 0 }
+
 // DisplayScale is the backing scale of the screen under the pointer, as PixelGUI's
 // hostDisplayScale reads it from Electron (PIXEL_DISPLAY_SCALE overrides it).
 func DisplayScale() float64 {

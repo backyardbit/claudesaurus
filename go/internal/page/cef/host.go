@@ -97,14 +97,16 @@ const resizeInterval = 100 * time.Millisecond
 
 // Host is a page in the pane: what PixelGUI's createRoot, WebView and PageHost do for page.ts.
 type Host struct {
-	opts    Options
-	t       Terminal
-	surface Presenter
-	browser *Browser
-	input   *pixel.Input
-	kitty   bool
-	scale   float64
-	hz      int
+	opts      Options
+	t         Terminal
+	surface   Presenter
+	surfaceMu sync.Mutex
+	strategy  term.Strategy
+	browser   *Browser
+	input     *pixel.Input
+	kitty     bool
+	scale     float64
+	hz        int
 
 	mu             sync.Mutex
 	layout         pixel.Layout
@@ -243,7 +245,28 @@ func paneSize(size term.ResizeEvent) (int, int) {
 func (h *Host) Browser() *Browser { return h.browser }
 
 // Surface is where the page's frames go.
-func (h *Host) Surface() Presenter { return h.surface }
+func (h *Host) Surface() Presenter {
+	h.surfaceMu.Lock()
+	defer h.surfaceMu.Unlock()
+	return h.surface
+}
+
+func (h *Host) setStrategy(strategy term.Strategy) {
+	h.surfaceMu.Lock()
+	defer h.surfaceMu.Unlock()
+	select {
+	case <-h.done:
+		return
+	default:
+	}
+	if h.strategy == strategy {
+		return
+	}
+	h.surface.Close()
+	h.surface = h.t.NewSurface(term.SurfaceOptions{Z: 1, MaxFPS: h.hz, Strategy: strategy})
+	h.strategy = strategy
+	h.browser.Invalidate()
+}
 
 // Dispatch handles a terminal event as if the terminal had sent it.
 func (h *Host) Dispatch(ev term.Event) { h.handle(ev) }
@@ -255,8 +278,10 @@ func (h *Host) Done() <-chan struct{} { return h.done }
 func (h *Host) Close() {
 	h.closing.Do(func() {
 		h.browser.Close()
+		h.surfaceMu.Lock()
 		h.surface.Close()
 		close(h.done)
+		h.surfaceMu.Unlock()
 	})
 }
 
@@ -334,7 +359,7 @@ func (h *Host) onFrame(f Frame) {
 		h.stats.inputAt = time.Time{}
 	}
 	h.stats.mu.Unlock()
-	h.surface.Present(term.Frame{Pix: f.Pix, Width: f.Width, Height: f.Height, Premultiplied: true, Release: f.Release}, f.Damage...)
+	h.Surface().Present(term.Frame{Pix: f.Pix, Width: f.Width, Height: f.Height, Premultiplied: true, Release: f.Release}, f.Damage...)
 }
 
 // InputLatencies returns, and forgets, the time from each input event to the next frame.
@@ -384,6 +409,10 @@ func (h *Host) onIPC(call IPC) {
 	h.post(func() {
 		switch call.Channel {
 		case UIChannel:
+			if h.opts.OnMessage == nil && h.opts.OnSend != nil {
+				h.opts.OnSend(call.Channel, args)
+				return
+			}
 			if len(args) == 0 || h.opts.OnMessage == nil {
 				return
 			}

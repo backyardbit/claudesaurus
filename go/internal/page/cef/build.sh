@@ -65,7 +65,7 @@ fi
 
 # 5. The Go program. Go's build cache doesn't see the .a files change, so key the link on them.
 libhash=$(cat out/lib/*.a | shasum | cut -c1-16)
-(cd "$GOMOD" && CGO_ENABLED=1 "${NICE[@]}" go build -p "$JOBS" \
+(cd "$GOMOD" && CGO_ENABLED=1 "${NICE[@]}" go build -tags cef -p "$JOBS" \
   -ldflags "-X github.com/backyardbit/claudesaurus/go/internal/page/cef.libHash=$libhash" \
   -o "$HERE/out/obj/$NAME" "$PKG")
 

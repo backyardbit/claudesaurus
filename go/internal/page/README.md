@@ -16,12 +16,14 @@ A renderer is a function that opens a page:
     page.Renderer = func(options page.Options) (page.Page, error)
 
 `internal/page/cef` sets `page.Renderer` in an `init` function. `cmd/claudesaurus/renderer_cef.go`
-imports that package for its side effect under the build tag `cef`, so the renderer is linked in
-with
+runs the launcher under `cef.Main` with lazy initialization. CEF owns the macOS main thread
+and starts when the first page opens. Build the tagged bundle from the repository root with
 
-    CGO_ENABLED=1 go build -tags cef ./cmd/claudesaurus
+    pnpm build
+    go/internal/page/cef/build.sh claudesaurus ./cmd/claudesaurus
 
-and a build without the tag (every check on Linux, `go vet ./...`) does not need the package to
+Set `CLAUDESAURUS_PAGES="$PWD/dist"` when launching the binary in the bundle.
+A build without the tag (every check on Linux, `go vet ./...`) does not need the package to
 exist. Nothing else has to know: `internal/app` opens every page with `page.Open`, which calls
 `page.Renderer` unless `CLAUDESAURUS_PAGE=jsonl` asks for the debug transport.
 
@@ -164,11 +166,9 @@ What the renderer needs of the pane comes from the terminal it was handed:
 
 - `terminal.Size()` and each `term.ResizeEvent`: cells, pixels, and the pixels of a cell. The
   page is as large as the pane in pixels.
-- PixelGUI zoomed the page to the terminal's text once it had loaded:
-  `setZoomFactor(root.info.basePx / root.displayScale / 13)` (`src/main/page.ts`), with
-  PixelGUI's own measure of the terminal's text size and of the display's scale. The Go
-  terminal engine reports the pixels of a cell instead; what the page's zoom should be from
-  that is for the renderer to settle against the pixel goldens in `spec/golden`.
+- On load, CEF uses PixelGUI's zoom: `pixel.PageZoom(pixel.BasePx(cellHeight), displayScale)`.
+  The base size is the cell height in pixels divided by 1.32, and the page uses 13 px text.
+  The scale is the screen backing scale unless `PIXEL_DISPLAY_SCALE` overrides it.
 - Ctrl+`=` or `+`, Ctrl+`-` and Ctrl+`0` zoom the page in, out and back. Like Ctrl+Q they are
   handled before the page sees the key.
 - Frames go to the terminal through `terminal.NewSurface` and `Surface.Present`, which takes

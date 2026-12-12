@@ -2,7 +2,13 @@
 
 package main
 
-// The CEF renderer draws the pages. It is linked in with `go build -tags cef`, which needs cgo,
-// and makes itself page.Renderer when it is; without the tag the program has no renderer and
-// its pages can only be driven as JSON lines (see internal/page/README.md).
-import _ "github.com/backyardbit/claudesaurus/go/internal/page/cef"
+import (
+	"github.com/backyardbit/claudesaurus/go/internal/app"
+	"github.com/backyardbit/claudesaurus/go/internal/launcher"
+	"github.com/backyardbit/claudesaurus/go/internal/page/cef"
+)
+
+// CEF needs the main thread, but only a child that opens a page needs CEF.
+func main() {
+	cef.Main(cef.Config{Lazy: true}, func() int { return launcher.Main(app.Apps()) })
+}

@@ -64,6 +64,7 @@ void cefp_frame_command(int id, const char* command);
 // screen.getDisplayNearestPoint(getCursorScreenPoint()).scaleFactor) and its refresh rate.
 double cefp_display_scale(void);
 int cefp_display_hz(void);
+int cefp_system_dark(void);
 // Writes text to the system pasteboard (what Electron's clipboard.writeText does).
 void cefp_pasteboard_write(const char* text);
 // Reads the system pasteboard as text; the caller frees the result.

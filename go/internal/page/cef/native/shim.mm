@@ -723,6 +723,14 @@ double cefp_display_scale(void) {
   });
 }
 
+int cefp_system_dark(void) {
+  return OnMain<int>(^int {
+    NSString* match = [NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:
+        @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
+    return [match isEqualToString:NSAppearanceNameDarkAqua];
+  });
+}
+
 int cefp_display_hz(void) {
   return OnMain<int>(^int {
     NSScreen* screen = ScreenUnderMouse();

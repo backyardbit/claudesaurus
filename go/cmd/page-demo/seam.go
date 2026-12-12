@@ -35,7 +35,7 @@ func runSeam(logger *log.Logger, t *term.Terminal, root, which, name string, dur
 	} else if chat, err := fixture.LoadChat(fixtures, name); err == nil {
 		player = fixture.NewPlayer(chat, epoch, func(raw json.RawMessage) {
 			if m, err := protocol.DecodeMainMessage(raw); err == nil {
-				p.Send(m)
+				page.Send(p, m)
 			} else {
 				logger.Printf("fixture message does not decode: %v", err)
 			}
@@ -47,7 +47,16 @@ func runSeam(logger *log.Logger, t *term.Terminal, root, which, name string, dur
 		time.AfterFunc(duration, cancel)
 	}
 	err = p.Run(ctx, page.Handler{
-		Message: func(m protocol.UiMessage) {
+		Receive: func(channel string, args []json.RawMessage) {
+			if channel != page.ChannelUI {
+				logger.Printf("seam: notify %s", channel)
+				return
+			}
+			m, err := page.UiMessage(args)
+			if err != nil {
+				logger.Println(err)
+				return
+			}
 			logger.Printf("seam: message %s", m.MessageType())
 			if player != nil {
 				player.Ui(m.MessageType())
@@ -56,15 +65,16 @@ func runSeam(logger *log.Logger, t *term.Terminal, root, which, name string, dur
 				p.SetClipboard(c.Text)
 			}
 		},
-		Invoke: func(_ context.Context, operation string, args ...json.RawMessage) (any, error) {
-			op, _ := json.Marshal(operation)
-			result, err := pr.Answer(append([]json.RawMessage{op}, args...), epoch)
+		Invoke: func(ctx context.Context, channel string, args []json.RawMessage) (any, error) {
+			if channel != page.ChannelPR || pr == nil {
+				return nil, fixture.ErrPending
+			}
+			result, err := pr.Answer(args, epoch)
 			if err == fixture.ErrPending {
 				<-ctx.Done()
 			}
 			return result, err
 		},
-		Notify:   func(operation string, _ ...json.RawMessage) { logger.Printf("seam: notify %s", operation) },
 		Quit:     func() { logger.Println("seam: quit"); p.Stop() },
 		Focus:    func(f bool) { logger.Println("seam: focus", f) },
 		Resize:   func(s page.Size) { logger.Printf("seam: resize %+v", s) },
