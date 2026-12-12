@@ -51,6 +51,7 @@ func Reconcile(old, next *Node) *Node {
 	}
 	old.Attr, old.Inline, old.Cls = next.Attr, next.Inline, next.Cls
 	old.Handler, old.Capture, old.Editor = next.Handler, next.Capture, next.Editor
+	old.BeforeScroll = next.BeforeScroll
 	old.Content, old.Replaced, old.Aspect, old.IW, old.IH = next.Content, next.Replaced, next.Aspect, next.IW, next.IH
 	old.Text, old.Kids = next.Text, next.Kids
 	return old
