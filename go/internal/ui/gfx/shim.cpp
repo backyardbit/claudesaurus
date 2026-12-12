@@ -38,6 +38,7 @@
 #endif
 #include "include/ports/SkFontMgr_mac_ct.h"
 #include "include/utils/SkParsePath.h"
+#include "include/utils/SkPaintFilterCanvas.h"
 #include "modules/skshaper/include/SkShaper.h"
 #include "modules/skshaper/include/SkShaper_harfbuzz.h"
 #include "modules/skshaper/include/SkShaper_skunicode.h"
@@ -226,7 +227,21 @@ extern "C" int nui_svg(nui_surface* s, const char* svg, size_t len, const float 
   s->canvas->save();
   s->canvas->translate(r[0], r[1]);
   dom->setContainerSize(SkSize::Make(r[2], r[3]));
+#ifdef SK_GRAPHITE
+  // Blink dithers SVG gradients when painting into an 8-bit target.
+  class SVGCanvas final : public SkPaintFilterCanvas {
+   public:
+    using SkPaintFilterCanvas::SkPaintFilterCanvas;
+    bool onFilter(SkPaint& paint) const override {
+      if (paint.getShader()) paint.setDither(true);
+      return true;
+    }
+  };
+  SVGCanvas canvas(s->canvas);
+  dom->render(&canvas);
+#else
   dom->render(s->canvas);
+#endif
   s->canvas->restore();
   return 1;
 }
