@@ -138,6 +138,8 @@ kbd {
 }
 :is(
   .command-menu.sessions .menu-name,
+  .subagent-agent,
+  .subagent-branch span,
   .subagent-activity,
   .subagent-question,
   .panel-item-title,
@@ -1536,10 +1538,13 @@ kbd {
 }
 .subagent-title {
   font-weight: 550;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+.subagent-details {
+  display: contents;
 }
 .subagent-agent {
-  white-space: nowrap;
+  max-width: 40%;
 }
 .subagent-activity {
   flex: 1;
@@ -1566,6 +1571,11 @@ kbd {
   transition: opacity 120ms ease;
 }
 .subagent-branch {
+  min-width: 3.5rem;
+  max-width: 40%;
+  & svg {
+    flex-shrink: 0;
+  }
   border: 1px solid var(--line);
   border-radius: 999px;
   color: var(--muted);
@@ -1573,6 +1583,36 @@ kbd {
   gap: 0.2rem;
   padding: 0 0.4rem;
   font-size: 0.72rem;
+}
+/* Use the transcript width so opening the side panel also reflows cards. */
+@container (max-width: 40rem) {
+  .subagent-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) fit-content(40%) auto;
+    row-gap: 0.2rem;
+  }
+  .subagent-details {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    display: flex;
+    align-items: center;
+    gap: inherit;
+    & .subagent-branch {
+      max-width: 65%;
+    }
+  }
+}
+@container (max-width: 22rem) {
+  .subagent-card {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    & :is(.subagent-status, .workflow-card-state) {
+      grid-row: 2;
+      grid-column: 2 / -1;
+    }
+  }
+  .subagent-details {
+    grid-row: 3;
+  }
 }
 .side-panel-toggle {
   &[data-mode="urgent"] {
@@ -2080,18 +2120,21 @@ kbd {
   max-width: 100%;
   min-width: 0;
   padding: 0.15rem 0.55rem;
-  border-radius: 999px;
+  border-radius: 0.8rem;
   color: var(--muted);
   font-size: 0.83rem;
   text-align: left;
-  white-space: nowrap;
-  & > * {
-    flex: none;
+  flex-wrap: wrap;
+  row-gap: 0;
+  overflow-wrap: anywhere;
+  & > svg + span {
+    max-width: calc(100% - 13px - 0.45rem);
   }
   & > .subagent-question {
-    flex: 1;
+    flex: 1 1 8rem;
   }
   & > svg {
+    flex-shrink: 0;
     color: var(--status);
   }
   & strong {
