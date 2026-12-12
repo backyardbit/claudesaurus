@@ -27,11 +27,13 @@ func TestMixMatchesBlink(t *testing.T) {
 	}
 }
 
-func TestTransparentMixPreservesTint(t *testing.T) {
-	yellow := Hex("#9a6700")
-	for _, got := range []Color{Mix(yellow, .08, Transparent), Mix(Transparent, .92, yellow)} {
-		if got.WithAlpha(1) != yellow || math.Abs(got.A-.08) > 1e-10 {
-			t.Errorf("unexpected swarm tint %v", got)
+// Effort stops mix --well with transparent. Premultiplication leaves
+// the opaque input's channels unchanged in either order.
+func TestMixTransparent(t *testing.T) {
+	well := Mix(Hex("#1f2328"), 0.05, Hex("#fafafa"))
+	for _, got := range []Color{Mix(well, .8, Transparent), Mix(Transparent, .2, well)} {
+		if math.Abs(got.R-well.R) > 1e-6 || math.Abs(got.G-well.G) > 1e-6 || math.Abs(got.B-well.B) > 1e-6 || got.A != .8 {
+			t.Errorf("got %v, want %v", got, well.WithAlpha(.8))
 		}
 	}
 }

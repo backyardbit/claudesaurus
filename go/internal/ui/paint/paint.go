@@ -19,6 +19,12 @@ import (
 // Content lets an editor or a replaced widget draw within the current layer.
 type Content interface{ Paint(Canvas, *layout.Node) }
 
+// Layer is optional Node.Content for a stacking context promoted by overlap.
+// Promoted z-index overlays with clipped overflow are recorded as independent
+// strips. Their descendants must use draw commands without pixel readback.
+// Even at unit opacity, rasterizing on transparent changes RGB rounding.
+type Layer func(*layout.Node) bool
+
 // TextContent gives editors the same glyph blending and no-text pass as DOM text.
 // Coordinates are device pixels. The clip is the control border box.
 type TextContent interface {
@@ -28,6 +34,24 @@ type TextContent interface {
 // Background is an element's CSS background-image: an SVG drawn with background-size: contain,
 // centred.
 type Background struct{ SVG *SVG }
+
+// BackgroundRect gives the source SVG destination. Blink uses the snapped contain tile but samples a centred subset the
+// size of the unsnapped box. SVGImage::DrawForContainer compensates
+// only the source size for rounding the unzoomed SVG viewport.
+func BackgroundRect(n *layout.Node) (float64, float64, float64, float64) {
+	x, y, w, h := SnapRect(n.X, n.Y, n.W, n.H)
+	axis := func(tile, box float64) (float64, float64) {
+		if box <= 0 || tile <= 0 {
+			return 0, 0
+		}
+		viewport := tile / layout.Zoom
+		scale := tile / box
+		return (box - tile) / 2 * scale * viewport / max(1, snap(viewport)), tile * scale
+	}
+	dx, dw := axis(w, n.W)
+	dy, dh := axis(h, n.H)
+	return x + dx, y + dy, dw, dh
+}
 
 // Placeholder is a textarea's placeholder text, painted in its content box.
 type Placeholder struct {
@@ -58,11 +82,12 @@ type textRun struct {
 }
 
 type painter struct {
-	s     Canvas
-	opt   Options
-	texts []textRun
-	clip  image.Rectangle
-	alpha float64
+	isolated *layout.Node
+	s        Canvas
+	opt      Options
+	texts    []textRun
+	clip     image.Rectangle
+	alpha    float64
 }
 
 // fontSize is the device font size after Blink's font cache precision: floored to hundredths.
@@ -109,7 +134,12 @@ func Paint(s Canvas, root *layout.Node, opt Options) {
 		sort.SliceStable(later, func(i, j int) bool { return later[i].S.ZIndex < later[j].S.ZIndex })
 		n := later[0]
 		later = later[1:]
-		p.node(n, &later)
+		layer, _ := n.Content.(Layer)
+		if l, ok := s.(*list); ok && layer != nil && layer(n) && n.S.Overflow && !opt.BlendText {
+			p.overlay(l, n, &later)
+		} else {
+			p.node(n, &later)
+		}
 		p.flush()
 	}
 }
@@ -190,7 +220,8 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 	clip, alpha := p.clip, p.alpha
 	p.alpha *= n.S.Opacity
 	opened := 0
-	if n.S.Opacity < 1 {
+	layer, _ := n.Content.(Layer)
+	if n.S.Opacity < 1 || layer != nil && p.isolated != n && layer(n) {
 		s.SaveLayerAlpha(float32(n.S.Opacity))
 		opened++
 	}
@@ -241,7 +272,23 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 	if hasBorder && n.S.Dashed {
 		width := float32(bt)
 		path := fmt.Sprintf("M%g %g h%g v%g h%g Z", x+bt/2, y+bt/2, w-bt, h-bt, bt-w)
-		s.Path(path, nil, &gfx.Stroke{Color: gfx.Color(n.S.BorderColor.Float32()), Width: width, Dash: []float32{3 * width, 3 * width}})
+		dash, gap := 3*width, 3*width
+		if radius := rr[0][0] - bt/2; radius > 0 && bt > 0 {
+			// Follow the rounded border centreline. Fit a whole number of
+			// dash/gap pairs so the seam closes at the top-left tangent.
+			dx, dy := w-bt-2*radius, h-bt-2*radius
+			arc := func(dx, dy float64) string { return fmt.Sprintf("a%g %g 0 0 1 %g %g", radius, radius, dx, dy) }
+			path = fmt.Sprintf("M%g %gh%g%sv%g%sh%g%sv%g%sZ", x+rr[0][0], y+bt/2, dx, arc(radius, radius), dy, arc(-radius, radius), -dx, arc(-radius, -radius), -dy, arc(radius, -radius))
+			length := math.Floor(2*(dx+dy) + gfx.CircleLength(0, 0, radius))
+			pairs := max(1, math.Round(length/(5*bt)))
+			gap = max(0, float32(length/pairs)-dash)
+		}
+		s.Save()
+		s.ClipRRect(rect(x, y, w, h), toRadii(rr), true, false)
+		inner, radii := inset(x, y, w, h, rr, bt, br, bb, bl)
+		s.ClipRRect(inner, radii, true, true)
+		s.Path(path, nil, &gfx.Stroke{Color: gfx.Color(n.S.BorderColor.Float32()), Width: width * 2, Dash: []float32{dash, gap}})
+		s.Restore()
 	} else if hasBorder {
 		r, rad := inset(x, y, w, h, rr, bt, br, bb, bl)
 		s.FillDRRect(rect(x, y, w, h), toRadii(rr), r, rad, gfx.Color(n.S.BorderColor.Float32()), true)
@@ -270,22 +317,10 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		// SVGRootPainter: snap the origin and preserve the inline viewBox scale.
 		drawSVG(s, c, n, x, y, n.W, n.H)
 	case *Background:
-		// Blink uses the snapped contain tile but samples a centred subset the
-		// size of the unsnapped box. SVGImage::DrawForContainer compensates
-		// only the source size for rounding the unzoomed SVG viewport.
-		axis := func(tile, box float64) (float64, float64) {
-			if box <= 0 || tile <= 0 {
-				return 0, 0
-			}
-			viewport := tile / layout.Zoom
-			scale := tile / box
-			return (box - tile) / 2 * scale * viewport / max(1, snap(viewport)), tile * scale
-		}
-		dx, dw := axis(w, n.W)
-		dy, dh := axis(h, n.H)
+		sx, sy, sw, sh := BackgroundRect(n)
 		s.Save()
 		s.ClipRRect(rect(x, y, w, h), gfx.Radii{}, false, false)
-		drawSVG(s, c.SVG, nil, x+dx, y+dy, dw, dh)
+		drawSVG(s, c.SVG, nil, sx, sy, sw, sh)
 		s.Restore()
 	case *Placeholder:
 		pt := n.S.Padding[0] * layout.Zoom

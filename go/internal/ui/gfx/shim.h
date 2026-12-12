@@ -18,11 +18,13 @@ void nui_set_float_colors(int on);
 // Copies the surface out as unpremultiplied RGBA8888 (width*height*4 bytes).
 int nui_surface_read(nui_surface*, void* rgba, int first, int rows, int bgra);
 
+void nui_bitmap(nui_surface*, const void*, int, int, int, const float rect[4]);
 void nui_clear(nui_surface*, const float rgba[4]);
 void nui_save(nui_surface*);
 void nui_restore(nui_surface*);
 // Opens a layer that is composited with the given opacity on restore.
 void nui_save_layer_alpha(nui_surface*, float alpha);
+void nui_draw_tile(nui_surface* dst, nui_surface* tile, int y, int inset);
 void nui_concat(nui_surface*, const float m[6]); // a b c d e f, as SVG matrix()
 void nui_clip_rect(nui_surface*, const float rect[4], int aa);
 void nui_clip_rrect(nui_surface*, const float rect[4], const float radii[8], int aa, int difference);

@@ -3,6 +3,7 @@
 package paint
 
 import (
+	"math"
 	"reflect"
 	"slices"
 
@@ -18,7 +19,8 @@ func TileHeight(h int) int { return (h/4 + 2 + 31) &^ 31 }
 type TileCache struct{ previous [][]command }
 
 func same(a, b command) bool {
-	if _, ok := a.(shapeOp); ok {
+	switch a.(type) {
+	case shapeOp, layerOp:
 		return reflect.DeepEqual(a, b)
 	}
 	return a == b
@@ -51,5 +53,66 @@ func (t *TileCache) Raster(c Canvas, root *layout.Node, h int, bare bool, write 
 			write(y, end, origin)
 		}
 		y = end
+	}
+}
+
+// A promoted shadow is blurred in the layer's own tile grid. The clip
+// determines Graphite's blur sampling, even for pixels far from the seam.
+type layerOp struct {
+	top, bottom, origin, height, width int
+	ops                                []command
+}
+
+func (p *painter) overlay(l *list, n *layout.Node, later *[]*layout.Node) {
+	// Enclose the visual overflow (three sigmas) in device pixels.
+	top, bottom := n.Y, n.Y+n.H
+	z := layout.Zoom
+	for _, sh := range n.S.Shadows {
+		if sh.Inset {
+			continue
+		}
+		pad := (sh.Blur*1.5 + sh.Spread) * z
+		top = min(top, n.Y+sh.Y*z-pad)
+		bottom = max(bottom, n.Y+n.H+sh.Y*z+pad)
+	}
+	sub := list{Canvas: l.Canvas, top: float32(top), bottom: float32(bottom)}
+	child := *p
+	child.s, child.isolated = &sub, n
+	child.node(n, later)
+	if top < float64(l.bottom) && bottom > float64(l.top) {
+		l.add(layerOp{
+			top: max(0, int(math.Floor(top))), bottom: int(math.Ceil(bottom)),
+			origin: int(l.top), height: int(l.bottom - l.top), width: p.clip.Max.X, ops: sub.ops,
+		})
+	}
+}
+
+func (o layerOp) draw(c Canvas) {
+	var tile *gfx.Surface
+	dst, ok := c.(*gfx.Surface)
+	if ok {
+		tile, _ = gfx.NewSurface(o.width, o.height, dst.Backend())
+	}
+	if tile == nil {
+		c.SaveLayerAlpha(1)
+		for _, op := range o.ops {
+			op.draw(c)
+		}
+		c.Restore()
+		return
+	}
+	defer tile.Close()
+	for y := o.top; y < o.bottom && y < o.origin+o.height; y += o.height - 2 {
+		if y+o.height <= o.origin {
+			continue
+		}
+		tile.Clear(gfx.Color{})
+		tile.Save()
+		tile.Concat([6]float32{1, 0, 0, 1, 0, -float32(y)})
+		for _, op := range o.ops {
+			op.draw(tile)
+		}
+		tile.Restore()
+		dst.DrawTile(tile, y, min(1, y-o.top))
 	}
 }
