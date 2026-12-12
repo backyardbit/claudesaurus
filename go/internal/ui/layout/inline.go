@@ -226,7 +226,7 @@ func (n *Node) layoutInline(cw float64) float64 {
 	for idx, it := range items {
 		switch it.kind {
 		case itemBreak:
-			if it.n.IsText && (!it.n.S.NoWrap || it.n.Parent.Tag == "code" || n.Tag == "pre" && it.n.Parent != n) {
+			if it.n.IsText && (!it.n.S.NoWrap || it.n.Parent.Tag == "code" || n.Tag == "pre") {
 				cur = append(cur, lineItem{inlineItem{kind: itemText, n: it.n}, x, 0})
 			}
 			lines = append(lines, cur)

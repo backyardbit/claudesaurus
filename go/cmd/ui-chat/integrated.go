@@ -201,11 +201,6 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 			if ms > limit {
 				break
 			}
-			// Follow the sent message before a permission card grows the
-			// timeline. Batching both into the first frame loses the anchor.
-			if name == "script" && ms > 0 && now == start && c.Running {
-				draw()
-			}
 			now = start + ms
 			d.Post(page.ChannelMain, pair[1])
 		}
@@ -233,6 +228,15 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 				limit += 800
 			}
 			play("script", limit)
+			if c.Running && c.TurnStartedAt != nil {
+				// Working mounts on the first settle (80 ms) and samples
+				// Date.now at 12 Hz. The screenshot falls between callbacks.
+				d.ReplayAnimation(func() float64 {
+					const hz = 12
+					tick := (now - epoch.UnixMilli() - 80) * hz / 1000
+					return float64(80+tick*1000/hz) / 1000
+				}, nil)
+			}
 		}
 		c.Word = 24
 	}
@@ -299,7 +303,7 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 					fmt.Fprintln(os.Stderr, s.Name, "missing click", step.Click)
 					continue
 				}
-				if step.Click == ".plan-pill .chip" || step.Click == ".run-more" || step.Click == ".thought-row" {
+				if step.Click == ".plan-pill .chip" || step.Click == ".run-more" {
 					scene.Handle(term.MouseEvent{Kind: term.MouseMove, X: step.At.X * 2, Y: step.At.Y * 2})
 				}
 				n.Handler(&ui.Event{Type: "click", Target: n, Current: n})
