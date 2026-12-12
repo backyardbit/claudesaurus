@@ -4,10 +4,13 @@ package subagents
 
 import (
 	"cmp"
+	"embed"
 	"fmt"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
+	css "github.com/backyardbit/claudesaurus/go/internal/ui/style"
 	"slices"
 	"strconv"
 	"strings"
@@ -61,20 +64,39 @@ func Icon(name string, size float64, class string) *ui.Node {
 	}
 	return n
 }
+
+//go:generate bash -c "cp ../../../../../src/ui/agents/{antigravity,muse,codex,kiro}.svg logos/"
+//go:embed logos/*.svg
+var multicolor embed.FS
+
+type emblem string
+
+func (doc emblem) Paint(c paint.Canvas, n *ui.Node) {
+	if surface, ok := c.(interface{ SVG(string, gfx.Rect) bool }); ok {
+		x, y, w, h := paint.BackgroundRect(n)
+		surface.SVG(string(doc), gfx.Rect{float32(x), float32(y), float32(w), float32(h)})
+	}
+}
+
 func AgentMark(id, name string) *ui.Node {
 	info := state.AgentLogo(id, name)
 	id = info.Asset
-	if len(icons[id]) == 0 {
+	logo := el("span", "agent-logo")
+	if paths := icons[id]; len(paths) > 0 {
+		color := css.Color("#D97757")
+		root := &paint.Shape{Kind: "g"}
+		for _, path := range paths {
+			shape := &paint.Shape{Kind: "path", D: path.D, Fill: &color}
+			root.Kids = append(root.Kids, shape)
+		}
+		logo.Content = &paint.Background{SVG: &paint.SVG{ViewBox: [4]float64{0, 0, 24, 24}, Root: root}}
+		if info.Mask {
+			logo.BeforeScroll = func(n *ui.Node) { color = n.S.Color }
+		}
+	} else if data, err := multicolor.ReadFile("logos/" + id + ".svg"); err == nil {
+		logo.Content = emblem(strings.ReplaceAll(string(data), "1em", "100%"))
+	} else {
 		return span("agent-mark", info.Initial)
-	}
-	logo := Icon(id, 16, "agent-logo")
-	logo.Tag = "span"
-	logo.Cls = "agent-logo"
-	if id == "codex" {
-		logo.Content.(*paint.SVG).ViewBox = [4]float64{2.5, 2.5, 19, 19}
-	}
-	for _, k := range logo.Kids {
-		k.Inline = map[string]string{"fill": cmp.Or(map[string]string{"claude": "#D97757", "codex": "#0285ff", "kiro": "#7c3aed", "antigravity": "#4285f4"}[id], "currentColor")}
 	}
 	mark := el("span", "agent-mark", logo)
 	mark.Attr = map[string]string{"title": name}
