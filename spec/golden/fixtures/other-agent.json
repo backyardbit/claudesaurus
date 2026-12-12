@@ -1,0 +1,88 @@
+{
+  "description": "A Codex session: no resume, no steering, its own config options (a model list with groups and a reasoning effort), shown in the composer status bar with Codex's logo.",
+  "messages": [
+    [
+      0,
+      {
+        "type": "session",
+        "session": {
+          "sessionId": "golden",
+          "cwd": "/home/you/work/my-app",
+          "agent": {
+            "id": "codex-acp",
+            "name": "Codex"
+          },
+          "agentVersion": "0.61.0",
+          "features": {
+            "resume": false,
+            "steer": false,
+            "systemPrompt": true,
+            "embeddedContext": false
+          },
+          "loadingHistory": false,
+          "configOptions": [
+            {
+              "id": "model",
+              "name": "Model",
+              "category": "model",
+              "type": "select",
+              "currentValue": "gpt-5.6-sol",
+              "options": [
+                {
+                  "value": "gpt-5.6-sol",
+                  "name": "GPT-5.6 Sol"
+                },
+                {
+                  "value": "gpt-5.6-mini",
+                  "name": "GPT-5.6 mini"
+                }
+              ]
+            },
+            {
+              "id": "reasoning_effort",
+              "name": "Reasoning effort",
+              "category": "thought_level",
+              "type": "select",
+              "currentValue": "medium",
+              "options": [
+                {
+                  "value": "low",
+                  "name": "Low"
+                },
+                {
+                  "value": "medium",
+                  "name": "Medium"
+                },
+                {
+                  "value": "high",
+                  "name": "High"
+                }
+              ]
+            },
+            {
+              "id": "mode",
+              "name": "Approval",
+              "category": "mode",
+              "type": "select",
+              "currentValue": "auto",
+              "options": [
+                {
+                  "value": "read-only",
+                  "name": "Read only"
+                },
+                {
+                  "value": "auto",
+                  "name": "Auto"
+                },
+                {
+                  "value": "full-access",
+                  "name": "Full access"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  ]
+}

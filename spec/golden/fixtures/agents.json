@@ -1,0 +1,74 @@
+{
+  "description": "A ready session whose /agent menu gets the agent list (the 'agents' MainMessage main sends after a listAgents request).",
+  "messages": [
+    {
+      "$include": "session.json"
+    }
+  ],
+  "replies": {
+    "listAgents": [
+      [
+        150,
+        {
+          "type": "agents",
+          "agents": [
+            {
+              "id": "claude-acp",
+              "name": "Claude",
+              "version": "0.110.0",
+              "description": "Anthropic's Claude Code, built in"
+            },
+            {
+              "id": "codex-acp",
+              "name": "Codex",
+              "version": "0.61.0",
+              "description": "OpenAI's coding agent"
+            },
+            {
+              "id": "grok-build",
+              "name": "Grok",
+              "version": "0.4.2",
+              "description": "xAI's Grok Build"
+            },
+            {
+              "id": "cursor",
+              "name": "Cursor",
+              "version": "2026.11.3",
+              "description": "Cursor's agent CLI"
+            },
+            {
+              "id": "antigravity-acp",
+              "name": "Antigravity",
+              "version": "1.3.0",
+              "description": "Google Antigravity"
+            },
+            {
+              "id": "opencode",
+              "name": "OpenCode",
+              "version": "1.2.9",
+              "description": "The open source coding agent"
+            },
+            {
+              "id": "kiro",
+              "name": "Kiro",
+              "version": "0.9.1",
+              "description": "Kiro CLI"
+            },
+            {
+              "id": "muse-code",
+              "name": "Muse Code",
+              "version": "0.3.0",
+              "description": "Muse's coding agent"
+            },
+            {
+              "id": "pi-acp",
+              "name": "Pi",
+              "version": "0.7.2",
+              "description": "Pi coding agent"
+            }
+          ]
+        }
+      ]
+    ]
+  }
+}
