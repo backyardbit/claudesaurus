@@ -76,6 +76,17 @@ func (p Panel) Toggle(v state.PanelView) *ui.Node {
 	}
 	return n
 }
+
+// PRViewportWidth returns the iframe content width in CSS pixels.
+// A docked panel has a one-pixel left border. An overlay fills the viewport.
+func PRViewportWidth(width, viewport int) int {
+	w, overlay := state.PanelWidth("pr", width, viewport)
+	if overlay {
+		return viewport
+	}
+	return w - 1
+}
+
 func cssX(x int) int { return int(float64(x) / layout.Zoom) }
 func (p Panel) Capture(e *ui.Event) {
 	l := &p.Chat.Layout

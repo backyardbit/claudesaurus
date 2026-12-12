@@ -15,7 +15,10 @@ type Node struct {
 	Attr, Inline, Vars, Computed                    map[string]string
 	Hover, Active, Focus, FocusVisible, FocusWithin bool
 	ScrollX, ScrollY, MaxScrollX, MaxScrollY        float64
-	Handler, Capture                                func(*Event)
+	// ScrollTargetY retains an explicit request beyond the current range.
+	// An asynchronously growing preview can honor it up to that target.
+	ScrollTargetY    float64
+	Handler, Capture func(*Event)
 	// BeforeScroll may adjust scroll offsets after ranges resolve, before paint.
 	BeforeScroll func(*Node)
 	Editor       Editor

@@ -44,6 +44,13 @@ func mark(id, name string) *node {
 	}
 	n := el("span", "agent-logo")
 	doc := strings.ReplaceAll(string(data), "1em", "100%")
+	if v.Asset == "antigravity" {
+		// The white mask path never extends above y=1. Allow the full
+		// viewBox for its offscreen surface so SkSVGDOM samples the
+		// Gaussian filters before clipping, as Blink does.
+		doc = strings.Replace(doc, `<mask height="23"`, `<mask height="24"`, 1)
+		doc = strings.Replace(doc, `x="0" y="1"><path`, `x="0" y="0"><path`, 1)
+	}
 	n.Content = logo{doc, v.Mask}
 	if v.Asset == "claude" {
 		var svg struct {

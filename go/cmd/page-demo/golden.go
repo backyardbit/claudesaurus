@@ -107,10 +107,9 @@ func golden(args []string) {
 	logger := log.New(logOut, "", log.Lmicroseconds)
 
 	// What capture.mjs's Playwright context sets: UTC, en-US, and headless Chromium's switches
-	// that change what is drawn (no scrollbars, a fine pointer that hovers).
+	// for a fine pointer that hovers. Keep the normal host scrollbar settings.
 	os.Setenv("TZ", "UTC")
 	switches := []string{
-		"hide-scrollbars",
 		"mute-audio",
 		"blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
 	}

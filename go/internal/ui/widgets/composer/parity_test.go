@@ -268,7 +268,7 @@ func TestComposerParity(t *testing.T) {
 				}
 				boxes++
 				got := [4]float64{n.X / 2, n.Y / 2, n.W / 2, n.H / 2}
-				if got != o.Box || n.Cls != o.Cls || n.Tag != o.Tag {
+				if got != o.Box || strings.TrimSpace(n.Cls) != o.Cls || n.Tag != o.Tag {
 					bad++
 					if bad <= 4 {
 						t.Logf("%s.%s %v want %s.%s %v", n.Tag, n.Cls, got, o.Tag, o.Cls, o.Box)

@@ -196,6 +196,7 @@ func (s *slot) observe(b *cef.Browser) {
 		case <-s.measure:
 		}
 		var height float64
+		scale := 1.0
 		if session != "" {
 			data, err := b.CDPSession(session, "Page.getLayoutMetrics", nil, time.Second)
 			var metrics struct{ CSSContentSize struct{ Height float64 } }
@@ -208,11 +209,15 @@ func (s *slot) observe(b *cef.Browser) {
 				Documents []struct{ ContentHeight float64 }
 			}
 			if err == nil && json.Unmarshal(data, &snap) == nil && len(snap.Documents) > 1 {
+				// DOMSnapshot reports device pixels. Page.getLayoutMetrics
+				// above already returns CSS pixels. Enlarging the viewport
+				// on the initial blank snapshot would set a permanent floor.
+				_, _, scale = b.Size()
 				height = snap.Documents[1].ContentHeight
 			}
 		}
 		if height > 0 {
-			h := min(640, max(48, int(math.Ceil(height))))
+			h := int(snapshotHeight(height, scale))
 			s.mailbox.Lock()
 			changed := s.height != h
 			s.height = h

@@ -82,14 +82,20 @@ func (w *Widget) status(v state.ConfigView) *node {
 
 func (w *Widget) popover(row *node, id, cls, title string, vars attrs, build func(*node), kids ...*node) {
 	c := w.chat
-	b := button(cls, title, func() {
+	b := el("button", cls, kids...)
+	b.Attr = attrs{"title": title, "type": "button"}
+	b.Handler = func(e *ui.Event) {
+		if e.Type != "click" {
+			return
+		}
 		if c.Popover == id {
 			c.Popover = ""
 		} else {
 			c.Popover = id
 			w.sliderFocus = cls == "status-button effort"
+			_, w.sliderPointer = e.Input.(term.MouseEvent)
 		}
-	}, kids...)
+	}
 	b.Inline = vars
 	anchor := div("popover-anchor", b)
 	anchor.Key = "popover-" + id
@@ -167,6 +173,12 @@ func (w *Widget) effort(row *node, v state.Chip) {
 		}
 		input.Content = thumb(f)
 		input.Handler = func(e *ui.Event) {
+			// Programmatic focus from a pointer-opened popover keeps
+			// the range active without a keyboard focus indicator.
+			if e.Type == "focus" && w.sliderPointer {
+				e.Current.FocusVisible = false
+				w.sliderPointer = false
+			}
 			next := v.Index
 			switch k := e.Input.(type) {
 			case term.MouseEvent:

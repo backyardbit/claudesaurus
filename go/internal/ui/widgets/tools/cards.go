@@ -42,11 +42,13 @@ func button(class string, action func(), kids ...*ui.Node) *ui.Node {
 	}
 	return b
 }
-func when(ok bool, s string) string {
-	if ok {
-		return " " + s
+
+// Keep the separator in React's className template even for an empty modifier.
+func className(base string, ok bool, modifier string) string {
+	if !ok {
+		modifier = ""
 	}
-	return ""
+	return base + " " + modifier
 }
 
 func (c *Cards) more(parent *ui.Node, key string, count int, icon bool) {
@@ -100,7 +102,7 @@ func (c *Cards) command(id, text string) *ui.Node {
 // ToolCall returns the .tool subtree. Nested rows are rendered lazily.
 func (c *Cards) ToolCall(r state.Row, children func([]state.Row) []*ui.Node) *ui.Node {
 	v, id := r.Tool, r.ID
-	card := ui.El("div", "tool"+when(v.Failed, "failed"))
+	card := ui.El("div", className("tool", v.Failed, "failed"))
 	card.Key = r.Key
 	row := button("tool-row", func() {
 		if v.Disabled {
@@ -112,16 +114,16 @@ func (c *Cards) ToolCall(r state.Row, children func([]state.Row) []*ui.Node) *ui
 				delete(c.Chat.Open, k+id)
 			}
 		}
-	}, ui.El("span", "tool-icon"+when(v.Active, "active"), Icon(v.Icon, 15, "")), span("tool-label", v.Label))
+	}, ui.El("span", className("tool-icon", v.Active, "active"), Icon(v.Icon, 15, "")), span("tool-label", v.Label))
 	card.Add(row)
 	if v.Badge != "" {
 		row.Add(span("badge", v.Badge))
 	}
-	row.Add(span("tool-detail"+when(v.Mono, "mono"), v.Detail))
+	row.Add(span(className("tool-detail", v.Mono, "mono"), v.Detail))
 	if v.Disabled {
 		row.Attr["disabled"] = ""
 	} else {
-		row.Add(Icon("ChevronRight", 13, "chevron"+when(v.Expanded, "open")))
+		row.Add(Icon("ChevronRight", 13, className("chevron", v.Expanded, "open")))
 	}
 	meta := ui.El("span", "tool-meta")
 	row.Add(meta)

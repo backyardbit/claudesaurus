@@ -120,7 +120,7 @@ func Compose(o page.Options, b Bridge) View {
 				d.PR = &prview.Viewer{Page: p, Markdown: md.Render}
 			}
 			d.PR.Dark = d.dark
-			d.PR.Width, _ = state.PanelWidth("pr", c.Layout.Widths["pr"], d.width)
+			d.PR.Width = panel.PRViewportWidth(c.Layout.Widths["pr"], d.width)
 			d.PR.Now = c.Now
 			return d.PR.Content()
 		}}
@@ -173,6 +173,13 @@ func (d *Document) jump(id string) {
 			}
 		}
 	})
+}
+
+// ReplayAnimation binds a virtual animation clock to an unscheduled test document.
+func (d *Document) ReplayAnimation(seconds, random func() float64) {
+	if d.anim.Schedule == nil {
+		d.anim.ReplaySeconds, d.anim.ReplayRandom = seconds, random
+	}
 }
 
 func (d *Document) Attach(scene *ui.Scene) {
