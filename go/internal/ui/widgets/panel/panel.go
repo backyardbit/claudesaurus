@@ -173,7 +173,11 @@ func (p Panel) Nodes(v state.PanelView) []*ui.Node {
 		n := el("div", "side-panel-pr")
 		mark(n, "hidden", t != "pr")
 		if p.PR != nil {
-			n.Add(p.PR(state.PRKey(*v.OpenPR)))
+			key := state.PRKey(*v.OpenPR)
+			frame := el("div", "side-panel-pr-frame", p.PR(key))
+			frame.Key = key
+			frame.Attr = map[string]string{"data-ready": ""}
+			n.Add(el("div", "side-panel-pr-stage", frame))
 		}
 		body.Add(n)
 	}

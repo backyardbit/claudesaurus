@@ -43,6 +43,9 @@ func Build(f state.DiffFile, split bool, source string, revealed map[int]int) Mo
 			next++
 			n--
 			show--
+			if show == 0 {
+				show = min(n, revealed[next])
+			}
 		}
 		if n > 0 {
 			m.Rows = append(m.Rows, Row{-1, -1, n})

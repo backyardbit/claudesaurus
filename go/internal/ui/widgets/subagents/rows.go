@@ -4,9 +4,11 @@ package subagents
 
 import (
 	"cmp"
+	"fmt"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -24,9 +26,18 @@ func span(c, s string) *ui.Node {
 func Icon(name string, size float64, class string) *ui.Node {
 	n := el("svg", "lucide "+class)
 	n.Replaced, n.IW, n.IH, n.Aspect = true, size, size, 1
-	svg := &paint.SVG{ViewBox: [4]float64{0, 0, 24, 24}, Root: &paint.Shape{Kind: "g", Kids: icons[name]}}
+	svg := &paint.SVG{ViewBox: [4]float64{0, 0, 24, 24}, Root: &paint.Shape{Kind: "g", Kids: slices.Clone(icons[name])}}
 	n.Content = svg
-	for _, sh := range svg.Root.Kids {
+	for i, sh := range svg.Root.Kids {
+		// The core rect primitive is fill only. Lucide frames are stroked paths.
+		if sh.Kind == "rect" {
+			x, y, w, h, r := sh.X, sh.Y, sh.W, sh.H, sh.Rx
+			path := *sh
+			path.Kind = "path"
+			path.D = fmt.Sprintf("M%g %g h%g q%g 0 %g %g v%g q0 %g -%g %g h-%g q-%g 0 -%g -%g v-%g q0 -%g %g -%g Z", x+r, y, w-2*r, r, r, r, h-2*r, r, r, r, w-2*r, r, r, r, h-2*r, r, r, r)
+			svg.Root.Kids[i] = &path
+		}
+
 		k := el(sh.Kind, "")
 		k.Inline = map[string]string{"stroke": "currentColor", "fill": "none"}
 		n.Add(k)
@@ -34,14 +45,10 @@ func Icon(name string, size float64, class string) *ui.Node {
 	return n
 }
 func AgentMark(id, name string) *ui.Node {
-	for _, s := range []string{"-acp", "-code", "-build"} {
-		if strings.HasSuffix(id, s) {
-			id = strings.TrimSuffix(id, s)
-			break
-		}
-	}
+	info := state.AgentLogo(id, name)
+	id = info.Asset
 	if len(icons[id]) == 0 {
-		return span("agent-mark", strings.ToUpper(string([]rune(name)[:min(1, len([]rune(name)))])))
+		return span("agent-mark", info.Initial)
 	}
 	logo := Icon(id, 16, "agent-logo")
 	logo.Tag = "span"
@@ -50,7 +57,7 @@ func AgentMark(id, name string) *ui.Node {
 		logo.Content.(*paint.SVG).ViewBox = [4]float64{2.5, 2.5, 19, 19}
 	}
 	for _, k := range logo.Kids {
-		k.Inline = map[string]string{"fill": cmp.Or(map[string]string{"claude": "#D97757", "codex": "#0285ff", "kiro": "#7c3aed"}[id], "currentColor")}
+		k.Inline = map[string]string{"fill": cmp.Or(map[string]string{"claude": "#D97757", "codex": "#0285ff", "kiro": "#7c3aed", "antigravity": "#4285f4"}[id], "currentColor")}
 	}
 	mark := el("span", "agent-mark", logo)
 	mark.Attr = map[string]string{"title": name}

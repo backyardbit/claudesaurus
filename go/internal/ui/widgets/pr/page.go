@@ -235,7 +235,7 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 	desc := box("", p.md("body", v.Body))
 	reactions := row()
 	for _, r := range v.Activity.Reactions {
-		reactions.Add(button(fmt.Sprintf("%s %d", cmp.Or(map[string]string{"ROCKET": "🚀", "HEART": "❤️", "THUMBS_UP": "👍"}[r.Content], r.Content), r.Count), func() { s.React("", r.Content, !r.ViewerHasReacted) }))
+		reactions.Add(button(fmt.Sprintf("%s %d", cmp.Or(map[string]string{"ROCKET": "🚀", "HEART": "❤️", "THUMBS_UP": "👍"}[strings.ToUpper(r.Content)], r.Content), r.Count), func() { s.React("", r.Content, !r.ViewerHasReacted) }))
 	}
 	desc.Add(style(reactions, "margin-top:7.5px"))
 	section("Description", desc)
