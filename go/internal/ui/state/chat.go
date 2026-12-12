@@ -14,6 +14,8 @@ const NotifyIntervalMS = 80
 
 type Chat struct {
 	*State
+	Layout                       PanelLayout
+	Runs                         SwarmList
 	Composer                     Composer
 	Effort                       Effort
 	Open                         Expansion
@@ -55,9 +57,15 @@ func (c *Chat) Apply(m p.MainMessage) {
 	c.Composer.Sync(c.State)
 }
 func (c *Chat) Handle(e Key) bool {
-	if (e.Meta || e.Ctrl) && e.Key == "." {
+	if (e.Meta || e.Ctrl) && !e.Shift && !e.Alt && e.Key == "." && c.SidePanel().CanOpen {
 		c.ToggleSidePanel()
 		return true
+	}
+	if e.Key == "Escape" && c.SidePanelOpen && !e.Meta && !e.Ctrl && !e.Alt {
+		if _, overlay := c.Layout.measure(c.SidePanel().EffectiveTab); overlay {
+			c.CloseSidePanel()
+			return true
+		}
 	}
 	if e.Key == "Escape" && c.Popover != "" {
 		c.Popover = ""
@@ -86,6 +94,9 @@ func (c *Chat) View() ChatView {
 	s.Tick()
 	c.Effort.Tick(s)
 	v := ChatView{Phase: s.Phase, Agent: cmp.Or(value(s.Agent).Name, "The agent"), AgentID: value(s.Agent).ID, Folder: ShortPath(value(s.Session).Cwd), Account: value(s.Account).Label, Welcome: len(s.Items) == 0 && s.Phase != "failed", Toast: s.Toast, Celebration: s.Celebration, Reserve: s.Running && len(s.Items) > 0, Latest: c.Scroll.Away, Rows: s.Timeline(c.Open), Composer: c.Composer.View(s), Config: s.Config(&c.Effort), Panel: s.SidePanel(), Popover: c.Popover}
+	v.Panel.Width, v.Panel.Overlay = c.Layout.measure(v.Panel.EffectiveTab)
+	v.Panel.Dragging = c.Layout.Dragging
+	c.Runs.Populate(&v.Panel, s.Now())
 	if !v.Composer.Open || v.Composer.Menu == "agent" {
 		v.Connectors = s.ConnectorUpdates(v.Composer.Menu == "agent", c.DismissedConnectors)
 	}

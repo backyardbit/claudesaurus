@@ -17,6 +17,11 @@ type Panel struct {
 	PRStates            map[string]string
 }
 type PanelView struct {
+	Width             int
+	Overlay, Dragging bool
+	PRs               []PRTab
+	Runs              []RunView
+	More              string
 	Panel
 	Urgent, Running, Finished                                                            []p.SubagentInfo
 	LiveBackground                                                                       []p.BackgroundCommand
@@ -119,6 +124,18 @@ func (s *State) SidePanel() PanelView {
 		v.ToggleDetail = fmt.Sprintf("%d subagent%s", len(v.Finished), plural(len(v.Finished)))
 	}
 	v.ToggleDetail = cmp.Or(v.ToggleLabel, v.ToggleDetail)
+	counts := map[int]int{}
+	for _, r := range s.OpenPRs {
+		counts[int(r.Number)]++
+	}
+	for _, r := range s.OpenPRs {
+		label := fmt.Sprintf("#%d", r.Number)
+		if counts[int(r.Number)] > 1 {
+			label = Basename(r.Repository) + label
+		}
+		key := PRKey(r)
+		v.PRs = append(v.PRs, PRTab{key, label, s.PRStates[key], v.EffectiveTab == "pr" && value(s.OpenPR) == r})
+	}
 	return v
 }
 func plural(n int) string {
@@ -222,4 +239,54 @@ func (s *State) ClosePR(key string) {
 		s.SidePanelOpen = s.SidePanelOpen && v.CanOpen
 		return
 	}
+}
+
+type PRTab struct {
+	Key, Label, Status string
+	Active             bool
+}
+
+type PanelLayout struct {
+	Viewport           int
+	Widths             map[string]int
+	Dragging           bool
+	tab                string
+	startX, startWidth int
+}
+
+func (l *PanelLayout) measure(tab string) (int, bool) {
+	w, overlay := PanelWidth(tab, l.Widths[tab], l.Viewport)
+	return w, l.Viewport > 0 && overlay
+}
+func (l *PanelLayout) resize(tab string, n int) {
+	if l.Widths == nil {
+		l.Widths = map[string]int{}
+	}
+	l.Widths[tab], _ = PanelWidth(tab, max(1, n), l.Viewport)
+}
+func (l *PanelLayout) StartResize(tab string, x int) {
+	l.Dragging = true
+	l.tab, l.startX = tab, x
+	l.startWidth, _ = l.measure(tab)
+}
+func (l *PanelLayout) Drag(x int) {
+	if l.Dragging {
+		l.resize(l.tab, l.startWidth+l.startX-x)
+	}
+}
+func (l *PanelLayout) ResizeKey(tab string, k Key) bool {
+	step := 24
+	if k.Shift {
+		step = 64
+	}
+	switch k.Key {
+	case "ArrowLeft":
+	case "ArrowRight":
+		step = -step
+	default:
+		return false
+	}
+	width, _ := l.measure(tab)
+	l.resize(tab, width+step)
+	return true
 }

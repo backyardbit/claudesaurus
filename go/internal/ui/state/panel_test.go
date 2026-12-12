@@ -72,3 +72,50 @@ func TestSidePanel(t *testing.T) {
 		eq(t, s.SidePanelOpen, false)
 	})
 }
+
+func TestResizeAndOverlay(t *testing.T) {
+	c := NewChat(nil)
+	c.Layout.Viewport = 1024
+	c.OpenLink("https://github.com/org/one/pull/7")
+	c.OpenLink("https://github.com/org/two/pull/7")
+	v := c.View().Panel
+	eq(t, v.PRs[0].Label, "one#7")
+	eq(t, v.PRs[1].Active, true)
+	c.Layout.ResizeKey("pr", Key{Key: "ArrowLeft", Shift: true})
+	eq(t, c.View().Panel.Width, v.Width+64)
+	c.Layout.StartResize("pr", 400)
+	c.Layout.Drag(0)
+	eq(t, c.View().Panel.Width, 744)
+	c.Layout.Viewport = 640
+	eq(t, c.View().Panel.Overlay, true)
+	c.Handle(Key{Key: "Escape"})
+	eq(t, c.SidePanelOpen, false)
+	c.Handle(Key{Key: ".", Meta: true, Shift: true})
+	eq(t, c.SidePanelOpen, false)
+}
+
+func TestRunDetails(t *testing.T) {
+	l := SwarmList{}
+	v := PanelView{Panel: Panel{SidePanelOpen: true}, EffectiveTab: "swarms", Swarms: []Swarm{
+		{ID: "older", Status: "done"},
+		{ID: "working", Source: "workflow", Status: "working", StartedAt: 1000, Phases: []string{"Plan", "Build", "Test"}, Members: []Member{
+			{Phase: 0, StartedAt: 1000, EndedAt: p.Ptr(int64(3000)), Status: "done"},
+			{Phase: 1, StartedAt: 3000, Status: "blocked", Activity: "access", AgentName: "Claude", Attempt: 2},
+		}},
+		{}, {}, {}, {},
+	}}
+	l.Populate(&v, 5000)
+	eq(t, v.More, "1 earlier")
+	r := v.Runs[1]
+	eq(t, r.Open, true)
+	eq(t, r.Meta, "Workflow · 1/2 agents")
+	eq(t, r.Flag, "Needs you")
+	eq(t, r.Track[2].State, "pending")
+	eq(t, r.Phases[0].Elapsed, "2s")
+	eq(t, r.Phases[1].Open, true)
+	m := r.Phases[1].Members[0]
+	eq(t, m.Details, "Claude · attempt 2")
+	eq(t, m.Span, "50.0%")
+	l.TogglePhase(r.Phases[1])
+	eq(t, r.Swarm.View(5000, true, l.Fold).Phases[1].Open, false)
+}

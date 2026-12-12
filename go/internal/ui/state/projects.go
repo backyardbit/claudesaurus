@@ -2,7 +2,7 @@ package state
 
 import (
 	"cmp"
-	"encoding/json"
+
 	"fmt"
 	"github.com/backyardbit/claudesaurus/go/internal/projects"
 	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
@@ -56,12 +56,9 @@ type ProjectData struct {
 	Artifacts                                   []projects.Artifact
 	Routines                                    []projects.Routine
 	Settings                                    projects.Settings
-	Preview                                     struct {
-		Filename, Kind, Content, Text string
-		Truncated                     bool
-	}
-	refetch                          int64
-	lastReport, lastChat, lastThread string
+	Preview                                     ProjectPreview
+	refetch                                     int64
+	lastReport, lastChat, lastThread            string
 }
 
 func NewProjects(b PageBridge, width int) *ProjectPage {
@@ -183,6 +180,7 @@ func (s *ProjectPage) dashboard() {
 }
 func (s *ProjectPage) OpenOverlay(kind, target string) {
 	s.Overlay, s.Target = kind, target
+	s.Preview = ProjectPreview{}
 	delete(s.Requests, "overlay")
 	switch kind {
 	case "settings":
@@ -192,7 +190,7 @@ func (s *ProjectPage) OpenOverlay(kind, target string) {
 		if kind == "output" {
 			method, key = "openOutput", "outputId"
 		}
-		s.load("overlay", method, Input{key: target}, func(v any) { b, _ := p.Marshal(v); _ = json.Unmarshal(b, &s.Preview) })
+		s.load("overlay", method, Input{key: target}, func(v any) { s.Preview = result[ProjectPreview](v) })
 	}
 }
 func (s *ProjectPage) ShowPane(pane, tab, thread string) {
@@ -551,4 +549,9 @@ func (s *ProjectPage) View() ProjectView {
 		}
 	}
 	return v
+}
+
+type ProjectPreview struct {
+	Filename, Kind, Content, Text string
+	Truncated                     bool
 }
