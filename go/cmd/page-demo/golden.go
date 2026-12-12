@@ -65,8 +65,10 @@ type goldenStep struct {
 func golden(args []string) {
 	fs := flag.NewFlagSet("golden", flag.ExitOnError)
 	repo := fs.String("repo", findRepo(), "the claudesaurus checkout")
+	dist := fs.String("dist", "", "the built pages to serve (default: the checkout's dist/); the goldens were made from app 0.12.1's")
 	clockFile := fs.String("clock", "", "Playwright's clock source (golden-target.sh extracts it)")
 	gpu := fs.Bool("gpu", true, "GPU raster and compositing (false: Chromium's software paths)")
+	cpuRaster := fs.Bool("cpu-raster", true, "rasterize on the CPU (--disable-gpu-rasterization), as headless Chromium does, but keep GPU compositing and IOSurface frames")
 	software := fs.Bool("software", false, "CPU frames (OnPaint) instead of IOSurfaces")
 	logFile := fs.String("log", "", "log file (default: GOLDEN_OUT with .log)")
 	emulate := fs.Bool("emulate", false, "set the viewport with Emulation.setDeviceMetricsOverride, as Playwright does")
@@ -111,12 +113,15 @@ func golden(args []string) {
 		"mute-audio",
 		"blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
 	}
+	if *cpuRaster {
+		switches = append(switches, "disable-gpu-rasterization")
+	}
 	if !*gpu {
 		switches = append(switches, "disable-gpu", "disable-gpu-compositing")
 	}
 	settleMs := settleFor(*repo, st.State)
 	cef.Main(cef.Config{Stderr: *logFile + ".stderr", Locale: "en-US", Switches: switches}, func() int {
-		if err := renderGolden(logger, *repo, st, string(clock), settleMs, *software, out, *cdpShot, *emulate, *screen1x); err != nil {
+		if err := renderGolden(logger, *repo, *dist, st, string(clock), settleMs, *software, out, *cdpShot, *emulate, *screen1x); err != nil {
 			logger.Println("error:", err)
 			fmt.Fprintf(os.Stderr, "golden %s: %v\n", st.State, err)
 			return 1
@@ -211,8 +216,11 @@ type goldenRun struct {
 	contexts map[int]bool // default execution contexts, one per frame
 }
 
-func renderGolden(logger *log.Logger, repo string, st goldenState, clock string, settle time.Duration, software bool, out string, cdpShot, emulate, screen1x bool) error {
-	base, stop, err := serveDist(filepath.Join(repo, "dist"))
+func renderGolden(logger *log.Logger, repo, dist string, st goldenState, clock string, settle time.Duration, software bool, out string, cdpShot, emulate, screen1x bool) error {
+	if dist == "" {
+		dist = filepath.Join(repo, "dist")
+	}
+	base, stop, err := serveDist(dist)
 	if err != nil {
 		return err
 	}
@@ -329,6 +337,11 @@ func renderGolden(logger *log.Logger, repo string, st goldenState, clock string,
 	g.settle(0)
 	for i, step := range st.Steps {
 		if err := g.step(step); err != nil {
+			if pix, w, h, cerr := g.capture(); cerr == nil {
+				cef.WritePNG(strings.TrimSuffix(out, ".png")+".failed.png", pix, w, h)
+			}
+			text, _ := g.eval(0, "document.body.innerText.slice(0, 2000)")
+			logger.Printf("page text at the failure: %s", text)
 			return fmt.Errorf("step %d: %w", i, err)
 		}
 	}
@@ -481,7 +494,25 @@ const locateJS = `((selector, hasText, nth, frameSelector, box) => {
     doc = frame.contentDocument;
   }
   const norm = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
-  let found = [...doc.querySelectorAll(selector)];
+  let found;
+  if (selector.startsWith("text=")) {
+    // Playwright's text engine: the smallest elements whose text contains the string.
+    const want = norm(selector.slice(5).replace(/^"(.*)"$/, "$1"));
+    // It pierces shadow roots, as Playwright's engines do.
+    const every = [];
+    const walk = (root) => {
+      for (const e of root.querySelectorAll("*")) {
+        every.push(e);
+        if (e.shadowRoot) walk(e.shadowRoot);
+      }
+    };
+    walk(doc.body);
+    const text = (e) => norm(e.shadowRoot ? e.shadowRoot.textContent ?? "" : e.textContent ?? "");
+    const all = every.filter((e) => text(e).includes(want));
+    found = all.filter((e) => !all.some((c) => c !== e && (e.contains(c) || e.shadowRoot?.contains(c))));
+  } else {
+    found = [...doc.querySelectorAll(selector)];
+  }
   if (hasText !== null) found = found.filter((e) => norm(e.textContent ?? "").includes(norm(hasText)));
   const el = found[nth] ?? null;
   if (!box || !el) return el;
