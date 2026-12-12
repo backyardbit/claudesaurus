@@ -152,7 +152,7 @@ func Track(v state.RunView) *ui.Node {
 	for _, s := range v.Track {
 		k := span("", "")
 		k.Attr = map[string]string{"data-state": s.State}
-		k.Inline = map[string]string{"--at": s.At, "flex-grow": strconv.Itoa(s.Grow)}
+		k.Inline = map[string]string{"--at": s.At, "flex": strconv.Itoa(s.Grow)}
 		// Represent the hard stop in the progress gradient as a filled child.
 		k.Inline["flex-basis"] = "0"
 		k.Inline["background"] = "var(--line)"
