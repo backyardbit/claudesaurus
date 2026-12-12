@@ -36,6 +36,10 @@ func main() {
 		golden(os.Args[2:])
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "shot" {
+		shot(os.Args[2:])
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "verify" {
 		verify(os.Args[2:])
 		return

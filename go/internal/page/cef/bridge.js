@@ -1,5 +1,4 @@
-(function (native, themeJson) {
-  "use strict";
+(native, themeJson) => {
   const UI_CHANNEL = "claudesaurus:ui";
   const MAIN_CHANNEL = "claudesaurus:main";
   const PR_CHANNEL = "claudesaurus:pr";
@@ -114,4 +113,4 @@
       else request.reject(new Error(`Error invoking remote method '${request.channel}': ${c}`));
     }
   };
-});
+};

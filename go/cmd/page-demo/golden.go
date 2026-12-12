@@ -68,7 +68,7 @@ func golden(args []string) {
 	dist := fs.String("dist", "", "the built pages to serve (default: the checkout's dist/); the goldens were made from app 0.12.1's")
 	clockFile := fs.String("clock", "", "Playwright's clock source (golden-target.sh extracts it)")
 	gpu := fs.Bool("gpu", true, "GPU raster and compositing (false: Chromium's software paths)")
-	cpuRaster := fs.Bool("cpu-raster", false, "rasterize on the CPU (--disable-gpu-rasterization), as headless Chromium does, but keep GPU compositing and IOSurface frames")
+	cpuRaster := fs.Bool("cpu-raster", false, "rasterize on the CPU (--disable-gpu-rasterization); compositing and IOSurface frames stay on the GPU")
 	software := fs.Bool("software", false, "CPU frames (OnPaint) instead of IOSurfaces")
 	logFile := fs.String("log", "", "log file (default: GOLDEN_OUT with .log)")
 	emulate := fs.Bool("emulate", false, "set the viewport with Emulation.setDeviceMetricsOverride, as Playwright does")
@@ -216,6 +216,8 @@ type goldenRun struct {
 	mu       sync.Mutex
 	contexts map[int]bool    // default execution contexts in the page process
 	iframes  map[string]bool // DevTools sessions for out-of-process frames
+	// inits are the scripts every new document gets, in order (Playwright's init scripts).
+	inits []string
 }
 
 func renderGolden(verifyPreview bool, logger *log.Logger, repo, dist string, st goldenState, clock string, settle time.Duration, software bool, out string, cdpShot, emulate, screen1x bool) error {
@@ -255,7 +257,6 @@ func renderGolden(verifyPreview bool, logger *log.Logger, repo, dist string, st 
 		Terminal:    goldenTerm{width: width, height: height},
 		URL:         "about:blank",
 		NoBridge:    true,
-		InitScripts: inits,
 		Software:    software,
 		Surface:     discard{},
 		Scale:       scale,
@@ -280,17 +281,37 @@ func renderGolden(verifyPreview bool, logger *log.Logger, repo, dist string, st 
 	defer host.Close()
 	g.host = host
 	b := host.Browser()
-	// Sandboxed srcdoc previews run in their own renderer. They get the
-	// paused clock at document creation, but the page's Runtime domain
-	// never sees their contexts. Drive each child target directly.
+	// The harness's scripts go in as Playwright's page.addInitScript does:
+	// Page.addScriptToEvaluateOnNewDocument on the page's own target and on every frame target
+	// (sandboxed srcdoc previews run in their own renderer), which waits, paused, until they are
+	// in. The helper's init scripts don't reach subframes, so they are not used here.
 	g.iframes = make(map[string]bool)
+	g.inits = inits
 	b.OnCDPEvent("Target.attachedToTarget", func(p json.RawMessage) {
-		var e struct{ SessionID string }
-		if json.Unmarshal(p, &e) == nil {
-			g.mu.Lock()
-			g.iframes[e.SessionID] = true
-			g.mu.Unlock()
+		var e struct {
+			SessionID  string
+			TargetInfo struct {
+				Type string
+			}
 		}
+		if json.Unmarshal(p, &e) != nil {
+			return
+		}
+		if e.TargetInfo.Type != "iframe" {
+			// Workers and the like are paused on attach too: let them run at once.
+			go b.CDPSession(e.SessionID, "Runtime.runIfWaitingForDebugger", nil, 5*time.Second)
+			return
+		}
+		g.mu.Lock()
+		g.iframes[e.SessionID] = true
+		scripts := append([]string(nil), g.inits...)
+		g.mu.Unlock()
+		go func() {
+			for _, js := range scripts {
+				b.CDPSession(e.SessionID, "Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": js}, 5*time.Second)
+			}
+			b.CDPSession(e.SessionID, "Runtime.runIfWaitingForDebugger", nil, 5*time.Second)
+		}()
 	})
 	b.OnCDPEvent("Target.detachedFromTarget", func(p json.RawMessage) {
 		var e struct{ SessionID string }
@@ -357,6 +378,11 @@ func renderGolden(verifyPreview bool, logger *log.Logger, repo, dist string, st 
 		}
 		if _, err := b.CDP(call.method, call.params, 5*time.Second); err != nil {
 			logger.Printf("%s: %v", call.method, err)
+		}
+	}
+	for _, js := range inits {
+		if _, err := b.CDP("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": js}, 5*time.Second); err != nil {
+			return err
 		}
 	}
 	url := fmt.Sprintf("%s/%s/index.html", base, st.Page)
@@ -534,7 +560,18 @@ func (g *goldenRun) evalAll(expression string) {
 
 // runFor is page.clock.runFor: a log entry for documents to come, then the frames that exist.
 func (g *goldenRun) runFor(ms float64) {
-	g.host.Browser().AddInitScript(fmt.Sprintf("globalThis.__pwClock.controller.log('runFor', %d, %v)", time.Now().UnixMilli(), ms), false)
+	entry := fmt.Sprintf("globalThis.__pwClock.controller.log('runFor', %d, %v)", time.Now().UnixMilli(), ms)
+	g.mu.Lock()
+	g.inits = append(g.inits, entry)
+	sessions := make([]string, 0, len(g.iframes))
+	for session := range g.iframes {
+		sessions = append(sessions, session)
+	}
+	g.mu.Unlock()
+	b := g.host.Browser()
+	for _, session := range append([]string{""}, sessions...) {
+		b.CDPSession(session, "Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": entry}, 5*time.Second)
+	}
 	g.evalAll(fmt.Sprintf("globalThis.__pwClock.controller.runFor(%v)", ms))
 }
 

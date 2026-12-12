@@ -10,8 +10,8 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
-const PLAYWRIGHT = "playwright-core@1.66.0";
-const TOOLS = path.join(root, ".tmp", "golden-tools");
+const PLAYWRIGHT = "playwright-core@1.65.0";
+const TOOLS = path.join(root, ".tmp", "golden-tools-165");
 const EPOCH = Date.parse("2026-12-01T12:00:00Z");
 const VIEWPORT = { width: 800, height: 600 };
 const SCALE = 2;
@@ -71,10 +71,6 @@ function loadPlaywright() {
   }
 }
 
-// The goldens are drawn as the app draws its page: Playwright's full Chromium (new headless, GPU
-// raster) on a screen that really is 2x, as Electron's and CEF's off-screen rendering are. The
-// default headless shell instead emulates 2x on a 1x screen and rasterizes on the CPU, which puts
-// text 1 device pixel off and blurs shadows differently.
 const LAUNCH = {
   headless: true,
   channel: "chromium",
@@ -120,16 +116,11 @@ function serve(dist) {
 
 const realWait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// What the chat's scroller shows: its position and the size of what it scrolls.
 const SCROLL_STATE = `(() => {
   const s = document.querySelector(".scroller");
   return s ? [s.scrollTop, s.scrollHeight, s.clientHeight].join(",") : "";
 })()`;
 
-// Runs the fake clock in steps of 50 ms with a real frame (30 ms) after each, so the page renders
-// what each step delivered before the next arrives. Run in one go, a fixture's messages all land
-// before the page has rendered and scrolled for the first of them, and where the chat ends up
-// depends on how the browser's real frames fell between them.
 async function runClock(page, ms) {
   for (let done = 0; done < ms; ) {
     const step = Math.min(50, ms - done);
@@ -146,9 +137,6 @@ async function settle(page, ms = 0) {
     await page.clock.runFor(100);
   }
   await realWait(60);
-  // Then wait, in real time only, until the chat's scroll position has stopped moving: content
-  // that resizes after a click (the side panel narrowing the chat, frames reporting their height)
-  // moves it on its own schedule. Three equal samples 50 ms apart, at most 3 s.
   let last = null;
   let same = 0;
   for (let i = 0; i < 60 && same < 3; i++) {
