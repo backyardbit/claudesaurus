@@ -1,0 +1,80 @@
+//go:build darwin && skia && native
+
+package native
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/backyardbit/claudesaurus/go/internal/page"
+	"github.com/backyardbit/claudesaurus/go/internal/page/fixture"
+	"github.com/backyardbit/claudesaurus/go/internal/protocol"
+	"github.com/backyardbit/claudesaurus/go/internal/term"
+	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/style"
+)
+
+func TestChatComposition(t *testing.T) {
+	var sent []protocol.UiMessage
+	b := Bridge{Send: func(ch string, values ...any) {
+		if ch != page.ChannelUI {
+			t.Fatalf("unexpected channel %q", ch)
+		}
+		sent = append(sent, values[0].(protocol.UiMessage))
+	}}
+	d := Compose(page.Options{HTML: "ui/index.html"}, b).(*Document)
+	defer d.Close()
+	if len(sent) != 1 || sent[0].MessageType() != "ready" {
+		t.Fatalf("startup %v", sent)
+	}
+	f, err := fixture.LoadChat("../../../../spec/golden/fixtures", "session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range f.Messages {
+		d.Post(page.ChannelMain, step.Message)
+	}
+	env, err := style.Load("../../../../dist/ui/assets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scene := ui.Scene{Zoom: 2, Env: env}
+	defer scene.Close()
+	d.Attach(&scene)
+	d.Viewport(800, 600, false)
+	scene.Update(d.Tree())
+	scene.Handle(term.PasteEvent{Text: "hello"})
+	scene.Handle(term.KeyEvent{Key: "enter"})
+	if prompt, ok := sent[len(sent)-1].(protocol.UiPrompt); !ok || prompt.Text != "hello" {
+		t.Fatalf("submission %v", sent)
+	}
+}
+
+func TestViewerRoots(t *testing.T) {
+	for _, tc := range []struct{ name, ch, op string }{{"pr", page.ChannelPR, "target"}, {"projects", page.ChannelProjects, "start"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			invoked := false
+			b := Bridge{Typed: func(ch string, done func(any, error), args ...any) {
+				if ch != tc.ch {
+					t.Fatalf("called %s", ch)
+				}
+				if args[0] == tc.op {
+					invoked = true
+				}
+			}}
+			d := Compose(page.Options{HTML: tc.name + "/index.html"}, b).(*Document)
+			defer d.Close()
+			d.Viewport(510, 600, true)
+			root := d.Tree()
+			if root.Attr["data-native-page"] != tc.name || !invoked {
+				t.Fatalf("root %v, invoked %v", root.Attr, invoked)
+			}
+			if d.Projects != nil {
+				d.Post(page.ChannelProjectsFocus, json.RawMessage("true"))
+				if !d.Projects.Page.Focused || d.Projects.Page.Width != 510 {
+					t.Fatal("projects did not receive focus and size")
+				}
+			}
+		})
+	}
+}
