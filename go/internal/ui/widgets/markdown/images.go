@@ -5,22 +5,30 @@ package markdown
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/xml"
 	"image"
 	"image/draw"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
-	"math"
+	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 )
 
 // Picture decodes bytes supplied by the page's image loader. Markdown never
 // opens paths or issues network requests while building a tree.
 func Picture(data []byte, alt, title string) *ui.Node {
+	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("<")) {
+		if n := svgImage(data, alt, title); n != nil {
+			return n
+		}
+	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Height <= 0 || cfg.Width <= 0 || cfg.Width > 16000000/cfg.Height {
 		return ui.El("img", "", ui.Text(alt))
@@ -50,49 +58,83 @@ type bitmap struct {
 }
 
 func (b bitmap) Paint(c paint.Canvas, n *ui.Node) {
-	dst := gfx.Rect{float32(n.X), float32(n.Y), float32(n.W), float32(n.H)}
-	if canvas, ok := c.(interface {
-		BGRA([]byte, int, int, gfx.Rect)
-	}); ok {
-		canvas.BGRA(b.data, b.w, b.h, dst)
-		return
+	c.BGRA(b.data, b.w, b.h, imageBounds(c, n))
+}
+
+func imageBounds(c paint.Canvas, n *ui.Node) gfx.Rect {
+	x, y, w, h := paint.SnapRect(n.X, n.Y, n.W, n.H)
+	r := gfx.Rect{float32(x), float32(y), float32(w), float32(h)}
+	c.ClipRRect(r, gfx.Uniform(float32(n.S.Radius*layout.Zoom)), true, false)
+	return r
+}
+
+type vector struct {
+	doc  string
+	w, h float64
+}
+
+// SVG attachments are image documents. Skia draws their static contents
+// without opening a browser or executing embedded scripts.
+func svgImage(data []byte, alt, title string) *ui.Node {
+	var root struct {
+		XMLName xml.Name `xml:"svg"`
+		Width   string   `xml:"width,attr"`
+		Height  string   `xml:"height,attr"`
+		ViewBox string   `xml:"viewBox,attr"`
 	}
-	// Older canvases have no bitmap operation. Limit their fallback to a
-	// thumbnail and coalesce horizontal runs of the same color.
-	scale := min(1, 128/math.Max(n.W, n.H))
-	w, h := int(math.Round(n.W*scale)), int(math.Round(n.H*scale))
-	if w < 1 || h < 1 {
-		return
+	if xml.Unmarshal(data, &root) != nil {
+		return nil
 	}
-	sample := func(x, y int) gfx.Color {
-		i := 4 * ((y*b.h/h)*b.w + x*b.w/w)
-		return gfx.Color{float32(b.data[i+2]) / 255, float32(b.data[i+1]) / 255, float32(b.data[i]) / 255, float32(b.data[i+3]) / 255}
-	}
-	dx, dy := n.W/float64(w), n.H/float64(h)
-	for y := range h {
-		for x := 0; x < w; {
-			color := sample(x, y)
-			end := x + 1
-			for end < w && sample(end, y) == color {
-				end++
-			}
-			if color[3] != 0 {
-				c.FillRRect(gfx.Rect{float32(n.X + float64(x)*dx), float32(n.Y + float64(y)*dy), float32(float64(end-x) * dx), float32(dy)}, gfx.Radii{}, color, false)
-			}
-			x = end
+	parse := func(v string) float64 {
+		x, _ := strconv.ParseFloat(strings.TrimSuffix(v, "px"), 64)
+		if !(x > 0 && x <= 1e6) {
+			return 0
 		}
+		return x
+	}
+	w, h := parse(root.Width), parse(root.Height)
+	if fields := strings.Fields(strings.ReplaceAll(root.ViewBox, ",", " ")); len(fields) == 4 {
+		vw, vh := parse(fields[2]), parse(fields[3])
+		if vw > 0 && vh > 0 {
+			if w == 0 && h == 0 {
+				w, h = vw, vh
+			} else if w == 0 {
+				w = h * vw / vh
+			} else if h == 0 {
+				h = w * vh / vw
+			}
+		}
+	}
+	if !(w > 0 && h > 0 && w <= 1e6 && h <= 1e6) {
+		return nil
+	}
+	n := ui.El("img", "")
+	n.Attr = map[string]string{"alt": alt, "title": title}
+	n.Replaced, n.IW, n.IH, n.Aspect = true, w, h, w/h
+	n.Content = vector{string(data), w, h}
+	return n
+}
+func (v vector) Paint(c paint.Canvas, n *ui.Node) {
+	if s, ok := c.(interface{ SVG(string, gfx.Rect) bool }); ok {
+		r := imageBounds(c, n)
+		w, h := float32(v.w), float32(v.h)
+		c.Concat([6]float32{r[2] / w, 0, 0, r[3] / h, r[0], r[1]})
+		s.SVG(v.doc, gfx.Rect{0, 0, w, h})
 	}
 }
 
 func (r Renderer) Picture(src, alt, title string) *ui.Node {
-	if r.Image != nil {
-		if n := r.Image(src, alt, title); n != nil {
-			return n
-		}
-	}
 	if strings.HasPrefix(src, "data:image/") {
-		if _, payload, ok := strings.Cut(src, ";base64,"); ok {
-			data, err := base64.StdEncoding.DecodeString(payload)
+		if header, payload, ok := strings.Cut(src, ","); ok && len(payload) <= 48<<20 {
+			var data []byte
+			raw, err := url.PathUnescape(payload)
+			if err == nil {
+				if strings.HasSuffix(header, ";base64") {
+					data, err = base64.StdEncoding.DecodeString(raw)
+				} else {
+					data = []byte(raw)
+				}
+			}
 			if err == nil {
 				n := Picture(data, alt, title)
 				if n.Replaced {
@@ -102,6 +144,10 @@ func (r Renderer) Picture(src, alt, title string) *ui.Node {
 				}
 				return n
 			}
+		}
+	} else if r.Image != nil {
+		if n := r.Image(src, alt, title); n != nil {
+			return n
 		}
 	}
 	n := ui.El("img", "", ui.Text(alt))

@@ -15,6 +15,11 @@ func capture(dir string) {
 	out, err := filepath.Abs(dir)
 	must(err)
 	src := string(read("../spec/golden/capture.mjs"))
+	// Playwright hides scrollbars by default. Opt in to the production
+	// Chromium configuration for a separate, like-for-like gutter check.
+	if os.Getenv("UI_CAPTURE_SCROLLBARS") == "1" {
+		src = strings.Replace(src, "const LAUNCH = {", "const LAUNCH = { ignoreDefaultArgs: ['--hide-scrollbars'],", 1)
+	}
 	dump := string(read("internal/ui/spike/oracle/dump.mjs"))
 	start := strings.Index(dump, "const dump = ")
 	end := strings.Index(dump, "await browser.close()")

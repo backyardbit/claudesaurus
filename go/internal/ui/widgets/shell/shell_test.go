@@ -6,8 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/backyardbit/claudesaurus/go/internal/page"
 	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/markdown"
 )
@@ -114,4 +116,41 @@ func TestSlotsForNestedTools(t *testing.T) {
 	root := a.Tree()
 	card := locate(t, root, "card")
 	locate(t, card, "notice-custom")
+}
+
+func TestBatchedSendAndStreamingReserve(t *testing.T) {
+	a := New(state.NewChat(nil), Slots{})
+	defer a.Close()
+	a.Chat.Session = &p.SessionInfo{SessionID: "test"}
+	a.Post(page.ChannelMain, []byte(`{"type":"userMessage","text":"hi","images":[]}`))
+	a.Post(page.ChannelMain, []byte(`{"type":"turnStarted","sessionId":"test"}`))
+	a.Chat.Items = append(a.Chat.Items, state.Item{ID: "reply", Kind: "assistant", Text: "answer"})
+	sc := locate(t, a.Tree(), "scroller")
+	z := layout.Zoom
+	sc.H = 515 * z
+	col := sc.Kids[0]
+	col.Kids[0].Y = 24 * z
+	end := col.Kids[len(col.Kids)-1]
+	end.Y = 285 * z
+	sc.BeforeScroll(sc)
+	sc.MaxScrollY = 224 * z
+	sc.BeforeScroll(sc)
+	if sc.ScrollY != 8*z {
+		t.Fatalf("send anchor %g", sc.ScrollY/z)
+	}
+	end.Y = 771 * z
+	sc.MaxScrollY = 256 * z
+	sc.BeforeScroll(sc)
+	sc.MaxScrollY = 711 * z
+	sc.BeforeScroll(sc)
+	if sc.ScrollY != 280*z {
+		t.Fatalf("follow after reserve %g", sc.ScrollY/z)
+	}
+	sc.ScrollBy(0, -160*z)
+	sc.Handler(&ui.Event{Type: "scroll", Current: sc, Target: sc})
+	end.Y += 50 * z
+	sc.BeforeScroll(sc)
+	if sc.ScrollY != 120*z {
+		t.Fatal("follow stole scroll")
+	}
 }
