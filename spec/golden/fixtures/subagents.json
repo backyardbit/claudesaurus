@@ -1,0 +1,295 @@
+{
+  "description": "A chat that started subagents with spawn_subagent: their cards in every status (starting, working on a worktree branch, blocked on a permission prompt, asking, done, failed, closed), a message_subagent row, the <subagent-update> rows for a reply, a prompt and a question, a <background-update> row, a <parent-message>, and a Bash command still running in the background that the agent waits on. The subagents and background lists feed the side panel and its toggle.",
+  "messages": [
+    { "$include": "session.json" },
+    [
+      0,
+      {
+        "type": "subagents",
+        "subagents": [
+          {
+            "id": "block:s1",
+            "agentId": "codex-acp",
+            "agentName": "Codex",
+            "title": "Port the parser to Go",
+            "status": "working",
+            "activity": "Running go test ./parser/...",
+            "startedAt": { "$now": -185000 },
+            "endedAt": null,
+            "branch": "claudesaurus/port-the-parser-to-go-k3x9"
+          },
+          {
+            "id": "block:s2",
+            "agentId": "grok-build",
+            "agentName": "Grok",
+            "title": "Review the docs",
+            "status": "blocked",
+            "activity": "Bash: rm -rf docs/build",
+            "startedAt": { "$now": -240000 },
+            "endedAt": null,
+            "branch": null
+          },
+          {
+            "id": "block:s3",
+            "agentId": "claude-acp",
+            "agentName": "Claude",
+            "title": "Audit dependencies",
+            "status": "asking",
+            "activity": "Should I upgrade React to 19, or stay on 18?",
+            "startedAt": { "$now": -300000 },
+            "endedAt": null,
+            "branch": null
+          },
+          {
+            "id": "block:s4",
+            "agentId": "antigravity-acp",
+            "agentName": "Antigravity",
+            "title": "Draw the logo",
+            "status": "done",
+            "activity": "Drew three variants in logo/.",
+            "startedAt": { "$now": -600000 },
+            "endedAt": { "$now": -412000 },
+            "branch": null
+          },
+          {
+            "id": "block:s5",
+            "agentId": "cursor",
+            "agentName": "Cursor",
+            "title": "Hunt the flaky test",
+            "status": "failed",
+            "activity": "The turn failed",
+            "startedAt": { "$now": -900000 },
+            "endedAt": { "$now": -830000 },
+            "branch": null
+          },
+          {
+            "id": "block:s6",
+            "agentId": "opencode",
+            "agentName": "OpenCode",
+            "title": "Old experiment",
+            "status": "closed",
+            "activity": null,
+            "startedAt": { "$now": -3600000 },
+            "endedAt": { "$now": -3500000 },
+            "branch": null
+          },
+          {
+            "id": "block:s7",
+            "agentId": "pi-acp",
+            "agentName": "Pi",
+            "title": "Write the changelog",
+            "status": "starting",
+            "activity": null,
+            "startedAt": { "$now": -4000 },
+            "endedAt": null,
+            "branch": null
+          }
+        ]
+      }
+    ],
+    [
+      0,
+      {
+        "type": "userMessage",
+        "text": "Split this up: port the parser with Codex in a worktree, have Grok review the docs, and audit our dependencies.",
+        "images": []
+      }
+    ],
+    [0, { "type": "turnStarted", "sessionId": "golden" }],
+    [
+      400,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "sp1",
+          "title": "claudesaurus: spawn_subagent",
+          "kind": "other",
+          "status": "completed",
+          "rawInput": {
+            "agent": "codex",
+            "title": "Port the parser to Go",
+            "task": "…",
+            "isolation": "worktree"
+          },
+          "rawOutput": "Started subagent block:s1: Codex is working on \"Port the parser to Go\" in its own Rex pane.",
+          "_meta": { "claudeCode": { "toolName": "mcp__claudesaurus__spawn_subagent" } }
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "sp2",
+          "title": "claudesaurus: spawn_subagent",
+          "kind": "other",
+          "status": "completed",
+          "rawInput": { "agent": "grok", "title": "Review the docs", "task": "…" },
+          "rawOutput": "Started subagent block:s2: Grok is working on \"Review the docs\" in its own Rex pane.",
+          "_meta": { "claudeCode": { "toolName": "mcp__claudesaurus__spawn_subagent" } }
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "sp3",
+          "title": "claudesaurus: spawn_subagent",
+          "kind": "other",
+          "status": "completed",
+          "rawInput": { "title": "Audit dependencies", "task": "…" },
+          "rawOutput": "Started subagent block:s3: Claude is working on \"Audit dependencies\" in its own Rex pane.",
+          "_meta": { "claudeCode": { "toolName": "mcp__claudesaurus__spawn_subagent" } }
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "sp4",
+          "title": "claudesaurus: spawn_subagent",
+          "kind": "other",
+          "status": "completed",
+          "rawInput": { "agent": "antigravity", "title": "Draw the logo", "task": "…" },
+          "rawOutput": "Started subagent block:s4: Antigravity is working on \"Draw the logo\" in its own Rex pane.",
+          "_meta": { "claudeCode": { "toolName": "mcp__claudesaurus__spawn_subagent" } }
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "sp5",
+          "title": "claudesaurus: spawn_subagent",
+          "kind": "other",
+          "status": "failed",
+          "rawInput": { "agent": "kiro", "title": "Translate the UI", "task": "…" },
+          "rawOutput": "Subagents need Claudesaurus running in Rex.",
+          "_meta": { "claudeCode": { "toolName": "mcp__claudesaurus__spawn_subagent" } }
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "msg1",
+          "title": "claudesaurus: message_subagent",
+          "kind": "other",
+          "status": "completed",
+          "rawInput": {
+            "id": "block:s1",
+            "text": "Keep the old API too; callers still use ParseFile."
+          },
+          "rawOutput": "Sent to \"Port the parser to Go\".",
+          "_meta": { "claudeCode": { "toolName": "mcp__claudesaurus__message_subagent" } }
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "dev",
+          "title": "pnpm test --watch=false",
+          "kind": "execute",
+          "status": "completed",
+          "rawInput": {
+            "command": "pnpm test --watch=false",
+            "description": "Run the whole test suite"
+          },
+          "rawOutput": "Command running in background with ID: b7k2",
+          "_meta": { "claudeCode": { "toolName": "Bash" }, "terminal_info": {} }
+        }
+      }
+    ],
+    [
+      0,
+      {
+        "type": "background",
+        "commands": [
+          {
+            "id": "dev",
+            "command": "pnpm test --watch=false",
+            "description": "Run the whole test suite",
+            "startedAt": { "$now": -61000 },
+            "endedAt": null,
+            "exitCode": null,
+            "awaited": true
+          }
+        ]
+      }
+    ],
+    [
+      300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "messageId": "a1",
+          "content": {
+            "type": "text",
+            "text": "Four subagents are on it. I'll report back when they finish."
+          }
+        }
+      }
+    ],
+    [300, { "type": "turnEnded", "sessionId": "golden", "stopReason": "end_turn" }],
+    [
+      1000,
+      {
+        "type": "userMessage",
+        "text": "<subagent-update>\nSubagent \"Draw the logo\" (Antigravity, block:s4) finished. Its last reply:\n\nDrew three variants in logo/.\n\n---\n\nSubagent \"Review the docs\" (Grok, block:s2) is waiting on a permission prompt. It asks: Bash: rm -rf docs/build. Only the user can answer it, in the subagent's pane, so tell them that \"Review the docs\" needs them; the chat shows them where, so do not give its id.\n\n---\n\nSubagent \"Audit dependencies\" (Claude, block:s3) asks:\n\nShould I upgrade React to 19, or stay on 18?\n\nAnswer it with message_subagent and its id when the answer follows from the task, this conversation or what you know; otherwise ask the user and pass their answer on.\n</subagent-update>",
+        "images": []
+      }
+    ],
+    [0, { "type": "turnStarted", "sessionId": "golden" }],
+    [
+      300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "messageId": "a2",
+          "content": {
+            "type": "text",
+            "text": "The logo is done. **Review the docs** needs you in its pane, and the audit asks whether to move to React 19."
+          }
+        }
+      }
+    ],
+    [300, { "type": "turnEnded", "sessionId": "golden", "stopReason": "end_turn" }],
+    [
+      500,
+      {
+        "type": "userMessage",
+        "text": "<background-update>\nCommand \"Lint everything\" (b9x1) exited with code 1. The end of its output:\n\nsrc/a.ts:3:1 error\n\n---\n\nCommand \"Build the docs\" (b9x2) exited with code 0. It printed nothing.\n</background-update>",
+        "images": []
+      }
+    ],
+    [
+      0,
+      {
+        "type": "userMessage",
+        "text": "<parent-message>\nStay on React 18 for now; open an issue for 19.\n</parent-message>",
+        "images": []
+      }
+    ]
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "description": "A running turn with two queued drafts under the composer, a prompt suggestion withheld while running, and a usage ring at 76% (yellow).",
+  "messages": [
+    {
+      "$include": "session.json"
+    },
+    [
+      0,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "usage_update",
+          "used": 152000,
+          "size": 200000
+        }
+      }
+    ],
+    [
+      0,
+      {
+        "type": "userMessage",
+        "text": "Upgrade every dependency and run the tests.",
+        "images": []
+      }
+    ],
+    [
+      0,
+      {
+        "type": "turnStarted",
+        "sessionId": "golden"
+      }
+    ],
+    [
+      400,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "q1",
+          "title": "pnpm up --latest",
+          "kind": "execute",
+          "status": "in_progress",
+          "rawInput": {
+            "command": "pnpm up --latest"
+          },
+          "_meta": {
+            "claudeCode": {
+              "toolName": "Bash"
+            }
+          }
+        }
+      }
+    ]
+  ]
+}

@@ -1,0 +1,1179 @@
+{
+  "states": [
+    {
+      "name": "welcome-light",
+      "description": "Empty chat, light theme: the standing dinosaur, title, folder, account and key hints; the composer with agent mark, model, effort, mode and settings chips, folder and context ring.",
+      "page": "ui",
+      "query": "empty",
+      "steps": [
+        {
+          "run": 500
+        }
+      ]
+    },
+    {
+      "name": "welcome-dark",
+      "description": "The empty chat in the dark fallback theme (?dark: background 25,23,36).",
+      "page": "ui",
+      "query": "empty&dark",
+      "steps": [
+        {
+          "run": 500
+        }
+      ]
+    },
+    {
+      "name": "connecting",
+      "description": "Before the session: the connecting detail under the title and 'Starting Codex…' in the composer.",
+      "page": "ui",
+      "fixture": "connecting",
+      "steps": [
+        {
+          "run": 800
+        }
+      ]
+    },
+    {
+      "name": "auth",
+      "description": "An agent that needs a sign-in: the Sign in card with numbered methods, Try again, and the command to run in a terminal.",
+      "page": "ui",
+      "fixture": "auth",
+      "steps": [
+        {
+          "run": 800
+        }
+      ]
+    },
+    {
+      "name": "failed",
+      "description": "A fatal error: '<agent> stopped' with the error text and recovery hint; the turn's prompt above it.",
+      "page": "ui",
+      "fixture": "failed",
+      "steps": [
+        {
+          "run": 1500
+        }
+      ]
+    },
+    {
+      "name": "update-toast",
+      "description": "An update is ready: the top-right 'v0.4.0 ready' toast with /restart and dismiss.",
+      "page": "ui",
+      "query": "empty&update",
+      "steps": [
+        {
+          "run": 500
+        }
+      ]
+    },
+    {
+      "name": "conversation",
+      "description": "src/ui/mock.ts's whole scripted turn, finished: the prompt, the 'Worked for' fold with the files-changed line, and the answer (table, KaTeX, live html block, ts code). Scrolled to the end.",
+      "page": "ui",
+      "steps": [
+        {
+          "run": 20000
+        }
+      ]
+    },
+    {
+      "name": "conversation-dark",
+      "description": "The same finished conversation in the dark theme.",
+      "page": "ui",
+      "query": "dark",
+      "steps": [
+        {
+          "run": 20000
+        }
+      ]
+    },
+    {
+      "name": "conversation-unfolded",
+      "description": "The finished conversation with its fold opened, scrolled to the top: thought, tool runs, plan, edit, Bash, nested agent call.",
+      "page": "ui",
+      "steps": [
+        {
+          "run": 20000
+        },
+        {
+          "click": ".turn-fold button"
+        },
+        {
+          "scroll": ".scroller",
+          "top": 0
+        }
+      ]
+    },
+    {
+      "name": "conversation-jump-latest",
+      "description": "Scrolled up in the conversation: the 'Latest' chip above the composer.",
+      "page": "ui",
+      "steps": [
+        {
+          "run": 20000
+        },
+        {
+          "click": ".turn-fold button"
+        },
+        {
+          "scroll": ".scroller",
+          "top": 200
+        }
+      ]
+    },
+    {
+      "name": "conversation-copied-toast",
+      "description": "The toast after a code block's copy button: 'Copied'.",
+      "page": "ui",
+      "steps": [
+        {
+          "run": 20000
+        },
+        {
+          "click": ".code-block .code-header .icon-button",
+          "nth": 1
+        }
+      ]
+    },
+    {
+      "name": "permission",
+      "description": "The mock turn 3.5 s in: a Bash call waiting on its permission prompt (Allow / Always allow / Reject with 1-3 keys), the plan pill at 1/3, the Working row with the dinosaur, and the stop button.",
+      "page": "ui",
+      "steps": [
+        {
+          "run": 3500
+        }
+      ]
+    },
+    {
+      "name": "permission-dark",
+      "description": "The permission prompt in the dark theme.",
+      "page": "ui",
+      "query": "dark",
+      "steps": [
+        {
+          "run": 3500
+        }
+      ]
+    },
+    {
+      "name": "plan-popover",
+      "description": "The plan pill opened: the Todo list with done, active and pending entries.",
+      "page": "ui",
+      "steps": [
+        {
+          "run": 3500
+        },
+        {
+          "click": ".plan-pill .chip"
+        }
+      ]
+    },
+    {
+      "name": "streaming",
+      "description": "The mock answer mid-stream, 7.2 s in.",
+      "page": "ui",
+      "steps": [
+        {
+          "run": 7200
+        }
+      ]
+    },
+    {
+      "name": "slash-menu",
+      "description": "Typing '/': the command menu with the local commands first, then the agent's.",
+      "page": "ui",
+      "query": "empty",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "type": "/"
+        }
+      ]
+    },
+    {
+      "name": "slash-menu-filtered",
+      "description": "Typing '/re': commands that start with it, then ones that contain it.",
+      "page": "ui",
+      "query": "empty",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "type": "/re"
+        }
+      ]
+    },
+    {
+      "name": "model-menu",
+      "description": "'/model ': the model picker with the current one marked.",
+      "page": "ui",
+      "query": "empty",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "type": "/model "
+        }
+      ]
+    },
+    {
+      "name": "resume-menu",
+      "description": "'/resume ': past chats of this folder with their ages.",
+      "page": "ui",
+      "query": "empty",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "type": "/resume "
+        },
+        {
+          "run": 300
+        }
+      ]
+    },
+    {
+      "name": "agent-menu-loading",
+      "description": "'/agent ' before the agent list arrives: 'Listing agents…'.",
+      "page": "ui",
+      "query": "empty",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "type": "/agent "
+        }
+      ]
+    },
+    {
+      "name": "agent-menu",
+      "description": "'/agent ': the 3-column tiles of supported agents with logos, the current one marked.",
+      "page": "ui",
+      "fixture": "agents",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "type": "/agent "
+        },
+        {
+          "run": 500
+        }
+      ]
+    },
+    {
+      "name": "agent-menu-filtered",
+      "description": "'/agent co': tiles filtered by name, id or description, the arrow-key selection on the second.",
+      "page": "ui",
+      "fixture": "agents",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "type": "/agent co"
+        },
+        {
+          "run": 500
+        },
+        {
+          "press": "ArrowRight"
+        }
+      ]
+    },
+    {
+      "name": "chip-model",
+      "description": "The model chip's popover.",
+      "page": "ui",
+      "fixture": "agents",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "click": ".composer-status .status-button.strong"
+        }
+      ]
+    },
+    {
+      "name": "chip-effort",
+      "description": "The effort chip's slider popover, coloured by level.",
+      "page": "ui",
+      "fixture": "agents",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "click": ".composer-status .status-button.effort"
+        }
+      ]
+    },
+    {
+      "name": "chip-mode",
+      "description": "The permission mode chip's popover.",
+      "page": "ui",
+      "fixture": "agents",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "click": ".composer-status .status-button[title='Mode']"
+        }
+      ]
+    },
+    {
+      "name": "chip-settings",
+      "description": "The 'More settings' popover: segmented controls for the other options (Fast mode off/on).",
+      "page": "ui",
+      "fixture": "agents",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "click": ".composer-status .status-button[title='More settings']"
+        }
+      ]
+    },
+    {
+      "name": "chip-context",
+      "description": "The context ring's popover at 76% (yellow).",
+      "page": "ui",
+      "fixture": "agents",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "click": ".composer-status .status-button.context"
+        }
+      ]
+    },
+    {
+      "name": "other-agent",
+      "description": "A Codex session: Codex's mark, its model, reasoning effort and approval chips, no settings chip.",
+      "page": "ui",
+      "fixture": "other-agent",
+      "steps": [
+        {
+          "run": 300
+        }
+      ]
+    },
+    {
+      "name": "queue",
+      "description": "Two drafts queued under the composer while a turn runs.",
+      "page": "ui",
+      "fixture": "queue",
+      "steps": [
+        {
+          "run": 900
+        },
+        {
+          "type": "Also bump Node on CI"
+        },
+        {
+          "press": "Enter"
+        },
+        {
+          "type": "And update the README"
+        },
+        {
+          "press": "Enter"
+        }
+      ]
+    },
+    {
+      "name": "suggestion",
+      "description": "An idle chat with the agent's suggestion as the composer placeholder.",
+      "page": "ui",
+      "fixture": "suggestion",
+      "steps": [
+        {
+          "run": 1500
+        }
+      ]
+    },
+    {
+      "name": "attachment",
+      "description": "A pasted image waiting in the composer as a thumbnail.",
+      "page": "ui",
+      "query": "empty",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "paste": {
+            "mimeType": "image/png",
+            "data": "iVBORw0KGgoAAAANSUhEUgAAAGAAAAAwCAIAAABhdOiYAAAAbUlEQVR4nO3QMRHAIAAEMFYUogEFaAU1ddH/IXdRkHHPqjL3qzLiI4IECRJUJD4iSJAgQUUECRIkSJAgQYIElYiPCBIkSFARQYIECRIkSJAgQSXiI4IECRJURJAgQYIECRIkSFCJ+IggQYL+9AECPIyHB4A7KwAAAABJRU5ErkJggg=="
+          }
+        },
+        {
+          "type": "What colour is this?"
+        }
+      ]
+    },
+    {
+      "name": "tools-folded",
+      "description": "A finished turn that used every tool: folded to the prompt, 'Worked for', the Write of an html page (kept in view, with Preview), the answer, and the files-changed line.",
+      "page": "ui",
+      "fixture": "tools",
+      "steps": [
+        {
+          "run": 15000
+        }
+      ]
+    },
+    {
+      "name": "tools-unfolded-top",
+      "description": "The same turn unfolded, top: thought, the '+N previous tool calls' run, then each tool row.",
+      "page": "ui",
+      "fixture": "tools",
+      "steps": [
+        {
+          "run": 15000
+        },
+        {
+          "click": ".turn-fold button"
+        },
+        {
+          "click": ".run-more"
+        },
+        {
+          "scroll": ".scroller",
+          "top": 0
+        }
+      ]
+    },
+    {
+      "name": "tools-unfolded-bottom",
+      "description": "The same turn unfolded, end: Bash passing and failing, a Codex-style shell, an MCP tool, a fetch, a failed read, the Agent call, the Edit and the Write.",
+      "page": "ui",
+      "fixture": "tools",
+      "steps": [
+        {
+          "run": 15000
+        },
+        {
+          "click": ".turn-fold button"
+        },
+        {
+          "click": ".run-more"
+        },
+        {
+          "scroll": ".scroller",
+          "top": "bottom"
+        }
+      ]
+    },
+    {
+      "name": "tool-bash",
+      "description": "Bash cards opened: the command with its copy button, stdout, and a failure's stderr in red with 'N more lines'.",
+      "page": "ui",
+      "fixture": "tools",
+      "steps": [
+        {
+          "run": 15000
+        },
+        {
+          "click": ".turn-fold button"
+        },
+        {
+          "click": ".run-more"
+        },
+        {
+          "click": "[data-tool='bash-ok'] .tool-row"
+        },
+        {
+          "click": "[data-tool='bash-fail'] .tool-row"
+        },
+        {
+          "scrollIntoView": "[data-tool='bash-ok']"
+        }
+      ]
+    },
+    {
+      "name": "tool-diff",
+      "description": "The Edit card opened: its line-numbered diff with added and removed rows.",
+      "page": "ui",
+      "fixture": "tools",
+      "steps": [
+        {
+          "run": 15000
+        },
+        {
+          "click": ".turn-fold button"
+        },
+        {
+          "click": "[data-tool='edit'] .tool-row"
+        },
+        {
+          "scrollIntoView": "[data-tool='edit']"
+        }
+      ]
+    },
+    {
+      "name": "tool-agent",
+      "description": "The Agent (Task) card opened: its badge, step count and nested tool rows.",
+      "page": "ui",
+      "fixture": "tools",
+      "steps": [
+        {
+          "run": 15000
+        },
+        {
+          "click": ".turn-fold button"
+        },
+        {
+          "click": ".run-more"
+        },
+        {
+          "click": "[data-tool='agent'] .tool-row"
+        },
+        {
+          "scrollIntoView": "[data-tool='agent']"
+        }
+      ]
+    },
+    {
+      "name": "tool-mcp",
+      "description": "A generic MCP tool opened: its JSON input and its output.",
+      "page": "ui",
+      "fixture": "tools",
+      "steps": [
+        {
+          "run": 15000
+        },
+        {
+          "click": ".turn-fold button"
+        },
+        {
+          "click": ".run-more"
+        },
+        {
+          "click": "[data-tool='mcp'] .tool-row"
+        },
+        {
+          "scrollIntoView": "[data-tool='mcp']"
+        }
+      ]
+    },
+    {
+      "name": "tool-write-preview",
+      "description": "The Write of report.html with Preview clicked: the page rendered in a sandboxed frame.",
+      "page": "ui",
+      "fixture": "tools",
+      "steps": [
+        {
+          "run": 15000
+        },
+        {
+          "click": "[data-tool='write'] .link-button"
+        },
+        {
+          "scrollIntoView": "[data-tool='write']"
+        }
+      ]
+    },
+    {
+      "name": "markdown-top",
+      "description": "Rich Markdown, top: headings, emphasis, links, kbd, lists, task list, quote.",
+      "page": "ui",
+      "fixture": "markdown",
+      "steps": [
+        {
+          "run": 3000
+        },
+        {
+          "scroll": ".scroller",
+          "top": 0
+        }
+      ]
+    },
+    {
+      "name": "markdown-table-math",
+      "description": "Rich Markdown: the aligned table, inline and display KaTeX, money kept out of math, highlighted python.",
+      "page": "ui",
+      "fixture": "markdown",
+      "steps": [
+        {
+          "run": 3000
+        },
+        {
+          "scrollIntoView": ".markdown table"
+        }
+      ]
+    },
+    {
+      "name": "markdown-blocks",
+      "description": "Rich Markdown: the svg block rendered, the live html block, a plain block, the video card that cannot play.",
+      "page": "ui",
+      "fixture": "markdown",
+      "steps": [
+        {
+          "run": 3000
+        },
+        {
+          "scrollIntoView": ".svg-preview"
+        }
+      ],
+      "settleMs": 600
+    },
+    {
+      "name": "markdown-html-source",
+      "description": "The html block switched to Source.",
+      "page": "ui",
+      "fixture": "markdown",
+      "steps": [
+        {
+          "run": 3000
+        },
+        {
+          "click": ".code-block .segmented button",
+          "hasText": "Source",
+          "nth": 1
+        },
+        {
+          "scrollIntoView": ".svg-preview"
+        }
+      ]
+    },
+    {
+      "name": "streaming-html",
+      "description": "An unclosed ```html fence while streaming: the 'Writing HTML… N lines' placeholder.",
+      "page": "ui",
+      "fixture": "streaming-html",
+      "steps": [
+        {
+          "run": 3000
+        }
+      ]
+    },
+    {
+      "name": "notices",
+      "description": "A stopped turn ('You stopped after …'), the info, warning and error notices, a non-fatal error, completed and failed compactions.",
+      "page": "ui",
+      "fixture": "notices",
+      "steps": [
+        {
+          "run": 12000
+        },
+        {
+          "scroll": ".scroller",
+          "top": "bottom"
+        }
+      ]
+    },
+    {
+      "name": "notices-top",
+      "description": "A prompt with an image attachment, its fold opened and the thought expanded.",
+      "page": "ui",
+      "fixture": "notices",
+      "steps": [
+        {
+          "run": 12000
+        },
+        {
+          "click": ".turn-fold button"
+        },
+        {
+          "click": ".thought-row"
+        },
+        {
+          "scroll": ".scroller",
+          "top": 0
+        }
+      ]
+    },
+    {
+      "name": "question-form",
+      "description": "An AskUserQuestion form: a single-choice question with descriptions and an Other box, Submit and Skip.",
+      "page": "ui",
+      "query": "empty",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "type": "please ask me"
+        },
+        {
+          "press": "Enter"
+        },
+        {
+          "run": 2000
+        }
+      ]
+    },
+    {
+      "name": "question-preview",
+      "description": "The form with 'In memory' picked, showing that option's Markdown preview.",
+      "page": "ui",
+      "query": "empty",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "type": "please ask me"
+        },
+        {
+          "press": "Enter"
+        },
+        {
+          "run": 2000
+        },
+        {
+          "click": ".question-choice",
+          "hasText": "In memory"
+        }
+      ]
+    },
+    {
+      "name": "question-link",
+      "description": "A URL elicitation: 'Open in browser' or 'Not now'.",
+      "page": "ui",
+      "query": "empty",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "type": "sign in please"
+        },
+        {
+          "press": "Enter"
+        },
+        {
+          "run": 2000
+        }
+      ]
+    },
+    {
+      "name": "plan-approval",
+      "description": "A plan mode exit: the proposal as Markdown, the feedback box and the three approval options.",
+      "page": "ui",
+      "query": "empty",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "type": "make a plan"
+        },
+        {
+          "press": "Enter"
+        },
+        {
+          "run": 2000
+        }
+      ]
+    },
+    {
+      "name": "celebration-enter",
+      "description": "The celebration 0.8 s in: the party-hat dinosaur running in along the composer.",
+      "page": "ui",
+      "query": "empty",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "type": "merge it"
+        },
+        {
+          "press": "Enter"
+        },
+        {
+          "run": 1000
+        },
+        {
+          "run": 800
+        }
+      ]
+    },
+    {
+      "name": "celebration-roar",
+      "description": "The celebration 2.0 s in: roaring with the 'PR #28 merged!' bubble while confetti flies from the composer's corners.",
+      "page": "ui",
+      "query": "empty",
+      "steps": [
+        {
+          "run": 300
+        },
+        {
+          "type": "merge it"
+        },
+        {
+          "press": "Enter"
+        },
+        {
+          "run": 1000
+        },
+        {
+          "run": 2000
+        }
+      ]
+    },
+    {
+      "name": "subagents-timeline",
+      "description": "Subagent cards in every status, the message row, and the update, finished and parent rows.",
+      "page": "ui",
+      "fixture": "subagents",
+      "steps": [
+        {
+          "run": 6000
+        },
+        {
+          "scroll": ".scroller",
+          "top": 0
+        }
+      ]
+    },
+    {
+      "name": "subagents-updates",
+      "description": "The end of the subagents chat: Reply from / Needs you / Question from rows, Finished: rows for background commands, From parent.",
+      "page": "ui",
+      "fixture": "subagents",
+      "steps": [
+        {
+          "run": 6000
+        },
+        {
+          "scroll": ".scroller",
+          "top": "bottom"
+        }
+      ]
+    },
+    {
+      "name": "side-panel-toggle",
+      "description": "The closed side panel's urgent toggle in the top corner ('1 needs you').",
+      "page": "ui",
+      "fixture": "subagents",
+      "steps": [
+        {
+          "run": 6000
+        },
+        {
+          "scroll": ".scroller",
+          "top": 0
+        }
+      ]
+    },
+    {
+      "name": "side-panel-activity",
+      "description": "The Activity side panel: Needs attention, Running (with elapsed times and the background command) and Finished sections.",
+      "page": "ui",
+      "fixture": "subagents",
+      "steps": [
+        {
+          "run": 6000
+        },
+        {
+          "click": ".side-panel-toggle"
+        },
+        {
+          "run": 1000
+        }
+      ]
+    },
+    {
+      "name": "side-panel-activity-dark",
+      "description": "The Activity side panel in the dark theme.",
+      "page": "ui",
+      "query": "dark",
+      "fixture": "subagents",
+      "steps": [
+        {
+          "run": 6000
+        },
+        {
+          "click": ".side-panel-toggle"
+        },
+        {
+          "run": 1000
+        }
+      ]
+    },
+    {
+      "name": "side-panel-pr",
+      "description": "A GitHub pull request link clicked in the chat: the side panel's PR tab framing the viewer for #42.",
+      "page": "ui",
+      "fixture": "markdown",
+      "pr": "pr",
+      "steps": [
+        {
+          "run": 3000
+        },
+        {
+          "scroll": ".scroller",
+          "top": 0
+        },
+        {
+          "click": ".markdown a",
+          "hasText": "the pull request"
+        },
+        {
+          "waitFor": "h1, [aria-label='Pull request title'], button",
+          "frame": "iframe.side-panel-pr-frame"
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "run": 500
+        }
+      ],
+      "settleMs": 800
+    },
+    {
+      "name": "pr-summary",
+      "description": "The pull request viewer (claudesaurus pr 42): header with state, title, branches and merge button; Summary tab with reviewers, labels, description, checks and the conversation.",
+      "page": "pr",
+      "pr": "pr",
+      "steps": [
+        {
+          "wait": 1500
+        },
+        {
+          "run": 500
+        }
+      ],
+      "settleMs": 800
+    },
+    {
+      "name": "pr-summary-dark",
+      "description": "The viewer's Summary tab in the dark theme.",
+      "page": "pr",
+      "query": "dark",
+      "pr": "pr",
+      "steps": [
+        {
+          "wait": 1500
+        },
+        {
+          "run": 500
+        }
+      ],
+      "settleMs": 800
+    },
+    {
+      "name": "pr-timeline",
+      "description": "The viewer's Timeline tab: commits, reviews and comments in order.",
+      "page": "pr",
+      "pr": "pr",
+      "steps": [
+        {
+          "wait": 1500
+        },
+        {
+          "run": 500
+        },
+        {
+          "click": "button",
+          "hasText": "Timeline"
+        },
+        {
+          "wait": 800
+        },
+        {
+          "run": 300
+        }
+      ],
+      "settleMs": 800
+    },
+    {
+      "name": "pr-code",
+      "description": "The viewer's Code tab: the file list and the stacked, highlighted diff.",
+      "page": "pr",
+      "pr": "pr",
+      "steps": [
+        {
+          "wait": 1500
+        },
+        {
+          "run": 500
+        },
+        {
+          "click": "button",
+          "hasText": "Code"
+        },
+        {
+          "wait": 2500
+        },
+        {
+          "run": 300
+        }
+      ],
+      "settleMs": 1500
+    },
+    {
+      "name": "pr-actions-menu",
+      "description": "The viewer's actions menu (ready/draft, auto-merge, merge method, close).",
+      "page": "pr",
+      "pr": "pr",
+      "steps": [
+        {
+          "wait": 1500
+        },
+        {
+          "run": 500
+        },
+        {
+          "click": "[aria-label='More pull request actions']"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "run": 300
+        }
+      ],
+      "settleMs": 600
+    },
+    {
+      "name": "pr-code-diff",
+      "description": "The Code tab with src/parser.ts opened: the stacked diff with syntax highlighting, line numbers and hunk header.",
+      "page": "pr",
+      "pr": "pr",
+      "steps": [
+        {
+          "wait": 1500
+        },
+        {
+          "run": 500
+        },
+        {
+          "click": "button",
+          "hasText": "Code"
+        },
+        {
+          "wait": 2500
+        },
+        {
+          "run": 300
+        },
+        {
+          "click": "text=src/parser.ts"
+        },
+        {
+          "wait": 2500
+        },
+        {
+          "run": 300
+        }
+      ],
+      "settleMs": 1500
+    },
+    {
+      "name": "pr-code-split",
+      "description": "The same file in the split (side by side) diff view.",
+      "page": "pr",
+      "pr": "pr",
+      "steps": [
+        {
+          "wait": 1500
+        },
+        {
+          "run": 500
+        },
+        {
+          "click": "button",
+          "hasText": "Code"
+        },
+        {
+          "wait": 2500
+        },
+        {
+          "run": 300
+        },
+        {
+          "click": "text=src/parser.ts"
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "run": 300
+        },
+        {
+          "click": "button[aria-label='Split diff view']"
+        },
+        {
+          "wait": 2500
+        },
+        {
+          "run": 300
+        }
+      ],
+      "settleMs": 1500
+    },
+    {
+      "name": "side-panel-activity-narrow",
+      "description": "At 520 px wide the Activity panel floats over the chat with a scrim (the ≤560 px overlay).",
+      "page": "ui",
+      "fixture": "subagents",
+      "viewport": {
+        "width": 520,
+        "height": 600
+      },
+      "steps": [
+        {
+          "run": 6000
+        },
+        {
+          "click": ".side-panel-toggle"
+        },
+        {
+          "run": 1000
+        }
+      ]
+    },
+    {
+      "name": "side-panel-pr-narrow",
+      "description": "At 700 px wide the PR panel covers the chat (the ≤720 px overlay).",
+      "page": "ui",
+      "fixture": "markdown",
+      "pr": "pr",
+      "viewport": {
+        "width": 700,
+        "height": 600
+      },
+      "steps": [
+        {
+          "run": 3000
+        },
+        {
+          "scroll": ".scroller",
+          "top": 0
+        },
+        {
+          "click": ".markdown a",
+          "hasText": "the pull request"
+        },
+        {
+          "waitFor": "button",
+          "frame": "iframe.side-panel-pr-frame"
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "run": 500
+        }
+      ],
+      "settleMs": 800
+    }
+  ]
+}

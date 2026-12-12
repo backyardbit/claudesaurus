@@ -1,0 +1,207 @@
+{
+  "description": "The timeline's non-tool rows: a thought (open), info/warning/error notices from the agent, a non-fatal error, a finished compaction with a summary, a failed compaction, a turn the user stopped, and an image attached to a prompt.",
+  "messages": [
+    {
+      "$include": "session.json"
+    },
+    [
+      0,
+      {
+        "type": "userMessage",
+        "text": "What is in this screenshot?",
+        "images": [
+          {
+            "mimeType": "image/svg+xml",
+            "data": "PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPSczMjAnIGhlaWdodD0nMTIwJz48cmVjdCB3aWR0aD0nMzIwJyBoZWlnaHQ9JzEyMCcgZmlsbD0nIzA5NjlkYScvPjx0ZXh0IHg9JzE2MCcgeT0nNjgnIGZvbnQtZmFtaWx5PSdzeXN0ZW0tdWknIGZvbnQtc2l6ZT0nMjQnIGZpbGw9J3doaXRlJyB0ZXh0LWFuY2hvcj0nbWlkZGxlJz5zY3JlZW5zaG90PC90ZXh0Pjwvc3ZnPg=="
+          }
+        ]
+      }
+    ],
+    [
+      0,
+      {
+        "type": "turnStarted",
+        "sessionId": "golden"
+      }
+    ],
+    [
+      300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_thought_chunk",
+          "content": {
+            "type": "text",
+            "text": "A blue rectangle with the word *screenshot*."
+          }
+        }
+      }
+    ],
+    [
+      2300,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "messageId": "n1",
+          "content": {
+            "type": "text",
+            "text": "It is a blue banner that says **screenshot**."
+          }
+        }
+      }
+    ],
+    [
+      200,
+      {
+        "type": "turnEnded",
+        "sessionId": "golden",
+        "stopReason": "end_turn"
+      }
+    ],
+    [
+      500,
+      {
+        "type": "userMessage",
+        "text": "/compact",
+        "images": []
+      }
+    ],
+    [
+      0,
+      {
+        "type": "turnStarted",
+        "sessionId": "golden"
+      }
+    ],
+    [
+      200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "compaction_update",
+          "compactionId": "c1",
+          "status": "in_progress"
+        }
+      }
+    ],
+    [
+      1500,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "compaction_update",
+          "compactionId": "c1",
+          "status": "completed",
+          "summary": [
+            {
+              "type": "text",
+              "text": "1. **Request:** describe a screenshot.\n2. **State:** answered."
+            }
+          ]
+        }
+      }
+    ],
+    [
+      100,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "compaction_update",
+          "compactionId": "c2",
+          "status": "failed",
+          "error": "The summary was longer than the context it replaced."
+        }
+      }
+    ],
+    [
+      100,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "notice",
+          "severity": "info",
+          "title": "Switched to Sonnet 5.5",
+          "description": "Opus 5.5 is over its rate limit until 14:00."
+        }
+      }
+    ],
+    [
+      100,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "notice",
+          "severity": "warning",
+          "title": "Context is 90% full",
+          "description": null
+        }
+      }
+    ],
+    [
+      100,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "notice",
+          "severity": "error",
+          "title": "MCP server linear failed to start",
+          "description": "spawn npx ENOENT"
+        }
+      }
+    ],
+    [
+      100,
+      {
+        "type": "error",
+        "fatal": false,
+        "message": "Could not change model: Sonnet 5.5 is not available on your plan."
+      }
+    ],
+    [
+      200,
+      {
+        "type": "turnEnded",
+        "sessionId": "golden",
+        "stopReason": "end_turn"
+      }
+    ],
+    [
+      500,
+      {
+        "type": "userMessage",
+        "text": "Now refactor the whole module.",
+        "images": []
+      }
+    ],
+    [
+      0,
+      {
+        "type": "turnStarted",
+        "sessionId": "golden"
+      }
+    ],
+    [
+      3200,
+      {
+        "type": "update",
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "messageId": "n2",
+          "content": {
+            "type": "text",
+            "text": "Starting with the parser"
+          }
+        }
+      }
+    ],
+    [
+      400,
+      {
+        "type": "turnEnded",
+        "sessionId": "golden",
+        "stopReason": "cancelled"
+      }
+    ]
+  ]
+}
