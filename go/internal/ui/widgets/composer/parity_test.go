@@ -396,3 +396,45 @@ func TestComposerParity(t *testing.T) {
 		})
 	}
 }
+
+// Chromium 158 at 320 CSS px and 2x, from oracle.mjs slash-menu-narrow.
+// Keep this check runnable without the optional local screenshots.
+func TestNarrowSlashMenu(t *testing.T) {
+	c := state.NewChat(nil)
+	w := New(c, nil)
+	defer w.Close()
+	c.Composer.Edit(c.State, "/")
+	s := scene(t, w)
+	if _, _, _, err := s.Frame(640, 1200, time.Unix(0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	// The command keeps its natural width. A long description gets the
+	// remaining space and a single ellipsized text fragment.
+	want := map[string]struct{ nameWidth, detailWidth, prefix float64 }{
+		"/patches": {63.359375, 175.140625, 162.2421875},
+		"/restart": {63.359375, 175.140625, 160.8125},
+		"/tiles":   {47.5234375, 190.9765625, 171.09375},
+	}
+	s.Root.Walk(func(n *node) {
+		if !n.IsText {
+			return
+		}
+		row, ok := want[n.Text]
+		if !ok {
+			return
+		}
+		delete(want, n.Text)
+		name := n.Parent
+		detail := name.Parent.Kids[1]
+		if name.W/2 != row.nameWidth || detail.W/2 != row.detailWidth || (detail.X-name.X-name.W)/2 != 7.5 {
+			t.Errorf("%s name width %g, description width %g, gap %g", n.Text, name.W/2, detail.W/2, (detail.X-name.X-name.W)/2)
+		}
+		frags := detail.Kids[0].Frags
+		if len(frags) != 1 || frags[0].PrefixW/2 != row.prefix || !strings.HasSuffix(frags[0].Text, "…") || frags[0].W > detail.W {
+			t.Errorf("%s description fragments %+v", n.Text, frags)
+		}
+	})
+	if len(want) > 0 {
+		t.Errorf("missing commands %v", want)
+	}
+}

@@ -42,7 +42,13 @@ function fixture(name) {
 }
 try {
   console.log(browser.version());
-  for (const state of JSON.parse(read("states.json")).states) {
+  const { states } = JSON.parse(read("states.json"));
+  states.push({
+    ...states.find((s) => s.name === "slash-menu"),
+    name: "slash-menu-narrow",
+    viewport: { width: 320, height: 600 },
+  });
+  for (const state of states) {
     const { name } = state;
     if (state.page !== "ui") continue;
     if (process.argv.length > 2 && !process.argv.slice(2).includes(name)) continue;
