@@ -27,6 +27,7 @@ type Viewer struct {
 	files    map[string]*fileView
 	folded   map[string]bool
 	target   api.Ref
+	mounted  map[string]bool
 }
 
 var box = view.Box
@@ -53,11 +54,12 @@ func (p *Viewer) age(at string) string {
 func (p *Viewer) md(id, s string) *ui.Node {
 	if p.Markdown != nil {
 		n := p.Markdown(id, s, false)
+		n.Cls = "chat-markdown w-full min-w-0 text-sm"
 		style(n, "font-size:13.125px;line-height:1.625")
 		for i, k := range n.Kids {
 			style(k, "margin:0")
 			if i > 0 {
-				style(k, "margin-top:9.375px")
+				style(k, "margin-top:9.75px")
 			}
 			if k.Tag == "ul" || k.Tag == "ol" {
 				style(k, "padding-left:18.75px")
@@ -91,11 +93,12 @@ func (p *Viewer) content() *ui.Node {
 	v := s.View()
 	if p.drafts == nil || p.target != s.Reference {
 		p.target = s.Reference
+		p.mounted = map[string]bool{"summary": true}
 		p.drafts = map[string]string{}
 		p.files = map[string]*fileView{}
 		p.folded = map[string]bool{}
 	}
-	n := box("display:flex;position:relative;flex-direction:column;width:100%;height:100%;min-height:0;overflow:hidden;background:var(--bg);color:var(--fg);font-size:11.25px;line-height:1.3333333334")
+	n := box("--muted:var(--muted-foreground);--mono:var(--font-mono);--sans:var(--font-sans);--faint:var(--muted-foreground);display:flex;position:relative;flex-direction:column;width:100%;height:100%;min-height:0;overflow:hidden;background:var(--bg);color:var(--fg);font-size:11.25px;line-height:1.3333333334")
 	if v.Loading {
 		return n.Add(dim("Loading pull request…"))
 	}
@@ -107,8 +110,8 @@ func (p *Viewer) content() *ui.Node {
 	if !v.DetailLoad.Loaded {
 		return n
 	}
-	more := style(button("", func() { p.toggle("actions") }).Add(a.Icon("Ellipsis", 14, "")), "width:22.5px;padding:0")
-	checkout := button("", func() { p.toggle("checkout") }).Add(a.Icon("GitBranch", 12, ""), ui.Text("Check out"), a.Icon("ChevronDown", 12, ""))
+	more := style(button("", func() { p.toggle("actions") }).Add(a.Icon("Ellipsis", 15, "")), "width:22.5px;padding:0")
+	checkout := button("", func() { p.toggle("checkout") }).Add(a.Icon("GitBranch", 11.25, ""), ui.Text("Check out"), a.Icon("ChevronDown", 11.25, ""))
 	badge := style(button(fmt.Sprintf("#%d", v.Number), func() { s.Copy(v.URL) }), "color:var(--green);height:15px;padding:0")
 	if v.StateLabel == "merged" {
 		style(badge, "color:#8250df")
@@ -119,42 +122,71 @@ func (p *Viewer) content() *ui.Node {
 	}
 	badge.Attr = map[string]string{"title": v.StateLabel}
 	repo := style(dim(v.Repository), "white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis")
-	top := style(row(repo, badge, fill(), more, style(checkout, "background:var(--hover);width:101.805px")), "height:41.25px;gap:3.75px")
+	identity := style(row(repo, badge), "flex:1;gap:3.75px")
+	actions := style(row(more, style(checkout, "background:var(--well);border:1px solid var(--line);gap:3.75px;padding:0 7.5px")), "flex:none;height:41.25px;gap:3.75px")
+	top := style(row(box("flex:1;min-width:0", identity), actions), "height:41.25px")
 	if v.Primary != "" {
-		top.Add(style(button(map[string]string{"merge": "Merge", "ready": "Ready", "resolve": "Resolve"}[v.Primary], func() {
+		actions.Add(style(button(map[string]string{"merge": "Merge", "ready": "Ready", "resolve": "Resolve"}[v.Primary], func() {
 			if v.Primary == "resolve" {
 				s.Handoff("conflicts")
 			} else {
 				s.Action(v.Primary, "")
 			}
-		}), "background:var(--claude);color:white;padding:0 9.375px"))
+		}), "background:var(--claude);color:white;padding:0 7.5px;border:1px solid var(--claude)"))
 	}
 	head := box("flex:none;padding:0 15px 15px;border-bottom:1px solid color-mix(in oklab, var(--fg) 10%, var(--bg))", top)
-	title := style(label(v.Title), "font-size:15px;font-weight:600;line-height:1.375;flex:1")
-	info := style(row(avatar(actor(v.Author), 15), label(actor(v.Author)), dim("·"), dim("updated "+p.age(v.UpdatedAt))), "margin-top:7.5px;height:15px;gap:5.625px;color:var(--muted)")
+	title := ui.El("h1", "min-w-0 flex-1 text-base font-semibold leading-snug", ui.Text(v.Title))
+	style(title, "font-size:15px;font-weight:600;line-height:1.375;flex:1")
+	titleRow := style(row(title), "margin-top:11.25px;min-height:22.5px;align-items:flex-start;gap:3.75px")
+	if v.CanEdit {
+		titleRow.Add(p.edit("title", v.Title, s.UpdateTitle))
+	}
+	author := asSpan(style(row(avatar(actor(v.Author), 15), label(actor(v.Author))), "gap:5.625px;font-weight:500"))
+	info := asSpan(style(row(author, dim("·"), label("updated "+p.age(v.UpdatedAt))), "margin-top:7.5px;height:15px;gap:5.625px;color:var(--muted)"))
 	branch := func(name string) *ui.Node {
-		b := style(button(name, func() { s.Copy(name) }), "font-family:var(--mono);background:var(--well);padding:0 7.5px;max-width:240px;min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis")
+		b := style(button("", func() { s.Copy(name) }), "font-family:var(--mono);background:var(--well);padding:0 7.5px;max-width:240px;min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis;font-weight:400")
+		b.Kids = nil
+		b.Add(style(ui.El("code", "truncate", ui.Text(name)), "min-width:0;overflow:hidden;text-overflow:ellipsis"))
 		return b
 	}
-	branches := style(row(branch(v.BaseBranch), style(a.Icon("CircleHelp", 13, ""), "color:var(--yellow)"), a.Icon("ArrowLeft", 13, ""), branch(v.HeadBranch), fill(), style(label(fmt.Sprintf("%d files", v.ChangedFiles)), "white-space:nowrap;flex:none"), stats(v.Additions, v.Deletions)), "margin-top:15px")
-	head.Add(style(row(title), "margin-top:11.25px;min-height:22.5px"), info, branches)
-	body := box("flex:1;min-height:0;overflow:auto;font-size:13px;line-height:1.625")
-	body.Key = v.Tab
-	switch v.Tab {
-	case "code":
-		p.diff(body, v)
-	case "timeline":
-		p.timeline(body, v)
-	default:
-		p.summary(body, v)
+	base := branch(v.BaseBranch)
+	base.Tag = "code"
+	base.Kids = nil
+	base.Add(ui.Text(v.BaseBranch))
+	style(base, "max-width:180px")
+	files := asSpan(style(row(a.Icon("FileDiff", 13.125, ""), ui.Text(fmt.Sprintf("%d files", v.ChangedFiles))), "gap:5.625px;white-space:nowrap;color:var(--muted)"))
+	counts := asSpan(style(row(files, stats(v.Additions, v.Deletions)), "flex:none;margin-left:auto"))
+	branches := style(row(base, style(a.Icon("TriangleAlert", 13.125, ""), "color:var(--yellow)"), a.Icon("ArrowLeft", 15, ""), branch(v.HeadBranch), counts), "margin-top:15px")
+	head.Add(titleRow, info, branches)
+	body := box("position:relative;flex:1;min-height:0;overflow:hidden")
+	p.mounted[v.Tab] = true
+	for _, tab := range []string{"summary", "timeline", "code"} {
+		if !p.mounted[tab] {
+			continue
+		}
+		page := box("height:100%;overflow:auto;font-size:13.125px;line-height:1.625")
+		layer := box("position:absolute;inset:0", page)
+		layer.Key = tab
+		if v.Tab != tab {
+			style(layer, "visibility:hidden;pointer-events:none")
+		}
+		switch tab {
+		case "code":
+			p.diff(page, v)
+		case "timeline":
+			p.timeline(page, v)
+		default:
+			p.summary(page, v)
+		}
+		body.Add(layer)
 	}
-	nav := style(row(), "flex:none;margin:7.5px 11.25px 11.25px;height:41.25px;background:var(--well);border-radius:18px;border:1px solid var(--line);padding:5.625px;gap:1.875px")
+	nav := style(row(), "flex:none;margin:7.5px 11.25px 11.25px;height:41.25px;background:var(--well);border-radius:18px;border:1px solid var(--line);padding:5.625px 15px 5.625px 5.625px;gap:1.875px")
 	nav.Tag = "nav"
 	for _, name := range []string{"Summary", "Timeline", "Code"} {
 		id := strings.ToLower(name)
-		b := style(button(name, func() { s.ShowTab(id); p.Menu = "" }), "height:26.25px;padding:0 11.25px;color:var(--muted)")
+		b := style(button(name, func() { s.ShowTab(id); p.Menu = "" }), "height:26.25px;padding:0 11.25px;color:var(--muted);font-weight:400")
 		if v.Tab == id {
-			style(b, "background:var(--hover);color:var(--fg)")
+			style(b, "background:color-mix(in oklab, var(--fg) 12%, var(--bg));color:var(--fg)")
 		}
 		nav.Add(b)
 	}
@@ -165,7 +197,7 @@ func (p *Viewer) content() *ui.Node {
 		}
 		nav.Add(fill(), dim(fmt.Sprintf("%d  ·  %d", v.Activity.CommentCount, len(v.Commits))), button(order, func() { s.Oldest = !s.Oldest }))
 	} else if v.Tab != "code" {
-		nav.Add(fill(), dim(v.ChecksSummary))
+		nav.Add(fill(), asSpan(style(row(style(a.Icon("CircleDot", 13.125, ""), "color:var(--yellow)"), ui.Text(v.ChecksSummary)), "gap:5.625px;color:var(--muted)")))
 	}
 	n.Add(head, body, nav)
 	if p.Menu != "" || v.ConfirmTitle != "" {
@@ -193,8 +225,19 @@ func (p *Viewer) content() *ui.Node {
 	}
 	return n
 }
+func asSpan(n *ui.Node) *ui.Node { n.Tag = "span"; return n }
+func (p *Viewer) edit(id, text string, save func(string)) *ui.Node {
+	key := "edit:" + id
+	if current, ok := p.drafts[key]; ok {
+		return box("flex:1", view.Field(current, "Edit "+id, func(s string) { p.drafts[key] = s }, nil), row(button("Cancel", func() { delete(p.drafts, key) }), button("Save", func() { save(p.drafts[key]); delete(p.drafts, key) })))
+	}
+	b := style(button("", func() { p.drafts[key] = text }).Add(a.Icon("Pencil", 11.25, "")), "width:22.5px;padding:0;opacity:0")
+	b.Attr = map[string]string{"title": "Edit " + id}
+	b.Cls = "hover:opacity-100"
+	return b
+}
 func stats(add, del int) *ui.Node {
-	return style(row(style(label(fmt.Sprintf("+%d", add)), "color:var(--green)"), style(label(fmt.Sprintf("-%d", del)), "color:var(--red)")), "font-family:var(--mono);gap:4px")
+	return asSpan(style(row(style(label(fmt.Sprintf("+%d", add)), "color:var(--green)"), style(label(fmt.Sprintf("-%d", del)), "color:var(--red)")), "font-family:var(--mono);gap:3.75px;flex:none"))
 }
 func (p *Viewer) menu(v state.PRView) *ui.Node {
 	s := p.Page
@@ -288,48 +331,102 @@ func (p *Viewer) editor(id, hint, action string, submit func(string)) *ui.Node {
 }
 func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 	s := p.Page
-	meta := box("padding:11.25px 15px;font-size:11.25px;line-height:1.3333333334")
-	meta.Tag = "section"
-	field := func(name string) *ui.Node {
-		k := row(style(dim(name), "width:90px"))
-		meta.Add(style(k, "padding:5.625px 0"))
-		return k
+	meta := ui.El("section", "px-4 py-3 text-xs")
+	style(meta, "line-height:1.3333333334")
+	field := func(name, icon string) *ui.Node {
+		heading := asSpan(style(row(a.Icon(icon, 13.125, ""), ui.Text(name)), "gap:5.625px;width:90px;flex:none;color:var(--muted)"))
+		value := asSpan(style(row(), "gap:5.625px"))
+		meta.Add(style(row(heading, asSpan(box("flex:1;min-width:0", value))), "padding:5.625px 0"))
+		return value
 	}
-	reviewers := field("Reviewers")
+	reviewers := field("Reviewers", "Users")
+	people := asSpan(style(row(), "gap:0"))
 	for _, r := range v.Reviewers {
-		reviewers.Add(avatar(r.Login, 15))
+		people.Add(asSpan(box("position:relative", asSpan(row(avatar(r.Login, 15))))))
 	}
+	reviewers.Add(people)
 	if v.ViewerPermissions.RequestReviewers {
-		reviewers.Add(button("+", func() { s.Reviewers(); p.toggle("reviewers") }))
+		reviewers.Add(style(button("", func() { s.Reviewers(); p.toggle("reviewers") }).Add(a.Icon("UserPlus", 13.125, "")), "width:22.5px;padding:0"))
 	}
-	labels := field("Labels")
-	style(labels, "gap:4.375px")
+	labels := field("Labels", "Tag")
 	for _, l := range v.Labels {
 		color := "var(--blue)"
 		if l.Color != nil {
 			color = "#" + strings.TrimPrefix(*l.Color, "#")
 		}
-		chip := style(row(box("width:7.5px;height:7.5px;border-radius:4px;background:"+color), label(l.Name)), "border:1px solid var(--line);border-radius:12px;padding:1.875px 5.625px;gap:5.625px")
-		labels.Add(chip)
+		dot := asSpan(box("width:7.5px;height:7.5px;border-radius:4px;background:" + color))
+		labels.Add(asSpan(style(row(dot, label(l.Name)), "border:1px solid var(--line);border-radius:12px;padding:1.875px 5.625px;gap:5.625px")))
 	}
-	field("Comments").Add(label(fmt.Sprintf("%d comments", v.Activity.CommentCount)))
+	comments := field("Comments", "MessageSquare")
+	comments.Add(ui.Text(fmt.Sprintf("%d comments", v.Activity.CommentCount)))
 	n.Add(meta)
 	section := func(name string, content *ui.Node) {
-		n.Add(style(button(name, func() { p.folded[name] = !p.folded[name] }), "width:100%;border-top:1px solid var(--line);border-radius:0;height:42.25px;justify-content:flex-start;padding:0 15px;font-size:13.125px;font-weight:600"))
+		group := box("")
+		n.Add(group)
+		heading := style(button("", func() { p.folded[name] = !p.folded[name] }), "flex:1;border-radius:0;height:41.25px;justify-content:flex-start;padding:0 15px;font-size:13.125px;font-weight:500;line-height:18.75px;gap:5.625px")
+		heading.Kids = nil
+		arrow := "ChevronDown"
+		if p.folded[name] {
+			arrow = "ChevronRight"
+		}
+		heading.Add(label(name), style(a.Icon(arrow, 13.125, ""), "color:var(--muted)"))
+		if name == "Checks" {
+			heading.Add(style(dim(fmt.Sprint(len(v.Checks))), "font-size:11.25px;line-height:15px;font-weight:400;font-variant-numeric:tabular-nums"))
+		}
+		group.Add(style(row(heading), "border-top:1px solid color-mix(in oklab, var(--fg) 10%, var(--bg));padding-right:15px"))
 		if !p.folded[name] {
-			n.Add(style(content, "padding:0 15px 15px"))
+			group.Add(box("", box("padding:0 15px 15px", content)))
 		}
 	}
-	desc := box("", p.md("body", v.Body))
-	reactions := row()
-	for _, r := range v.Activity.Reactions {
-		reactions.Add(button(fmt.Sprintf("%s %d", cmp.Or(map[string]string{"ROCKET": "🚀", "HEART": "❤️", "THUMBS_UP": "👍"}[strings.ToUpper(r.Content)], r.Content), r.Count), func() { s.React("", r.Content, !r.ViewerHasReacted) }))
+	text := box("flex:1;min-width:0", p.md("body", v.Body))
+	description := style(row(text), "align-items:flex-start;gap:3.75px")
+	if v.CanEdit {
+		description.Add(p.edit("body", v.Body, s.UpdateBody))
 	}
-	desc.Add(style(reactions, "margin-top:7.5px"))
+	desc := box("", description)
+	reactions := style(row(), "gap:3.75px;margin-top:7.5px")
+	for _, r := range v.Activity.Reactions {
+		emoji := cmp.Or(map[string]string{"ROCKET": "🚀", "HEART": "❤️", "THUMBS_UP": "👍"}[strings.ToUpper(r.Content)], r.Content)
+		b := style(button("", func() { s.React("", r.Content, !r.ViewerHasReacted) }), "padding:0 7.5px;border:1px solid var(--line);gap:3.75px;font-weight:400;line-height:15px")
+		b.Kids = nil
+		b.Add(label(emoji), style(label(fmt.Sprint(r.Count)), "font-variant-numeric:tabular-nums"))
+		reactions.Add(b)
+	}
+	if v.ViewerPermissions.Comment {
+		reactions.Add(style(button("", func() { p.folded["reactions"] = !p.folded["reactions"] }).Add(a.Icon("SmilePlus", 13.125, "")), "width:26.375px;padding:0;border:1px solid var(--line);color:var(--muted)"))
+	}
+	desc.Add(reactions)
+	if p.folded["reactions"] {
+		picker := row()
+		for _, r := range state.ReactionRows(v.Activity.Reactions, nil) {
+			picker.Add(button(r.Emoji, func() { s.React("", r.Content, !r.ViewerHasReacted); p.folded["reactions"] = false }))
+		}
+		desc.Add(picker)
+	}
 	section("Description", desc)
 	checks := box("")
-	for _, k := range v.Checks {
-		checks.Add(style(row(label(k.Name), fill(), dim(k.Status)), "height:27.5px"))
+	for i, k := range v.Checks {
+		title, icon, color := "Failed", "X", "var(--red)"
+		switch k.Status {
+		case "success":
+			title, icon, color = "Passed", "CheckCircle2", "var(--green)"
+		case "pending":
+			title, icon, color = "Running", "Loader", "var(--yellow)"
+		case "skipped":
+			title, icon, color = "Skipped", "Minus", "var(--muted)"
+		}
+		b := style(button("", func() {
+			if k.URL != nil && s.Send != nil {
+				s.Send("open", *k.URL)
+			}
+		}), "flex:1;height:26.25px;gap:7.5px;font-weight:400;line-height:15px;padding:0 7.5px")
+		b.Kids = nil
+		b.Add(style(a.Icon(icon, 13.125, ""), "color:"+color), style(label(k.Name), "flex:1;text-align:left"), dim(title))
+		krow := style(row(b), "padding-right:3.75px")
+		if i > 0 {
+			style(krow, "margin-top:1.875px")
+		}
+		checks.Add(krow)
 	}
 	section("Checks", checks)
 	if v.Freshness != "" {
@@ -357,7 +454,7 @@ func avatar(name string, size float64) *ui.Node {
 		initial = strings.ToUpper(string(r))
 		break
 	}
-	n := style(label(initial), fmt.Sprintf("display:flex;align-items:center;justify-content:center;background:var(--well);color:var(--muted);border-radius:50%%;width:%gpx;height:%gpx;font-size:%gpx;flex:none", size, size, size*.5))
+	n := style(label(initial), fmt.Sprintf("display:flex;align-items:center;justify-content:center;background:var(--well);color:var(--muted);border-radius:50%%;width:%gpx;height:%gpx;font-size:%gpx;font-weight:500;flex:none", size, size, max(8, size*.5)))
 	n.Attr = map[string]string{"title": name}
 	return n
 }
