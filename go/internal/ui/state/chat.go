@@ -1,0 +1,172 @@
+package state
+
+import (
+	"cmp"
+	"fmt"
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
+	"math/rand/v2"
+	"strings"
+)
+
+// Chat owns widget-local interaction state. Feed Apply in bridge order and
+// call View on paint. A renderer may coalesce paints at the React cadence.
+const NotifyIntervalMS = 80
+
+type Chat struct {
+	*State
+	Composer                     Composer
+	Effort                       Effort
+	Open                         Expansion
+	Forms                        map[string]*Form
+	Feedback                     map[string]string
+	Popover, DismissedConnectors string
+	Scroll                       Scroll
+	Word                         int
+}
+
+func NewChat(send func(p.UiMessage)) *Chat {
+	return &Chat{State: New(send), Open: Expansion{}, Forms: map[string]*Form{}, Feedback: map[string]string{}}
+}
+
+var words = strings.Fields("Stomping Roaring Hatching Fossilizing Excavating Foraging Grazing Lumbering Stampeding Basking Nesting Chomping Thundering Prowling Unearthing Evolving Migrating Rumbling Tromping Fern-munching Swamp-wading Tail-swishing Bone-digging Meteor-dodging Egg-sitting Paleontologizing")
+
+func (c *Chat) Apply(m p.MainMessage) {
+	running := c.Running
+	session := c.Session
+	c.State.Apply(m)
+	if !running && c.Running {
+		c.Word = rand.IntN(len(words))
+	}
+	if c.Session != session {
+		clear(c.Open)
+		clear(c.Forms)
+		clear(c.Feedback)
+		c.Effort = Effort{}
+		c.Popover = ""
+	}
+	switch x := m.(type) {
+	case p.MainQuestion:
+		c.Forms[x.Question.RequestID] = c.Form(x.Question)
+	case p.MainQuestionClosed:
+		delete(c.Forms, x.RequestID)
+	case p.MainPermissionClosed:
+		delete(c.Feedback, x.RequestID)
+	}
+	c.Composer.Sync(c.State)
+}
+func (c *Chat) Handle(e Key) bool {
+	if (e.Meta || e.Ctrl) && e.Key == "." {
+		c.ToggleSidePanel()
+		return true
+	}
+	if e.Key == "Escape" && c.Popover != "" {
+		c.Popover = ""
+		return true
+	}
+	return c.Composer.Handle(c.State, e)
+}
+
+type ChatView struct {
+	Phase, Agent, AgentID, Folder, Account, Detail, Fatal, Failure, AuthTitle, AuthStatus, Toast, Update, Working, Elapsed, Popover string
+	Welcome, Reserve, TopCorner, Latest                                                                                             bool
+	Celebration                                                                                                                     *Celebration
+	Auth                                                                                                                            *p.AuthRequest
+	Plan                                                                                                                            []PlanEntry
+	CurrentPlan, PlanCount                                                                                                          string
+	Rows                                                                                                                            []Row
+	Questions                                                                                                                       []*Form
+	Composer                                                                                                                        ComposerView
+	Config                                                                                                                          ConfigView
+	Connectors                                                                                                                      ConnectorView
+	Panel                                                                                                                           PanelView
+}
+
+func (c *Chat) View() ChatView {
+	s := c.State
+	s.Tick()
+	c.Effort.Tick(s)
+	v := ChatView{Phase: s.Phase, Agent: cmp.Or(value(s.Agent).Name, "The agent"), AgentID: value(s.Agent).ID, Folder: ShortPath(value(s.Session).Cwd), Account: value(s.Account).Label, Welcome: len(s.Items) == 0 && s.Phase != "failed", Toast: s.Toast, Celebration: s.Celebration, Reserve: s.Running && len(s.Items) > 0, Latest: c.Scroll.Away, Rows: s.Timeline(c.Open), Composer: c.Composer.View(s), Config: s.Config(&c.Effort), Panel: s.SidePanel(), Popover: c.Popover}
+	if !v.Composer.Open || v.Composer.Menu == "agent" {
+		v.Connectors = s.ConnectorUpdates(v.Composer.Menu == "agent", c.DismissedConnectors)
+	}
+	if !s.UpdateDismissed && s.UpdateVersion != "" {
+		v.Update = "v" + s.UpdateVersion + " ready"
+	}
+	v.TopCorner = v.Update != "" || !s.SidePanelOpen && (len(s.Subagents)+len(v.Panel.LiveBackground)+len(s.OpenPRs) > 0)
+	switch s.Phase {
+	case "connecting":
+		v.Detail = value(s.ConnectingDetail)
+	case "auth":
+		v.Auth = s.Auth
+		v.AuthTitle = "Sign in to " + v.Agent
+		v.AuthStatus = value(first(s.Auth.Status, p.Ptr(v.Agent+" needs you to sign in before it can start. Pick how:")))
+	case "failed":
+		v.Fatal = v.Agent + " stopped"
+		v.Failure = s.Failure
+	}
+	for _, q := range s.Questions {
+		f := c.Forms[q.RequestID]
+		if f == nil {
+			f = s.Form(q)
+			c.Forms[q.RequestID] = f
+		}
+		v.Questions = append(v.Questions, f)
+	}
+	if s.Running && s.TurnStartedAt != nil {
+		sec := max(0, s.Now()-*s.TurnStartedAt) / 1000
+		v.Working = words[(c.Word+int(sec/12))%len(words)] + "…"
+		v.Elapsed = FormatDuration(sec*1000) + " · esc to stop"
+	}
+	done, current, pending := 0, -1, -1
+	for i, x := range s.Plan {
+		switch x.Status {
+		case "completed":
+			done++
+		case "in_progress":
+			if current < 0 {
+				current = i
+			}
+		case "pending":
+			if pending < 0 {
+				pending = i
+			}
+		}
+	}
+	if done < len(s.Plan) {
+		if current < 0 {
+			current = pending
+		}
+		if current < 0 {
+			current = len(s.Plan) - 1
+		}
+		v.Plan = s.Plan
+		v.CurrentPlan = s.Plan[current].Content
+		v.PlanCount = fmt.Sprintf("%d/%d", done, len(s.Plan))
+	}
+	return v
+}
+
+type Scroll struct {
+	Away bool
+	sent string
+}
+
+func (v *Scroll) Scrolled(top, height, end int) { v.Away = end > top+height+24 }
+func (v *Scroll) Follow(s *State, top, height, end, userTop int) int {
+	if n := len(s.Items); n > 0 && s.Items[n-1].Kind == "user" {
+		id := s.Items[n-1].ID
+		sent := s.Running && id != v.sent
+		v.sent = id
+		if sent {
+			v.Away = false
+			if userTop >= 0 {
+				return max(0, userTop-16)
+			}
+			return top
+		}
+	}
+	if v.Away {
+		return top
+	}
+	return max(top, end-height+24)
+}
