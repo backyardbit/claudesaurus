@@ -1,6 +1,10 @@
 # Native viewer comparisons
 
 Build the frontend with `pnpm install --frozen-lockfile` and `pnpm build`.
+After a change to the viewer styles, regenerate the page stylesheets from
+the built CSS and the installed Pierre package with
+`(cd go/internal/ui/style && node compile.mjs --pages)`.
+
 Use the Graphite setup from the UI core. From the Go module on macOS run
 
 ```sh

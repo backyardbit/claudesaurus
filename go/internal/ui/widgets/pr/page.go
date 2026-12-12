@@ -163,7 +163,7 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 	style(title, "font-size:15px;font-weight:600;line-height:1.375;flex:1")
 	titleRow := style(row(title), "min-height:22.5px;align-items:flex-start;gap:3.75px")
 	if v.CanEdit {
-		titleRow.Add(p.edit("title", v.Title, s.UpdateTitle))
+		p.edit(titleRow, "title", v.Title, s.UpdateTitle)
 	}
 	author := asSpan(style(row(avatar(actor(v.Author), 15), label(actor(v.Author))), "gap:5.625px;font-weight:500"))
 	info := asSpan(style(row(author, dim("·"), ui.El("span", "", ui.Text("updated "), ui.Text(p.age(v.UpdatedAt)))), "margin-top:7.5px;height:15px;gap:5.625px;color:var(--muted)"))
@@ -296,15 +296,22 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 	return n
 }
 func asSpan(n *ui.Node) *ui.Node { n.Tag = "span"; return n }
-func (p *Viewer) edit(id, text string, save func(string)) *ui.Node {
+func (p *Viewer) edit(container *ui.Node, id, text string, save func(string)) {
 	key := "edit:" + id
 	if current, ok := p.drafts[key]; ok {
-		return box("flex:1", view.Field(current, "Edit "+id, func(s string) { p.drafts[key] = s }, nil), row(button("Cancel", func() { delete(p.drafts, key) }), button("Save", func() { save(p.drafts[key]); delete(p.drafts, key) })))
+		container.Kids = nil
+		container.Add(box("flex:1;min-width:0", view.Field(current, "Edit "+id, func(s string) { p.drafts[key] = s }, nil), row(button("Cancel", func() { delete(p.drafts, key) }), button("Save", func() { save(p.drafts[key]); delete(p.drafts, key) }))))
+		return
 	}
 	b := style(button("", func() { p.drafts[key] = text }).Add(a.Icon("Pencil", 11.25, "")), "width:22.5px;padding:0;opacity:0")
 	b.Attr = map[string]string{"title": "Edit " + id}
-	b.Cls = "hover:opacity-100"
-	return b
+	b.BeforeScroll = func(n *ui.Node) {
+		n.S.Opacity = 0
+		if n.FocusVisible || n.Hover || container.Hover {
+			n.S.Opacity = 1
+		}
+	}
+	container.Add(b)
 }
 func stats(add, del int) *ui.Node {
 	return asSpan(style(row(style(label(fmt.Sprintf("+%d", add)), "color:var(--green)"), style(label(fmt.Sprintf("-%d", del)), "color:var(--red)")), "font-family:var(--mono);gap:3.75px;flex:none"))
@@ -492,7 +499,7 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 	text := box("flex:1;min-width:0", p.md("body", v.Body))
 	description := style(row(text), "align-items:flex-start;gap:3.75px")
 	if v.CanEdit {
-		description.Add(p.edit("body", v.Body, s.UpdateBody))
+		p.edit(description, "body", v.Body, s.UpdateBody)
 	}
 	desc := box("", description)
 	p.reactionBar(desc, v, "")
@@ -555,7 +562,7 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 		}
 		body := style(row(box("flex:1;min-width:0", p.md(c.ID, c.Body))), "margin-top:7.5px;align-items:flex-start;gap:3.75px")
 		if c.Editable {
-			body.Add(p.edit(c.ID, c.Body, func(text string) { s.EditComment(c.ID, c.Kind, text) }))
+			p.edit(body, c.ID, c.Body, func(text string) { s.EditComment(c.ID, c.Kind, text) })
 		}
 		article.Add(body)
 		p.reactionBar(article, v, c.ID)
