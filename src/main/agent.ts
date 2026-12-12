@@ -81,6 +81,7 @@ export function createAgent(options: {
   mcpServers: McpServer[];
   firstPrompt: string | null;
   modeCeiling: number | null;
+  approvesEverything(): boolean;
   openTerminal(command: LaunchCommand, label: string): Promise<boolean> | null;
   openInBrowser(url: string): void;
   emit(message: MainMessage): void;
@@ -172,9 +173,12 @@ export function createAgent(options: {
         if (params.sessionId === sessionId) emit({ type: "update", update: params.update });
       })
       .onRequest(methods.client.session.requestPermission, ({ params, signal }) => {
-        const allow = isAutoAllowed(params.toolCall)
-          ? params.options.find((o) => o.kind === "allow_once")
-          : undefined;
+        const allow = options.approvesEverything()
+          ? (params.options.find((o) => o.kind === "allow_once") ??
+            params.options.find((o) => o.kind === "allow_always"))
+          : isAutoAllowed(params.toolCall)
+            ? params.options.find((o) => o.kind === "allow_once")
+            : undefined;
         if (allow) return { outcome: { outcome: "selected", optionId: allow.optionId } };
         const requestId = randomUUID();
         return new Promise<RequestPermissionResponse>((resolve) => {

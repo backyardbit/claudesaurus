@@ -6,6 +6,7 @@ const RANKS = new Map([
   ["read-only", 0],
   ["default", 1],
   ["acceptEdits", 2],
+  ["accept-edits", 2],
   ["auto_edit", 2],
   ["autoEdit", 2],
   ["workspace-write", 2],
@@ -18,6 +19,11 @@ const RANKS = new Map([
 ]);
 
 export const modeRank = (value: string) => RANKS.get(value) ?? 1;
+
+const ASKS_IN_AUTO = new Map([["antigravity-acp", "auto"]]);
+
+export const approvesEverything = (agentId: string, mode: string | null) =>
+  mode !== null && ASKS_IN_AUTO.get(agentId) === mode;
 
 export function modeOption(options: SessionConfigOption[]) {
   const option = options.find((c) => c.category === "mode");
