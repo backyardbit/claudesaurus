@@ -26,3 +26,12 @@ func TestMixMatchesBlink(t *testing.T) {
 		}
 	}
 }
+
+func TestTransparentDiffTint(t *testing.T) {
+	green := Hex("#1a7f37")
+	for _, c := range []Color{Mix(green, .14, Transparent), Mix(Transparent, .86, green)} {
+		if c.WithAlpha(1) != green || math.Abs(c.A-.14) > 1e-8 {
+			t.Fatalf("tint lost chroma: %v", c)
+		}
+	}
+}

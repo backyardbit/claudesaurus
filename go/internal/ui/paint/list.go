@@ -229,3 +229,9 @@ func (l *list) SVG(doc string, r gfx.Rect) bool {
 	}
 	return true
 }
+
+// Keep SVG clips in order with the surrounding save/restore on tile replay.
+type pathClip string
+
+func (o pathClip) draw(c Canvas)  { c.ClipPath(string(o)) }
+func (l *list) ClipPath(d string) { l.add(pathClip(d)) }

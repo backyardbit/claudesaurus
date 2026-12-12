@@ -194,6 +194,12 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		s.SaveLayerAlpha(float32(n.S.Opacity))
 		opened++
 	}
+	if n.S.Scale > 0 && n.S.Scale != 1 {
+		scale, ox, oy := n.ScaleTransform()
+		s.Save()
+		s.Concat(f32m([6]float64{scale, 0, 0, scale, ox * (1 - scale), oy * (1 - scale)}))
+		opened++
+	}
 	if n.S.RotateDeg != 0 {
 		cx, cy := snap(n.X)+n.W/2, snap(n.Y)+n.H/2
 		r := n.S.RotateDeg * math.Pi / 180

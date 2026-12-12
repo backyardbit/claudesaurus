@@ -140,6 +140,12 @@ func dashPtr(d []float32) *C.float {
 	return (*C.float)(unsafe.Pointer(&d[0]))
 }
 
+func (s *Surface) ClipPath(d string) {
+	cd := C.CString(d)
+	defer C.free(unsafe.Pointer(cd))
+	C.nui_clip_path(s.p, cd)
+}
+
 func (s *Surface) Path(d string, fill *Color, st *Stroke) {
 	cd := C.CString(d)
 	defer C.free(unsafe.Pointer(cd))

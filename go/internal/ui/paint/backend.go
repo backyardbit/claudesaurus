@@ -16,6 +16,7 @@ type Canvas interface {
 	Restore()
 	SaveLayerAlpha(float32)
 	Concat([6]float32)
+	ClipPath(string)
 	ClipRRect(gfx.Rect, gfx.Radii, bool, bool)
 	FillRRect(gfx.Rect, gfx.Radii, gfx.Color, bool)
 	FillDRRect(gfx.Rect, gfx.Radii, gfx.Rect, gfx.Radii, gfx.Color, bool)

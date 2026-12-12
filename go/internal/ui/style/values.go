@@ -309,6 +309,10 @@ func (e Env) set(s *l.Style, k, v string) {
 		}
 	case "opacity":
 		s.Opacity = math.Max(0, math.Min(1, num(v)))
+	case "transform-origin":
+		if len(fields) >= 2 {
+			s.Origin = [2]l.Len{length(fields[0]), length(fields[1])}
+		}
 	case "transform":
 		for _, t := range fields {
 			name, args, ok := strings.Cut(strings.TrimSuffix(t, ")"), "(")
@@ -320,6 +324,10 @@ func (e Env) set(s *l.Style, k, v string) {
 				continue
 			}
 			switch name {
+			case "scale":
+				if len(a) == 1 {
+					s.Scale = num(a[0])
+				}
 			case "rotate":
 				s.RotateDeg = num(strings.TrimSuffix(args, "deg"))
 			case "translateX", "translate":
