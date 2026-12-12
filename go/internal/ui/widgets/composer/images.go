@@ -28,7 +28,10 @@ import (
 //go:embed logos/*.svg
 var assets embed.FS
 
-type logo string
+type logo struct {
+	doc  string
+	mask bool
+}
 
 func mark(id, name string) *node {
 	v := state.AgentLogo(id, name)
@@ -41,7 +44,7 @@ func mark(id, name string) *node {
 	}
 	n := el("span", "agent-logo")
 	doc := strings.ReplaceAll(string(data), "1em", "100%")
-	n.Content = logo(doc)
+	n.Content = logo{doc, v.Mask}
 	if v.Asset == "claude" {
 		var svg struct {
 			Path struct {
@@ -67,8 +70,16 @@ func bounds(n *node) gfx.Rect {
 func (l logo) Paint(c paint.Canvas, n *node) {
 	if s, ok := c.(interface{ SVG(string, gfx.Rect) bool }); ok {
 		color := n.S.Color
-		doc := strings.ReplaceAll(string(l), "currentColor", fmt.Sprintf("#%02x%02x%02x", int(color.R*255), int(color.G*255), int(color.B*255)))
-		s.SVG(doc, bounds(n))
+		if l.mask {
+			color = style.Color(n.Vars["--fg"])
+			c.SaveLayerAlpha(1)
+			defer c.Restore()
+		}
+		doc := strings.ReplaceAll(l.doc, "currentColor", fmt.Sprintf("#%02x%02x%02x", int(color.R*255), int(color.G*255), int(color.B*255)))
+		r := bounds(n)
+		c.ClipRRect(r, gfx.Radii{}, false, false)
+		x, y, w, h := paint.BackgroundRect(n)
+		s.SVG(doc, gfx.Rect{float32(x), float32(y), float32(w), float32(h)})
 	}
 }
 
@@ -79,7 +90,7 @@ var paths = map[string]string{
 	"check":              "M20 6 9 17l-5-5",
 	"sliders-horizontal": "M10 5H3|M12 19H3|M14 3v4|M16 17v4|M21 12h-9|M21 19h-5|M21 5h-7|M8 10v4|M8 12H3",
 	"corner-down-left":   "M20 4v7a4 4 0 0 1-4 4H4m5-5-5 5 5 5",
-	"square":             "M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2Z",
+	"square":             "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z",
 	"refresh-cw":         "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8m0-5v5h-5m5 4a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16m5 0H3v5",
 	"download":           "M12 15V3m-5 7 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4",
 	"folder-kanban":      "M4 4h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM7 10v5m5-5v3m5-3v6",
