@@ -19,6 +19,8 @@ type grammar struct {
 	err     error
 }
 type mode struct {
+	Relevance                                                                                                 float64
+	Scores                                                                                                    map[string]int
 	Scope, Begin, End, Keyword                                                                                string
 	Words                                                                                                     map[string]string
 	Contains                                                                                                  []int
@@ -78,6 +80,8 @@ type frame struct {
 	delimiter string
 }
 type scanner struct {
+	score float64
+	hits  map[string]int
 	*grammar
 	source []rune
 	stack  []frame
@@ -91,18 +95,19 @@ type scanner struct {
 	failed bool
 }
 
-func Highlight(lang, source string) []Token { return highlight(lang, source, 0) }
-func highlight(lang, source string, depth int) []Token {
+func Highlight(lang, source string) []Token { tokens, _ := highlight(lang, source, 0); return tokens }
+func highlight(lang, source string, depth int) ([]Token, float64) {
 	g := languages()[strings.ToLower(lang)]
 	if g != nil && depth < 8 {
 		g.once.Do(g.compile)
-		s := scanner{grammar: g, source: []rune(source), stack: []frame{{&g.Modes[0], ""}}, depth: depth, next: map[*re.Regexp]*re.Match{}}
+		s := scanner{grammar: g, hits: map[string]int{}, source: []rune(source), stack: []frame{{&g.Modes[0], ""}}, depth: depth, next: map[*re.Regexp]*re.Match{}}
 		if g.err == nil && s.run() {
-			return s.tokens
+			return s.tokens, s.score
 		}
 	}
-	return []Token{{Text: source}}
+	return []Token{{Text: source}}, 0
 }
+
 func (s *scanner) emit(v, scope string) {
 	if v == "" {
 		return
@@ -113,20 +118,47 @@ func (s *scanner) emit(v, scope string) {
 	}
 	s.tokens = append(s.tokens, Token{v, scopes})
 }
+
 func (s *scanner) alias(v string) string {
 	if a := s.Classes[v]; a != "" {
 		return a
 	}
 	return v
 }
+
 func (s *scanner) flush(m *mode) {
 	v := s.buf.String()
 	s.buf.Reset()
 	if v == "" {
 		return
 	}
-	if lang, ok := m.SubLanguage.(string); ok && languages()[lang] != nil {
-		for _, t := range highlight(lang, v, s.depth+1) {
+	if m.SubLanguage != nil {
+		var tokens []Token
+		var score float64
+		lang, _ := m.SubLanguage.(string)
+		if lang != "" && languages()[lang] != nil {
+			tokens, score = highlight(lang, v, s.depth+1)
+		} else if choices, ok := m.SubLanguage.([]any); ok {
+			// Only XML's style and script modes request language detection.
+			for _, candidate := range choices {
+				name := candidate.(string)
+				if languages()[name] == nil {
+					continue
+				}
+				result, r := highlight(name, v, s.depth+1)
+				if r > score {
+					tokens, score, lang = result, r, name
+				}
+			}
+		}
+		if len(tokens) == 0 {
+			s.emit(v, "")
+			return
+		}
+		if m.Relevance > 0 {
+			s.score += score
+		}
+		for _, t := range tokens {
 			scopes := append(append([]string(nil), s.scopes...), "language:"+lang)
 			s.tokens = append(s.tokens, Token{t.Text, append(scopes, t.Scopes...)})
 		}
@@ -147,7 +179,20 @@ func (s *scanner) flush(m *mode) {
 		if s.Fold {
 			key = strings.ToLower(key)
 		}
-		if scope := m.Words[key]; scope != "" && !strings.HasPrefix(scope, "_") {
+		if scope := m.Words[key]; scope != "" {
+			s.hits[key]++
+			if s.hits[key] <= 7 {
+				weight, ok := m.Scores[key]
+				if !ok {
+					weight = 1
+				}
+				s.score += float64(weight)
+			}
+			if strings.HasPrefix(scope, "_") {
+				s.emit(string(runes[at:x.Index]), "")
+				at = x.Index
+				continue
+			}
 			s.emit(string(runes[at:x.Index]), "")
 			s.emit(x.String(), s.alias(scope))
 			at = x.Index + x.Length
@@ -155,6 +200,7 @@ func (s *scanner) flush(m *mode) {
 	}
 	s.emit(string(runes[at:]), "")
 }
+
 func (s *scanner) multi(scope map[string]any, x *re.Match, m *mode) {
 	if wrap, ok := scope["_wrap"].(string); ok {
 		s.emit(x.String(), s.alias(wrap))
@@ -173,6 +219,7 @@ func (s *scanner) multi(scope map[string]any, x *re.Match, m *mode) {
 		}
 	}
 }
+
 func (s *scanner) find(r *re.Regexp, pos int) *re.Match {
 	if r == nil {
 		return nil
@@ -188,12 +235,14 @@ func (s *scanner) find(r *re.Regexp, pos int) *re.Match {
 	s.next[r] = x
 	return x
 }
+
 func group(x *re.Match, i int) string {
 	if g := x.GroupByNumber(i); g != nil {
 		return g.String()
 	}
 	return ""
 }
+
 func (s *scanner) push(m *mode, x *re.Match) {
 	if m.Scope != "" {
 		s.scopes = append(s.scopes, s.alias(m.Scope))
@@ -211,6 +260,7 @@ func (s *scanner) push(m *mode, x *re.Match) {
 	}
 	s.stack = append(s.stack, f)
 }
+
 func (s *scanner) run() bool {
 	pos := 0
 	for steps := 0; steps < 1000+len(s.source)*8 && len(s.stack) < 256 && !s.failed; steps++ {
@@ -305,6 +355,9 @@ func (s *scanner) run() bool {
 		}
 		starts := s.stack[end].Starts
 		for _, f := range s.stack[end:] {
+			if !f.Skip && f.SubLanguage == nil {
+				s.score += f.Relevance
+			}
 			if f.Scope != "" {
 				s.scopes = s.scopes[:len(s.scopes)-1]
 			}

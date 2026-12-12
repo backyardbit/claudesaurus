@@ -86,7 +86,7 @@ func grammar(root *goja.Object) map[string]any {
 		seen[m] = id
 		d := map[string]any{}
 		modes = append(modes, d)
-		for _, key := range strings.Fields("scope excludeBegin excludeEnd returnBegin returnEnd endsParent endsWithParent skip subLanguage beginScope endScope") {
+		for _, key := range strings.Fields("relevance scope excludeBegin excludeEnd returnBegin returnEnd endsParent endsWithParent skip subLanguage beginScope endScope") {
 			if v := m.Get(key); v != nil && v.ToBoolean() {
 				d[key] = v.Export()
 			}
@@ -99,10 +99,17 @@ func grammar(root *goja.Object) map[string]any {
 		if kw := obj(m.Get("keywords")); kw != nil {
 			d["keyword"] = obj(m.Get("keywordPatternRe")).Get("source").String()
 			words := map[string]string{}
+			scores := map[string]int64{}
 			for _, k := range kw.Keys() {
 				words[k] = obj(kw.Get(k)).Get("0").String()
+				if score := obj(kw.Get(k)).Get("1").ToInteger(); score != 1 {
+					scores[k] = score
+				}
 			}
 			d["words"] = words
+			if len(scores) > 0 {
+				d["scores"] = scores
+			}
 		}
 		if obj(m.Get("__beforeBegin")) != nil {
 			d["dot"] = true
