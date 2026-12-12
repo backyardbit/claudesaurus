@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"fmt"
 	api "github.com/backyardbit/claudesaurus/go/internal/projects"
+	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/pr/view"
@@ -79,6 +80,24 @@ func (p *Viewer) Tree() *ui.Node {
 	main.Cls = "main"
 	app := box("display:flex;height:100%;font-size:13px;line-height:1.55", rail, main)
 	app.Cls = "app"
+	app.Handler = func(e *ui.Event) {
+		k, ok := e.Input.(term.KeyEvent)
+		if !ok || k.Kind == term.KeyRelease || e.PreventDefault || e.Type != "keypress" {
+			return
+		}
+		key := k.Key
+		if key == "escape" {
+			key = "Escape"
+		} else if key != "q" || !k.Mods.Ctrl {
+			return
+		}
+		draft, thread := "", ""
+		if v.Project != nil && s.ProjectData != nil {
+			thread = s.ThreadID
+			draft = p.drafts[v.Project.ID+":"+thread]
+		}
+		e.PreventDefault = s.Handle(state.Key{Key: key, Ctrl: k.Mods.Ctrl}, thread, draft)
+	}
 	if v.Project == nil {
 		msg := "You have no Claude Code Projects yet."
 		if s.Listing.Loading {
@@ -169,7 +188,7 @@ func (p *Viewer) dashboard(n *ui.Node, v state.ProjectView) {
 		list.Add(dim(problem))
 	}
 	if d.Tab == "threads" {
-		list.Add(style(view.Field(s.Query, "Search threads", func(q string) { s.Query = q }, nil), "min-height:28.8px;padding:4px 9px"))
+		list.Add(style(view.Field(s.Query, "Search threads", func(q string) { s.Query = q }, nil), "min-height:28.8px;padding:4px 9px;border:0;background:var(--hover)"))
 		for _, g := range v.Groups {
 			list.Add(button(fmt.Sprintf("%s  %d", g.Heading, g.Count), func() { s.ToggleGroup(g.ID) }))
 			for _, t := range g.Threads {
@@ -296,7 +315,7 @@ func (p *Viewer) conversation(c state.Conversation, id string) *ui.Node {
 	key := s.Project.ID + ":" + id
 	send := func() { s.SendMessage(id, p.drafts[key]); delete(p.drafts, key) }
 	input := style(view.Field(p.drafts[key], c.Placeholder, func(t string) { p.drafts[key] = t }, send), "flex:1;border:0;padding:0;min-height:25px")
-	form := style(row(input, icon("ArrowUp", "Send", send)), "margin:0 11.7px 11.7px;padding:4.2px 11px;border:1px solid var(--line);border-radius:16px")
+	form := style(row(input, icon("ArrowUp", "Send", send)), "margin:0 11.7px 11.7px;padding:4.2px 11px;background:var(--well);border:1px solid var(--line);border-radius:16px")
 	n := view.Col(scroll, form)
 	n.Key = key
 	n.Tag = "section"
