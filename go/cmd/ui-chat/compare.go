@@ -1,0 +1,225 @@
+//go:build darwin && skia && native
+
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/style"
+)
+
+type oracle struct {
+	Tag, Cls, Text string
+	Box            [4]float64
+	Lines          [][4]float64
+	Children       []*oracle
+}
+type counts struct{ boxes, exact, lines, runs, extra int }
+
+func (c *counts) check(n *ui.Node, o *oracle) {
+	if n != nil && n.Tag == "anon" {
+		n = n.Kids[0]
+	}
+	if o.Tag == "" {
+		c.lines += len(o.Lines)
+		if n != nil && os.Getenv("UI_DIFF") != "" {
+			fmt.Println("text", strconv.Quote(n.Text), n.Frags, "expected", strconv.Quote(o.Text), o.Lines)
+		}
+		if n != nil && n.IsText && n.Text == o.Text && len(n.Frags) == len(o.Lines) {
+			for i, f := range n.Frags {
+				if [4]float64{f.X / 2, f.Y / 2, f.W / 2, f.H / 2} == o.Lines[i] {
+					c.runs++
+				}
+			}
+		}
+		return
+	}
+	c.boxes++
+	if n != nil && (n.Tag != o.Tag || n.Cls != o.Cls) {
+		n = nil
+	}
+	if n != nil {
+		rect := [4]float64{n.X / 2, n.Y / 2, n.W / 2, n.H / 2}
+		if rect == o.Box {
+			c.exact++
+		} else if os.Getenv("UI_DIFF") != "" {
+			fmt.Println(n.Tag, n.Cls, rect, o.Box)
+		}
+	}
+	if o.Tag == "svg" {
+		return
+	}
+	var kids []*ui.Node
+	if n != nil {
+		for _, k := range n.Children() {
+			if k.Tag == "anon" {
+				k = k.Kids[0]
+			}
+			if !k.IsText || strings.TrimSpace(k.Text) != "" {
+				kids = append(kids, k)
+			}
+		}
+	}
+	for i, child := range o.Children {
+		var k *ui.Node
+		if i < len(kids) {
+			k = kids[i]
+		}
+		c.check(k, child)
+	}
+	c.extra += max(0, len(kids)-len(o.Children))
+}
+
+func compare(dir string, env style.Env) {
+	files, err := filepath.Glob(filepath.Join(dir, "*.png"))
+	must(err)
+	if len(files) == 0 {
+		panic("no oracles")
+	}
+	for _, file := range files {
+		compareOne(file, env)
+	}
+}
+
+func compareOne(file string, env style.Env) {
+	name := strings.TrimSuffix(filepath.Base(file), ".png")
+	if filter := os.Getenv("UI_STATE"); filter != "" && filter != name {
+		return
+	}
+	env.Dark = strings.HasSuffix(name, "-dark")
+	c := replay(name)
+	a := app(c, env)
+	root := a.Tree()
+	scene := ui.Scene{Root: root, Env: env, Zoom: 2}
+	defer scene.Close()
+	frame := func() *image.NRGBA {
+		f, _, _, err := scene.Frame(1600, 1200, time.Unix(0, 0))
+		must(err)
+		got := image.NewNRGBA(image.Rect(0, 0, 1600, 1200))
+		for i := 0; i < len(f.Pix); i += 4 {
+			got.Pix[i], got.Pix[i+1], got.Pix[i+2], got.Pix[i+3] = f.Pix[i+2], f.Pix[i+1], f.Pix[i], f.Pix[i+3]
+		}
+		return got
+	}
+	got := frame()
+	if name == "conversation-copied-toast" {
+		if b := find(root, "icon-button"); b != nil && b.Handler != nil {
+			b.Handler(&ui.Event{Type: "click", Current: b})
+		}
+		scene.Update(a.Tree())
+		got = frame()
+	}
+	if strings.HasPrefix(name, "markdown-") || name == "conversation-unfolded" || name == "conversation-jump-latest" {
+		s := find(root, "scroller")
+		top := 0.
+		if name == "conversation-jump-latest" {
+			top = 400
+		}
+		if name == "markdown-table-math" {
+			top = firstTable(root).Y + s.ScrollY
+		}
+		if name == "markdown-blocks" || name == "markdown-html-source" {
+			var blocks []*ui.Node
+			root.Walk(func(n *ui.Node) {
+				if n.Cls == "code-block" {
+					blocks = append(blocks, n)
+				}
+			})
+			if len(blocks) > 1 {
+				top = blocks[1].Kids[1].Y + s.ScrollY
+			}
+		}
+		s.ScrollBy(0, top-s.ScrollY)
+		s.Handler(&ui.Event{Type: "scroll", Current: s, Target: s})
+		scene.Update(a.Tree())
+		got = frame()
+	}
+	if os.Getenv("UI_DIFF") != "" {
+		root.Walk(func(n *ui.Node) {
+			if !n.IsText && n.Cls != "" {
+				fmt.Println("actual", n.Tag, n.Cls, n.X/2, n.Y/2, n.W/2, n.H/2)
+			}
+		})
+	}
+	var dump struct{ Root *oracle }
+	must(json.Unmarshal(read(strings.TrimSuffix(file, ".png")+".json"), &dump))
+	var cts counts
+	cts.check(root.Kids[0], dump.Root)
+	surface, err := paint.Metal(1600, paint.TileHeight(1200))
+	must(err)
+	defer surface.Close()
+	bare := image.NewNRGBA(got.Bounds())
+	var tiles paint.TileCache
+	tiles.Raster(surface, root, 1200, true, func(y, end, origin int) {
+		tile := surface.Image()
+		copy(bare.Pix[y*bare.Stride:end*bare.Stride], tile.Pix[(y-origin)*tile.Stride:])
+	})
+	mask := image.NewAlpha(got.Bounds())
+	mark := func(x, y, w, h float64) {
+		rect := image.Rect(int(math.Floor(x)), int(math.Floor(y)), int(math.Ceil(x+w)), int(math.Ceil(y+h))).Intersect(mask.Bounds())
+		for j := rect.Min.Y; j < rect.Max.Y; j++ {
+			for i := rect.Min.X; i < rect.Max.X; i++ {
+				mask.Pix[mask.PixOffset(i, j)] = 255
+			}
+		}
+	}
+	root.Walk(func(n *ui.Node) {
+		for _, f := range n.Frags {
+			mark(f.X, f.Y, f.W, f.H)
+		}
+		if _, ok := n.Content.(*paint.Placeholder); ok {
+			mark(n.X, n.Y, n.W, n.H)
+		}
+	})
+	ref, err := png.Decode(bytes.NewReader(read(file)))
+	must(err)
+	if got.Bounds() != ref.Bounds() {
+		panic("viewport mismatch")
+	}
+	text, other := 0, 0
+	for y := range 1200 {
+		for x := range 1600 {
+			color := got.NRGBAAt(x, y)
+			r, g, b, _ := ref.At(x, y).RGBA()
+			if color.R == byte(r>>8) && color.G == byte(g>>8) && color.B == byte(b>>8) {
+				continue
+			}
+			ink := false
+			for j := y - 1; j <= y+1; j++ {
+				for i := x - 1; i <= x+1; i++ {
+					if got.NRGBAAt(i, j) != bare.NRGBAAt(i, j) {
+						ink = true
+					}
+				}
+			}
+			if ink && mask.AlphaAt(x, y).A > 0 {
+				text++
+			} else {
+				other++
+			}
+		}
+	}
+	fmt.Printf("%s %d/%d %d/%d +%d %d %d\n", name, cts.exact, cts.boxes, cts.runs, cts.lines, cts.extra, text, other)
+}
+
+func firstTable(root *ui.Node) *ui.Node {
+	var table *ui.Node
+	root.Walk(func(n *ui.Node) {
+		if n.Tag == "table" && table == nil {
+			table = n
+		}
+	})
+	return table
+}

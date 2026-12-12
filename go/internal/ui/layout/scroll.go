@@ -31,6 +31,9 @@ func (n *Node) ranges() (right, bottom float64) {
 		n.MaxScrollY = max(0, bottom-n.Y-n.H)
 	}
 	n.ScrollBy(0, 0)
+	if n.BeforeScroll != nil {
+		n.BeforeScroll(n)
+	}
 	if n.S.Overflow {
 		return n.X + n.W, n.Y + n.H
 	}
