@@ -7,6 +7,9 @@ package tools
 import (
 	"cmp"
 	"fmt"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/markdown"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -19,7 +22,64 @@ type Cards struct {
 	Chat              *state.Chat
 	Markdown, Preview func(string) *ui.Node
 	Highlight         func(file string, rows []state.DiffRow) [][]*ui.Node
-	copied            map[string]int64
+	Controls          *code.Controls
+}
+
+func (c *Cards) controls() *code.Controls {
+	if c.Controls == nil {
+		c.Controls = &code.Controls{Chat: c.Chat}
+	}
+	return c.Controls
+}
+
+// Syntax highlights each side independently so deleted lines cannot change
+// how the inserted lines are tokenized. Plain leaves retain their whitespace.
+func Syntax(file string, rows []state.DiffRow) [][]*ui.Node {
+	lang := strings.TrimPrefix(path.Ext(file), ".")
+	result := make([][]*ui.Node, len(rows))
+	for _, old := range []bool{true, false} {
+		var lines []string
+		var indices []int
+		for i, r := range rows {
+			if old && r.Kind == "add" || !old && r.Kind == "remove" {
+				continue
+			}
+			lines = append(lines, r.Text)
+			indices = append(indices, i)
+		}
+		line := 0
+		var split func(*ui.Node, []string)
+		split = func(n *ui.Node, classes []string) {
+			if !n.IsText {
+				if n.Tag == "span" {
+					classes = append(classes, n.Cls)
+				}
+				for _, k := range n.Kids {
+					split(k, classes)
+				}
+				return
+			}
+			for j, part := range strings.Split(n.Text, "\n") {
+				if j > 0 {
+					line++
+				}
+				if part == "" || line >= len(indices) {
+					continue
+				}
+				i := indices[line]
+				if old && rows[i].Kind != "remove" {
+					continue
+				}
+				leaf := ui.Text(part)
+				for j := len(classes) - 1; j >= 0; j-- {
+					leaf = ui.El("span", classes[j], leaf)
+				}
+				result[i] = append(result[i], leaf)
+			}
+		}
+		split(code.Source(lang, strings.Join(lines, "\n")), nil)
+	}
+	return result
 }
 
 func span(class, s string) *ui.Node { return ui.El("span", class, ui.Text(s)) }
@@ -58,10 +118,11 @@ func (c *Cards) more(parent *ui.Node, key string, count int, icon bool) {
 
 func (c *Cards) Diff(id, file string, rows []state.DiffRow, hidden int) *ui.Node {
 	list := ui.El("div", "diff-rows")
-	var tokens [][]*ui.Node
-	if c.Highlight != nil {
-		tokens = c.Highlight(file, rows)
+	highlight := c.Highlight
+	if highlight == nil {
+		highlight = Syntax
 	}
+	tokens := highlight(file, rows)
 	for i, r := range rows {
 		marker := " "
 		switch r.Kind {
@@ -94,18 +155,7 @@ func (c *Cards) command(id, text string) *ui.Node {
 			pre.Add(span("", w))
 		}
 	}
-	icon := "Copy"
-	if c.copied[id] > c.Chat.Now() {
-		icon = "Check"
-	}
-	copyBtn := button("icon-button", func() {
-		c.Chat.Copy(text, "")
-		if c.copied == nil {
-			c.copied = map[string]int64{}
-		}
-		c.copied[id] = c.Chat.Now() + 1500
-	}, Icon(icon, 14, ""))
-	copyBtn.Attr["title"] = "Copy"
+	copyBtn := c.controls().CopyButton("command:"+id, text, "")
 	return ui.El("div", "card command", pre, copyBtn)
 }
 
@@ -172,11 +222,14 @@ func (c *Cards) ToolCall(r state.Row, children func([]state.Row) []*ui.Node) *ui
 	switch {
 	case v.Preview && v.Page != nil:
 		frame := ui.El("iframe", "html-frame")
-		frame.Replaced = true
-		frame.IH = 48
+		frame.Inline = map[string]string{"display": "block", "min-height": "48px", "max-height": "640px", "overflow": "auto", "background": "white", "padding": "12px", "color": "black"}
+		renderer := markdown.Renderer{Controls: c.controls()}
+		frame.Add(renderer.Render("page:"+id, *v.Page, false))
 		frame.Attr = map[string]string{"title": "HTML preview", "sandbox": "allow-scripts allow-forms", "srcdoc": *v.Page}
 		if c.Preview != nil {
 			frame = c.Preview(*v.Page)
+		} else if c.controls().Preview != nil {
+			frame = c.Controls.Preview("page:"+id, "html", *v.Page)
 		}
 		card.Add(ui.El("div", "card page-preview", frame))
 	case len(v.Diff) > 0:
