@@ -1,8 +1,10 @@
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import type { MainMessage } from "../../shared/protocol";
-import { initialState, reduce } from "../store";
-import { foldedItems, loosePermissions, splitTurns, workedLabel } from "./Timeline";
+import { createStore, initialState, installStore, reduce } from "../store";
+import { foldedItems, ItemList, loosePermissions, splitTurns, workedLabel } from "./Timeline";
 
 function update(sessionUpdate: SessionUpdate): MainMessage {
   return { type: "update", update: sessionUpdate };
@@ -78,4 +80,33 @@ test("the fold row says how long the turn took, and whether it was stopped", () 
 
 test("a prompt sits under its tool card", () => {
   expect(loosePermissions(state.items, state.permissions)).toEqual([]);
+});
+
+installStore(createStore({ send: () => {}, subscribe: () => () => {} }));
+
+function transcript(messages: MainMessage[], running: boolean) {
+  const { items } = messages.reduce((prev, message, i) => reduce(prev, message, i), initialState);
+  return renderToStaticMarkup(
+    createElement(ItemList, { items, permissions: [], streaming: running }),
+  );
+}
+
+test("browser completion streams into a compact row and preserves following Markdown", () => {
+  const start = said('::browser-complete{title="Checked focus', "a");
+  expect(transcript([start], true)).not.toContain("::browser");
+  const end = said(' on the Odyssey tab"}', "a");
+  const row = transcript([start, end], false);
+  expect(row).toContain(">Browser<");
+  expect(row).toContain("Checked focus on the Odyssey tab");
+  expect(row).not.toContain("::browser");
+  expect(transcript([start, end, said("\n\n**Done**", "a")], true)).toContain(
+    "<strong>Done</strong>",
+  );
+});
+
+test("user examples, inline mentions and unfinished messages stay literal", () => {
+  const text = '::browser-complete{title="Checked focus"}';
+  expect(transcript([{ type: "userMessage", text, images: [] }], false)).toContain("::browser");
+  expect(transcript([said(`Example ${text}`, "a")], false)).toContain("::browser");
+  expect(transcript([said(text.slice(0, -2), "a")], false)).toContain("::browser");
 });

@@ -3,6 +3,7 @@ import {
   ChevronRight,
   CircleAlert,
   FileDiff,
+  GlobeCheck,
   Info,
   TriangleAlert,
 } from "lucide-react";
@@ -63,7 +64,7 @@ function Thought({ text, startedAt, endedAt, timed }: Extract<Item, { kind: "tho
 
 type ItemListProps = { items: Item[]; permissions: PermissionRequest[]; streaming: boolean };
 
-function ItemList({ items, permissions, streaming }: ItemListProps) {
+export function ItemList({ items, permissions, streaming }: ItemListProps) {
   return items.map((item, i) => (
     <ItemView
       key={item.id}
@@ -72,6 +73,39 @@ function ItemList({ items, permissions, streaming }: ItemListProps) {
       streaming={streaming && i === items.length - 1}
     />
   ));
+}
+
+const browserPrefix = '::browser-complete{title="';
+
+function AssistantMessage({ text, streaming }: { text: string; streaming: boolean }) {
+  const message = text.trimStart();
+  const completion =
+    /^::browser-complete\{title="((?:[^"\\\r\n]|\\["\\])+)"\}[ \t]*(?:\r?\n|$)/.exec(message);
+  const title = completion?.[1]?.replace(/\\(["\\])/g, "$1").trim();
+  if (completion && title) {
+    const rest = message.slice(completion[0].length);
+    return (
+      <>
+        <div className="tool-row">
+          <span className="tool-icon">
+            <GlobeCheck size={16} aria-hidden="true" />
+          </span>
+          <span className="tool-label">Browser</span>
+          <span className="tool-detail">{title}</span>
+        </div>
+        {rest.trim() && <Markdown text={rest} streaming={streaming} />}
+      </>
+    );
+  }
+  if (
+    streaming &&
+    message.startsWith("::") &&
+    (browserPrefix.startsWith(message) ||
+      (message.startsWith(browserPrefix) && !message.includes("\n") && !message.includes('"}')))
+  ) {
+    return null;
+  }
+  return <Markdown text={text} streaming={streaming} />;
 }
 
 const ItemView = memo(function ItemView({
@@ -104,7 +138,7 @@ const ItemView = memo(function ItemView({
         </div>
       );
     case "assistant":
-      return <Markdown text={item.text} streaming={streaming} />;
+      return <AssistantMessage text={item.text} streaming={streaming} />;
     case "thought":
       return <Thought {...item} />;
     case "tool": {
