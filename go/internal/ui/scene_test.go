@@ -169,7 +169,9 @@ func TestGeneratedAndWrappedBoxes(t *testing.T) {
 	if wrap.H != 48 || wrap.Kids[1].Y-wrap.Kids[0].Y != 28 {
 		t.Fatal(wrap.H)
 	}
-	if f := pre.Kids[0].Frags; len(f) != 2 || f[0].Text != "  hello" {
+	if f := pre.Kids[0].Frags; len(f) != 3 || f[0].Text != "  hello" ||
+		f[1].W != 0 || f[1].X != f[0].X+f[0].W || f[1].Y != f[0].Y ||
+		f[2].Text != "世界" || f[2].Y <= f[0].Y {
 		t.Fatal(f)
 	}
 	if row.Kids[1].X != row.Kids[3].X || row.Kids[1].Y >= row.Kids[3].Y {
