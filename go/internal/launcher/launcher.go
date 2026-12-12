@@ -4,8 +4,8 @@
 // The launcher and the app are one program. The launcher starts the app as a child process, the
 // same program with EntryEnv set, so the launcher's process (the "owner") stays the same across
 // restarts, as the terminal's resume protocol needs, and so a restart can switch to a newer
-// installed version's program. RunEntry is the child's side; Apps holds the seams where the chat
-// session and the UI plug in.
+// installed version's program. RunEntry is the child's side; Apps is what it runs, which
+// internal/app provides.
 package launcher
 
 import (

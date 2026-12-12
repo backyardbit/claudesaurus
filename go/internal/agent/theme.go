@@ -15,7 +15,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
+	"github.com/backyardbit/claudesaurus/go/internal/rex"
 )
 
 // TerminalTheme is the terminal's colours: its background and foreground, and its 16 ANSI
@@ -94,7 +97,7 @@ type EngineColors struct {
 }
 
 // ThemeEnv names the variable a parent passes its theme to a subagent's pane in.
-const ThemeEnv = "CLAUDESAURUS_THEME"
+const ThemeEnv = rex.ThemeEnv
 
 var darkFallback = TerminalTheme{Background: []float64{25, 23, 36}, Foreground: []float64{224, 222, 244}, Ansi: [][]float64{}}
 
@@ -175,7 +178,7 @@ func ParseThemeEnv(raw string) *TerminalTheme {
 var hexRgb = regexp.MustCompile(`(?i)^#?([0-9a-f]{6})$`)
 
 func parseHexRgb(raw string) []float64 {
-	match := hexRgb.FindStringSubmatch(jsTrim(raw))
+	match := hexRgb.FindStringSubmatch(jsfmt.Trim(raw))
 	if match == nil {
 		return nil
 	}
@@ -195,7 +198,7 @@ func ParseRexThemeFile(content string) *TerminalTheme {
 	var background, foreground []float64
 	ansi := make([][]float64, 16)
 	for _, rawLine := range lineBreak.Split(content, -1) {
-		line := jsTrim(rawLine)
+		line := jsfmt.Trim(rawLine)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -203,7 +206,7 @@ func ParseRexThemeFile(content string) *TerminalTheme {
 		if !found {
 			continue
 		}
-		key, value = jsTrim(key), jsTrim(value)
+		key, value = jsfmt.Trim(key), jsfmt.Trim(value)
 		switch key {
 		case "background":
 			background = parseHexRgb(value)
@@ -346,7 +349,7 @@ func ParseRexPlistXML(xml string, shouldUseDarkColors bool) RexPlistTheme {
 func rexConfigDir(env map[string]string) string {
 	base, _ := getenv(env, "XDG_CONFIG_HOME")
 	if base == "" {
-		base = filepath.Join(homeDir(), ".config")
+		base = filepath.Join(paths.Home(), ".config")
 	}
 	return filepath.Join(base, "rex")
 }
@@ -392,7 +395,7 @@ func ReadRexConfigTheme(options RexConfigOptions) RexConfigTheme {
 	}
 	plist := options.PlistPath
 	if plist == "" {
-		plist = filepath.Join(homeDir(), "Library", "Preferences", "com.superlogical.rex.plist")
+		plist = filepath.Join(paths.Home(), "Library", "Preferences", "com.superlogical.rex.plist")
 	}
 	if _, err := os.Stat(plist); err != nil {
 		return none
@@ -416,7 +419,7 @@ func ReadRexConfigTheme(options RexConfigOptions) RexConfigTheme {
 }
 
 // ThemeCacheFile is where the last themes seen are kept. A nil env is the process's.
-func ThemeCacheFile(env map[string]string) string { return StatePath(env, "theme.json") }
+func ThemeCacheFile(env map[string]string) string { return paths.State(env, "theme.json") }
 
 type cachedThemes struct {
 	Last  *TerminalTheme `json:"last"`
@@ -523,4 +526,32 @@ func ResolveInitialTheme(options InitialThemeOptions) *TerminalTheme {
 		return &fallback
 	}
 	return nil
+}
+
+// JSON is the theme as the value of CLAUDESAURUS_THEME: JSON.stringify(theme). With
+// SetThemeArgs it makes a TerminalTheme a rex.Theme.
+func (t TerminalTheme) JSON() string {
+	text, _ := protocol.Marshal(t)
+	return string(text)
+}
+
+// SetThemeArgs is the argument of Rex's set_theme: JSON.stringify(rexSetThemeArgs(theme)).
+func (t TerminalTheme) SetThemeArgs() string {
+	args := RexSetThemeArgs(t)
+	text, _ := protocol.Marshal(protocol.Object{
+		{Key: "background", Value: args.Background},
+		{Key: "foreground", Value: args.Foreground},
+		{Key: "palette", Value: args.Palette},
+		{Key: "scheme", Value: args.Scheme},
+	})
+	return string(text)
+}
+
+// RexTheme is a theme as the rex package takes one: nil, not a nil pointer in an interface,
+// when there is none.
+func RexTheme(theme *TerminalTheme) rex.Theme {
+	if theme == nil {
+		return nil
+	}
+	return *theme
 }

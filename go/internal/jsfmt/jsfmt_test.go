@@ -53,7 +53,8 @@ func TestClipCountsUTF16Units(t *testing.T) {
 	if got := Slice("a🦖b", 3); got != "a🦖" {
 		t.Errorf("Slice = %q", got)
 	}
-	if got := Slice("a🦖b", 2); got != "a" {
+	// Half a pair is what Node writes for a lone surrogate: U+FFFD.
+	if got := Slice("a🦖b", 2); got != "a\uFFFD" {
 		t.Errorf("Slice = %q", got)
 	}
 }

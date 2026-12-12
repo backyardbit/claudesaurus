@@ -257,3 +257,18 @@ func TestReadsRexsThemeFromItsPreferencesOnMacOS(t *testing.T) {
 	equal(t, ReadRexConfigTheme(RexConfigOptions{ShouldUseDarkColors: true, Platform: "linux", PlistPath: plist}), RexConfigTheme{Dark: true})
 	equal(t, ReadRexConfigTheme(RexConfigOptions{Platform: "darwin", PlistPath: filepath.Join(dir, "none.plist")}), RexConfigTheme{})
 }
+
+// A theme as Rex takes it: the value of CLAUDESAURUS_THEME for a new pane, and the argument of
+// set_theme, each as JSON.stringify writes it in the TypeScript.
+func TestAThemeIsWrittenForRexAsTheTypeScriptWritesIt(t *testing.T) {
+	theme := TerminalTheme{
+		Background: []float64{26, 27, 38},
+		Foreground: []float64{192, 202, 245},
+		Ansi:       [][]float64{{21, 22, 30}, nil, {158, 206, 106}},
+	}
+	equal(t, theme.JSON(), `{"background":[26,27,38],"foreground":[192,202,245],"ansi":[[21,22,30],null,[158,206,106]]}`)
+	equal(t, theme.SetThemeArgs(), `{"background":"#1a1b26","foreground":"#c0caf5","palette":["0=#15161e","2=#9ece6a"],"scheme":"dark"}`)
+	equal(t, *ParseThemeEnv(theme.JSON()), theme)
+	equal(t, RexTheme(nil) == nil, true)
+	equal(t, RexTheme(&theme).JSON(), theme.JSON())
+}

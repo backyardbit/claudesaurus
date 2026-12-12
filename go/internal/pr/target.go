@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 )
 
 const repoPattern = `[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+`
@@ -67,7 +69,7 @@ type Target struct {
 // ParseTarget reads a pull request from 15, #15, owner/repo#15 or a github.com pull request URL
 // with anything after the number. It returns nil for anything else.
 func ParseTarget(arg string) *Target {
-	input := strings.TrimFunc(arg, isJSWhitespace)
+	input := strings.TrimFunc(arg, jsfmt.IsSpace)
 	repository, digits := "", ""
 	if bare := bareNumberRe.FindStringSubmatch(input); bare != nil {
 		digits = bare[1]
@@ -90,7 +92,7 @@ func ParseTarget(arg string) *Target {
 func ResolveTarget(ctx context.Context, gh RunGhFunc, arg, cwd string) (Ref, error) {
 	target := ParseTarget(arg)
 	if target == nil {
-		return Ref{}, fmt.Errorf("%q is not a pull request. Name a pull request as 15, #15, owner/repo#15, or a github.com pull request URL.", strings.TrimFunc(arg, isJSWhitespace))
+		return Ref{}, fmt.Errorf("%q is not a pull request. Name a pull request as 15, #15, owner/repo#15, or a github.com pull request URL.", strings.TrimFunc(arg, jsfmt.IsSpace))
 	}
 	if target.Repository != "" {
 		return Ref{Repository: target.Repository, Number: target.Number}, nil

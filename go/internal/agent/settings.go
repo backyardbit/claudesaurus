@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
@@ -31,7 +32,7 @@ func DefaultSettings() Settings {
 func SettingsFile() string {
 	base, ok := os.LookupEnv("XDG_CONFIG_HOME")
 	if !ok {
-		base = filepath.Join(homeDir(), ".config")
+		base = filepath.Join(paths.Home(), ".config")
 	}
 	return filepath.Join(base, "claudesaurus", "settings.json")
 }

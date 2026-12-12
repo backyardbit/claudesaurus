@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 )
 
 // src/main/pr/github.ts: the calls the page makes, each as the gh commands it runs.
@@ -555,7 +557,7 @@ func (g *GitHub) SubmitReview(ctx context.Context, input SubmitReviewInput) erro
 		vars = append(vars, variable{"event", event})
 	}
 	vars = append(vars, variable{"threads", threads})
-	if jsTrim(input.Body) != "" {
+	if jsfmt.Trim(input.Body) != "" {
 		vars = append(vars, variable{"body", input.Body})
 	}
 	return g.write(ctx, addReview, vars)

@@ -12,8 +12,9 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unicode"
 	"unicode/utf16"
+
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 )
 
 const (
@@ -33,19 +34,6 @@ var authHints = []string{
 	"http 401",
 }
 
-// isJSWhitespace matches what JavaScript's String.prototype.trim removes.
-func isJSWhitespace(r rune) bool {
-	switch r {
-	case '\t', '\n', '\v', '\f', '\r', ' ', 0x00a0, 0xfeff, 0x2028, 0x2029:
-		return true
-	}
-	return unicode.Is(unicode.Zs, r)
-}
-
-func jsTrim(text string) string {
-	return strings.TrimFunc(text, isJSWhitespace)
-}
-
 // GhFailureMessage turns what gh wrote to stderr into what to do about it. exitCode is nil when
 // gh was stopped by a signal.
 func GhFailureMessage(stderr string, exitCode *int) string {
@@ -63,7 +51,7 @@ func GhFailureMessage(stderr string, exitCode *int) string {
 		if rest, ok := strings.CutPrefix(line, "gh:"); ok {
 			line = rest
 		}
-		if line = jsTrim(line); line != "" {
+		if line = jsfmt.Trim(line); line != "" {
 			lines = append(lines, line)
 		}
 	}

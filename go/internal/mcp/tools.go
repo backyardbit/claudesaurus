@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/backyardbit/claudesaurus/go/internal/chatsocket/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 )
 
 // property is one input of a tool. Its JSON keys come in the order type, enum, items,

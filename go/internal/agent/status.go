@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
@@ -56,7 +57,7 @@ func StatusApp(agentID string) string {
 // oneLine makes text safe to put in a sequence: on one line, without control characters, and no
 // longer than Rex takes.
 func oneLine(text string) string {
-	return Clip(jsTrim(collapseSpace(controlChars.ReplaceAllString(text, " "))), maxStatusText)
+	return jsfmt.Clip(jsfmt.Trim(jsfmt.CollapseSpace(controlChars.ReplaceAllString(text, " "))), maxStatusText)
 }
 
 // EncodeStatus is the OSC 7501 sequence that reports a status. An empty app is Claude Code.

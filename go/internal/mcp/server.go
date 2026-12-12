@@ -11,7 +11,7 @@ import (
 	"sync"
 
 	"github.com/backyardbit/claudesaurus/go/internal/chatsocket"
-	"github.com/backyardbit/claudesaurus/go/internal/chatsocket/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 )
 
 // The variables the chat starts the server with.
@@ -261,18 +261,28 @@ func (s *Server) Serve(in io.Reader, out io.Writer) error {
 	}
 }
 
-// The tools of this server that an agent may call without asking the user.
-var autoAllowed = map[string]bool{
-	"celebrate":           true,
-	"spawn_subagent":      true,
-	"list_subagents":      true,
-	"cancel_subagent":     true,
-	"message_subagent":    true,
-	"wait_for_background": true,
-	"ask_parent":          true,
+// AutoAllowed are the tools of this server that an agent may call without asking the user, in
+// the order the chat names them to an agent.
+var AutoAllowed = []string{
+	"celebrate",
+	"spawn_subagent",
+	"list_subagents",
+	"cancel_subagent",
+	"message_subagent",
+	"wait_for_background",
+	"ask_parent",
 }
 
-const claudePrefix = "mcp__claudesaurus__"
+var autoAllowed = func() map[string]bool {
+	allowed := map[string]bool{}
+	for _, tool := range AutoAllowed {
+		allowed[tool] = true
+	}
+	return allowed
+}()
+
+// ClaudePrefix is what Claude Code puts before the name of one of this server's tools.
+const ClaudePrefix = "mcp__claudesaurus__"
 
 var titlePattern = regexp.MustCompile(`^(?:mcp\.)?claudesaurus(?:: |_|\.)(\w+)$`)
 
@@ -286,7 +296,7 @@ func IsAutoAllowed(title string, meta json.RawMessage) bool {
 	tool := ""
 	if claude, ok := object.Object("claudeCode"); ok {
 		if name, ok := claude.String("toolName"); ok {
-			name, ours := strings.CutPrefix(name, claudePrefix)
+			name, ours := strings.CutPrefix(name, ClaudePrefix)
 			return ours && autoAllowed[name]
 		}
 	}

@@ -14,13 +14,15 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 )
 
 // src/main/prIpc.ts: what the viewer's page may ask of the main process, and checking a pull
 // request out for a chat.
 
-// Worktrees is the worktree pool that worktree subagents use (internal/subagents). It is the
-// seam for claimWorktree, release, occupy and worktreePool.
+// Worktrees is the worktree pool that worktree subagents use: claimWorktree, release, occupy and
+// worktreePool of src/main/subagents.ts. internal/app gives the viewer internal/worktree's.
 type Worktrees interface {
 	// Claim takes a free worktree of the repository at repoRoot, or makes one, for the given
 	// name, on no branch yet. It returns the worktree's folder.
@@ -34,7 +36,8 @@ type Worktrees interface {
 	Pool() string
 }
 
-// Panes opens Rex panes (internal/rex). It is the seam for openChatPane and focusPane.
+// Panes opens Rex panes: openChatPane and focusPane of src/main/rexPanes.ts. internal/app gives
+// the viewer internal/rex's.
 type Panes interface {
 	// OpenChatPane opens a chat beside this pane, working in cwd, with draft in its composer
 	// when there is one. theme is the page's terminal theme, passed through untouched. It
@@ -91,7 +94,7 @@ const suffixLetters = "0123456789abcdefghijklmnopqrstuvwxyz"
 func CheckOutPullRequest(ctx context.Context, run ExecFunc, worktrees Worktrees, dir string, reference Ref, mode string) (Checkout, error) {
 	output := func(dir, name string, args ...string) (string, error) {
 		stdout, err := run(ctx, dir, name, args...)
-		return jsTrim(stdout), err
+		return jsfmt.Trim(stdout), err
 	}
 	root, err := output(dir, "git", "rev-parse", "--show-toplevel")
 	if err != nil || root == "" {
@@ -110,7 +113,7 @@ func CheckOutPullRequest(ctx context.Context, run ExecFunc, worktrees Worktrees,
 		}
 		var failed *ExecError
 		if errors.As(err, &failed) {
-			if stderr := jsTrim(failed.Stderr); stderr != "" {
+			if stderr := jsfmt.Trim(failed.Stderr); stderr != "" {
 				return stderr
 			}
 		}
@@ -171,7 +174,7 @@ type IPCOptions struct {
 	OnCopy func(text string)
 	// OnQuit closes the window.
 	OnQuit func()
-	// Panes and Worktrees are the seams to internal/rex and internal/subagents.
+	// Panes and Worktrees are Rex's panes and the worktree pool.
 	Panes     Panes
 	Worktrees Worktrees
 	// Exec runs git and gh for a checkout. Nil means Exec.

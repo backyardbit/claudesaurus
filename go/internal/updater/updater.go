@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/backyardbit/claudesaurus/go/internal/install"
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 )
 
 const (
@@ -218,15 +219,6 @@ func writeAtomic(file string, content []byte) error {
 		return err
 	}
 	return os.Rename(temporary, file)
-}
-
-// CacheHome is $XDG_CACHE_HOME/claudesaurus, or ~/.cache/claudesaurus.
-func CacheHome() string {
-	cache, ok := os.LookupEnv("XDG_CACHE_HOME")
-	if !ok {
-		cache = filepath.Join(install.HomeDir(), ".cache")
-	}
-	return filepath.Join(cache, "claudesaurus")
 }
 
 // CheckOptions say where and how to look for the newest release.
@@ -536,7 +528,7 @@ func Start(options Options) *Updater {
 	}
 	cacheFile := options.CacheFile
 	if cacheFile == "" {
-		cacheFile = filepath.Join(CacheHome(), "update-check.json")
+		cacheFile = filepath.Join(paths.Cache(), "update-check.json")
 	}
 	releaseURL := options.ReleaseURL
 	if releaseURL == "" {

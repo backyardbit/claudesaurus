@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"io"
 
-	"github.com/backyardbit/claudesaurus/go/internal/chatsocket/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 )
 
 // The calls below are the ones src/main/subagents.ts makes to run subagents in panes of their

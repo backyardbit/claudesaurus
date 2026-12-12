@@ -11,16 +11,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/backyardbit/claudesaurus/go/internal/chatsocket/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"github.com/backyardbit/claudesaurus/go/internal/rex"
 	"github.com/backyardbit/claudesaurus/go/internal/worktree"
 )
 
 // The tags that wrap messages the chat sends its agent.
 const (
-	UpdateTag     = "<subagent-update>"
-	ParentTag     = "<parent-message>"
-	BackgroundTag = "<background-update>"
+	UpdateTag     = protocol.UpdateTag
+	ParentTag     = protocol.ParentTag
+	BackgroundTag = protocol.BackgroundTag
 )
 
 // ParentMessage wraps a message from the agent that started a subagent.
@@ -148,23 +149,11 @@ func ApplyPaneClosed(subagent Subagent, now int64) (next Subagent, changed bool)
 	return ended(subagent, Closed, now), true
 }
 
-// Info is what the page shows of a subagent: the SubagentInfo of the protocol.
-type Info struct {
-	ID        string  `json:"id"`
-	AgentID   string  `json:"agentId"`
-	AgentName string  `json:"agentName"`
-	Title     string  `json:"title"`
-	Status    Status  `json:"status"`
-	Activity  *string `json:"activity"`
-	StartedAt int64   `json:"startedAt"`
-	EndedAt   *int64  `json:"endedAt"`
-	Branch    *string `json:"branch"`
-}
-
 // InfoOf is the part of a subagent the page shows.
-func InfoOf(s Subagent) Info {
-	info := Info{
-		ID: s.ID, AgentID: s.AgentID, AgentName: s.AgentName, Title: s.Title, Status: s.Status,
+func InfoOf(s Subagent) protocol.SubagentInfo {
+	info := protocol.SubagentInfo{
+		ID: s.ID, AgentID: s.AgentID, AgentName: s.AgentName, Title: s.Title,
+		Status:   protocol.SubagentStatus(s.Status),
 		Activity: s.Activity, StartedAt: s.StartedAt, EndedAt: s.EndedAt,
 	}
 	if s.Worktree != nil {

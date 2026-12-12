@@ -3,10 +3,10 @@ package agent
 import (
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
 
 	"github.com/backyardbit/claudesaurus/go/internal/acp"
+	"github.com/backyardbit/claudesaurus/go/internal/install"
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
@@ -36,10 +36,14 @@ type Prepared struct {
 	Launch LaunchCommand
 }
 
-// ClaudeLaunch is where Claude's adapter is, and the Node that runs it.
+// ClaudeLaunch is how Claude's adapter, a Node program, is started: the Node that runs it, and
+// either the adapter's entry file, for a copy that is on this computer already, or failing that
+// its npm package with a version ("@agentclientprotocol/claude-agent-acp@0.110.0"), which npx
+// fetches the first time and runs.
 type ClaudeLaunch struct {
 	NodePath     string
 	AdapterEntry string
+	Package      string
 }
 
 // Installer downloads agents that are published as binaries. It is the launcher's install
@@ -54,12 +58,20 @@ type Installer interface {
 }
 
 // PrepareLaunch works out how to start an agent, downloading it first when it must: Claude
-// from the adapter that ships with the app, and any other agent the app runs from the ACP
-// registry, as a binary, an npm package or a Python package.
+// from its adapter (see ClaudeLaunch), and any other agent the app runs from the ACP registry,
+// as a binary, an npm package or a Python package.
 func PrepareLaunch(agentID string, claude ClaudeLaunch, installer Installer, report func(detail string)) (Prepared, error) {
 	if agentID == ClaudeID {
+		name := AgentName(agentID, nil)
+		if claude.AdapterEntry == "" && claude.Package != "" {
+			report(fmt.Sprintf("Starting %s, which npx may first download…", name))
+			return Prepared{
+				Name:   name,
+				Launch: LaunchCommand{Command: install.BesideNode(claude.NodePath, "npx"), Args: []string{"--yes", claude.Package}},
+			}, nil
+		}
 		return Prepared{
-			Name:   AgentName(agentID, nil),
+			Name:   name,
 			Launch: LaunchCommand{Command: claude.NodePath, Args: []string{claude.AdapterEntry}},
 		}, nil
 	}
@@ -67,7 +79,7 @@ func PrepareLaunch(agentID string, claude ClaudeLaunch, installer Installer, rep
 		return Prepared{}, errors.New(UnsupportedAgent(agentID))
 	}
 	report("Reading the ACP registry…")
-	agents, err := LoadRegistry(CacheHome())
+	agents, err := LoadRegistry(paths.Cache())
 	if err != nil {
 		return Prepared{}, err
 	}
@@ -90,7 +102,7 @@ func PrepareLaunch(agentID string, claude ClaudeLaunch, installer Installer, rep
 		target := distribution.Target
 		named := *entry
 		named.Name = name
-		folder, err := installer.InstallBinary(CacheHome(), named, target, report)
+		folder, err := installer.InstallBinary(paths.Cache(), named, target, report)
 		if err != nil {
 			return Prepared{}, err
 		}
@@ -107,7 +119,7 @@ func PrepareLaunch(agentID string, claude ClaudeLaunch, installer Installer, rep
 	report(fmt.Sprintf("Starting %s, which %s may first download…", name, distribution.Kind))
 	if distribution.Kind == "npx" {
 		args := append([]string{"--yes", distribution.Package}, distribution.Args...)
-		return Prepared{Name: name, Launch: LaunchCommand{Command: BesideNode(claude.NodePath, "npx"), Args: args}}, nil
+		return Prepared{Name: name, Launch: LaunchCommand{Command: install.BesideNode(claude.NodePath, "npx"), Args: args}}, nil
 	}
 	args := append([]string{distribution.Package}, distribution.Args...)
 	return Prepared{Name: name, Launch: LaunchCommand{Command: "uvx", Args: args}}, nil
@@ -123,7 +135,7 @@ func AgentChoices(claudeVersion string) []protocol.AgentChoice {
 		Version:     claudeVersion,
 		Description: protocol.Ptr("Anthropic's Claude Code, built in"),
 	}}
-	agents, err := LoadRegistry(CacheHome())
+	agents, err := LoadRegistry(paths.Cache())
 	if err != nil {
 		return choices
 	}
@@ -139,30 +151,4 @@ func AgentChoices(claudeVersion string) []protocol.AgentChoice {
 		})
 	}
 	return choices
-}
-
-// OpenRexPane runs a command in a new Rex pane below this one. The channel it returns gets one
-// value when the pane closes: whether the command succeeded. It reports false when this is not
-// running in Rex, and there is no pane to open.
-func OpenRexPane(command LaunchCommand, cwd, label string) (finished <-chan bool, ok bool) {
-	block := os.Getenv("REX_BLOCK")
-	if block == "" {
-		return nil, false
-	}
-	done := make(chan bool, 1)
-	go func() {
-		done <- exec.Command("rex", RexPaneArgs(block, command, cwd, label)...).Run() == nil
-	}()
-	return done, true
-}
-
-// RexPaneArgs are the arguments of `rex` that open a pane below a block, run a command in it
-// with its variables, and wait for it to finish.
-func RexPaneArgs(block string, command LaunchCommand, cwd, label string) []string {
-	args := []string{"split", "-b", block, "--split=below", "--ratio=40", "--label=" + label, "--cwd=" + cwd, "--wait", "--", "env"}
-	for _, variable := range command.Env {
-		args = append(args, variable.Name+"="+variable.Value)
-	}
-	args = append(args, command.Command)
-	return append(args, command.Args...)
 }

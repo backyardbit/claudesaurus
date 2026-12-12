@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/backyardbit/claudesaurus/go/internal/chatsocket/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 )
 
 // The types of message a chat takes.

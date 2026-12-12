@@ -8,14 +8,14 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/backyardbit/claudesaurus/go/internal/chatsocket/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 )
 
 // ThemeEnv is the variable a pane reads its terminal theme from.
 const ThemeEnv = "CLAUDESAURUS_THEME"
 
-// Theme is the terminal theme of the chat, which the core's theme code owns. A nil Theme is no
-// theme.
+// Theme is the terminal theme of the chat: an agent.TerminalTheme, seen from here so that the
+// agent package can use this one. A nil Theme is no theme (see agent.RexTheme).
 type Theme interface {
 	// JSON is the theme as the value of CLAUDESAURUS_THEME: JSON.stringify(theme).
 	JSON() string

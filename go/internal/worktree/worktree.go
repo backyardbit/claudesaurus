@@ -1,6 +1,7 @@
 // Package worktree is the pool of git worktrees that subagents and pull request checkouts work
-// in: the port of the pool in src/main/subagents.ts and of the freeing of a failed checkout in
-// src/main/prIpc.ts.
+// in: the port of the pool in src/main/subagents.ts. The pull request viewer checks out into it
+// through pr.CheckOutPullRequest, whose Worktrees are this package's Claim, Release, Occupy and
+// Pool (internal/app joins them).
 //
 // The pool is the folder worktrees in Claudesaurus's state folder. Beside each worktree lies a
 // file <worktree>.pane that lists the panes working in it. A worktree is free, and the next
@@ -21,7 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/backyardbit/claudesaurus/go/internal/chatsocket/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 )
 
 const (
@@ -38,17 +40,6 @@ type PaneCheck func(ctx context.Context, pane string) bool
 type Worktree struct {
 	Path   string `json:"path"`
 	Branch string `json:"branch"`
-}
-
-// StatePath is a path in Claudesaurus's state folder: $XDG_STATE_HOME/claudesaurus, or
-// ~/.local/state/claudesaurus.
-func StatePath(parts ...string) string {
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, _ := os.UserHomeDir()
-		base = filepath.Join(home, ".local", "state")
-	}
-	return filepath.Join(append([]string{base, "claudesaurus"}, parts...)...)
 }
 
 func git(ctx context.Context, cwd string, args ...string) (string, error) {
@@ -187,7 +178,7 @@ func repository(ctx context.Context, cwd string) (string, error) {
 // Pool is the folder the pool's worktrees are in, made if it is missing, with links resolved
 // as git names it.
 func Pool() (string, error) {
-	folder := StatePath("worktrees")
+	folder := paths.State(nil, "worktrees")
 	if err := os.MkdirAll(folder, 0o777); err != nil {
 		return "", err
 	}
@@ -226,7 +217,7 @@ func Claim(ctx context.Context, cwd, name, branch string, paneExists PaneCheck) 
 	if err != nil {
 		return "", err
 	}
-	folder := StatePath("worktrees")
+	folder := paths.State(nil, "worktrees")
 	pool, err := Pool()
 	if err != nil {
 		return "", err
@@ -393,60 +384,4 @@ func Reclaim(ctx context.Context, cwd string, owner Owner, paneExists PaneCheck)
 		return struct{}{}, os.WriteFile(PaneFile(worktree), nil, 0o666)
 	})
 	return err
-}
-
-var heldElsewhere = regexp.MustCompile(`already (?:used by worktree|checked out) at '([^']+)'`)
-
-// Checkout is where a pull request was checked out, and on which branch ("" when detached).
-type Checkout struct {
-	Where  string
-	Branch string
-}
-
-// CheckOut is the part of checkOutPullRequest in src/main/prIpc.ts that deals with the pool.
-// It checks a pull request out in root itself, or, with inPool, in a worktree claimed from
-// the pool under name (pr-<number>-<four characters>). checkOut runs gh pr checkout in the
-// folder it is given and returns what went wrong, nil for success.
-//
-// When git says another worktree of the pool already holds the branch, the claim is released
-// and the checkout repeated there. When the checkout fails and leaves no branch checked out,
-// the claimed worktree is released at once and the failure returned.
-func CheckOut(
-	ctx context.Context, root, name string, inPool bool, paneExists PaneCheck,
-	checkOut func(ctx context.Context, dir string) *string,
-) (Checkout, error) {
-	where := root
-	if inPool {
-		claimed, err := Claim(ctx, root, name, "", paneExists)
-		if err != nil {
-			return Checkout{}, err
-		}
-		where = claimed
-	}
-	problem := checkOut(ctx, where)
-	if inPool && problem != nil {
-		if holder := heldElsewhere.FindStringSubmatch(*problem); holder != nil {
-			pool, err := Pool()
-			if err != nil {
-				return Checkout{}, err
-			}
-			if filepath.Dir(holder[1]) == pool {
-				if err := Release(where); err != nil {
-					return Checkout{}, err
-				}
-				where = filepath.Join(filepath.Dir(where), filepath.Base(holder[1]))
-				problem = checkOut(ctx, where)
-			}
-		}
-	}
-	branch, _ := git(ctx, where, "branch", "--show-current")
-	if problem != nil && branch == "" {
-		if where != root {
-			if err := Release(where); err != nil {
-				return Checkout{}, err
-			}
-		}
-		return Checkout{}, errors.New(*problem)
-	}
-	return Checkout{Where: where, Branch: branch}, nil
 }

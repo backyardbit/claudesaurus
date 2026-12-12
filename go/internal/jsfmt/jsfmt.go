@@ -139,14 +139,17 @@ func Len(text string) int {
 	return n
 }
 
-// Slice is text.slice(0, max), counted in UTF-16 code units. Where JavaScript would cut a
-// character outside the basic plane in half and keep a lone surrogate, this drops the character,
-// since a Go string cannot hold half of one.
+// Slice is text.slice(0, max), counted in UTF-16 code units. Where that cuts a character outside
+// the basic plane in half, the half that is left becomes U+FFFD, which is what Node writes for a
+// lone surrogate too.
 func Slice(text string, max int) string {
 	n := 0
 	for i, r := range text {
 		n += units(r)
 		if n > max {
+			if units(r) == 2 && n-1 == max {
+				return text[:i] + "\uFFFD"
+			}
 			return text[:i]
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"github.com/backyardbit/claudesaurus/go/internal/rex"
 	"github.com/backyardbit/claudesaurus/go/internal/worktree"
 )
@@ -333,7 +334,7 @@ func TestAStoredListIsWrittenAsTheTypeScriptWritesItAndReadStrictly(t *testing.T
 func TestInfoIsWhatThePageShows(t *testing.T) {
 	worked := started
 	worked.Worktree = &worktree.Worktree{Path: "/pool/app-fix-1a2b", Branch: "claudesaurus/fix-1a2b"}
-	encoded, err := json.Marshal([]Info{InfoOf(started), InfoOf(worked)})
+	encoded, err := json.Marshal([]protocol.SubagentInfo{InfoOf(started), InfoOf(worked)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,5 +342,17 @@ func TestInfoIsWhatThePageShows(t *testing.T) {
 		`{"id":"block:1","agentId":"codex-acp","agentName":"Codex","title":"Fix the tests","status":"starting","activity":null,"startedAt":0,"endedAt":null,"branch":"claudesaurus/fix-1a2b"}]`
 	if string(encoded) != want {
 		t.Errorf("info = %s", encoded)
+	}
+}
+
+func TestTheFirstFourStatusesAreLive(t *testing.T) {
+	live := map[Status]bool{
+		Starting: true, Working: true, Blocked: true, Asking: true,
+		Done: false, Failed: false, Cancelled: false, Closed: false,
+	}
+	for status, want := range live {
+		if status.Live() != want {
+			t.Errorf("%s.Live() = %v", status, !want)
+		}
 	}
 }

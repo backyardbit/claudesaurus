@@ -488,8 +488,7 @@ func TestTheAppsSideReadsWhatTheLauncherLeftInTheEnvironment(t *testing.T) {
 	}
 	chat := apps.chat
 	cwd, _ := os.Getwd()
-	if chat.Version != "1.4.0" || chat.OwnerPid != 77 || chat.DebugDir != "/tmp/debug" || chat.Cwd != cwd ||
-		!reflect.DeepEqual(chat.Command, []string{"/opt/bin/claudesaurus"}) || !chat.Cells {
+	if chat.Version != "1.4.0" || chat.DebugDir != "/tmp/debug" || chat.Cwd != cwd || !chat.Cells {
 		t.Errorf("session = %+v", chat.Session)
 	}
 	if chat.NodePath != "node" || chat.Render != `{"tiles":"off"}` || chat.Packaged || chat.RestartFile != restartFile {
@@ -538,22 +537,22 @@ func TestTheAppsSideRefusesWithoutATerminalOrAnApp(t *testing.T) {
 	}
 }
 
-func TestOwnerPidAndCommandComeFromTheEnvironmentOnlyWhenWellFormed(t *testing.T) {
-	for raw, want := range map[string]int{"": 5, "0": 5, "-3": 5, "12x": 5, "012": 5, "12": 12} {
-		if got := OwnerPid(raw, 5); got != want {
-			t.Errorf("OwnerPid(%q) = %d, want %d", raw, got, want)
-		}
+// A chat starts this program again for what it needs beside itself, such as its MCP server,
+// which an agent runs with no terminal at all.
+func TestAServerEntryRunsWithoutATerminal(t *testing.T) {
+	ran := 0
+	apps := Apps{
+		Terminal: fakeTerminal{tty: false},
+		Servers: map[string]func() int{"mcp": func() int {
+			ran++
+			return 3
+		}},
 	}
-	for raw, want := range map[string][]string{
-		"":             nil,
-		"[]":           nil,
-		"nope":         nil,
-		`["a", 1]`:     nil,
-		`{"a":1}`:      nil,
-		`["node","x"]`: {"node", "x"},
-	} {
-		if got := ParseCommand(raw); !reflect.DeepEqual(got, want) {
-			t.Errorf("ParseCommand(%q) = %q, want %q", raw, got, want)
-		}
+	var stderr bytes.Buffer
+	if status := RunEntry(context.Background(), "mcp", nil, apps, &stderr); status != 3 || ran != 1 || stderr.Len() != 0 {
+		t.Errorf("status %d, ran %d, stderr %q", status, ran, stderr.String())
+	}
+	if status := RunEntry(context.Background(), "main", nil, apps, &stderr); status != 1 || ran != 1 || stderr.String() != "claudesaurus: tty required\n" {
+		t.Errorf("the chat: status %d, ran %d, stderr %q", status, ran, stderr.String())
 	}
 }

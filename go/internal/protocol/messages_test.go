@@ -231,20 +231,8 @@ func TestAFormKeepsItsFieldsInTheOrderTheyAreAsked(t *testing.T) {
 	}
 }
 
-func TestSubagentTagsAndLiveStatuses(t *testing.T) {
-	if got := ParentMessage("hi"); got != "<parent-message>\nhi\n</parent-message>" {
-		t.Errorf("got %q", got)
-	}
-	live := map[SubagentStatus]bool{
-		SubagentStarting: true, SubagentWorking: true, SubagentBlocked: true, SubagentAsking: true,
-		SubagentDone: false, SubagentFailed: false, SubagentCancelled: false, SubagentClosed: false,
-	}
-	for status, want := range live {
-		if IsLive(status) != want {
-			t.Errorf("IsLive(%s) = %v", status, !want)
-		}
-	}
-	if UpdateTag != "<subagent-update>" || BackgroundTag != "<background-update>" {
+func TestTheTagsOfMessagesWrittenOnSomeoneElsesBehalf(t *testing.T) {
+	if UpdateTag != "<subagent-update>" || ParentTag != "<parent-message>" || BackgroundTag != "<background-update>" {
 		t.Error("a tag changed")
 	}
 }

@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 )
 
 // src/main/pr/mapping.ts: from GitHub's answers to what the page shows.
@@ -14,7 +16,7 @@ func trimmed(value *string) *string {
 	if value == nil {
 		return nil
 	}
-	if text := jsTrim(*value); text != "" {
+	if text := jsfmt.Trim(*value); text != "" {
 		return &text
 	}
 	return nil
@@ -28,7 +30,7 @@ func text(value *string) string {
 }
 
 func upper(value *string) string {
-	return strings.ToUpper(jsTrim(text(value)))
+	return strings.ToUpper(jsfmt.Trim(text(value)))
 }
 
 func toActor(raw *rawActor) *Actor {
@@ -613,10 +615,10 @@ func toPullRequestActivity(conversation *conversation, pages []*activityResponse
 		body := text(review.Body)
 		state := strings.ToUpper(text(reviewState))
 		// A review with nothing to say and no verdict is only the wrapper of its line comments.
-		if submittedAt == nil || (jsTrim(body) == "" && !verdictStates[state]) {
+		if submittedAt == nil || (jsfmt.Trim(body) == "" && !verdictStates[state]) {
 			continue
 		}
-		if state == "DISMISSED" && jsTrim(htmlCommentRe.ReplaceAllString(body, "")) == "" {
+		if state == "DISMISSED" && jsfmt.Trim(htmlCommentRe.ReplaceAllString(body, "")) == "" {
 			if message, known := dismissals[review.ID]; known {
 				body = message
 			}
@@ -710,7 +712,7 @@ func filesToPatch(files []changedFile) (patch string, truncated bool, omitted []
 	omitted = []OmittedFileStat{}
 	for _, file := range files {
 		hunks := text(file.Patch)
-		status := strings.ToLower(jsTrim(text(file.Status)))
+		status := strings.ToLower(jsfmt.Trim(text(file.Status)))
 		if hunks == "" && count(file.Additions)+count(file.Deletions) > 0 {
 			omitted = append(omitted, OmittedFileStat{
 				Path:      file.Filename,

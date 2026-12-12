@@ -6,7 +6,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"unicode"
+
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 )
 
 const (
@@ -39,7 +41,7 @@ func RexConfigFile() string {
 	}
 	base := os.Getenv("XDG_CONFIG_HOME")
 	if base == "" {
-		base = filepath.Join(HomeDir(), ".config")
+		base = filepath.Join(paths.Home(), ".config")
 	}
 	return filepath.Join(base, "rex", "init.lua")
 }
@@ -66,15 +68,6 @@ func blockIn(config string) (string, bool) {
 		return "", false
 	}
 	return config[start : start+end+len(blockEnd)], true
-}
-
-// isJSWhitespace matches what JavaScript's String.prototype.trim removes.
-func isJSWhitespace(r rune) bool {
-	switch r {
-	case '\t', '\n', '\v', '\f', '\r', ' ', 0x00a0, 0xfeff, 0x2028, 0x2029:
-		return true
-	}
-	return unicode.Is(unicode.Zs, r)
 }
 
 // expandReplacement applies the special patterns String.prototype.replace reads in a replacement
@@ -115,7 +108,7 @@ func withBlock(config, block string) string {
 		before, after := config[:at], config[at+len(current):]
 		return before + expandReplacement(block, current, before, after) + after
 	}
-	if strings.TrimFunc(config, isJSWhitespace) == "" {
+	if strings.TrimFunc(config, jsfmt.IsSpace) == "" {
 		return block + "\n"
 	}
 	return strings.TrimRight(config, "\n") + "\n\n" + block + "\n"

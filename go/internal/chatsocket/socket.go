@@ -13,7 +13,8 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/backyardbit/claudesaurus/go/internal/chatsocket/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 )
 
 // Handler answers a message. A nil answer is a plain "ok"; an error refuses the message, and
@@ -188,23 +189,14 @@ func Send(socketPath string, message Message) (*string, error) {
 
 var errUnreadable = errors.New("The chat's answer could not be read.")
 
-func statePath(parts ...string) string {
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, _ := os.UserHomeDir()
-		base = filepath.Join(home, ".local", "state")
-	}
-	return filepath.Join(append([]string{base, "claudesaurus"}, parts...)...)
-}
-
 func socketRecord(block string) string {
-	return statePath("sockets", jsfmt.SafeName(block))
+	return paths.State(nil, "sockets", jsfmt.SafeName(block))
 }
 
 // Publish records where the chat in the pane block listens, so that other chats find it.
 // A failure is ignored.
 func Publish(block, socketPath string) {
-	if os.MkdirAll(statePath("sockets"), 0o777) != nil {
+	if os.MkdirAll(paths.State(nil, "sockets"), 0o777) != nil {
 		return
 	}
 	_ = os.WriteFile(socketRecord(block), []byte(socketPath), 0o666)

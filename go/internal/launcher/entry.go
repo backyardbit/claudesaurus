@@ -2,29 +2,30 @@ package launcher
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
 
 	"github.com/backyardbit/claudesaurus/go/internal/updater"
 )
 
-// Apps are the seams where the rest of the app plugs into the launcher. Each is owned by another
-// package; a nil one means that part is not in this build, and the launcher says so.
+// Apps are where the rest of the app plugs into the launcher: internal/app fills them in. A nil
+// one means that part is not in this build, and the launcher says so.
 type Apps struct {
-	// Chat is the chat session and its UI (internal/agent and the renderer).
+	// Chat is the chat: src/main/main.ts.
 	Chat ChatApp
-	// PullRequest is the pull request viewer (internal/pr with the renderer's page).
+	// PullRequest is the pull request viewer: src/main/prViewer.ts.
 	PullRequest PullRequestApp
 	// Terminal answers what PixelGUI checks before it opens a page (internal/term). Nil means a
 	// plain check that stdin and stdout are terminals, and no graphics probe.
 	Terminal Terminal
 	// Prepare is Options.Prepare: what --setup and a first run have to fetch.
 	Prepare func(appRoot, version string) (root string, err error)
+	// Servers are the other programs this one can be, by the value of EntryEnv that asks for
+	// each: programs a chat starts for itself that need no terminal, such as its MCP server
+	// ("mcp", where the TypeScript app runs dist/mcp.cjs). Each returns its exit status.
+	Servers map[string]func() int
 }
 
 // ChatApp runs one chat until it quits and returns the process's exit status.
@@ -54,12 +55,6 @@ type Session struct {
 	Cwd string
 	// Version is the running version (CLAUDESAURUS_VERSION, else the build's).
 	Version string
-	// Command starts Claudesaurus again, for new panes and for the terminal's resume protocol
-	// (CLAUDESAURUS_COMMAND). Nil when the app was not started by the launcher.
-	Command []string
-	// OwnerPid is the launcher's process, which outlives restarts (CLAUDESAURUS_OWNER_PID,
-	// else this process).
-	OwnerPid int
 	// DebugDir is where to record a debug capture, if set (CLAUDESAURUS_DEBUG_DIR).
 	DebugDir string
 	// Cells is true when the terminal cannot draw images and the page must be drawn in
@@ -111,42 +106,12 @@ type PullRequestSession struct {
 	PullRequestArgs
 }
 
-var positiveInt = regexp.MustCompile(`^[1-9][0-9]*$`)
-
-// OwnerPid is the launcher's process id from the environment, or pid when there is none.
-func OwnerPid(raw string, pid int) int {
-	if positiveInt.MatchString(raw) {
-		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
-			return parsed
-		}
-	}
-	return pid
-}
-
-// ParseCommand reads CLAUDESAURUS_COMMAND, a JSON list of strings, or nil when it is not one.
-// The resume protocol is stricter about what it will report as a program; that check is its own.
-func ParseCommand(raw string) []string {
-	if raw == "" {
-		return nil
-	}
-	var parsed []any
-	if err := json.Unmarshal([]byte(raw), &parsed); err != nil || len(parsed) == 0 {
-		return nil
-	}
-	command := make([]string, len(parsed))
-	for i, part := range parsed {
-		text, ok := part.(string)
-		if !ok {
-			return nil
-		}
-		command[i] = text
-	}
-	return command
-}
-
 // RunEntry is the app's side of the launcher: the process the launcher started with EntryEnv
 // set to entry. It reads what the launcher left in the environment and hands over to the app.
 func RunEntry(ctx context.Context, entry string, args []string, apps Apps, stderr io.Writer) int {
+	if server := apps.Servers[entry]; server != nil {
+		return server()
+	}
 	terminal := apps.Terminal
 	if terminal == nil {
 		terminal = plainTerminal{}
@@ -170,8 +135,6 @@ func RunEntry(ctx context.Context, entry string, args []string, apps Apps, stder
 		Args:     args,
 		Cwd:      cwd,
 		Version:  version,
-		Command:  ParseCommand(os.Getenv("CLAUDESAURUS_COMMAND")),
-		OwnerPid: OwnerPid(os.Getenv("CLAUDESAURUS_OWNER_PID"), os.Getpid()),
 		DebugDir: os.Getenv("CLAUDESAURUS_DEBUG_DIR"),
 		Cells:    !terminal.SupportsGraphics(),
 	}

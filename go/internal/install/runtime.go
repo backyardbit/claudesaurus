@@ -8,13 +8,14 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 )
 
 // PNPM is the package manager the Node runtime's dependencies are installed with.
@@ -32,23 +33,12 @@ var (
 	semverRe = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
 )
 
-// HomeDir is the user's home folder, as Node's os.homedir() finds it.
-func HomeDir() string {
-	if home := os.Getenv("HOME"); home != "" {
-		return home
-	}
-	if current, err := user.Current(); err == nil {
-		return current.HomeDir
-	}
-	return ""
-}
-
 // RuntimeHome is where installed versions live: $XDG_DATA_HOME/claudesaurus, or
 // ~/.local/share/claudesaurus. A set but empty XDG_DATA_HOME is used as it is, as in the launcher.
 func RuntimeHome() string {
 	data, ok := os.LookupEnv("XDG_DATA_HOME")
 	if !ok {
-		data = filepath.Join(HomeDir(), ".local", "share")
+		data = filepath.Join(paths.Home(), ".local", "share")
 	}
 	return filepath.Join(data, "claudesaurus")
 }

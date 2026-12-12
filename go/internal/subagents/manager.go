@@ -15,13 +15,13 @@ import (
 	"time"
 
 	"github.com/backyardbit/claudesaurus/go/internal/chatsocket"
-	"github.com/backyardbit/claudesaurus/go/internal/chatsocket/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 	"github.com/backyardbit/claudesaurus/go/internal/rex"
 	"github.com/backyardbit/claudesaurus/go/internal/worktree"
 )
 
-// Registry is what the manager needs to know about agents. The core's registry package
-// provides it.
+// Registry is what the manager needs to know about agents: the agent package's registry, which
+// internal/app hands it.
 type Registry interface {
 	// ResolveAgentID turns the name a caller gave an agent (claude, codex, …) into its id.
 	ResolveAgentID(name string) string

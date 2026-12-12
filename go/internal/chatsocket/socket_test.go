@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/backyardbit/claudesaurus/go/internal/chatsocket/sockettest"
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 )
 
 func text(value string) *string { return &value }
@@ -84,7 +85,7 @@ func TestTheRecordIsAFileNamedAfterTheBlockInTheStateFolder(t *testing.T) {
 	}
 	t.Setenv("XDG_STATE_HOME", "")
 	t.Setenv("HOME", state)
-	if got := statePath("sockets"); got != filepath.Join(state, ".local", "state", "claudesaurus", "sockets") {
+	if got := paths.State(nil, "sockets"); got != filepath.Join(state, ".local", "state", "claudesaurus", "sockets") {
 		t.Errorf("statePath = %q", got)
 	}
 }

@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"os"
 
-	"github.com/backyardbit/claudesaurus/go/internal/chatsocket/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 	"github.com/backyardbit/claudesaurus/go/internal/worktree"
 )
 
 func storeFile(sessionID string) string {
-	return worktree.StatePath("subagents", jsfmt.SafeName(sessionID)+".json")
+	return paths.State(nil, "subagents", jsfmt.SafeName(sessionID)+".json")
 }
 
 func nullableNumber(object jsfmt.Object, key string) (*int64, bool) {
@@ -118,7 +119,7 @@ func Save(sessionID string, subagents []Subagent) {
 	if encoder.Encode(subagents) != nil {
 		return
 	}
-	if os.MkdirAll(worktree.StatePath("subagents"), 0o777) != nil {
+	if os.MkdirAll(paths.State(nil, "subagents"), 0o777) != nil {
 		return
 	}
 	_ = os.WriteFile(file, bytes.TrimSuffix(encoded.Bytes(), []byte("\n")), 0o666)

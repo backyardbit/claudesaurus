@@ -11,13 +11,15 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/backyardbit/claudesaurus/go/internal/install"
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 // OSC 7577 tells the terminal how to start this program again where it left off, after the
 // terminal itself restarts.
 const (
-	Osc7577TokenEnv    = "OSC7577_TOKEN"
+	Osc7577TokenEnv    = install.ResumeTokenEnv
 	MaxResumeBytes     = 2048
 	MaxResumeArgv      = 64
 	ResumeFileMaxAgeMs = 30 * 24 * 60 * 60 * 1000
@@ -230,7 +232,7 @@ func NewResumeReporter(options ResumeOptions) *ResumeReporter {
 	}
 	reporter.active = true
 	if reporter.options.Dir == "" {
-		reporter.options.Dir = StatePath(nil, "resume")
+		reporter.options.Dir = paths.State(nil, "resume")
 	}
 	if reporter.options.ID == "" {
 		reporter.options.ID = randomUUID()

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
@@ -94,7 +95,7 @@ func askForm(prompts []questionPrompt, toolCallID, title *string) protocol.Ask {
 func answerValues(answer protocol.QuestionAnswer, key string) []string {
 	values := []string{}
 	for _, value := range answer.Values(key) {
-		if trimmed := jsTrim(value); trimmed != "" {
+		if trimmed := jsfmt.Trim(value); trimmed != "" {
 			values = append(values, trimmed)
 		}
 	}

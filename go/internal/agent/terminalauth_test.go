@@ -49,27 +49,3 @@ func TestShowsASignInCommandTheWayItWouldBeTypedInAShell(t *testing.T) {
 	}
 	equal(t, ShellCommand(odd), `TOKEN_HINT='a b' '/Users/me/My Agents/agent' '--name=it'\''s'`)
 }
-
-func TestOpensTheSignInInARexPaneBelowAndWaitsForItToFinish(t *testing.T) {
-	login := TerminalLogin(claudeLaunch, subscription)
-	login.SetEnv("NO_COLOR", "1")
-	equal(t, RexPaneArgs("block:1", login, "/work", "Claude sign-in"), []string{
-		"split",
-		"-b",
-		"block:1",
-		"--split=below",
-		"--ratio=40",
-		"--label=Claude sign-in",
-		"--cwd=/work",
-		"--wait",
-		"--",
-		"env",
-		"NO_COLOR=1",
-		"/usr/local/bin/node",
-		"/app/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
-		"--cli",
-		"auth",
-		"login",
-		"--claudeai",
-	})
-}

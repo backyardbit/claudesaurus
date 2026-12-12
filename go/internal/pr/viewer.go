@@ -7,14 +7,15 @@ import (
 	"io"
 	"path/filepath"
 	"strconv"
+
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 )
 
 // src/main/prViewer.ts: the `claudesaurus pr` window.
 
-// Page is the viewer's page, drawn in the terminal pane. It is the seam for the renderer
-// (src/main/page.ts's openPage): whoever provides it loads PageOptions.HTML, carries the page's
-// requests on Channel to the IPC it is given, and handles the keys every page has (Ctrl+Q to
-// quit, zoom).
+// Page is the viewer's page, drawn in the terminal pane: a page.Page of internal/page, which is
+// where the renderer plugs in, serving the viewer's requests. internal/app makes one. Whatever
+// draws it loads PageOptions.HTML and handles the keys every page has (Ctrl+Q to quit, zoom).
 type Page interface {
 	// SetTitle names the pane.
 	SetTitle(title string)
@@ -42,9 +43,9 @@ type PageOptions struct {
 }
 
 // Resume reports to the terminal how to bring this pane back after a restart (the program
-// resume protocol, src/main/resume.ts). It is the seam for createResumeReporter, already bound
-// to the terminal's token, the owner pid, the command and the working folder; the provider also
-// reports again when the process is continued (SIGCONT).
+// resume protocol, src/main/resume.ts): agent.ResumeReporter, bound by internal/app to the
+// terminal's token, the owner pid, the command and the working folder, and reporting again when
+// the process is continued (SIGCONT).
 type Resume interface {
 	// ReportPullRequest records that this pane shows the pull request named target
 	// ({version: 1, kind: "pr", target}).
@@ -70,15 +71,14 @@ type Viewer struct {
 	// DebugDir is passed to the page.
 	DebugDir string
 
-	// OpenPage opens the viewer's page. This is the renderer's seam; without it the viewer
-	// cannot start.
+	// OpenPage opens the viewer's page; without it the viewer cannot start.
 	OpenPage func(options PageOptions) (Page, error)
-	// Resume is the resume protocol's seam. Nil means the pane is not reported.
+	// Resume is the resume protocol. Nil means the pane is not reported.
 	Resume Resume
 	// SendToChat leaves a draft in a chat's composer through its socket (internal/chatsocket:
 	// sendToChat(socket, {type: "draft", text})). Nil means tasks always open a new chat.
 	SendToChat func(ctx context.Context, socket, text string) error
-	// Panes and Worktrees are the seams to internal/rex and internal/subagents.
+	// Panes and Worktrees are Rex's panes and the worktree pool.
 	Panes     Panes
 	Worktrees Worktrees
 
@@ -120,7 +120,7 @@ func (v *Viewer) run(ctx context.Context, arg string, chat *ChatLink) error {
 		if err != nil {
 			return errors.New(noPullRequest)
 		}
-		arg = jsTrim(url)
+		arg = jsfmt.Trim(url)
 	}
 	reference, err := ResolveTarget(ctx, gh, arg, v.Cwd)
 	if err != nil {

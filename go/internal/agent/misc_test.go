@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/backyardbit/claudesaurus/go/internal/acp"
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
@@ -238,37 +240,17 @@ func TestWorksOutHowToStartEachKindOfAgent(t *testing.T) {
 	equal(t, len(AgentChoices("0.110.0")), 1)
 }
 
-func TestThereIsNoPaneToOpenOutsideRex(t *testing.T) {
-	t.Setenv("REX_BLOCK", "")
-	if _, ok := OpenRexPane(LaunchCommand{Command: "true"}, "/w", "Sign-in"); ok {
-		t.Error("opened a pane without Rex")
-	}
-	bin := t.TempDir()
-	record := filepath.Join(bin, "args")
-	os.WriteFile(filepath.Join(bin, "rex"), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \""+record+"\"\n[ \"$3\" = \"block:1\" ]\n"), 0o755)
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("REX_BLOCK", "block:1")
-	finished, ok := OpenRexPane(LaunchCommand{Command: "agent", Args: []string{"login"}, Env: []acp.EnvVariable{{Name: "A", Value: "1"}}}, "/w", "Sign-in")
-	equal(t, ok, true)
-	equal(t, <-finished, true)
-	args, _ := os.ReadFile(record)
-	equal(t, string(args), "split\n-b\nblock:1\n--split=below\n--ratio=40\n--label=Sign-in\n--cwd=/w\n--wait\n--\nenv\nA=1\nagent\nlogin\n")
-	t.Setenv("REX_BLOCK", "block:2")
-	finished, _ = OpenRexPane(LaunchCommand{Command: "agent"}, "/w", "Sign-in")
-	equal(t, <-finished, false)
-}
-
 func TestPathsAndFilesAreWhereTheTypeScriptPutsThem(t *testing.T) {
 	t.Setenv("HOME", "/home/someone")
 	t.Setenv("XDG_STATE_HOME", "")
 	t.Setenv("XDG_CACHE_HOME", "/cache")
-	equal(t, StatePath(nil, "resume", "a.json"), "/home/someone/.local/state/claudesaurus/resume/a.json")
-	equal(t, StatePath(map[string]string{"XDG_STATE_HOME": "/state"}, "theme.json"), "/state/claudesaurus/theme.json")
+	equal(t, paths.State(nil, "resume", "a.json"), "/home/someone/.local/state/claudesaurus/resume/a.json")
+	equal(t, paths.State(map[string]string{"XDG_STATE_HOME": "/state"}, "theme.json"), "/state/claudesaurus/theme.json")
 	equal(t, SessionsFile(), "/home/someone/.local/state/claudesaurus/sessions.json")
 	equal(t, ThemeCacheFile(map[string]string{}), "/home/someone/.local/state/claudesaurus/theme.json")
-	equal(t, CacheHome(), "/cache/claudesaurus")
+	equal(t, paths.Cache(), "/cache/claudesaurus")
 	os.Unsetenv("XDG_CACHE_HOME")
-	equal(t, CacheHome(), "/home/someone/.cache/claudesaurus")
+	equal(t, paths.Cache(), "/home/someone/.cache/claudesaurus")
 
 	dir := filepath.Join(t.TempDir(), "private")
 	file := filepath.Join(dir, "state.json")
@@ -286,10 +268,9 @@ func TestPathsAndFilesAreWhereTheTypeScriptPutsThem(t *testing.T) {
 	entries, _ := os.ReadDir(dir)
 	equal(t, len(entries), 1)
 
-	equal(t, Clip("short", 80), "short")
-	equal(t, Clip("abcdef", 4), "abc…")
+	equal(t, jsfmt.Clip("short", 80), "short")
+	equal(t, jsfmt.Clip("abcdef", 4), "abc…")
 	equal(t, utf16Tail("a😀b", 2), "�b")
-	equal(t, BesideNode("node", "npx"), "npx")
 	id := randomUUID()
 	if len(id) != 36 || id[14] != '4' || strings.Count(id, "-") != 4 || id == randomUUID() {
 		t.Errorf("got %q", id)

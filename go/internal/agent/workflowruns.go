@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
@@ -73,7 +74,7 @@ func WorkflowRunFiles(text string) (RunFiles, bool) {
 	if match == nil {
 		return RunFiles{}, false
 	}
-	dir := jsTrim(match[1])
+	dir := jsfmt.Trim(match[1])
 	if dir == "" || filepath.Base(filepath.Dir(dir)) != "workflows" {
 		return RunFiles{}, false
 	}
@@ -153,7 +154,7 @@ func (j *Journal) Read(text string, now int64) {
 		j.agents = map[string]journalAgent{}
 	}
 	for _, line := range strings.Split(text, "\n") {
-		if jsTrim(line) == "" {
+		if jsfmt.Trim(line) == "" {
 			continue
 		}
 		entry := readRecord([]byte(line))

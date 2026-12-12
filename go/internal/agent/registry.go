@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/backyardbit/claudesaurus/go/internal/acp"
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
@@ -313,7 +314,7 @@ func packaged(kind string, published *Package) Distribution {
 // ResolveAgentID turns what a user typed for an agent into a registry id: a short name becomes
 // its id whatever its case, and anything else is taken to be an id already.
 func ResolveAgentID(name string) string {
-	trimmed := jsTrim(name)
+	trimmed := jsfmt.Trim(name)
 	lower := strings.ToLower(trimmed)
 	for _, entry := range supported {
 		if entry[1] == lower || entry[0] == lower {
