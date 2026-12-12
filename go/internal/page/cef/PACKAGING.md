@@ -51,14 +51,14 @@ is that program.
 
 ## Size
 
-| part | unpacked |
-|---|---|
-| framework binary (`Chromium Embedded Framework`) | 246 MB |
-| framework `Resources/` | 89 MB, of which 51 MB are the 200-odd `*.lproj` locale paks |
-| framework `Libraries/` (SwiftShader, Vulkan loader) | 17 MB |
-| Go program | 13 MB |
-| helpers | 1.2 MB × 5 |
-| pages | ~4 MB |
+| part                                                | unpacked                                                    |
+| --------------------------------------------------- | ----------------------------------------------------------- |
+| framework binary (`Chromium Embedded Framework`)    | 246 MB                                                      |
+| framework `Resources/`                              | 89 MB, of which 51 MB are the 200-odd `*.lproj` locale paks |
+| framework `Libraries/` (SwiftShader, Vulkan loader) | 17 MB                                                       |
+| Go program                                          | 13 MB                                                       |
+| helpers                                             | 1.2 MB × 5                                                  |
+| pages                                               | ~4 MB                                                       |
 
 About 360 MB unpacked; the whole bundle compresses to **127 MB** with `zstd -19` (tar). Keeping
 only `en.lproj` (the page is English and `Config.Locale` is `en-US`) takes 50 MB off unpacked and

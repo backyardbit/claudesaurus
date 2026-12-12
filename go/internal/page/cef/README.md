@@ -4,18 +4,18 @@
 and shows them in the terminal through `internal/term`, in place of Electron and PixelGUI's page
 side. It is `page.Renderer`: importing the package makes `page.Open` draw with it.
 
-| file | what it is |
-|---|---|
+| file                       | what it is                                                                                                                                                     |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `native/shim.mm`, `shim.h` | the browser process's C API over CEF: windowless browsers, IOSurface paints, input, DevTools protocol, the browser end of the bridge, pasteboard, screen scale |
-| `native/helper.mm` | the helper app (renderer/GPU/utility): the page end of the bridge, init scripts |
-| `bridge.js` | the preload: `window.claudesaurus`, `claudesaurusPr`, `claudesaurusProjects`, `pixel`, as `src/preload/preload.ts` and PixelGUI's API preload give them |
-| `cef.go` | `Main` (CEF owns the main thread; `Lazy` starts it with the first page), cgo callbacks |
-| `browser.go` | one windowless browser: sizing, input, IPC, DevTools protocol client |
-| `frames.go` | IOSurface damage → rotating Go buffers → the terminal surface; overlays (CEF popups, the context menu); Rex's rounded corners |
-| `host.go` | a page in a pane: PixelGUI's `createRoot` + `WebView` + `PageHost`, and `page.ts` |
-| `menu.go` | PixelGUI's page context menu |
-| `renderer.go` | `page.Page` / `page.Renderer` over the host |
-| `../pixel` | PixelGUI's page-side logic as plain Go, with tests: sizing and zoom, the Electron key/mouse/wheel mapping, theme, cursors, menu layout |
+| `native/helper.mm`         | the helper app (renderer/GPU/utility): the page end of the bridge, init scripts                                                                                |
+| `bridge.js`                | the preload: `window.claudesaurus`, `claudesaurusPr`, `claudesaurusProjects`, `pixel`, as `src/preload/preload.ts` and PixelGUI's API preload give them        |
+| `cef.go`                   | `Main` (CEF owns the main thread; `Lazy` starts it with the first page), cgo callbacks                                                                         |
+| `browser.go`               | one windowless browser: sizing, input, IPC, DevTools protocol client                                                                                           |
+| `frames.go`                | IOSurface damage → rotating Go buffers → the terminal surface; overlays (CEF popups, the context menu); Rex's rounded corners                                  |
+| `host.go`                  | a page in a pane: PixelGUI's `createRoot` + `WebView` + `PageHost`, and `page.ts`                                                                              |
+| `menu.go`                  | PixelGUI's page context menu                                                                                                                                   |
+| `renderer.go`              | `page.Page` / `page.Renderer` over the host                                                                                                                    |
+| `../pixel`                 | PixelGUI's page-side logic as plain Go, with tests: sizing and zoom, the Electron key/mouse/wheel mapping, theme, cursors, menu layout                         |
 
 Build with `build.sh [NAME PACKAGE]` (nice'd, 4 jobs; reuses the CEF distribution through the
 `third_party` symlink). Shipping: `PACKAGING.md`.
@@ -51,33 +51,19 @@ Build with `build.sh [NAME PACKAGE]` (nice'd, 4 jobs; reuses the CEF distributio
 
 ## Golden results
 
-`node spec/golden/capture.mjs --target go/cmd/page-demo/golden-target.sh` renders each state in a
-fresh process: dist served over HTTP as capture.mjs does, the fixture bridge, **Playwright's own
-fake clock** (extracted from playwright-core) with the same install/pauseAt/runFor log, the same
-steps — clicks and keys through the host's terminal input path, elements found as Playwright's
-locators do (CSS, `hasText`, `text=` piercing shadow roots, `DOM.scrollIntoViewIfNeeded`) — then
-Playwright's screenshot preparation (animations finished, caret hidden), and the PNG is the last
-frame Go received.
+`node spec/golden/capture.mjs --target go/cmd/page-demo/golden-target.sh --out DIR`, then
+`--compare DIR`. The goldens are drawn by Playwright 1.65's full Chromium 158 on a real 2x screen
+(see `spec/golden/INDEX.md`); the target replays the same fixture bridge, Playwright's own clock,
+the same steps through the host's terminal input path, and writes the last frame Go received.
+`page-demo corpus` renders `bench/corpus` through the host: 0 pixels off headless Chrome's
+references on all four static pages.
 
-Run against the pages of app 0.12.1 (`a778fc1`, what the goldens were made from; this branch's
-`dist/` is 0.14.0, whose UI has changed: `-dist` points the target at another build):
-
-- 67 of 67 states render; **none is 0 pixels**. Different pixels per state: 0.35 % (connecting)
-  to 4.4 % (slash-menu), mean 60 k of 1.92 M. Layout, colours and content match; what differs is
-  edges.
-- **Why.** CEF's own `Page.captureScreenshot` of the same state equals the frame Go received (7
-  pixels, max delta 6), so the frame path adds nothing. Chromium 158's headless shell (Playwright
-  1.65) renders these states identically to the 160 goldens (0 pixels on all 5 tried), so the
-  version doesn't matter either. What differs is how headless Chromium draws: it rasterizes on
-  the CPU (GPU raster made shadows and blurs differ: switching CEF to CPU raster, still with IOSurface
-  frames, cut the menus from 7–10 % to 2–4 %), and it reaches device scale 2 by *emulation* on a
-  1x screen, where CEF OSR has a real 2x screen: glyph baselines land 1 device pixel lower in a
-  real-2x render, so every text edge differs. Emulating headless's setup in CEF puts the text on
-  the golden's pixels in CEF's screenshot, but the off-screen frames can't be produced that way.
-  Electron's off-screen rendering also uses a real device scale, so CEF should be closer to the
-  running app than the goldens are; that comparison was not made.
-- **Flaky:** `side-panel-activity` / `-dark` are 2.8 % on some runs and 35 % on others: the chat
-  column's scroll offset after the side panel opens depends on timing.
+Of 68 states, 44 are identical. 19 differ by 1–29 pixels, almost all by a few levels on
+anti-aliased edges of icons, shadows and glyphs (CEF's Chromium is 158.0.8127.108, the goldens'
+158.0.8127.18), plus a caret blink phase. The five that show the conversation's HTML preview
+(`conversation`, `-dark`, `-copied-toast`, `-jump-latest`, `-jump-latest-dark`, 3–8 k pixels)
+differ only in where the preview's timer-driven canvas square is: that varies from run to run on
+either side. The per-state list is in the commit that regenerated the goldens.
 
 ## Measured in a Rex pane
 
