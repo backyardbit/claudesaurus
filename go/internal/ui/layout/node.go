@@ -15,10 +15,12 @@ type Node struct {
 	Hover, Active, Focus, FocusVisible, FocusWithin bool
 	ScrollX, ScrollY, MaxScrollX, MaxScrollY        float64
 	Handler, Capture                                func(*Event)
-	Editor                                          Editor
-	S                                               Style
-	Kids                                            []*Node
-	Parent                                          *Node
+	// BeforeScroll may adjust scroll offsets after ranges resolve, before paint.
+	BeforeScroll func(*Node)
+	Editor       Editor
+	S            Style
+	Kids         []*Node
+	Parent       *Node
 
 	IsText bool
 	Text   string
