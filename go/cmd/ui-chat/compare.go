@@ -18,6 +18,7 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/style"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/shell"
 )
 
 type oracle struct {
@@ -48,6 +49,9 @@ func (c *counts) check(n *ui.Node, o *oracle) {
 	}
 	c.boxes++
 	if n != nil && (n.Tag != o.Tag || n.Cls != o.Cls) {
+		if os.Getenv("UI_DIFF") != "" {
+			fmt.Println("unexpected", n.Tag, n.Cls, "want", o.Tag, o.Cls)
+		}
 		n = nil
 	}
 	if n != nil {
@@ -101,6 +105,15 @@ func compareOne(file string, env style.Env) {
 	env.Dark = strings.HasSuffix(name, "-dark")
 	c := replay(name)
 	a := app(c, env)
+	var dump struct{ Root *oracle }
+	must(json.Unmarshal(read(strings.TrimSuffix(file, ".png")+".json"), &dump))
+	var omit []image.Rectangle
+	if os.Getenv("UI_ISOLATE") != "" && strings.HasPrefix(name, "markdown-") {
+		slots, regions := isolate(dump.Root)
+		omit = regions
+		a = shell.New(c, slots)
+	}
+	defer a.Close()
 	root := a.Tree()
 	scene := ui.Scene{Root: root, Env: env, Zoom: 2}
 	defer scene.Close()
@@ -153,8 +166,6 @@ func compareOne(file string, env style.Env) {
 			}
 		})
 	}
-	var dump struct{ Root *oracle }
-	must(json.Unmarshal(read(strings.TrimSuffix(file, ".png")+".json"), &dump))
 	var cts counts
 	cts.check(root.Kids[0], dump.Root)
 	surface, err := paint.Metal(1600, paint.TileHeight(1200))
@@ -190,7 +201,13 @@ func compareOne(file string, env style.Env) {
 	}
 	text, other := 0, 0
 	for y := range 1200 {
+	pixels:
 		for x := range 1600 {
+			for _, r := range omit {
+				if image.Pt(x, y).In(r) {
+					continue pixels
+				}
+			}
 			color := got.NRGBAAt(x, y)
 			r, g, b, _ := ref.At(x, y).RGBA()
 			if color.R == byte(r>>8) && color.G == byte(g>>8) && color.B == byte(b>>8) {
