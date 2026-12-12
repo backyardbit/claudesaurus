@@ -330,7 +330,7 @@ func (s *Surface) send(f *Frame, damage []Rect, whole bool) {
 	}
 	g := &s.g
 	g.out = append(g.out[:0], "\x1b[?2026h\x1b7"...)
-	scrolled := false
+	var scrollRegion Rect
 	if !s.opts.NoDiff {
 		// Trim the damage to the pixels that really changed, as PixelGUI skips unchanged tiles:
 		// renderers often repaint more than changed (a whole layer for a blinking caret).
@@ -338,12 +338,18 @@ func (s *Surface) send(f *Frame, damage []Rect, whole bool) {
 			s.remember(f, full)
 		} else {
 			if s.opts.Strategy == StrategyFrameEdits && s.t.caps.Compose {
-				scrolled = s.tryScroll(g, f, damage)
+				scrollRegion = s.tryScroll(g, f, damage)
+				if !scrollRegion.Empty() {
+					// Compose moves the bounding box of all changes, including
+					// gaps between damage rectangles. Diff the entire box so
+					// edits also restore previously unchanged pixels it moved.
+					damage = []Rect{scrollRegion}
+				}
 			}
 			damage = s.changed(f, damage)
 			whole = false
 		}
-		if len(damage) == 0 && !scrolled {
+		if len(damage) == 0 && scrollRegion.Empty() {
 			s.mu.Lock()
 			s.stats.Unchanged++
 			s.mu.Unlock()
