@@ -183,6 +183,7 @@ test("every agent's way of asking reaches the chat and gets its answer back", as
     mcpServers: [],
     firstPrompt: null,
     modeCeiling: null,
+    approvesEverything: () => false,
     openTerminal: () => null,
     openInBrowser: (url) => opened.push(url),
     emit(message) {

@@ -23,7 +23,7 @@ import {
 } from "./chatSocket";
 import { startDebugCapture } from "./debug";
 import { agentChoices, openRexPane, prepareLaunch } from "./launch";
-import { modeOption, modeRank } from "./modes";
+import { approvesEverything, modeOption, modeRank } from "./modes";
 import { openPage } from "./page";
 import { attachPrIpc } from "./prIpc";
 import { agentName, resolveAgentId } from "./registry";
@@ -502,6 +502,7 @@ function startAgent(
     ],
     firstPrompt: prompt,
     modeCeiling: flags["mode-ceiling"] ?? null,
+    approvesEverything: () => approvesEverything(agentId, currentMode),
     openTerminal: (command, label) => openRexPane(command, cwd, label),
     openInBrowser: (url) => void openInBrowser(url),
     emit,
