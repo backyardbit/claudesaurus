@@ -243,7 +243,7 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 		if !s.Mounted[tab] {
 			continue
 		}
-		page := box("height:100%;overflow:auto;scrollbar-width:none;font-size:13.125px;line-height:1.625")
+		page := box("height:100%;overflow:auto;font-size:13.125px;line-height:1.625")
 		layer := box("position:absolute;inset:0", page)
 		layer.Key = tab
 		if v.Tab != tab {

@@ -180,6 +180,16 @@ func render(name string, w, h int) (term.Frame, *ui.Node) {
 	env.Width, env.Height = float64(w)/2, float64(h)/2
 	env.Dark = strings.HasSuffix(name, "-dark")
 	scene := ui.Scene{Root: tree(name, env), Zoom: 2, Env: env}
+	// The standalone reference set predates the production gutter captures.
+	scene.Root.Walk(func(n *ui.Node) {
+		if n.IsText {
+			return
+		}
+		if n.Inline == nil {
+			n.Inline = map[string]string{}
+		}
+		n.Inline["scrollbar-width"] = "none"
+	})
 	defer scene.Close()
 	_, _, _, e = scene.Frame(w, h, epoch)
 	must(e)
