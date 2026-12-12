@@ -69,7 +69,7 @@ func (p *Viewer) age(at string) string {
 func (p *Viewer) md(id, s string) *ui.Node {
 	if p.Markdown != nil {
 		n := p.Markdown(id, s, false)
-		n.Cls = "chat-markdown w-full min-w-0 text-sm"
+		n.Cls = "chat-markdown w-full min-w-0 text-sm leading-relaxed text-foreground/80 [overflow-wrap:anywhere] [word-break:break-word]"
 		style(n, "font-size:13.125px;line-height:1.625;color:color-mix(in oklab, var(--fg) 80%, transparent)")
 		for i, k := range n.Kids {
 			style(k, "margin:0")
@@ -570,20 +570,29 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 		value := asSpan(style(row(), "gap:5.625px"))
 		heading.Cls = "flex w-24 shrink-0 items-center gap-1.5 text-muted-foreground"
 		value.Cls = "flex min-w-0 flex-wrap items-center gap-1.5"
-		content := class(asSpan(box("flex:1;min-width:0", value)), "min-w-0 flex-1 text-foreground")
+		content := class(asSpan(box("flex:1;min-width:0")), "min-w-0 flex-1 text-foreground")
+		if name == "Comments" {
+			value = content
+		} else {
+			content.Add(value)
+		}
 		meta.Add(class(style(row(heading, content), "padding:5.625px 0;line-height:1.3333333334"), "flex items-center gap-2 py-1.5 text-xs"))
 		return value
 	}
 	reviewers := field("Reviewers", "Users")
-	people := asSpan(style(row(), "gap:0"))
+	people := class(asSpan(style(row(), "gap:0")), "flex items-center -space-x-1")
 	for _, r := range v.Reviewers {
-		people.Add(asSpan(box("position:relative", asSpan(row(avatar(r.Login, 15))))))
+		mark := class(avatar(r.Login, 15), "flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[8px] font-medium text-muted-foreground")
+		name := style(ui.El("span", "truncate", ui.Text(r.Login)), "position:absolute;width:1px;height:1px;overflow:hidden;visibility:hidden")
+		person := class(asSpan(style(row(mark, name), "gap:0")), "flex min-w-0 items-center gap-0 [&>img]:ring-2 [&>img]:ring-background [&>span:first-child]:ring-2 [&>span:first-child]:ring-background [&>span:last-child]:sr-only")
+		people.Add(class(asSpan(box("position:relative", person)), "relative rounded-full hover:z-10"))
 	}
 	reviewers.Add(people)
 	if v.ViewerPermissions.RequestReviewers {
-		reviewers.Add(style(button("", func() { s.Reviewers(); p.toggle("reviewers") }).Add(a.Icon("UserPlus", 13.125, "")), "width:22.5px;padding:0"))
+		reviewers.Add(style(button("", func() { s.Reviewers(); p.toggle("reviewers") }).Add(a.Icon("UserPlus", 13.125, "size-3.5")), "width:22.5px;padding:0"))
 	}
 	labels := field("Labels", "Tag")
+	labels.Cls = "flex min-w-0 flex-wrap items-center gap-1"
 	style(labels, "gap:3.75px")
 	for _, l := range v.Labels {
 		color := "var(--blue)"
@@ -591,10 +600,16 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 			color = "#" + strings.TrimPrefix(*l.Color, "#")
 		}
 		dot := asSpan(box("width:7.5px;height:7.5px;border-radius:4px;background:" + color))
-		labels.Add(asSpan(style(row(dot, label(l.Name)), "border:1px solid color-mix(in oklab, var(--line) 70%, transparent);background:color-mix(in oklab, var(--well) 40%, transparent);border-radius:12px;padding:1.875px 7.5px 1.875px 5.625px;gap:5.625px")))
+		dot.Cls = "size-2 shrink-0 rounded-full bg-muted-foreground"
+		chip := asSpan(style(row(dot, class(label(l.Name), "truncate")), "line-height:1.3333333334;border:1px solid color-mix(in oklab, var(--line) 70%, transparent);background:color-mix(in oklab, var(--well) 40%, transparent);border-radius:12px;padding:1.875px 7.5px 1.875px 5.625px;gap:5.625px"))
+		labels.Add(class(chip, "inline-flex max-w-48 items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 py-0.5 pr-2 pl-1.5 text-xs"))
 	}
 	comments := field("Comments", "MessageSquare")
-	comments.Add(ui.Text(fmt.Sprintf("%d comments", v.Activity.CommentCount)))
+	word := "comments"
+	if v.Activity.CommentCount == 1 {
+		word = "comment"
+	}
+	comments.Add(ui.Text(fmt.Sprint(v.Activity.CommentCount)), ui.Text(" "), ui.Text(word))
 	n.Add(meta)
 	section := func(name string, content *ui.Node) {
 		group := box("")
@@ -605,14 +620,21 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 		if p.folded[name] {
 			arrow = "ChevronRight"
 		}
-		heading.Add(label(name), style(a.Icon(arrow, 13.125, ""), "color:var(--muted)"))
+		heading.Cls = "cursor-pointer flex min-w-0 flex-1 items-center gap-1.5 px-4 py-3 text-left text-sm font-medium"
+		chevron := style(a.Icon(arrow, 13.125, ""), "color:var(--muted)")
+		chevron.Cls = "lucide lucide-chevron-right size-3.5 text-muted-foreground transition-transform"
+		if !p.folded[name] {
+			chevron.Cls += " rotate-90"
+		}
+		heading.Add(label(name), chevron)
 		bar := style(row(heading), "border-top:1px solid color-mix(in oklab, var(--line) 60%, transparent);padding-right:15px;gap:0")
+		bar.Cls = "sticky top-0 z-10 flex w-full items-center border-t border-border/60 bg-background pr-4"
 		if name == "Checks" || name == "Comments" {
 			count := len(v.Checks)
 			if name == "Comments" {
 				count = v.Activity.CommentCount
 			}
-			heading.Add(style(dim(fmt.Sprint(count)), "font-size:11.25px;line-height:15px;font-weight:400;font-variant-numeric:tabular-nums"))
+			heading.Add(style(class(dim(fmt.Sprint(count)), "text-xs tabular-nums text-muted-foreground"), "font-size:11.25px;line-height:15px;font-weight:400;font-variant-numeric:tabular-nums"))
 		}
 		if name == "Comments" && len(v.Comments) > 0 {
 			order := "Newest first"
@@ -625,18 +647,21 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 		}
 		group.Add(bar)
 		if !p.folded[name] {
-			group.Add(box("", box("padding:0 15px 15px", content)))
+			pad := class(box("padding:0 15px 15px", content), "px-4 pb-4")
+			group.Add(ui.El("div", "h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0", pad))
 		}
 	}
 	text := box("flex:1;min-width:0", p.md("body", v.Body))
 	description := style(row(text), "align-items:flex-start;gap:3.75px")
+	text.Cls = "space-y-3 min-w-0 flex-1"
+	description.Cls = "flex items-start gap-1"
 	if v.CanEdit {
 		p.edit(description, "body", v.Body, s.UpdateBody)
 	}
-	desc := box("", description)
+	desc := ui.El("div", "group", description)
 	p.reactionBar(desc, v, "")
 	section("Description", desc)
-	checks := box("")
+	checks := ui.El("div", "space-y-0.5")
 	for i, k := range v.Checks {
 		title, icon, color := "Failed", "X", "var(--red)"
 		switch k.Status {
@@ -654,15 +679,30 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 		}), "flex:1;height:26.25px;gap:7.5px;font-weight:400;line-height:15px;padding:0 7.5px")
 		b.Kids = nil
 		b.Add(style(a.Icon(icon, 13.125, "size-3.5"), "color:"+color), style(label(k.Name), "flex:1;text-align:left"), dim(title))
+		b.Cls = "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs"
+		if k.URL == nil {
+			b.Cls += " cursor-default"
+		}
+		b.Kids[0].Cls += " shrink-0"
+		switch k.Status {
+		case "success":
+			b.Kids[0].Cls = "lucide lucide-circle-check lucide-check-circle-2 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-300/90"
+		case "pending":
+			b.Kids[0].Cls += " animate-spin text-amber-500"
+			style(b.Kids[0], "color:#fe9a00")
+		}
+		b.Kids[1].Cls = "min-w-0 flex-1 truncate"
+		b.Kids[2].Cls = "shrink-0 text-muted-foreground"
 		krow := style(row(b), "padding-right:3.75px")
+		krow.Cls = "group flex items-center gap-1 rounded-md pr-1 hover:bg-accent/60"
 		if i > 0 {
 			style(krow, "margin-top:1.875px")
 		}
 		checks.Add(krow)
 	}
 	section("Checks", checks)
-	commentList := box("")
-	conversation := box("", commentList)
+	commentList := ui.El("div", "space-y-3")
+	conversation := layout.Fragment(commentList)
 	if v.HiddenComments > 0 {
 		commentList.Add(button("Show earlier", func() { s.ShownComments += 30 }))
 	}
@@ -672,6 +712,7 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 	for i, c := range v.Comments {
 		article := box("padding:11.25px;border:1px solid color-mix(in oklab, var(--line) 60%, transparent);border-radius:13.5px;background:var(--well);min-height:144.5px")
 		article.Tag = "article"
+		article.Cls = "group rounded-lg border border-border/60 bg-card p-3 [contain-intrinsic-block-size:120px] [content-visibility:auto]"
 		article.Key = c.ID
 		if i > 0 {
 			style(article, "margin-top:11.25px")
@@ -684,7 +725,10 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 				who.Add(label(strings.ToUpper(status[:1]) + status[1:]))
 			}
 		}
-		top := row(who)
+		who.Cls = "flex min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground"
+		who.Kids[0].Cls = "shrink-0 rounded-full"
+		who.Kids[0].Kids[0].Cls = "flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[8px] font-medium text-muted-foreground"
+		top := class(row(who), "flex items-start gap-2")
 		if c.Finding != "" {
 			top.Add(button("Fix", func() { s.Handoff(c.Finding) }))
 		}
@@ -693,6 +737,8 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 			article.Add(dim(*c.Path))
 		}
 		body := style(row(box("flex:1;min-width:0", p.md(c.ID, c.Body))), "margin-top:7.5px;align-items:flex-start;gap:3.75px")
+		body.Cls = "flex items-start gap-1 mt-2"
+		body.Kids[0].Cls = "space-y-3 min-w-0 flex-1"
 		if c.Editable {
 			p.edit(body, c.ID, c.Body, func(text string) { s.EditComment(c.ID, c.Kind, text) })
 		}
@@ -717,24 +763,31 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 func (p *Viewer) reactionBar(parent *ui.Node, v state.PRView, subject string) {
 	key := "reactions:" + subject
 	bar := style(row(), "gap:3.75px;margin-top:7.5px")
+	bar.Cls = "flex flex-wrap items-center gap-1 mt-2"
+	const pill = "inline-flex h-6 shrink-0 items-center gap-1 rounded-full border "
 	reactions := v.Reactions[subject]
 	active := map[string]bool{}
 	act := func(content string) { p.Page.React(subject, content, !active[content]); p.folded[key] = false }
 	for _, r := range reactions {
 		active[r.Content] = r.ViewerHasReacted
 		b := style(button("", func() { act(r.Content) }), "padding:0 7.5px;border:1px solid color-mix(in oklab, var(--line) 70%, transparent);gap:3.75px;font-weight:400;line-height:15px;color:var(--muted);background:color-mix(in oklab, var(--well) 40%, transparent)")
+		b.Cls = pill + "px-2 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring hover:border-primary/60 "
+		if !r.ViewerHasReacted {
+			b.Cls += "border-border/70 bg-muted/40 text-muted-foreground"
+		}
 		if r.ViewerHasReacted {
 			style(b, "color:var(--primary);border-color:var(--primary)")
 		}
 		b.Attr = map[string]string{"title": r.Tooltip}
 		b.Kids = nil
-		b.Add(label(r.Emoji), style(label(fmt.Sprint(r.Count)), "font-variant-numeric:tabular-nums"))
+		b.Add(label(r.Emoji), style(class(label(fmt.Sprint(r.Count)), "tabular-nums"), "font-variant-numeric:tabular-nums"))
 		bar.Add(b)
 	}
 	if v.ViewerPermissions.Comment {
 		b := style(button("", func() { p.folded[key] = !p.folded[key] }), "width:26.375px;padding:0;border:1px solid color-mix(in oklab, var(--line) 70%, transparent);color:var(--muted)")
 		b.Kids = nil
-		bar.Add(b.Add(a.Icon("SmilePlus", 13.125, "")))
+		b.Cls = pill + "text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring border-border/70 px-1.5 text-muted-foreground hover:border-primary/60 hover:text-foreground"
+		bar.Add(b.Add(class(a.Icon("SmilePlus", 13.125, ""), "lucide lucide-face-slightly-smiling-plus lucide-smile-plus size-3.5")))
 	}
 	if len(bar.Kids) > 0 {
 		parent.Add(bar)
