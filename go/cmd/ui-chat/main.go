@@ -173,7 +173,10 @@ func (v *traceView) Tree() *ui.Node {
 	return root
 }
 
-func main() {
+var launch = run
+
+func main() { launch() }
+func run() {
 	refresh := flag.Bool("capture", false, "capture headless Chromium oracles in -oracle directory first")
 	oracle := flag.String("oracle", "", "directory of matching Chromium PNG and JSON pairs")
 	fixture := flag.String("state", "markdown-blocks", "golden name")

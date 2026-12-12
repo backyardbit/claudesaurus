@@ -91,7 +91,13 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 	scene := ui.Scene{Zoom: 2, Env: env}
 	defer scene.Close()
 	var pending []func()
-	bridge := native.Bridge{}
+	wake := make(chan struct{}, 1)
+	bridge := native.Bridge{Redraw: func() {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	}}
 	if s.PR != "" {
 		pr, err := fixture.LoadPR(fixtures, s.PR)
 		must(err)
@@ -185,6 +191,7 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 			must(err)
 			frame, _, _, err := scene.Frame(w*2, h*2, time.UnixMilli(now+400))
 			must(err)
+			d.AfterFrame()
 			if len(pending) > 0 {
 				continue
 			}
@@ -290,6 +297,25 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 			continue
 		}
 		draw()
+	}
+	// Wait for offscreen browser frames and automatic height changes.
+	if target(scene.Root, ".html-frame", "", 0) != nil {
+		deadline := time.NewTimer(4 * time.Second)
+		defer deadline.Stop()
+		quiet := time.NewTimer(1100 * time.Millisecond)
+		defer quiet.Stop()
+	settle:
+		for {
+			select {
+			case <-deadline.C:
+				break settle
+			case <-quiet.C:
+				break settle
+			case <-wake:
+				draw()
+				quiet.Reset(400 * time.Millisecond)
+			}
+		}
 	}
 	if dir := os.Getenv("UI_OUTPUT"); dir != "" {
 		f, err := os.Create(filepath.Join(dir, s.Name+".png"))

@@ -4,6 +4,7 @@ package native
 
 import (
 	"encoding/json"
+	"os"
 	"time"
 
 	"github.com/backyardbit/claudesaurus/go/internal/page"
@@ -23,6 +24,7 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/prompts"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/shell"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/tools"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/video"
 )
 
 func (b Bridge) channel(ch string) state.PageBridge {
@@ -37,6 +39,15 @@ func (b Bridge) channel(ch string) state.PageBridge {
 	}}
 }
 
+type previews interface {
+	Preview(key, language, source string) *ui.Node
+	WebM(key, src, title string) *ui.Node
+	Sweep()
+	Close()
+}
+
+var openPreviews func(func()) previews
+
 // Document owns each widget for the lifetime of one terminal page.
 type Document struct {
 	Chat          *state.Chat
@@ -50,6 +61,8 @@ type Document struct {
 	width, height int
 	dark          bool
 	timer         *time.Timer
+	previews      previews
+	videos        video.Manager
 }
 
 func Compose(o page.Options, b Bridge) View {
@@ -60,7 +73,22 @@ func Compose(o page.Options, b Bridge) View {
 		}
 	})
 	controls := &code.Controls{Chat: c}
-	md := markdown.Renderer{Controls: controls, Media: markdown.Media{Math: mathview.Render}}
+	wake := b.Redraw
+	if wake == nil {
+		wake = func() {
+			if b.Schedule != nil {
+				b.Schedule(func() {})
+			}
+		}
+	}
+	d.videos.CWD, _ = os.Getwd()
+	d.videos.Wake = wake
+	if openPreviews != nil {
+		d.previews = openPreviews(wake)
+		controls.Preview = d.previews.Preview
+		d.videos.WebM = d.previews.WebM
+	}
+	md := markdown.Renderer{Controls: controls, Media: markdown.Media{Math: mathview.Render, Video: d.videos.Video}}
 	switch o.HTML {
 	case "pr/index.html":
 		d.PR = &prview.Viewer{Page: state.NewPR(b.channel(page.ChannelPR), nil), Markdown: md.Render}
@@ -98,6 +126,7 @@ func Compose(o page.Options, b Bridge) View {
 		cards := &tools.Cards{Chat: c, Controls: controls}
 		slots := shell.Slots{
 			Media:       md.Media,
+			Preview:     controls.Preview,
 			Schedule:    b.Schedule,
 			Capture:     []func(*ui.Event){prompt.Capture, d.Composer.Capture},
 			Composer:    d.Composer.Slot,
@@ -145,6 +174,9 @@ func (d *Document) Tree() *ui.Node {
 func (d *Document) Post(ch string, data json.RawMessage) {
 	if d.app != nil {
 		d.app.Post(ch, data)
+		if d.Chat.Session != nil {
+			d.videos.CWD = d.Chat.Session.Cwd
+		}
 		return
 	}
 	if d.Projects == nil {
@@ -160,7 +192,19 @@ func (d *Document) Post(ch string, data json.RawMessage) {
 		d.Projects.Page.Focus(string(data) == "true")
 	}
 }
+
+// AfterFrame releases hidden browsers and pauses clipped media.
+func (d *Document) AfterFrame() {
+	d.videos.Sweep()
+	if d.previews != nil {
+		d.previews.Sweep()
+	}
+}
 func (d *Document) Close() {
+	d.videos.Close()
+	if d.previews != nil {
+		d.previews.Close()
+	}
 	if d.timer != nil {
 		d.timer.Stop()
 	}

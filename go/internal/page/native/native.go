@@ -33,6 +33,7 @@ type View interface {
 var NewView = Compose
 
 type Bridge struct {
+	Redraw   func()
 	Schedule func(func())
 	Send     func(channel string, args ...any)
 	Typed    func(string, func(any, error), ...any)
@@ -202,7 +203,7 @@ func (r *rendered) Run(ctx context.Context, h page.Handler) error {
 	if r.view == nil {
 		return errors.New("native: unsupported page " + r.options.HTML)
 	}
-	if d, ok := r.view.(*Document); ok {
+	if d, ok := r.view.(interface{ Attach(*ui.Scene) }); ok {
 		d.Attach(&r.scene)
 	}
 	if closer, ok := r.view.(interface{ Close() }); ok {
@@ -244,11 +245,12 @@ func (r *rendered) Run(ctx context.Context, h page.Handler) error {
 		}
 		dirty = dirty || len(queue) > 0
 		if dirty && size.Width > 0 && size.Height > 0 {
-			if v, ok := r.view.(*Document); ok {
-				v.Viewport(int(float64(size.Width)/(scale*zoom)), int(float64(size.Height)/(scale*zoom)), r.scene.Env.Dark)
+			if v, ok := r.view.(interface{ Viewport(int, int, bool) }); ok {
+				dark := r.scene.Env.Dark
 				if th := r.Theme(); th != nil {
-					v.dark = agent.IsDarkBackground(th.Background)
+					dark = agent.IsDarkBackground(th.Background)
 				}
+				v.Viewport(int(float64(size.Width)/(scale*zoom)), int(float64(size.Height)/(scale*zoom)), dark)
 			}
 			r.scene.Zoom = scale * zoom
 			r.update()
@@ -263,6 +265,9 @@ func (r *rendered) Run(ctx context.Context, h page.Handler) error {
 			frame, damage, active, err := r.scene.Frame(size.Width, size.Height, time.Now())
 			if err != nil {
 				return err
+			}
+			if d, ok := r.view.(interface{ AfterFrame() }); ok {
+				d.AfterFrame()
 			}
 			if len(damage) > 0 {
 				surface.Present(frame, damage...)
