@@ -433,10 +433,12 @@ export function WorkflowCard({ tool }: { tool: ToolState }) {
     >
       <Workflow size={14} className="workflow-card-glyph" />
       <span className="subagent-title">{swarm.title}</span>
-      <span className="subagent-agent dim">Workflow</span>
-      <span className="workflow-card-fill" />
-      {live && <PhaseTrack swarm={swarm} />}
-      <Flag members={swarm.members} />
+      <span className="subagent-details">
+        <span className="subagent-agent dim">Workflow</span>
+        <span className="workflow-card-fill" />
+        {live && <PhaseTrack swarm={swarm} />}
+        <Flag members={swarm.members} />
+      </span>
       <span className="workflow-card-state">
         {live ? progressText(swarm) : `${swarm.status === "failed" ? "Failed" : "Done"} · ${done}`}
       </span>
