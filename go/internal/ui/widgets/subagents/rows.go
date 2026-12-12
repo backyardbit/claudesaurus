@@ -134,11 +134,23 @@ func Row(c *state.Chat, r state.Row) *ui.Node {
 			glyph = "CornerUpRight"
 			n.Cls += " subagent-message"
 		}
-		n.Add(Icon(glyph, 13, ""), el("span", "", text(a.Verb+" "), el("strong", "", text(a.Title))))
+		verb := el("span", "", text(a.Verb), text(" "), el("strong", "", text(a.Title)))
+		if r.Kind == "background-update" {
+			verb = el("span", "", text(a.Verb+" "), el("strong", "", text(a.Title)))
+		}
+		n.Add(Icon(glyph, 13, ""), verb)
 		if a.Question != "" || r.Kind == "message" {
 			n.Add(span("subagent-question", a.Question))
 		} else if label != "" {
-			n.Add(span("dim", label))
+			if r.Kind == "background-update" {
+				if code, ok := strings.CutPrefix(label, "exit "); ok {
+					n.Add(el("span", "dim", text("exit "), text(code)))
+				} else {
+					n.Add(span("dim", label))
+				}
+			} else {
+				n.Add(el("span", "dim", text(a.AgentName), text(" · "), text(a.Label)))
+			}
 		}
 		if r.Kind == "message" {
 			return n
