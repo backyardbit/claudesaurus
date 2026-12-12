@@ -1,0 +1,135 @@
+//go:build skia && darwin
+
+package layout
+
+import (
+	"math"
+	"strings"
+)
+
+// Node is an element or a text run in the retained tree.
+type Node struct {
+	Tag, Cls string
+	S        Style
+	Kids     []*Node
+	Parent   *Node
+
+	IsText bool
+	Text   string
+
+	// Replaced content (an <svg>, a <textarea>): its natural size in CSS px and aspect ratio
+	// (width / height, 0 = none). Content is what paint draws inside it.
+	Replaced bool
+	IW, IH   float64
+	Aspect   float64
+	Content  any
+
+	// Results, in device px. X, Y is the border box's absolute origin.
+	X, Y, W, H float64
+	Frags      []Frag // a text node's line fragments, absolute
+
+	rx, ry   float64 // origin relative to relTo's border box
+	relTo    *Node
+	baseline float64 // first baseline below the border box's top; -1 if none
+	laid     bool
+}
+
+// Frag is a piece of a text node on one line.
+type Frag struct {
+	X, Y, W, H float64 // the text's content area (ascent + descent), as Range.getClientRects
+	Baseline   float64
+	LineTop    float64 // the line box's top; text paints at the snapped line top plus its baseline offset
+	Text       string
+}
+
+func (n *Node) Add(kids ...*Node) *Node {
+	for _, k := range kids {
+		k.Parent = n
+		n.Kids = append(n.Kids, k)
+	}
+	return n
+}
+
+// Walk visits the tree in document order.
+func (n *Node) Walk(f func(*Node)) {
+	f(n)
+	for _, k := range n.Kids {
+		k.Walk(f)
+	}
+}
+
+func (n *Node) inFlow() bool { return n.S.Position != Absolute && n.S.Display != None }
+
+func (n *Node) isInlineLevel() bool {
+	if n.IsText {
+		return true
+	}
+	switch n.S.Display {
+	case Inline, InlineBlock, InlineFlex, InlineGrid:
+		return true
+	}
+	return false
+}
+
+func (n *Node) isAtomicInline() bool {
+	return !n.IsText && (n.S.Display != Inline || n.Replaced)
+}
+
+func (n *Node) hasInlineContent() bool {
+	for _, k := range n.Kids {
+		if k.inFlow() && k.isInlineLevel() {
+			return true
+		}
+	}
+	return false
+}
+
+func (n *Node) isFlex() bool {
+	return n.S.Display == Flex || n.S.Display == InlineFlex || n.S.Display == InlineGrid
+}
+
+func (n *Node) pad() (t, r, b, l float64) {
+	s := &n.S
+	return D(s.Padding[0]) + D(s.Border[0]), D(s.Padding[1]) + D(s.Border[1]),
+		D(s.Padding[2]) + D(s.Border[2]), D(s.Padding[3]) + D(s.Border[3])
+}
+
+func (n *Node) padX() float64 { _, r, _, l := n.pad(); return r + l }
+func (n *Node) padY() float64 { t, _, b, _ := n.pad(); return t + b }
+
+// margins in device px; auto margins are 0 here.
+func (n *Node) margins(cbW float64) (t, r, b, l float64) {
+	m := n.S.Margin
+	return m[0].resolve(cbW, 0), m[1].resolve(cbW, 0), m[2].resolve(cbW, 0), m[3].resolve(cbW, 0)
+}
+
+func clampLen(v float64, min, max Len, base float64) float64 {
+	if !max.Auto() {
+		v = math.Min(v, max.resolve(base, math.Inf(1)))
+	}
+	if !min.Auto() {
+		v = math.Max(v, min.resolve(base, 0))
+	}
+	return v
+}
+
+// collapse applies white-space: normal collapsing within one text node.
+func collapse(s string) string {
+	var b strings.Builder
+	space := false
+	for _, r := range s {
+		if r == ' ' || r == '\n' || r == '\t' {
+			space = true
+			continue
+		}
+		if space {
+			b.WriteByte(' ')
+			space = false
+		}
+		b.WriteRune(r)
+	}
+	if space {
+		b.WriteByte(' ')
+	}
+	return b.String()
+}
