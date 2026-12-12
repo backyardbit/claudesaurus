@@ -1,0 +1,1692 @@
+[
+  {
+    "tex": "y = \\beta_0 + \\beta_1 x",
+    "display": false,
+    "origin": "markdown-table-math"
+  },
+  {
+    "tex": "\\varepsilon",
+    "display": false,
+    "origin": "markdown-table-math"
+  },
+  {
+    "tex": "\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}",
+    "display": true,
+    "origin": "markdown-table-math"
+  },
+  {
+    "tex": "\\nabla \\cdot \\mathbf{E} = \\frac{\\rho}{\\varepsilon_0}",
+    "display": true,
+    "origin": "markdown-table-math"
+  },
+  {
+    "tex": "1\\begin{array}{c}2\\\\3\\end{array}4",
+    "display": false,
+    "origin": "KaTeX ss_data.yaml ArrayType"
+  },
+  {
+    "tex": "\\begin{pmatrix}\n    1 \\\\\n    2 \\\\\n\\end{pmatrix}",
+    "display": false,
+    "origin": "KaTeX ss_data.yaml ArrayRemoveEmptyLine"
+  },
+  {
+    "tex": "a+b-c\\cdot d/e",
+    "display": false,
+    "origin": "KaTeX ss_data.yaml Baseline"
+  },
+  {
+    "tex": "a",
+    "display": false,
+    "origin": "KaTeX ss_data.yaml BasicTest"
+  },
+  {
+    "tex": "\\mathbf{A}^2+\\mathbf{B}_3*\\mathscr{C}'",
+    "display": false,
+    "origin": "KaTeX ss_data.yaml BoldSpacing"
+  },
+  {
+    "tex": "\\sum_{i=0}^\\infty \\frac{1}{i}",
+    "display": true,
+    "origin": "KaTeX ss_data.yaml DisplayMode"
+  },
+  {
+    "tex": "a^{a^a_a}_{a^a_a}",
+    "display": false,
+    "origin": "KaTeX ss_data.yaml Exponents"
+  },
+  {
+    "tex": "\\sin\\cos\\tan\\ln\\log",
+    "display": false,
+    "origin": "KaTeX ss_data.yaml Functions"
+  },
+  {
+    "tex": "\\alpha\\beta\\gamma\\omega",
+    "display": false,
+    "origin": "KaTeX ss_data.yaml GreekLetters"
+  },
+  {
+    "tex": "\\left( x^2 \\right) \\left\\{ x^{x^{x^{x^x}}} \\right.",
+    "display": false,
+    "origin": "KaTeX ss_data.yaml LeftRight"
+  },
+  {
+    "tex": "a+\\left(x+y\\right)-x",
+    "display": false,
+    "origin": "KaTeX ss_data.yaml LeftRightListStyling"
+  },
+  {
+    "tex": "A =\\!= B",
+    "display": false,
+    "origin": "KaTeX ss_data.yaml NegativeSpaceBetweenRel"
+  },
+  {
+    "tex": "f'+f_2'+f^{f'}",
+    "display": false,
+    "origin": "KaTeX ss_data.yaml PrimeSpacing"
+  },
+  {
+    "tex": "\\scriptstyle ab\\;cd",
+    "display": false,
+    "origin": "KaTeX ss_data.yaml StyleSpacing"
+  },
+  {
+    "tex": "a_2f_2{f}_2{aa}_2{af}_2\\mathbf{y}_Ay_A",
+    "display": false,
+    "origin": "KaTeX ss_data.yaml SupSubCharacterBox"
+  },
+  {
+    "tex": "\\displaystyle \\int_{2+3}x f^{2+3}+3\\lim_{2+3+4+5}f",
+    "display": false,
+    "origin": "KaTeX ss_data.yaml SupSubOffsets"
+  },
+  {
+    "tex": "\\begin{aligned}\n    a &= 1 & b &= 2 \\\\\n    3a &= 3 & 17b &= 34\n\\end{aligned}",
+    "display": false,
+    "origin": "KaTeX ss_data.yaml Aligned"
+  },
+  {
+    "tex": "E=mc^2",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "E=mc^2",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "a^2+b^2=c^2",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "a^2+b^2=c^2",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sqrt{x}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sqrt{x}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sqrt[3]{x^2+1}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sqrt[3]{x^2+1}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sqrt{\\frac{x}{y}}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sqrt{\\frac{x}{y}}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\left(\\frac{a}{b}\\right)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\left(\\frac{a}{b}\\right)",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\binom{n}{k}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\binom{n}{k}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\int_0^1 x^2\\,dx",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\int_0^1 x^2\\,dx",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\lim_{x\\to 0}\\frac{\\sin x}{x}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\lim_{x\\to 0}\\frac{\\sin x}{x}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\prod_{k=1}^n k",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\prod_{k=1}^n k",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sum_{i=1}^n i",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sum_{i=1}^n i",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\begin{bmatrix}1&2\\\\3&4\\end{bmatrix}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\begin{bmatrix}1&2\\\\3&4\\end{bmatrix}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\begin{matrix}a&b\\\\c&d\\end{matrix}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\begin{matrix}a&b\\\\c&d\\end{matrix}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\begin{cases}x&x>0\\\\0&x\\le 0\\end{cases}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\begin{cases}x&x>0\\\\0&x\\le 0\\end{cases}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\begin{array}{lr}a&b\\\\c&d\\end{array}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\begin{array}{lr}a&b\\\\c&d\\end{array}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\text{hello world}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\text{hello world}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\text{if }x\\in\\mathbb{R}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\text{if }x\\in\\mathbb{R}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\overline{AB}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\overline{AB}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\underline{a}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\underline{a}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\vec{v}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\vec{v}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\hat{x}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\hat{x}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\bar{y}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\bar{y}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\tilde{z}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\tilde{z}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\dot{x}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\dot{x}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\ddot{y}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\ddot{y}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{\\partial f}{\\partial x}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{\\partial f}{\\partial x}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\nabla\\times\\mathbf{B}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\nabla\\times\\mathbf{B}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathcal{L}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathcal{L}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathrm{Re}(z)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathrm{Re}(z)",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\log_2 n",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\log_2 n",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sin^2 x+\\cos^2 x=1",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sin^2 x+\\cos^2 x=1",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "x_i^2",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x_i^2",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "x^{y^z}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x^{y^z}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "e^{i\\pi}+1=0",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "e^{i\\pi}+1=0",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\forall x\\in A",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\forall x\\in A",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\exists y\\in B",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\exists y\\in B",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "P(A\\mid B)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "P(A\\mid B)",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{1}{1+\\frac{1}{x}}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{1}{1+\\frac{1}{x}}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\left|a-b\\right|",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\left|a-b\\right|",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\infty",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\infty",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\emptyset",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\emptyset",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "n!",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "n!",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\pi r^2",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\pi r^2",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\alpha+\\beta=\\gamma",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\alpha+\\beta=\\gamma",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "a\\times b",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "a\\times b",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "a\\div b",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "a\\div b",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\pm y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\pm y",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\leq y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\leq y",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\geq y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "A\\cup B",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "A\\cap B",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "A\\subseteq B",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "f\\colon X\\to Y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "a\\equiv b",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\langle x,y\\rangle",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\approx y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\propto y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathbf{v}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathbb{C}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathbb{Z}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathbb{N}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathbb{Q}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathcal{F}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathfrak{g}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\epsilon",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\theta",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\Gamma",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\Omega",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\phi",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\Delta",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\lambda",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mu",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sigma",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\tau",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\omega",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\xi",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\psi",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\rho",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\zeta",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\eta",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\kappa",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\nu",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\chi",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\varphi",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\ell",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\hbar",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\partial",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\nabla",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\pm",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\rightarrow",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\leftrightarrow",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\Rightarrow",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\uparrow",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\angle",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\triangle",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\circ",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\oplus",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\otimes",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\neg P",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "P\\land Q",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "P\\lor Q",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\cos(x)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sin(x)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\tan(x)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\exp(x)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\ln(x)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\det A",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\max(a,b)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "a:b",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "a/b",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "(x+y)(x-y)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x+y=z",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x-y=z",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "(1,2,3)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "[a,b]",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\{a,b\\}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "1234567890",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "i^2=-1",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "i^2=-1",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "x_0",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x_0",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "y_1",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "y_1",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "z^3",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "z^3",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\beta_1",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\beta_1",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sigma^2",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sigma^2",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\theta_{ij}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\theta_{ij}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "f(x)=ax+b",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{1}{2}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{1}{2}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{x}{y}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{x}{y}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{a+b}{c+d}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{a+b}{c+d}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{1}{n^2}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{1}{n^2}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{\\pi^2}{6}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{\\pi^2}{6}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{\\rho}{\\varepsilon_0}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\frac{\\rho}{\\varepsilon_0}",
+    "display": true,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sum",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\prod",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\int",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sin\\theta",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\quad x",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\,y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\!y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\;y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\alpha",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\beta",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\gamma",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\delta",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\zeta+\\eta",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\pi",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\psi(x)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\Phi(z)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\Sigma",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\Pi",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\Upsilon",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\Xi",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\Theta",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\Lambda",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\Omega(n)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\Theta(n)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\infty+1",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "A\\subset B",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "A\\supseteq B",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "a\\sim b",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "a\\simeq b",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "a\\cong b",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\in S",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\forall x",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\exists x",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\pm 1",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mp 1",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "2\\cdot 3",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "2\\times 3",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\to 0",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\to\\infty",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "f(x)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "g(x)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\arcsin x",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\arccos x",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\arctan x",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sinh x",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\cosh x",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\tanh x",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sin x",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\cos x",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\ln 2",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\log n",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\min(x,y)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\max(x,y)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\gcd(a,b)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\text{otherwise}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\text{where}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\text{and}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\text{for all}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\text{speed}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathrm{kg}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathrm{m/s}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathbf{A}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathbf{x}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathbb{P}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathbb{E}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathbb{R}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathcal{O}(n)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathcal{N}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\mathcal{P}(X)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\emptyset\\subset A",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\Delta x",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\Delta t",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\nabla f",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x+y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x-y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x=y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x<y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x>y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "(x,y)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "[x,y]",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\{x,y\\}",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "2x+1",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "3x-2",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "a+b+c",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "0.5",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "1,000",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "f\\circ g",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "A\\oplus B",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "A\\otimes B",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\perp y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "a\\parallel b",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\mapsto y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\leftrightarrow y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "A\\Rightarrow B",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "A\\Leftrightarrow B",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "A\\setminus B",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\cdot y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\times y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\div y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\partial x",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\partial y",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\infty-1",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\theta+\\phi",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\lambda x",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\sigma(x)",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\omega t",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\tau=2\\pi",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\pi/2",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\pi/4",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "2\\pi r",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "F=ma",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "V=IR",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "p=mv",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "a=b+c",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x=0",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "y=mx+b",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "a+b=b+a",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "x\\in[a,b]",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "\\alpha\\leq\\beta",
+    "display": false,
+    "origin": "chat"
+  },
+  {
+    "tex": "5 a month, and the fit is ",
+    "display": false,
+    "origin": "markdown-table-math"
+  },
+  {
+    "tex": "with error",
+    "display": false,
+    "origin": "markdown-table-math"
+  },
+  {
+    "tex": "w = \\frac{1}{1 + e^{-k(x - x_0)}}",
+    "display": false,
+    "origin": "conversation"
+  },
+  {
+    "tex": "\\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}",
+    "display": true,
+    "origin": "conversation"
+  }
+]
