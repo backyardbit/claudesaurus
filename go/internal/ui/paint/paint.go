@@ -19,6 +19,10 @@ import (
 // Content lets an editor or a replaced widget draw within the current layer.
 type Content interface{ Paint(Canvas, *layout.Node) }
 
+// Layer is optional Node.Content for a stacking context promoted by overlap.
+// Even at unit opacity, rasterizing on transparent changes RGB rounding.
+type Layer func(*layout.Node) bool
+
 // TextContent gives editors the same glyph blending and no-text pass as DOM text.
 // Coordinates are device pixels. The clip is the control border box.
 type TextContent interface {
@@ -190,7 +194,8 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 	clip, alpha := p.clip, p.alpha
 	p.alpha *= n.S.Opacity
 	opened := 0
-	if n.S.Opacity < 1 {
+	layer, _ := n.Content.(Layer)
+	if n.S.Opacity < 1 || layer != nil && layer(n) {
 		s.SaveLayerAlpha(float32(n.S.Opacity))
 		opened++
 	}
