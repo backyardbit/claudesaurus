@@ -12,8 +12,8 @@ import (
 
 type PermissionView struct {
 	p.MainPermissionRequest
-	Title, Proposal, FeedbackHint, RejectID string
-	Primary                                 []bool
+	Title, Proposal, FeedbackHint, Feedback, RejectID string
+	Primary                                           []bool
 }
 
 func ProposalText(r p.MainPermissionRequest) string {

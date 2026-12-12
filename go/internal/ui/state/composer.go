@@ -444,3 +444,18 @@ func (c *Composer) Handle(s *State, e Key) bool {
 	}
 	return true
 }
+
+func (c *Composer) Paste(files []p.PromptImage) bool {
+	n := len(c.Images)
+	for _, file := range files {
+		if strings.HasPrefix(file.MimeType, "image/") {
+			c.Images = append(c.Images, file)
+		}
+	}
+	return len(c.Images) > n
+}
+func (c *Composer) RemoveImage(i int) {
+	if i >= 0 && i < len(c.Images) {
+		c.Images = slices.Delete(c.Images, i, i+1)
+	}
+}

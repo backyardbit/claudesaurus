@@ -21,6 +21,7 @@ type Chat struct {
 	Open                         Expansion
 	Forms                        map[string]*Form
 	Feedback                     map[string]string
+	copied                       map[string]int64
 	Popover, DismissedConnectors string
 	Scroll                       Scroll
 	Word                         int
@@ -43,6 +44,8 @@ func (c *Chat) Apply(m p.MainMessage) {
 		clear(c.Open)
 		clear(c.Forms)
 		clear(c.Feedback)
+		clear(c.copied)
+		c.Runs = SwarmList{}
 		c.Effort = Effort{}
 		c.Popover = ""
 	}
@@ -89,11 +92,20 @@ type ChatView struct {
 	Panel                                                                                                                           PanelView
 }
 
+func (c *Chat) Tick() {
+	c.State.Tick()
+	c.Effort.Tick(c.State)
+	for key, until := range c.copied {
+		if c.Now() >= until {
+			delete(c.copied, key)
+		}
+	}
+}
 func (c *Chat) View() ChatView {
 	s := c.State
-	s.Tick()
-	c.Effort.Tick(s)
+	c.Tick()
 	v := ChatView{Phase: s.Phase, Agent: cmp.Or(value(s.Agent).Name, "The agent"), AgentID: value(s.Agent).ID, Folder: ShortPath(value(s.Session).Cwd), Account: value(s.Account).Label, Welcome: len(s.Items) == 0 && s.Phase != "failed", Toast: s.Toast, Celebration: s.Celebration, Reserve: s.Running && len(s.Items) > 0, Latest: c.Scroll.Away, Rows: s.Timeline(c.Open), Composer: c.Composer.View(s), Config: s.Config(&c.Effort), Panel: s.SidePanel(), Popover: c.Popover}
+	c.decorate(v.Rows)
 	v.Panel.Width, v.Panel.Overlay = c.Layout.measure(v.Panel.EffectiveTab)
 	v.Panel.Dragging = c.Layout.Dragging
 	c.Runs.Populate(&v.Panel, s.Now())
@@ -180,4 +192,57 @@ func (v *Scroll) Follow(s *State, top, height, end, userTop int) int {
 		return top
 	}
 	return max(top, end-height+24)
+}
+
+func (c *Chat) decorate(rows []Row) {
+	for _, row := range rows {
+		for i := range row.Permissions {
+			v := &row.Permissions[i]
+			v.Feedback = c.Feedback[v.RequestID]
+		}
+		for i := range row.Blocks {
+			b := &row.Blocks[i]
+			_, b.Copied = c.copied[b.Key]
+		}
+		c.decorate(row.Children)
+	}
+}
+
+func (c *Chat) CopyBlock(block CodeBlock) {
+	c.Copy(block.Source, "")
+	if c.copied == nil {
+		c.copied = map[string]int64{}
+	}
+	c.copied[block.Key] = c.Now() + 1500
+}
+func (c *Chat) FeedbackKey(v PermissionView, k Key) bool {
+	text := c.Feedback[v.RequestID]
+	if k.Key != "Enter" || k.Composing || v.FeedbackHint == "" || strings.TrimSpace(text) == "" {
+		return false
+	}
+	v.Choose(c.State, v.RejectID, text)
+	return true
+}
+func (c *Chat) TogglePopover(id string) {
+	if c.Popover == id {
+		id = ""
+	}
+	c.Popover = id
+}
+
+// WindowKey handles input away from text fields. Focus indicates that the
+// widget should direct the pending character to the composer.
+func (c *Chat) WindowKey(k Key) (consumed, focus bool) {
+	if k.Key == "Escape" && !k.Ctrl && !k.Meta && !k.Alt || k.Key == "." && (k.Ctrl || k.Meta) {
+		return c.Handle(k), false
+	}
+	if k.Ctrl && !k.Meta && !k.Alt && strings.EqualFold(k.Key, "c") {
+		if k.Selection != "" {
+			c.Copy(k.Selection, "")
+		} else {
+			c.Cancel()
+		}
+		return true, false
+	}
+	return false, !k.Ctrl && !k.Meta && !k.Alt && len([]rune(k.Key)) == 1 && []rune(k.Key)[0] <= 0xffff
 }

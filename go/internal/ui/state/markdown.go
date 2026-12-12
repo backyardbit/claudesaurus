@@ -62,6 +62,8 @@ func FenceIsOpen(s string) bool {
 }
 
 type CodeBlock struct {
+	Key                                               string
+	SourceSelected, Copied                            bool
 	Language, Source, Preview, Placeholder, LineLabel string
 	Lines                                             int
 	Writing, Previewable                              bool
@@ -156,3 +158,37 @@ func VideoURL(s, cwd string) string {
 	}
 	return b.String()
 }
+
+type VideoView struct {
+	Source, Title, URL, Problem, Heading string
+	Pause                                bool
+}
+
+func Video(source, title, cwd string) VideoView {
+	v := VideoView{Source: source, Title: title, URL: VideoURL(source, cwd)}
+	if v.URL == "" {
+		v.fail("Give the full path to the file.")
+	}
+	return v
+}
+
+const convert = "Convert it to MP4 with H.264 video, or to WebM."
+
+func (v *VideoView) fail(reason string) {
+	v.Heading = "Cannot play " + VideoName(v.Source)
+	v.Problem = reason
+	v.URL = ""
+}
+func (v *VideoView) Loaded(width int) {
+	if width == 0 {
+		v.fail("It has sound but no video this player can decode, as with ProRes. " + convert)
+	}
+}
+func (v *VideoView) Error(message string) {
+	if strings.HasPrefix(message, "PipelineStatus") {
+		v.fail("It is not a video this player can decode. " + convert)
+	} else {
+		v.fail("The file could not be opened. Check that it exists.")
+	}
+}
+func (v *VideoView) Visible(visible bool) { v.Pause = !visible }

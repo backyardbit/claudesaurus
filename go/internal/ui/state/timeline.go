@@ -311,6 +311,15 @@ func (s *State) itemRow(it Item, stream bool, open Expansion) Row {
 	if r.Kind == "assistant" || r.Kind == "thought" || r.Kind == "parent" {
 		r.Text = NormalizeMath(r.Text)
 		r.Blocks = CodeBlocks(r.Text, r.Streaming)
+		for i := range r.Blocks {
+			b := &r.Blocks[i]
+			b.Key = fmt.Sprintf("source:%s:%d", it.ID, i)
+			if b.Previewable && open[b.Key] {
+				b.SourceSelected = true
+				b.Preview = ""
+				b.Placeholder = ""
+			}
+		}
 	}
 	return r
 }
