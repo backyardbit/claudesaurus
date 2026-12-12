@@ -9,6 +9,7 @@ import (
 
 // Node is an element or a text run in the retained tree.
 type Node struct {
+	collapsedTop, collapsedBottom                   float64 // margins passed through a single block child
 	Before, After                                   *Node
 	Tag, Cls, Key                                   string
 	Attr, Inline, Vars, Computed                    map[string]string
