@@ -5,8 +5,8 @@ package skia
 
 /*
 #cgo CXXFLAGS: -std=c++20 -DNDEBUG
-#cgo !ganesh CXXFLAGS: -I${SRCDIR}/../../../.tmp/skia160 -DSK_CANVAS_SAVE_RESTORE_PREALLOC_COUNT=16 -DSK_R32_SHIFT=16
-#cgo !ganesh LDFLAGS: -L${SRCDIR}/../../../.tmp/skia160/out/Release -ldawn_combined -framework Metal -framework IOSurface -framework QuartzCore -framework IOKit -framework CoreVideo
+#cgo !ganesh CXXFLAGS: -I${SRCDIR}/../../../.tmp/skia158 -DSK_CANVAS_SAVE_RESTORE_PREALLOC_COUNT=16 -DSK_R32_SHIFT=16
+#cgo !ganesh LDFLAGS: -L${SRCDIR}/../../../.tmp/skia158/out/Release -ldawn_combined -framework Metal -framework IOSurface -framework QuartzCore -framework IOKit -framework CoreVideo
 #cgo ganesh CXXFLAGS: -I${SRCDIR}/../../../.tmp/skia
 #cgo ganesh LDFLAGS: -L${SRCDIR}/../../../.tmp/skia/out/Release-macos-arm64
 #cgo LDFLAGS: -lskia -lharfbuzz -framework CoreText -framework CoreGraphics -framework CoreFoundation -framework Foundation -framework ImageIO -framework CoreServices

@@ -41,7 +41,7 @@ nice go test -tags skia,native ./internal/ui/... ./internal/page/native
 nice go test -tags skia,native ./internal/ui/parity -v -bench Frame -benchtime=96x
 ```
 
-The script links `.tmp/skia160` to the pinned revision under `~/.cache/claudesaurus-skia/`. On a cold cache it also builds Skia bfb86041 and Dawn 180f72c2. See [the spike notes](spike/DESIGN.md#9-graphite-experiment-on-apple-silicon) for prerequisites and Chromium settings. Remove any old m144 `CGO_CXXFLAGS` and `CGO_LDFLAGS` overrides. The separate CEF commands in `go build ./...` still require the [CEF shim](../page/cef/README.md).
+The script links `.tmp/skia158` to the pinned revision under `~/.cache/claudesaurus-skia/`. On a cold cache it also builds Skia 232c4710 and Dawn 9d8c9875. See [the spike notes](spike/DESIGN.md#9-graphite-experiment-on-apple-silicon) for prerequisites and Chromium settings. Remove any old m144 `CGO_CXXFLAGS` and `CGO_LDFLAGS` overrides. The separate CEF commands in `go build ./...` still require the [CEF shim](../page/cef/README.md).
 
 `paint.Metal` uses Graphite through Dawn by default. For Ganesh, link `.tmp/skia` at the repository root to `$HOME/.cache/claudesaurus-skia/m144` and add the `ganesh` tag to the Go commands. The Chromium pixel test only runs on Graphite. In either build, set `Scene.Backend = paint.CPU` before the first frame to use Skia raster surfaces.
 
