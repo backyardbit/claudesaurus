@@ -311,6 +311,14 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		}
 		p.node(k, later)
 	}
+	if n.MaxScrollX > 0 && n.Computed["scrollbar-width"] != "none" {
+		z := layout.Zoom
+		thumb := max(12*z, w*w/(w+n.MaxScrollX))
+		if thumb < w {
+			left := x + (w-thumb)*n.ScrollX/n.MaxScrollX
+			s.FillRRect(rect(left+2*z, y+h-8*z, thumb-4*z, 6*z), gfx.Uniform(float32(3*z)), gfx.Color(n.S.Thumb.Float32()), true)
+		}
+	}
 	if n.MaxScrollY > 0 && n.Computed["scrollbar-width"] != "none" {
 		z := layout.Zoom
 		hThumb := max(12*z, h*h/(h+n.MaxScrollY))

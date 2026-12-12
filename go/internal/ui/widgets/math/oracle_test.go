@@ -102,6 +102,7 @@ func TestChromium(t *testing.T) {
 // The checked-in golden pairs the currency dollar with the next dollar.
 // Measure its actual KaTeX regions independently of paragraph wrapping.
 // Slot origins are .base DOM positions in the 800x600, 2x Chromium capture.
+// Display equations center within the 790 CSS px scrollport.
 func TestMarkdownTableMath(t *testing.T) {
 	f, err := os.Open("../../../../../spec/golden/markdown-table-math.png")
 	if err != nil {
@@ -126,8 +127,8 @@ func TestMarkdownTableMath(t *testing.T) {
 	}{
 		{"5 a month, and the fit is ", 288.625, 337.296875, image.Rect(287, 326, 635, 390), false},
 		{"with error", 951.109375, 337.296875, image.Rect(951, 326, 1111, 390), false},
-		{`\sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6}`, 701.453125, 419.84375, image.Rect(680, 410, 920, 535), true},
-		{`\nabla \cdot \mathbf{E} = \frac{\rho}{\varepsilon_0}`, 713.765625, 567.78125, image.Rect(680, 550, 920, 655), true},
+		{`\sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6}`, 691.453125, 419.84375, image.Rect(670, 410, 910, 535), true},
+		{`\nabla \cdot \mathbf{E} = \frac{\rho}{\varepsilon_0}`, 703.765625, 567.78125, image.Rect(670, 550, 910, 655), true},
 	} {
 		b, err := katex.Layout(slot.tex, slot.display, 36.3, advance)
 		if err != nil {

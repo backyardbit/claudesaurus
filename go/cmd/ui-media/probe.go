@@ -35,7 +35,14 @@ func capture(assets, out string) error {
 		return err
 	}
 	env.Dark = p.Dark
-	scene := ui.Scene{Env: env, Zoom: 2}
+	// The streaming column reserves a full viewport below the reply,
+	// so its scrollbar takes the gutter automatically. Short completed
+	// probes need the production scrollport width supplied explicitly.
+	width := 1580
+	if p.Writing {
+		width = 1600
+	}
+	scene := ui.Scene{Env: env, Zoom: 2, ScrollbarGutter: 10}
 	defer scene.Close()
 	dirty := make(chan struct{}, 1)
 	wake := func() {
@@ -77,21 +84,21 @@ func capture(assets, out string) error {
 			quiet = nil
 		}
 		scene.Update(app.Tree())
-		frame, _, _, err := scene.Frame(1600, 1200, time.Now())
+		frame, _, _, err := scene.Frame(width, 1200, time.Now())
 		if err != nil {
 			return err
 		}
 		previews.Sweep()
 		var slot *ui.Node
 		scene.Root.Walk(func(n *ui.Node) {
-			if strings.Contains(n.Cls, "html-frame") || n.Cls == "preview-pending" || n.Tag == "pre" {
+			if n.Cls == "svg-preview" || (n.Tag == "iframe" && strings.Contains(n.Cls, "html-frame")) || n.Cls == "preview-pending" || n.Tag == "pre" {
 				slot = n
 			}
 		})
 		if slot == nil {
 			return fmt.Errorf("missing slot")
 		}
-		x, y, w, h := int(slot.X+.5), int(slot.Y+.5), int(slot.W+.5), int(slot.H+.5)
+		x, y, w, h := int(slot.X+.5), int(slot.Y+.5), int(slot.X+slot.W+.5)-int(slot.X+.5), int(slot.Y+slot.H+.5)-int(slot.Y+.5)
 		if w <= 0 || h <= 0 || x < 0 || x+w > frame.Width || y < 0 || y+h > frame.Height {
 			return fmt.Errorf("bad slot %d,%d %dx%d", x, y, w, h)
 		}

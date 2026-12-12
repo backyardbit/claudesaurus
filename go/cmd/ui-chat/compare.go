@@ -72,8 +72,8 @@ func (c *counts) check(n *ui.Node, o *oracle) {
 	if n != nil {
 		for _, k := range n.Children() {
 			if k.Tag == "anon" {
-				// The oracle omits whitespace-only text even when native
-				// layout wraps a sequence of text nodes in an anonymous box.
+				// The DOM dump omits whitespace-only text nodes, including
+				// those between expressions in anonymous flex items.
 				for _, child := range k.Kids {
 					if !child.IsText || strings.TrimSpace(child.Text) != "" {
 						kids = append(kids, child)

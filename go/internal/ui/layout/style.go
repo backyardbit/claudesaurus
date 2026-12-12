@@ -197,6 +197,7 @@ type Style struct {
 	Color         css.Color
 	TextAlign     TextAlign
 	NoWrap        bool
+	Balance       bool
 	Features      string
 }
 
@@ -227,6 +228,7 @@ func (s Style) Inherit() Style {
 		Color:         s.Color,
 		TextAlign:     s.TextAlign,
 		NoWrap:        s.NoWrap,
+		Balance:       s.Balance,
 		Features:      s.Features,
 		BorderColor:   s.Color,
 	}

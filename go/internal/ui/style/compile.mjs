@@ -31,7 +31,7 @@ padding-block padding-bottom padding-left padding-right padding-top place-items 
 position resize right row-gap scrollbar-width stroke stroke-dasharray stroke-linecap
 stroke-linejoin stroke-width tab-size text-align text-decoration text-overflow
 text-underline-offset top transform transform-origin transition transition-delay user-select
-vertical-align visibility white-space width word-break z-index`.split(/\s+/),
+vertical-align visibility text-wrap white-space width word-break z-index`.split(/\s+/),
 );
 function selectors(s) {
   let i = 0;
