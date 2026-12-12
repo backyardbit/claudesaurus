@@ -206,6 +206,9 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	native.NewView = func(_ page.Options, b native.Bridge) native.View {
+		if *integrated && *trace {
+			return traceDocument(b, cancel)
+		}
 		c := replay(*fixture)
 		view := app(c, env)
 		if !*trace {

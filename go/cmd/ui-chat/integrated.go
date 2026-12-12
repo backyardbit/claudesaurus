@@ -163,7 +163,10 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 			if n := scene.Input.Focused; n != nil && n.Tag == "textarea" {
 				n.Focus = false
 			}
-			frame, _, _, err := scene.Frame(w*2, h*2, time.UnixMilli(now))
+			// Let CSS transitions settle, as capture.mjs does after each step.
+			_, _, _, err := scene.Frame(w*2, h*2, time.UnixMilli(now))
+			must(err)
+			frame, _, _, err := scene.Frame(w*2, h*2, time.UnixMilli(now+400))
 			must(err)
 			if len(pending) > 0 {
 				continue
