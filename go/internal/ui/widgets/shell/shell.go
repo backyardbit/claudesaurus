@@ -48,6 +48,8 @@ type App struct {
 	timer                          *time.Timer
 	closed                         bool
 	lastEnd, lastHeight, lastCount int
+	lastRange                      float64
+	pendingUser                    bool
 	jump                           bool
 }
 
@@ -80,7 +82,15 @@ func (a *App) tick(v state.ChatView) {
 func (a *App) Post(channel string, value json.RawMessage) {
 	if channel == page.ChannelMain {
 		if msg, err := protocol.DecodeMainMessage(value); err == nil {
+			wasRunning := a.Chat.Running
 			a.Chat.Apply(msg)
+			// A single frame can receive both turnStarted and the first reply.
+			// Remember the send anchor even if the last item is already an answer.
+			if !a.Chat.Running {
+				a.pendingUser = false
+			} else if items := a.Chat.Items; !wasRunning && len(items) > 0 && items[len(items)-1].Kind == "user" {
+				a.pendingUser = true
+			}
 		}
 	}
 }
@@ -302,16 +312,22 @@ func (a *App) follow(scroller *ui.Node) {
 		// A scroll event can leave the user near the bottom without being
 		// exactly at it. Follow on content or viewport changes, not on every
 		// paint (which would undo small wheel movements).
-		if !a.jump && a.lastEnd == end && a.lastHeight == height && a.lastCount == len(a.Chat.Items) {
+		if !a.jump && !a.pendingUser && a.lastRange == n.MaxScrollY && a.lastEnd == end && a.lastHeight == height && a.lastCount == len(a.Chat.Items) {
 			return
 		}
 		a.lastEnd, a.lastHeight, a.jump = end, height, false
 		a.lastCount = len(a.Chat.Items)
+		a.lastRange = n.MaxScrollY
 		user := -1
 		for _, k := range col.Kids {
 			if k.Cls == "user" {
 				user = css(k.Y - n.Y)
 			}
+		}
+		if a.pendingUser && user >= 0 && n.MaxScrollY > 0 {
+			a.pendingUser = false
+			a.Chat.Scroll.Away = false
+			n.ScrollBy(0, float64(user-16)*zoom-n.ScrollY)
 		}
 		top := a.Chat.Scroll.Follow(a.Chat.State, css(n.ScrollY), height, end, user)
 		if !a.Chat.Scroll.Away && top != css(n.ScrollY) {
