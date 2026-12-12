@@ -119,6 +119,9 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 		return n
 	}
 	more := style(button("", func() { p.toggle("actions") }).Add(a.Icon("Ellipsis", 15, "")), "width:22.5px;padding:0;color:var(--muted)")
+	if p.Menu == "actions" {
+		style(more, "background:var(--hover);border-radius:999px")
+	}
 	checkout := button("", func() { p.toggle("checkout") })
 	checkout.Kids = nil
 	checkout.Add(a.Icon("GitBranch", 11.25, ""), ui.Text("Check out"), a.Icon("ChevronDown", 11.25, ""))
@@ -246,6 +249,10 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 		page := box("height:100%;overflow:auto;font-size:13.125px;line-height:1.625")
 		layer := box("position:absolute;inset:0", page)
 		layer.Key = tab
+		if tab == "summary" {
+			style(layer, "overflow:hidden;z-index:1")
+			layer.Content = paint.Layer(func(n *ui.Node) bool { return n.S.Visibility != "hidden" })
+		}
 		if v.Tab != tab {
 			style(layer, "visibility:hidden;pointer-events:none")
 		}
@@ -341,7 +348,7 @@ func stats(add, del int) *ui.Node {
 }
 func (p *Viewer) menu(v state.PRView) *ui.Node {
 	s := p.Page
-	m := box("position:absolute;top:36px;right:15px;width:335.68px;max-width:95%;max-height:80%;overflow:auto;background:var(--well);border:1px solid var(--line);padding:3.75px;border-radius:10px;box-shadow:0 10px 15px -3px color-mix(in srgb, black 10%, transparent), 0 4px 6px -4px color-mix(in srgb, black 10%, transparent);z-index:10")
+	m := box("position:absolute;top:36px;right:15px;width:335.68px;max-width:95%;max-height:80%;overflow:auto;background:var(--well);border:1px solid var(--line);padding:3.75px;border-radius:13.5px;box-shadow:0 10px 15px -3px #0000001a, 0 4px 6px -4px #0000001a;z-index:10")
 	m.Content = paint.Layer(func(*ui.Node) bool { return true })
 	add := func(text string, f func()) {
 		b := style(button("", func() { p.Menu = ""; f() }), "height:26.25px;width:100%;justify-content:flex-start;font-size:13.125px;font-weight:400;padding:0 7.5px;gap:7.5px;line-height:18.75px")
@@ -352,10 +359,10 @@ func (p *Viewer) menu(v state.PRView) *ui.Node {
 			icon := cmp.Or(map[string]string{"Refresh": "RefreshCw", "Fix findings in a chat": "Hammer", "Convert to draft": "GitPullRequestDraft", "Copy link": "Link", "Close pull request": "GitPullRequestClosed"}[text], "GitMerge")
 			b.Add(a.Icon(icon, 13.125, ""))
 			if text == "Close pull request" {
-				style(b, "color:var(--destructive)")
+				style(b, "color:var(--error-foreground)")
 			}
 			if strings.HasPrefix(text, "✓ ") {
-				style(b, "background:color-mix(in oklab, var(--fg) 8%, transparent);border-radius:6px")
+				style(b, "background:color-mix(in oklab, var(--fg) 8%, transparent);border-radius:9.5px")
 				text = strings.TrimPrefix(text, "✓ ")
 			}
 			if slices.Contains(v.MergeMethods, text) {

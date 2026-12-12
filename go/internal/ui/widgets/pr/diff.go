@@ -75,7 +75,7 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 	buttons := style(row(totals, control(fold, "ChevronsDownUp", s.ToggleFiles), mode("stacked", "Rows3"), mode("split", "Columns2"), wrap), "gap:3.75px;flex:none")
 	controls := style(row(filter, buttons), "height:37.5px;padding:0 15px;font-size:11.25px;line-height:15px;border-bottom:1px solid color-mix(in oklab, var(--line) 60%, transparent)")
 	n.Add(controls)
-	review := style(button("", func() { s.ReviewOpen = !s.ReviewOpen }), "position:absolute;bottom:11.25px;right:15px;background:var(--well);border:1px solid var(--line);height:26.25px;gap:3.75px;padding:0 7.5px;pointer-events:auto;line-height:15px;border-radius:999px;overflow:hidden;box-shadow:0 10px 15px -3px color-mix(in srgb, black 10%, transparent), 0 4px 6px -4px color-mix(in srgb, black 10%, transparent)")
+	review := style(button("", func() { s.ReviewOpen = !s.ReviewOpen }), "position:absolute;bottom:11.25px;right:15px;background:var(--well);border:1px solid var(--line);height:26.25px;gap:3.75px;padding:0 7.5px;pointer-events:auto;line-height:15px;border-radius:999px;overflow:hidden;box-shadow:0 10px 15px -3px #0000001a, 0 4px 6px -4px #0000001a")
 
 	review.Kids = nil
 	review.Add(a.Icon("MessageSquare", 13.125, ""), ui.Text("Review"))
