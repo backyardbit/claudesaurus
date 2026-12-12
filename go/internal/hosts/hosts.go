@@ -86,17 +86,30 @@ func SSHTarget(endpoint string) string {
 	return "ssh://" + name
 }
 
-// failed is a rex call that did not succeed, with what it wrote to stderr.
+// failed is a command that did not succeed, with what it wrote to stderr.
 type failed struct{ stderr string }
 
+var errorLine = regexp.MustCompile(`(?m)^Error: .*$`)
+
+// Error is the command's own error: the last line of what it wrote that starts with "Error: ",
+// since Rex also writes the commands it runs on the way, and failing that all of it.
 func (f *failed) Error() string {
-	return jsfmt.Trim(strings.TrimPrefix(f.stderr, "Error: "))
+	said := f.stderr
+	if lines := errorLine.FindAllString(f.stderr, -1); len(lines) > 0 {
+		said = lines[len(lines)-1]
+	}
+	return jsfmt.Trim(strings.TrimPrefix(said, "Error: "))
 }
 
-// rex runs the rex command line in a process group of its own and returns what it printed. A
-// call that takes longer than timeout is stopped, with everything it started.
+// rex runs the rex command line.
 func rex(ctx context.Context, timeout time.Duration, args ...string) (string, error) {
-	command := exec.Command("rex", args...)
+	return run(ctx, "rex", timeout, args...)
+}
+
+// run runs a program in a process group of its own and returns what it printed. A call that
+// takes longer than timeout is stopped, with everything it started.
+func run(ctx context.Context, program string, timeout time.Duration, args ...string) (string, error) {
+	command := exec.Command(program, args...)
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	var stdout, stderr bytes.Buffer
 	command.Stdout, command.Stderr = &stdout, &stderr
@@ -129,14 +142,14 @@ func rex(ctx context.Context, timeout time.Duration, args ...string) (string, er
 		if len(shown) > 4 {
 			shown = shown[:4]
 		}
-		said = "rex " + strings.Join(shown, " ") + " took too long"
+		said = program + " " + strings.Join(shown, " ") + " took too long"
 	default:
 		status := "null"
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && exit.ExitCode() >= 0 {
 			status = fmt.Sprint(exit.ExitCode())
 		}
-		said = "rex exited with status " + status
+		said = program + " exited with status " + status
 	}
 	return "", &failed{stderr: said}
 }
@@ -188,6 +201,27 @@ func endpointOf(ctx context.Context, host string) (string, error) {
 	return "", nil
 }
 
+// restartScript stops the Rex server on a host and starts it again, by asking it anything.
+const restartScript = `sh -c 'PATH="$HOME/.local/bin:$PATH"; rex server stop; rex ls >/dev/null 2>&1; true'`
+
+// SSHArgs are ssh's arguments for reaching a host by its ssh address, without ever asking for a
+// password.
+func SSHArgs(target string) []string {
+	args := []string{"-o", "BatchMode=yes"}
+	parsed, err := url.Parse(target)
+	if err != nil {
+		return append(args, target)
+	}
+	if port := parsed.Port(); port != "" {
+		args = append(args, "-p", port)
+	}
+	name := parsed.Hostname()
+	if user := parsed.User.Username(); user != "" {
+		name = user + "@" + name
+	}
+	return append(args, name)
+}
+
 func updateRex(ctx context.Context, host string, api float64) error {
 	endpoint, err := endpointOf(ctx, host)
 	if err != nil {
@@ -206,8 +240,24 @@ func updateRex(ctx context.Context, host string, api float64) error {
 		return err
 	}
 	local, _, _ := strings.Cut(version, "\n")
-	if _, err := rex(ctx, installTimeout, "server", "install", target, "--channel", ReleaseChannel(local), "--yes"); err != nil {
+	install := func(extra ...string) error {
+		args := append([]string{"server", "install", target, "--channel", ReleaseChannel(local), "--yes"}, extra...)
+		_, err := rex(ctx, installTimeout, args...)
+		return err
+	}
+	err = install()
+	if err != nil && strings.Contains(err.Error(), "already has the Rex package") {
+		// Rex was installed there from the system's package, and is updated through it.
+		err = install("--package")
+	}
+	if err != nil {
 		return fmt.Errorf("%s, and updating it over %s failed: %s", tooOld, target, err)
+	}
+	if installed, err := apiRevision(ctx, host); err != nil || installed < RexAPIForSubagents {
+		// The server there still runs the Rex it was started from.
+		if _, err := run(ctx, "ssh", installTimeout, append(SSHArgs(target), restartScript)...); err != nil {
+			return fmt.Errorf("%s. Claudesaurus updated it over %s, but restarting it there failed: %s", tooOld, target, err)
+		}
 	}
 	giveUp := time.Now().Add(restartWait)
 	for {

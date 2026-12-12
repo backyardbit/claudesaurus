@@ -33,7 +33,7 @@ var Usage string
 // and a release build sets it with
 //
 //	-ldflags "-X github.com/backyardbit/claudesaurus/go/internal/launcher.Version=1.2.3"
-var Version = "0.15.0"
+var Version = "0.15.1"
 
 // Release is "1" in a release build, set the same way as Version. A release build counts as
 // packaged: it hands over to a newer installed version and keeps itself up to date. A build made

@@ -63,17 +63,39 @@ func TestAHostsSSHAddressComesFromItsRexEndpoint(t *testing.T) {
 }
 
 // versionedRex is a Rex whose host speaks revision 16 until `rex server install` has run, and
-// revisionAfterInstall from then on.
-func versionedRex(t *testing.T, revisionAfterInstall int) string {
-	return fakeRex(t, `dir=$(dirname "$0")
+// revisionAfterInstall from then on. With packaged, the host has Rex's system package, which
+// only --package updates; with restarts, its server keeps speaking 16 until it is restarted
+// over ssh, which a stand-in ssh beside the rex records.
+func versionedRex(t *testing.T, revisionAfterInstall int, options ...string) string {
+	packaged, restarts := "false", "false"
+	for _, option := range options {
+		switch option {
+		case "packaged":
+			packaged = "true"
+		case "restarts":
+			restarts = "true"
+		}
+	}
+	bin := fakeRex(t, `dir=$(dirname "$0")
 case "$*" in
-  *"server status"*) if [ -f "$dir/installed" ]; then r=`+strconv.Itoa(revisionAfterInstall)+`; else r=16; fi
+  *"server status"*) r=16
+    if [ -f "$dir/installed" ] && { ! `+restarts+` || [ -f "$dir/restarted" ]; }; then r=`+strconv.Itoa(revisionAfterInstall)+`; fi
     echo "{\"api_revision\": $r}" ;;
   "hosts --json") echo '{"hosts":[{"host":{"label":"odyssey","endpoints":["https://odyssey.ts.net:7297"]}}]}' ;;
   version) echo "rex 1.0.1-preview.1" ;;
-  "server install"*) echo "$*" > "$dir/installed" ;;
+  *--package*) echo "$*" > "$dir/installed" ;;
+  "server install"*) if `+packaged+`; then
+      echo "+ ssh odyssey.ts.net sh -c 'printf os'" >&2
+      echo "Error: odyssey.ts.net already has the Rex package (/usr/bin/rex). Pass --package to update it" >&2
+      exit 1
+    fi
+    echo "$*" > "$dir/installed" ;;
   *) exit 9 ;;
 esac`)
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\necho \"$@\" > \"$(dirname \"$0\")/restarted\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return bin
 }
 
 func TestAnOldRexOnTheHostIsUpdatedOverSSHFromThisMachinesChannelOnce(t *testing.T) {
@@ -124,6 +146,64 @@ func TestAHostThatCannotBeReachedSaysSoAndIsTriedAgainNextTime(t *testing.T) {
 	versionedRex(t, 31)
 	if note, err := hosts.Rex(ctx, "odyssey"); err != nil || !strings.Contains(note, "updated it") {
 		t.Errorf("the next time: %q, %v", note, err)
+	}
+}
+
+func TestAHostWithRexsSystemPackageIsUpdatedThroughThatPackage(t *testing.T) {
+	bin := versionedRex(t, 31, "packaged")
+	hosts := &Preparer{OwnVersion: "0.15.0"}
+	if note, err := hosts.Rex(ctx, "odyssey"); err != nil || !strings.Contains(note, "updated it") {
+		t.Fatalf("note %q, %v", note, err)
+	}
+	installed, _ := os.ReadFile(filepath.Join(bin, "installed"))
+	if got := strings.TrimSpace(string(installed)); got != "server install ssh://odyssey.ts.net --channel preview --yes --package" {
+		t.Errorf("rex ran %q", got)
+	}
+}
+
+func TestAFailedUpdateGivesRexsOwnErrorNotTheCommandsItRan(t *testing.T) {
+	fakeRex(t, `case "$*" in
+  *"server status"*) echo '{"api_revision": 16}' ;;
+  "hosts --json") echo '{"hosts":[{"host":{"label":"odyssey","endpoints":["https://odyssey.ts.net:7297"]}}]}' ;;
+  version) echo "rex 1.0.1-preview.1" ;;
+  "server install"*) echo "+ ssh box true" >&2; echo "Error: sudo needs a password" >&2; exit 1 ;;
+esac`)
+	hosts := &Preparer{OwnVersion: "0.15.0"}
+	_, err := hosts.Rex(ctx, "odyssey")
+	if err == nil || !strings.HasSuffix(err.Error(), "updating it over ssh://odyssey.ts.net failed: sudo needs a password") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestAServerStillRunningTheOldRexAfterTheUpdateIsRestartedOverSSH(t *testing.T) {
+	bin := versionedRex(t, 31, "packaged", "restarts")
+	hosts := &Preparer{OwnVersion: "0.15.0"}
+	if note, err := hosts.Rex(ctx, "odyssey"); err != nil || !strings.Contains(note, "updated it") {
+		t.Fatalf("note %q, %v", note, err)
+	}
+	restarted, _ := os.ReadFile(filepath.Join(bin, "restarted"))
+	if !strings.Contains(string(restarted), `-o BatchMode=yes odyssey.ts.net sh -c 'PATH="$HOME/.local/bin:$PATH"; rex server stop;`) {
+		t.Errorf("ssh ran %q", restarted)
+	}
+}
+
+func TestAServerThatCameBackOnTheNewRexByItselfIsNotRestarted(t *testing.T) {
+	bin := versionedRex(t, 31)
+	hosts := &Preparer{OwnVersion: "0.15.0"}
+	if _, err := hosts.Rex(ctx, "odyssey"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(bin, "restarted")); !os.IsNotExist(err) {
+		t.Errorf("the server was restarted: %v", err)
+	}
+}
+
+func TestSSHReachesTheHostAsItsRexAddressNamesIt(t *testing.T) {
+	if got := SSHArgs("ssh://odyssey.ts.net"); !reflect.DeepEqual(got, []string{"-o", "BatchMode=yes", "odyssey.ts.net"}) {
+		t.Errorf("args %q", got)
+	}
+	if got := SSHArgs("ssh://me@box:2222"); !reflect.DeepEqual(got, []string{"-o", "BatchMode=yes", "-p", "2222", "me@box"}) {
+		t.Errorf("args %q", got)
 	}
 }
 
