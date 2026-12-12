@@ -51,11 +51,15 @@ func fromLinear(c float64) float64 {
 // OKLab is a colour in Björn Ottosson's OKLab space.
 type OKLab struct{ L, A, B, Alpha float64 }
 
+// Compose Chromium ui/gfx/color_conversions.cc's XYZ D65 to LMS matrix
+// with inverse(skcms_AdaptToXYZD50(.3127, .3290)) and SkNamedGamut::kSRGB.
+// The ICC fixed-point gamut changes edge blends even for identical solid bytes.
+// Color uses the inverse of this product.
 func (c Color) OKLab() OKLab {
 	r, g, b := toLinear(c.R), toLinear(c.G), toLinear(c.B)
-	l := math.Cbrt(0.4122214708*r + 0.5363325363*g + 0.0514459929*b)
-	m := math.Cbrt(0.2119034982*r + 0.6806995451*g + 0.1073969566*b)
-	s := math.Cbrt(0.0883024619*r + 0.2817188376*g + 0.6299787005*b)
+	l := math.Cbrt(0.4122550786*r + 0.5363613963*g + 0.0514320284*b)
+	m := math.Cbrt(0.2119122446*r + 0.6806758642*g + 0.1073749810*b)
+	s := math.Cbrt(0.0882978886*r + 0.2817014456*g + 0.6298922300*b)
 	return OKLab{
 		0.2104542553*l + 0.7936177850*m - 0.0040720468*s,
 		1.9779984951*l - 2.4285922050*m + 0.4505937099*s,
@@ -70,9 +74,9 @@ func (o OKLab) Color() Color {
 	s := o.L - 0.0894841775*o.A - 1.2914855480*o.B
 	l, m, s = l*l*l, m*m*m, s*s*s
 	return Color{
-		fromLinear(+4.0767416621*l - 3.3077115913*m + 0.2309699292*s),
-		fromLinear(-1.2684380046*l + 2.6097574011*m - 0.3413193965*s),
-		fromLinear(-0.0041960863*l - 0.7034186147*m + 1.7076147010*s),
+		fromLinear(+4.0765490532*l - 3.3078615665*m + 0.2310179174*s),
+		fromLinear(-1.2684810162*l + 2.6099312305*m - 0.3413294554*s),
+		fromLinear(-0.0041558417*l - 0.7035238743*m + 1.7078391314*s),
 		o.Alpha,
 	}
 }
