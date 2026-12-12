@@ -175,6 +175,42 @@ func strut(s *Style) (above, below, ascent, descent float64) {
 	return a + half, lh - (a + half), a, d
 }
 
+// For short plain paragraphs, find the narrowest measure preserving
+// the natural line count. Alignment still uses the full content box.
+func balancedWidth(words []string, width float64, measure func(string) float64) float64 {
+	if len(words) < 2 || len(words) > 128 {
+		return width
+	}
+	count := func(limit float64) int {
+		lines, run := 1, ""
+		for _, word := range words {
+			if measure(strings.TrimRight(run+word, " ")) > limit {
+				if run == "" || lines == 6 || measure(strings.TrimRight(word, " ")) > limit {
+					return 7
+				}
+				lines++
+				run = ""
+			}
+			run += word
+		}
+		return lines
+	}
+	lines := count(width)
+	if lines < 2 || lines > 6 {
+		return width
+	}
+	lo, hi := 0., width
+	for hi-lo > 0.5 {
+		mid := (lo + hi) / 2
+		if count(mid) > lines {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return hi
+}
+
 func (n *Node) layoutInline(cw float64) float64 {
 	pt, _, _, pl := n.pad()
 	items := n.inlineItems()
@@ -223,6 +259,10 @@ func (n *Node) layoutInline(cw float64) float64 {
 			}
 			// Word by word.
 			words := gfx.Segments(it.text, false)
+			limit := cw
+			if len(items) == 1 && n.S.Balance && !it.n.S.Pre {
+				limit = balancedWidth(words, cw, func(text string) float64 { return LUCeil(it.n.S.TextWidth(text)) })
+			}
 			if it.n.S.Anywhere {
 				var segments []string
 				for _, word := range words {
@@ -244,7 +284,7 @@ func (n *Node) layoutInline(cw float64) float64 {
 				if j == len(words)-1 {
 					right += tail
 				}
-				if right > cw && (seg != "" || len(cur) > 0) {
+				if right > limit && (seg != "" || len(cur) > 0) {
 					if seg != "" {
 						w := LUCeil(it.n.S.TextWidth(seg))
 						cur = append(cur, lineItem{inlineItem{itemText, it.n, seg}, x, w})
