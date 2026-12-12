@@ -186,8 +186,6 @@ func (r Renderer) row(row state.Row) *ui.Node {
 		}
 		for _, c := range row.Children {
 			summary := click(el("summary", "", text(c.Label)), toggle)
-			// Chromium reserves .66em for the triangle and .2em for its gap.
-			summary.Inline = map[string]string{"padding-left": "0.86em"}
 			summary.Content = disclosure(row.Expanded)
 			d := el("details", "", summary)
 			if row.Expanded {
@@ -249,7 +247,7 @@ func (open disclosure) Paint(c paint.Canvas, n *ui.Node) {
 	em := float32(n.S.FontSize * layout.Zoom)
 	col := gfx.Color(n.S.Color.Float32())
 	side := .66 * em
-	c.Concat([6]float32{side, 0, 0, side, float32(f.X) - .86*em, float32(f.Baseline) - side})
+	c.Concat([6]float32{side, 0, 0, side, float32(f.X - layout.D(n.S.FontSize*.66) - layout.D(n.S.FontSize*.2)), float32(f.Baseline) - side})
 	path := "M0 0 L.8660254 .5 L0 1 Z"
 	if open {
 		path = "M0 0 L1 0 L.5 .8660254 Z"
