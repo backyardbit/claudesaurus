@@ -68,6 +68,7 @@
     },
     {
       "name": "conversation",
+      "previewClock": true,
       "description": "src/ui/mock.ts's whole scripted turn, finished: the prompt, the 'Worked for' fold with the files-changed line, and the answer (table, KaTeX, live html block, ts code). Scrolled to the end.",
       "page": "ui",
       "steps": [
@@ -78,6 +79,7 @@
     },
     {
       "name": "conversation-dark",
+      "previewClock": true,
       "description": "The same finished conversation in the dark theme.",
       "page": "ui",
       "query": "dark",
@@ -106,6 +108,7 @@
     },
     {
       "name": "conversation-jump-latest",
+      "previewClock": true,
       "description": "Scrolled up in the conversation: the 'Latest' chip above the composer.",
       "page": "ui",
       "steps": [
@@ -123,6 +126,7 @@
     },
     {
       "name": "conversation-jump-latest-dark",
+      "previewClock": true,
       "description": "The same, in the dark fallback theme: the Latest chip over a dark page.",
       "page": "ui",
       "steps": [
@@ -141,6 +145,7 @@
     },
     {
       "name": "conversation-copied-toast",
+      "previewClock": true,
       "description": "The toast after a code block's copy button: 'Copied'.",
       "page": "ui",
       "steps": [

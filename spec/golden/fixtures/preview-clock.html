@@ -1,0 +1,44 @@
+<script>
+(() => {
+  const end = 1000;
+  let now = 0;
+  let id = 0;
+  const tasks = new Map();
+  function schedule(fn, delay, repeat = false) {
+    const ms = Math.max(1, Number(delay) || 0);
+    tasks.set(++id, { fn, at: now + ms, interval: repeat ? ms : 0 });
+    return id;
+  }
+  window.setTimeout = (fn, ms, ...args) => schedule(() => fn(...args), ms);
+  window.setInterval = (fn, ms, ...args) => schedule(() => fn(...args), ms, true);
+  window.requestAnimationFrame = (fn) => schedule(() => fn(now), 16 - (now % 16));
+  window.clearTimeout = window.clearInterval = window.cancelAnimationFrame = (key) => {
+    tasks.delete(key);
+  };
+  const perf = Object.create(performance, { now: { value: () => now } });
+  for (const key of ["performance", "requestAnimationFrame", "cancelAnimationFrame",
+                     "setTimeout", "clearTimeout", "setInterval", "clearInterval"]) {
+    const value = key === "performance" ? perf : window[key];
+    Object.defineProperty(window, key, { configurable: true, get: () => value, set() {} });
+  }
+  let frame, timer;
+  requestAnimationFrame((timestamp) => { frame = timestamp; });
+  setTimeout(() => { timer = performance.now(); }, 25);
+  addEventListener("load", async () => {
+    while (tasks.size) {
+      const [key, task] = [...tasks].sort((a, b) => a[1].at - b[1].at)[0];
+      if (task.at > end) break;
+      now = task.at;
+      if (task.interval) task.at += task.interval;
+      else tasks.delete(key);
+      task.fn();
+      await Promise.resolve();
+    }
+    now = end;
+    if (frame !== 16 || timer !== 25 || performance.now() !== end) {
+      throw new Error("Preview clock failed " + [frame, timer, performance.now()]);
+    }
+    parent.postMessage({ goldenPreviewAt: now }, "*");
+  }, { once: true });
+})();
+</script>

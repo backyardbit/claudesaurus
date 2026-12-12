@@ -218,6 +218,9 @@ function stateInput(state) {
     page: state.page,
     query: state.query ?? "",
     epoch: EPOCH,
+    previewClock: state.previewClock
+      ? fs.readFileSync(path.join(here, "fixtures", "preview-clock.html"), "utf8")
+      : undefined,
     chat: state.fixture ? readFixture(state.fixture) : null,
     pr: state.pr ? readFixture(state.pr) : null,
     projects: state.projects ? readFixture(state.projects) : null,
@@ -259,8 +262,7 @@ async function captureWeb(chosenStates, out) {
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       const input = stateInput(state);
-      const golden = { epoch: EPOCH, chat: input.chat, pr: input.pr, projects: input.projects };
-      await page.addInitScript(`globalThis.__GOLDEN__ = ${JSON.stringify(golden)};\n${bridge}`);
+      await page.addInitScript(`globalThis.__GOLDEN__ = ${JSON.stringify(input)};\n${bridge}`);
       await page.clock.install({ time: EPOCH });
       await page.clock.pauseAt(EPOCH);
       const query = input.query ? `?${input.query}` : "";
@@ -270,6 +272,11 @@ async function captureWeb(chosenStates, out) {
       await settle(page);
       const steps = structuredClone(state.steps ?? []);
       for (const step of steps) await runStep(page, step);
+      if (input.previewClock) {
+        await page.waitForFunction(() => window.__goldenPreviewAt === 1000, null, {
+          timeout: 5000,
+        });
+      }
       await page.evaluate(() => document.fonts.ready);
       await realWait(state.settleMs ?? 150);
       const file = path.join(out, `${state.name}.png`);

@@ -31,6 +31,7 @@ import (
 var recorded []byte
 
 type scenario struct {
+	PreviewClock                             bool
 	Name, Page, Query, Fixture, PR, Projects string
 	Viewport                                 struct{ Width, Height int }
 	Steps                                    []struct {
@@ -251,6 +252,24 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 				limit += 800
 			}
 			play("script", limit)
+			if s.PreviewClock {
+				// In the native harness the final Markdown is available before
+				// mounting. Prepend the same script the browser bridge inserts
+				// in srcdoc, keeping the original fence and canvas code intact.
+				clock := string(read(filepath.Join(fixtures, "preview-clock.html")))
+				const fence = "```html\n"
+				found := false
+				for i := range c.Items {
+					item := &c.Items[i]
+					if strings.Contains(item.Text, fence) {
+						item.Text = strings.Replace(item.Text, fence, fence+clock, 1)
+						found = true
+					}
+				}
+				if !found {
+					panic("missing conversation HTML fence")
+				}
+			}
 			if c.Running && c.TurnStartedAt != nil {
 				// Working mounts on the first settle (80 ms) and samples
 				// Date.now at 12 Hz. The screenshot falls between callbacks.

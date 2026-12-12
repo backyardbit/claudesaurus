@@ -30,8 +30,9 @@ import (
 )
 
 type goldenState struct {
-	State    string `json:"state"`
-	Viewport struct {
+	PreviewClock string `json:"previewClock"`
+	State        string `json:"state"`
+	Viewport     struct {
 		Width  int     `json:"width"`
 		Height int     `json:"height"`
 		Scale  float64 `json:"scale"`
@@ -237,7 +238,7 @@ func renderGolden(verifyPreview bool, logger *log.Logger, repo, dist string, st 
 	if err != nil {
 		return err
 	}
-	config, _ := json.Marshal(map[string]any{"epoch": st.Epoch, "chat": nullable(st.Chat), "pr": nullable(st.PR), "projects": nullable(st.Projects)})
+	config, _ := json.Marshal(map[string]any{"previewClock": st.PreviewClock, "epoch": st.Epoch, "chat": nullable(st.Chat), "pr": nullable(st.PR), "projects": nullable(st.Projects)})
 	now := time.Now().UnixMilli()
 	// capture.mjs: page.addInitScript(bridge), then clock.install (the clock's source and a log
 	// entry) and clock.pauseAt (another log entry); each new document replays the log.
@@ -416,6 +417,22 @@ func renderGolden(verifyPreview bool, logger *log.Logger, repo, dist string, st 
 	}
 	if v, err := g.eval(0, scrollState); err == nil {
 		logger.Printf("after the steps: scroller %s", v)
+	}
+	if st.PreviewClock != "" {
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			at, err := g.eval(0, "window.__goldenPreviewAt")
+			if err != nil {
+				return err
+			}
+			if string(at) == "1000" {
+				break
+			}
+			if time.Now().After(deadline) {
+				return fmt.Errorf("preview clock did not reach 1000ms (got %s)", at)
+			}
+			time.Sleep(16 * time.Millisecond)
+		}
 	}
 	g.eval(0, "document.fonts.ready")
 	time.Sleep(settle)

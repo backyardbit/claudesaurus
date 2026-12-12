@@ -10,6 +10,22 @@
   };
   if (window !== window.top) return;
 
+  if (config.previewClock) {
+    const set = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (name, value) {
+      if (this instanceof HTMLIFrameElement && name.toLowerCase() === "srcdoc") {
+        window.__goldenPreviewAt = undefined;
+        value = config.previewClock + value;
+      }
+      return set.call(this, name, value);
+    };
+    window.addEventListener("message", (event) => {
+      if (event.source === document.querySelector("iframe.html-frame")?.contentWindow) {
+        if (event.data?.goldenPreviewAt) window.__goldenPreviewAt = event.data.goldenPreviewAt;
+      }
+    });
+  }
+
   const epoch = config.epoch ?? Date.parse("2026-12-01T12:00:00Z");
   const resolve = (value) => {
     if (Array.isArray(value)) return value.map(resolve);
