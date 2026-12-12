@@ -53,7 +53,7 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 		return b
 	}
 	commit := style(button(cmp.Or(v.Commit, "All commits"), func() { p.toggle("commits") }), "background:var(--hover);max-width:240px;overflow:hidden").Add(a.Icon("ChevronDown", 12, ""))
-	controls := style(row(commit, dim(fmt.Sprintf("%d files", len(v.Files))), fill(), stats(added, removed), control(fold, "ChevronsUpDown", s.ToggleFiles), mode("stacked", "Rows2"), mode("split", "Columns2")), "height:37.5px;padding:0 15px;gap:3.75px;font-size:11.25px;border-bottom:1px solid var(--line)")
+	controls := style(row(commit, dim(fmt.Sprintf("%d files", len(v.Files))), fill(), stats(added, removed), control(fold, "ChevronsUpDown", s.ToggleFiles), mode("stacked", "Rows2"), mode("split", "Columns2")), "height:37.5px;padding:0 15px;gap:3.75px;font-size:11.25px;border-bottom:1px solid color-mix(in oklab, var(--fg) 10%, var(--bg))")
 	n.Add(controls)
 	review := style(button("Review", func() { s.ReviewOpen = !s.ReviewOpen }), "position:absolute;bottom:71px;right:15px;background:var(--well);border:1px solid var(--line);height:26.25px;z-index:5").Add(a.Icon("MessageSquare", 13, ""))
 	n.Add(review)
@@ -77,16 +77,19 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 		n.Add(dim(v.DiffLoad.Problem))
 	}
 	for _, f := range v.Files {
-		section := box("border-bottom:1px solid var(--line)")
+		section := box("")
 		section.Key = f.Key
 		n.Add(section)
 		arrow := "ChevronDown"
 		if f.Folded {
 			arrow = "ChevronRight"
 		}
-		h := style(button("", func() { s.ToggleFile(f.Key) }), "height:31px;width:100%;justify-content:flex-start;font-family:var(--sans);border-radius:0;gap:10px;padding:0 18px 0 11px")
+		h := style(button("", func() { s.ToggleFile(f.Key) }), "height:32px;width:100%;justify-content:flex-start;font-family:var(--sans);border-radius:0;gap:10px;padding:0 18px 0 11px")
 		section.Add(h.Add(a.Icon(arrow, 13, ""), style(a.Icon("File", 14, ""), "color:var(--blue)"), label(f.Name), fill(), stats(f.Added, f.Removed)))
 		if f.Folded || len(f.Rows) == 0 {
+			if cached := p.files[f.Key]; cached != nil {
+				cached.scroll = 0
+			}
 			continue
 		}
 		x := p.files[f.Key]
@@ -252,9 +255,15 @@ func (p *Viewer) cell(x *fileView, index int, side string, v state.PRView) *ui.N
 	switch r.Kind {
 	case "remove":
 		bg = "color-mix(in oklab, var(--red) 5%, var(--bg))"
+		if !p.Dark {
+			bg = "#f9eded"
+		}
 		sign = "-"
 	case "add":
 		bg = "color-mix(in oklab, var(--green) 5%, var(--bg))"
+		if !p.Dark {
+			bg = "#ecf3ee"
+		}
 		sign = "+"
 	}
 	if v.Selection != nil && v.Selection.FileKey == f.Key {
@@ -304,8 +313,8 @@ func (p *Viewer) cell(x *fileView, index int, side string, v state.PRView) *ui.N
 		}
 		style(k, "border-left:4px solid "+color)
 	}
-	k.Add(box("width:10px;flex:none"))
-	code := box("white-space:pre;overflow:visible")
+	k.Add(box("width:9px;flex:none"))
+	code := box("white-space:pre;overflow:visible;font-size:13px")
 	spans, ok := x.spans[index]
 	if !ok {
 		if len(x.spans) > 256 {
@@ -314,8 +323,38 @@ func (p *Viewer) cell(x *fileView, index int, side string, v state.PRView) *ui.N
 		spans = highlight(f.Name, r.Text, p.Dark)
 		x.spans[index] = spans
 	}
+	var changed []bool
+	if other, ok := x.model.partners[index]; ok {
+		changed = changes(r.Text, f.Rows[other].Text)
+	}
+	tint := "#cce7db"
+	if sign == "-" {
+		tint = "#f4d0d2"
+	}
+	if p.Dark {
+		tint = "color-mix(in oklab, var(--green) 24%, var(--bg))"
+		if sign == "-" {
+			tint = "color-mix(in oklab, var(--red) 24%, var(--bg))"
+		}
+	}
+	offset := 0
 	for _, t := range spans {
-		code.Add(style(label(t.Text), "color:"+t.Color))
+		for start := 0; start < len(t.Text); {
+			end := len(t.Text)
+			css := "color:" + t.Color
+			if changed != nil {
+				if changed[offset+start] {
+					css += ";background:" + tint
+				}
+				end = start + 1
+				for end < len(t.Text) && changed[offset+end] == changed[offset+start] {
+					end++
+				}
+			}
+			code.Add(style(label(t.Text[start:end]), css))
+			start = end
+		}
+		offset += len(t.Text)
 	}
 	return k.Add(code)
 }

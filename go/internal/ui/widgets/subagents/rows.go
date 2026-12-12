@@ -99,7 +99,7 @@ func Card(a state.AgentRow, focus func(string)) *ui.Node {
 // Row consumes the timeline's spawn, message, workflow and update slots.
 func Row(c *state.Chat, r state.Row) *ui.Node {
 	if r.Kind == "workflow" && r.Swarm != nil {
-		v := r.Swarm.View(0, false, nil)
+		v := r.Swarm.View(c.Now(), false, nil)
 		d := el("span", "subagent-details", span("subagent-agent dim", "Workflow"), span("workflow-card-fill", ""))
 		label := v.Progress
 		if state.Live(v.Status) {
@@ -153,6 +153,18 @@ func Track(v state.RunView) *ui.Node {
 		k := span("", "")
 		k.Attr = map[string]string{"data-state": s.State}
 		k.Inline = map[string]string{"--at": s.At, "flex-grow": strconv.Itoa(s.Grow)}
+		// Represent the hard stop in the progress gradient as a filled child.
+		k.Inline["flex-basis"] = "0"
+		k.Inline["background"] = "var(--line)"
+		k.Inline["border-radius"] = "1px"
+		if s.State == "done" {
+			k.Inline["background"] = "color-mix(in oklab, var(--fg) 42%, var(--bg))"
+		}
+		if s.State == "working" {
+			bar := span("", "")
+			bar.Inline = map[string]string{"display": "block", "width": s.At, "height": "100%", "background": "var(--blue)"}
+			k.Add(bar)
+		}
 		n.Add(k)
 	}
 	return n

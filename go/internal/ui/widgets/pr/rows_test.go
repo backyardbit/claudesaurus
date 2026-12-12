@@ -27,3 +27,24 @@ func TestWindow(t *testing.T) {
 		t.Fatal(a, b)
 	}
 }
+
+func TestInlineChanges(t *testing.T) {
+	for _, split := range []bool{false, true} {
+		f := state.ParsePatch("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-import 猫 from 'a'\n+import β from 'b'\n")[0]
+		m := Build(f, split, "", nil)
+		if m.partners[0] != 1 || len(m.partners) != 2 {
+			t.Fatal(m)
+		}
+		a, b := m.File.Rows[0].Text, m.File.Rows[1].Text
+		mask := changes(a, b)
+		var got []byte
+		for i, v := range mask {
+			if v {
+				got = append(got, a[i])
+			}
+		}
+		if string(got) != "猫a" {
+			t.Fatalf("marked %q", got)
+		}
+	}
+}

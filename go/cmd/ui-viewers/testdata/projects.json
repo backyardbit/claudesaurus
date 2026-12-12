@@ -1,0 +1,16 @@
+{
+  "list": [
+    {
+      "id": "parser",
+      "name": "Parser",
+      "topic": "Port the parser to Go",
+      "color": "Blue",
+      "icon": "Code",
+      "waitingCount": 0,
+      "closed": false,
+      "hasUnread": false
+    }
+  ],
+  "timeline": { "messages": [], "nextCursor": null },
+  "threadRoots": { "threads": [] }
+}

@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"fmt"
 	api "github.com/backyardbit/claudesaurus/go/internal/pr"
+	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/pr/view"
@@ -18,6 +19,7 @@ import (
 type Viewer struct {
 	Page     *state.PRPage
 	Dark     bool
+	Width    int // CSS pixels of the page or embedded panel
 	Menu     string
 	Now      func() int64
 	Markdown func(string, string, bool) *ui.Node
@@ -122,7 +124,7 @@ func (p *Viewer) Content() *ui.Node {
 			}
 		}), "background:var(--claude);color:white;padding:0 9.375px"))
 	}
-	head := box("flex:none;padding:0 15px 15px;border-bottom:1px solid var(--line)", top)
+	head := box("flex:none;padding:0 15px 15px;border-bottom:1px solid color-mix(in oklab, var(--fg) 10%, var(--bg))", top)
 	title := style(label(v.Title), "font-size:15px;font-weight:600;line-height:1.375;flex:1")
 	info := style(row(avatar(actor(v.Author), 15), label(actor(v.Author)), dim("·"), dim("updated "+p.age(v.UpdatedAt))), "margin-top:7.5px;height:15px;gap:5.625px;color:var(--muted)")
 	branch := func(name string) *ui.Node {
@@ -162,7 +164,27 @@ func (p *Viewer) Content() *ui.Node {
 	}
 	n.Add(head, body, nav)
 	if p.Menu != "" || v.ConfirmTitle != "" {
-		n.Add(p.menu(v))
+		dismiss := func() {
+			p.Menu = ""
+			if v.ConfirmTitle != "" {
+				s.ConfirmAction(false)
+			}
+		}
+		cover := box("position:absolute;inset:0;z-index:9")
+		cover.Handler = func(e *ui.Event) {
+			if e.Type == "click" {
+				dismiss()
+				e.Stopped = true
+			}
+		}
+		n.Capture = func(e *ui.Event) {
+			if k, ok := e.Input.(term.KeyEvent); ok && k.Key == "escape" && k.Kind != term.KeyRelease {
+				dismiss()
+				e.PreventDefault = true
+				e.Stopped = true
+			}
+		}
+		n.Add(cover, p.menu(v))
 	}
 	return n
 }
@@ -171,9 +193,9 @@ func stats(add, del int) *ui.Node {
 }
 func (p *Viewer) menu(v state.PRView) *ui.Node {
 	s := p.Page
-	m := box("position:absolute;top:36px;right:15px;width:335px;max-width:95%;max-height:80%;overflow:auto;background:var(--well);border:1px solid var(--line);padding:6px;border-radius:14px;z-index:10")
+	m := box("position:absolute;top:36px;right:15px;width:335.68px;max-width:95%;max-height:80%;overflow:auto;background:var(--well);border:1px solid var(--line);padding:3.75px;border-radius:10px;box-shadow:0 10px 20px #0002;z-index:10")
 	add := func(text string, f func()) {
-		m.Add(style(button(text, func() { p.Menu = ""; f() }), "height:26.25px;width:100%;justify-content:flex-start;font-size:13px"))
+		m.Add(style(button(text, func() { p.Menu = ""; f() }), "height:26.25px;width:100%;justify-content:flex-start;font-size:13.125px;font-weight:400;padding:0 7.5px"))
 	}
 	if v.ConfirmTitle != "" {
 		m.Add(label(v.ConfirmTitle), box("padding:8px", ui.Text(v.ConfirmText)))
@@ -195,9 +217,27 @@ func (p *Viewer) menu(v state.PRView) *ui.Node {
 		add("In a worktree", func() { s.Handoff("checkout:worktree") })
 		add("Locally", func() { s.Handoff("checkout:local") })
 	default:
-		add("Ask about this PR", func() { s.Handoff("ask") })
-		add("Explain this PR", func() { s.Handoff("explain") })
+		// Align to the end of the ellipsis, keeping a margin in narrow panes.
+		right := 120.555
+		if v.Primary != "" {
+			right += 55.265
+		}
+		if p.Width > 0 {
+			right = min(right, max(float64(p.Width)*0.025, float64(p.Width)-345))
+		}
+		style(m, fmt.Sprintf("right:%.3fpx", right))
+		separator := func() { m.Add(box("height:1px;margin:3.75px 7.5px;background:var(--line)")) }
+		add("Refresh", s.Refresh)
+		handoff := func(kind, title, detail, icon string) {
+			b := button("", func() { p.Menu = ""; s.Handoff(kind) })
+			b.Kids = nil
+			b.Add(a.Icon(icon, 13.125, ""), box("display:flex;flex-direction:column;text-align:left;line-height:18.75px", label(title), style(dim(detail), "font-size:11.25px;line-height:15px;white-space:normal")))
+			m.Add(style(b, "min-height:41.25px;height:auto;width:100%;justify-content:flex-start;font-size:13.125px;font-weight:400;gap:7.5px;padding:3.75px 7.5px"))
+		}
+		handoff("ask", "Ask a question", "Opens a chat that knows which pull request you mean.", "CircleHelp")
+		handoff("explain", "Explain this PR", "A walk through the diff and what to read closely.", "GitPullRequest")
 		add("Fix findings in a chat", func() { s.Handoff("findings") })
+		separator()
 		action := func(k, text string) {
 			if slices.Contains(v.ViewerPermissions.Actions, k) {
 				add(text, func() { s.Action(k, "") })
@@ -214,6 +254,7 @@ func (p *Viewer) menu(v state.PRView) *ui.Node {
 			}
 		}
 		if v.ShowMergeMethods {
+			separator()
 			for _, method := range v.MergeMethods {
 				name := method
 				if v.MergeMethod == method {
@@ -222,11 +263,13 @@ func (p *Viewer) menu(v state.PRView) *ui.Node {
 				add(name, func() { s.MergeMethod = method })
 			}
 		}
+		separator()
 		add("Copy link", func() { s.Copy(v.URL) })
+		separator()
 		action("close", "Close pull request")
 		action("reopen", "Reopen pull request")
 	}
-	add("Dismiss", func() {})
+
 	return m
 }
 func (p *Viewer) editor(id, hint, action string, submit func(string)) *ui.Node {
