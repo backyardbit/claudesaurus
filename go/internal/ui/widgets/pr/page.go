@@ -339,7 +339,7 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 		}
 		body.Add(layer)
 	}
-	nav := style(row(), "flex:none;margin:7.5px 11.25px 11.25px;height:41.25px;background:var(--well);border-radius:18px;border:1px solid var(--line);padding:5.625px 15px 5.625px 5.625px;gap:1.875px")
+	nav := style(row(), "flex:none;margin:7.5px 11.25px 11.25px;height:41.25px;background:var(--well);border-radius:999px;border:1px solid var(--line);padding:5.625px 15px 5.625px 5.625px;gap:1.875px")
 	nav.Tag = "nav"
 	nav.Cls = "mx-3 mt-2 mb-3 flex h-11 shrink-0 items-center gap-0.5 rounded-full border bg-card pr-4 pl-1.5"
 	if embedded {
@@ -349,7 +349,7 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 	}
 	for _, name := range []string{"Summary", "Timeline", "Code"} {
 		id := strings.ToLower(name)
-		b := style(button(name, func() { s.ShowTab(id); p.Menu = "" }), "height:26.25px;padding:0 11.25px;color:var(--muted);font-weight:400")
+		b := style(button(name, func() { s.ShowTab(id); p.Menu = "" }), "height:26.25px;padding:0 11.25px;border-radius:999px;color:var(--muted);font-weight:400")
 		if embedded {
 			style(b, "height:22.5px;padding:0 9.375px;border-radius:11.5px")
 		}
