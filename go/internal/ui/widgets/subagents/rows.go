@@ -80,7 +80,9 @@ func (doc emblem) Paint(c paint.Canvas, n *ui.Node) {
 		x, y, w, h := paint.BackgroundRect(n)
 		// Cap the square contain tile at the shorter snapped edge.
 		if min(w0, h0) < min(n.W, n.H) {
-			x, y, w, h = x0, y0, min(w0, h0), min(w0, h0)
+			// Center within the original positioning area before snapping.
+			side := min(w0, h0)
+			x, y, w, h = paint.SnapRect(n.X+(n.W-side)/2, n.Y+(n.H-side)/2, side, side)
 		}
 		surface.SVG(data, gfx.Rect{float32(x), float32(y), float32(w), float32(h)})
 	}
