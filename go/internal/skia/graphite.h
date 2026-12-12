@@ -79,7 +79,7 @@ static std::unique_ptr<graphite::Context> make_context() {
 }
 
 static bool read_graphite(graphite::Context* context, graphite::Recorder* recorder,
-                          SkSurface* surface, const SkImageInfo& info, void* rgba) {
+                          SkSurface* surface, const SkImageInfo& info, void* rgba, int first = 0, int rows = -1) {
   // Finish the recording before requesting the read. Dawn may pad each row.
   auto recording = recorder->snap();
   graphite::InsertRecordingInfo insert;
@@ -93,9 +93,10 @@ static bool read_graphite(graphite::Context* context, graphite::Recorder* record
       }, &pixels);
   if (!context->submit(graphite::SyncToCpu::kYes) || !pixels) return false;
   const size_t stride = info.minRowBytes();
-  for (int y = 0; y < info.height(); ++y) {
+  if (rows < 0) rows = info.height();
+  for (int y = 0; y < rows; ++y) {
     memcpy(static_cast<char*>(rgba) + y * stride,
-           static_cast<const char*>(pixels->data(0)) + y * pixels->rowBytes(0), stride);
+           static_cast<const char*>(pixels->data(0)) + (first + y) * pixels->rowBytes(0), stride);
   }
   return true;
 }

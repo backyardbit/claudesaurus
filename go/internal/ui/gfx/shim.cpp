@@ -105,15 +105,15 @@ extern "C" nui_surface* nui_surface_new(int width, int height, int backend) {
 
 extern "C" void nui_surface_free(nui_surface* s) { delete s; }
 
-extern "C" int nui_surface_read(nui_surface* s, void* rgba) {
-  auto info = SkImageInfo::Make(s->width, s->height, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType,
+extern "C" int nui_surface_read(nui_surface* s, void* rgba, int first, int rows, int bgra) {
+  auto info = SkImageInfo::Make(s->width, s->height, bgra ? kBGRA_8888_SkColorType : kRGBA_8888_SkColorType, kUnpremul_SkAlphaType,
                                 SkColorSpace::MakeSRGB());
 #ifdef SK_GRAPHITE
-  if (s->gpu) return read_graphite(s->gpu, s->recorder, s->surface.get(), info, rgba);
+  if (s->gpu) return read_graphite(s->gpu, s->recorder, s->surface.get(), info, rgba, first, rows);
 #else
   if (s->gpu) s->gpu->flushAndSubmit(GrSyncCpu::kYes);
 #endif
-  return s->surface->readPixels(info, rgba, s->width * 4, 0, 0) ? 1 : 0;
+  return s->surface->readPixels(info.makeWH(s->width, rows), rgba, s->width * 4, 0, first) ? 1 : 0;
 }
 
 static SkColor4f color(const float c[4]) { return {c[0], c[1], c[2], c[3]}; }
