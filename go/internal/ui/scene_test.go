@@ -176,3 +176,22 @@ func TestGeneratedAndWrappedBoxes(t *testing.T) {
 		t.Fatal("grid placement")
 	}
 }
+
+func TestScrollAfterContainerSizing(t *testing.T) {
+	column := El("div", "column reserve", El("div", "user", Text("send")))
+	column.Kids[0].Inline = map[string]string{"height": "130px"}
+	scroller := El("div", "scroller", column)
+	scroller.Inline = map[string]string{"height": "300px"}
+	calls := 0
+	scroller.BeforeScroll = func(n *Node) {
+		calls++
+		n.ScrollBy(0, 8)
+	}
+	s := scene(t, scroller)
+	if _, _, _, err := s.Frame(800, 600, time.Unix(0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || scroller.ScrollY != 8 {
+		t.Fatalf("%d scroll callbacks, offset %g, max %g", calls, scroller.ScrollY, scroller.MaxScrollY)
+	}
+}
