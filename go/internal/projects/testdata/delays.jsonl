@@ -1,0 +1,8 @@
+{"attempt":0,"random":0,"delay":1000}
+{"attempt":0,"random":1,"delay":2000}
+{"attempt":2,"random":0.5,"delay":6000}
+{"attempt":10,"random":0,"delay":15000}
+{"attempt":10,"random":1,"delay":30000}
+{"attempt":1,"random":0.25,"delay":2500}
+{"attempt":4,"random":1,"delay":30000}
+{"attempt":3,"random":0,"delay":8000}

@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"math"
 	"os"
-	"regexp"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 )
 
 // ParseArgs reads a command line as Node's util.parseArgs does with strict set to false, which
@@ -162,7 +162,7 @@ func ParseChatFlags(args []string) ChatFlags {
 		// --mode-ceiling is Number(true), which is 1.
 		number := 1.0
 		if value, ok := raw.(string); ok {
-			number = jsNumber(value)
+			number = jsfmt.ParseNumber(value)
 		}
 		if number == math.Trunc(number) && math.Abs(number) <= 1<<53-1 {
 			ceiling := int(number)
@@ -204,56 +204,6 @@ func ParsePullRequestArgs(args []string) PullRequestArgs {
 		}
 	}
 	return parsed
-}
-
-var jsDecimal = regexp.MustCompile(`^[+-]?(?:[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?|\.[0-9]+(?:[eE][+-]?[0-9]+)?)$`)
-
-// jsNumber is JavaScript's Number(text): NaN for what is not a numeric literal.
-func jsNumber(text string) float64 {
-	text = strings.TrimFunc(text, func(r rune) bool {
-		switch r {
-		case '\t', '\n', '\v', '\f', '\r', ' ', 0x00a0, 0xfeff, 0x2028, 0x2029, 0x1680, 0x202f, 0x205f, 0x3000:
-			return true
-		}
-		return r >= 0x2000 && r <= 0x200a
-	})
-	switch text {
-	case "":
-		return 0
-	case "Infinity", "+Infinity":
-		return math.Inf(1)
-	case "-Infinity":
-		return math.Inf(-1)
-	}
-	if len(text) > 2 && text[0] == '0' {
-		base := 0
-		switch text[1] {
-		case 'x', 'X':
-			base = 16
-		case 'o', 'O':
-			base = 8
-		case 'b', 'B':
-			base = 2
-		}
-		if base != 0 {
-			digits := text[2:]
-			if strings.ContainsAny(digits, "+-_") {
-				return math.NaN()
-			}
-			if value, err := strconv.ParseUint(digits, base, 64); err == nil {
-				return float64(value)
-			}
-			return math.NaN()
-		}
-	}
-	if !jsDecimal.MatchString(text) {
-		return math.NaN()
-	}
-	value, err := strconv.ParseFloat(text, 64)
-	if err != nil && !math.IsInf(value, 0) {
-		return math.NaN()
-	}
-	return value
 }
 
 // RestartRequest is what the chat leaves in the restart file when the user runs /restart: the

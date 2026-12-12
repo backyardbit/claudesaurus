@@ -1,0 +1,25 @@
+{"frame":{"id":null,"event":"channel_message","data":"{\"id\":\"cmsg_01abcNEW\",\"thread_root_id\":\"cmsg_01abcROOT\",\"author_account_id\":\"user_1\",\"body\":\"Hello\",\"created_at\":\"2026-12-11T23:00:00Z\"}"},"event":{"projectId":"chan_01abc","type":"message","message":{"id":"cmsg_01abcNEW","threadId":"cmsg_01abcROOT","clientMessageId":null,"authorAccountId":"user_1","sessionId":null,"body":"Hello","notice":null,"createdAt":"2026-12-11T23:00:00Z","editedAt":null,"inTimeline":false,"inReplyToId":null,"isThread":false,"displayName":null,"preview":null,"replyCount":0,"lastReplyAt":null,"threadStatus":null,"resolvedAt":null,"remindAt":null,"startFailed":false,"hasUnread":false,"sessions":[],"files":[],"attachments":[],"reactions":[]}}}
+{"frame":{"id":null,"event":"channel_message","data":"{\"body\":\"no id\"}"},"event":{"projectId":"chan_01abc","type":"changed","threadId":null}}
+{"frame":{"id":null,"event":"private_channel_message","data":"{\"id\":\"cmsg_p\",\"created_at\":\"2026-12-11\"}"},"event":{"projectId":"chan_01abc","type":"message","message":{"id":"cmsg_p","threadId":"cmsg_p","clientMessageId":null,"authorAccountId":null,"sessionId":null,"body":"","notice":null,"createdAt":"2026-12-11","editedAt":null,"inTimeline":false,"inReplyToId":null,"isThread":false,"displayName":null,"preview":null,"replyCount":0,"lastReplyAt":null,"threadStatus":null,"resolvedAt":null,"remindAt":null,"startFailed":false,"hasUnread":false,"sessions":[],"files":[],"attachments":[],"reactions":[]}}}
+{"frame":{"id":null,"event":"channel_message","data":"not json"},"event":{"projectId":"chan_01abc","type":"changed","threadId":null}}
+{"frame":{"id":null,"event":"channel_message_updated","data":"{\"id\":\"cmsg_2\",\"thread_root_id\":\"cmsg_01abcROOT\"}"},"event":{"projectId":"chan_01abc","type":"changed","threadId":"cmsg_01abcROOT"}}
+{"frame":{"id":null,"event":"channel_message_updated","data":"{\"id\":\"cmsg_2\"}"},"event":{"projectId":"chan_01abc","type":"changed","threadId":null}}
+{"frame":{"id":null,"event":"channel_message_reactions","data":"{\"message_id\":\"cmsg_2\",\"reactions\":[]}"},"event":{"projectId":"chan_01abc","type":"changed","threadId":null}}
+{"frame":{"id":null,"event":"channel_message_deleted","data":"{\"thread_root_id\":\"cmsg_01abcROOT\"}"},"event":{"projectId":"chan_01abc","type":"changed","threadId":"cmsg_01abcROOT"}}
+{"frame":{"id":null,"event":"thread_deleted","data":"{\"thread_root_id\":\"cmsg_01abcROOT\"}"},"event":{"projectId":"chan_01abc","type":"changed","threadId":"cmsg_01abcROOT"}}
+{"frame":{"id":null,"event":"thread_resolved","data":"{\"thread_root_id\":\"cmsg_01abcROOT\"}"},"event":{"projectId":"chan_01abc","type":"changed","threadId":"cmsg_01abcROOT"}}
+{"frame":{"id":null,"event":"thread_session_bound","data":"{\"thread_root_id\":\"cmsg_01abcROOT\"}"},"event":{"projectId":"chan_01abc","type":"changed","threadId":"cmsg_01abcROOT"}}
+{"frame":{"id":null,"event":"thread_deleted","data":"not json"},"event":{"projectId":"chan_01abc","type":"changed","threadId":null}}
+{"frame":{"id":null,"event":"thread_deleted","data":"[]"},"event":{"projectId":"chan_01abc","type":"changed","threadId":null}}
+{"frame":{"id":null,"event":"private_thread_resolved","data":"{\"thread_root_id\":5}"},"event":{"projectId":"chan_01abc","type":"changed","threadId":null}}
+{"frame":{"id":null,"event":"session_activity","data":"{\"session_id\":\"cse_1\",\"thread_root_id\":\"cmsg_01abcROOT\",\"working\":true,\"at\":\"now\"}"},"event":{"projectId":"chan_01abc","type":"activity","sessionId":"cse_1","threadId":"cmsg_01abcROOT","working":true}}
+{"frame":{"id":null,"event":"private_session_activity","data":"{\"session_id\":\"cse_1\",\"thread_root_id\":null,\"working\":false,\"at\":\"now\"}"},"event":{"projectId":"chan_01abc","type":"activity","sessionId":"cse_1","threadId":null,"working":false}}
+{"frame":{"id":null,"event":"session_activity","data":"{\"working\":true}"},"event":null}
+{"frame":{"id":null,"event":"session_activity","data":"{\"session_id\":\"\",\"working\":true}"},"event":null}
+{"frame":{"id":null,"event":"session_activity","data":"{\"session_id\":\"cse_2\",\"working\":\"yes\"}"},"event":{"projectId":"chan_01abc","type":"activity","sessionId":"cse_2","threadId":null,"working":false}}
+{"frame":{"id":null,"event":"private_private_session_activity","data":"{\"session_id\":\"cse_1\",\"thread_root_id\":\"cmsg_01abcROOT\",\"working\":true,\"at\":\"now\"}"},"event":null}
+{"frame":{"id":null,"event":"caught_up","data":"{\"thread_root_id\":\"cmsg_01abcROOT\",\"session_id\":\"cse_1\"}"},"event":null}
+{"frame":{"id":null,"event":"session_partial_reply","data":"{\"thread_root_id\":\"cmsg_01abcROOT\",\"session_id\":\"cse_1\"}"},"event":null}
+{"frame":{"id":null,"event":"member_presence","data":"{\"thread_root_id\":\"cmsg_01abcROOT\",\"session_id\":\"cse_1\"}"},"event":null}
+{"frame":{"id":null,"event":"stream_closing","data":"{\"thread_root_id\":\"cmsg_01abcROOT\",\"session_id\":\"cse_1\"}"},"event":null}
+{"frame":{"id":null,"event":"message","data":"{\"thread_root_id\":\"cmsg_01abcROOT\",\"session_id\":\"cse_1\"}"},"event":null}
