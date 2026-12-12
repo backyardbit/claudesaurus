@@ -1,0 +1,127 @@
+//go:build skia && darwin
+
+package paint
+
+import (
+	"math"
+
+	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/spike/css"
+)
+
+// SVG is inline SVG content: a viewBox and a tree of shapes whose presentation (fill, stroke,
+// opacity) is already resolved from the stylesheet, as computed style would give it.
+type SVG struct {
+	ViewBox [4]float64
+	Root    *Shape
+}
+
+// Shape is an SVG element: g, path, circle, ellipse or rect.
+type Shape struct {
+	Kind                          string
+	D                             string
+	Cx, Cy, R, Rx, Ry, X, Y, W, H float64
+	Fill                          *css.Color // nil: none
+	Stroke                        *css.Color // nil: none
+	StrokeWidth                   float64
+	Cap, Join                     int // gfx stroke cap and join
+	Dash                          []float64
+	PathLength                    float64 // pathLength attribute, 0 = none
+	Opacity                       float64 // 0 is treated as 1; use Hidden for none
+	Transform                     *[6]float64
+	Kids                          []*Shape
+}
+
+func Mat(a, b, c, d, e, f float64) *[6]float64 { return &[6]float64{a, b, c, d, e, f} }
+
+// Rotate is SVG's rotate(deg cx cy).
+func Rotate(deg, cx, cy float64) *[6]float64 {
+	r := deg * math.Pi / 180
+	c, s := math.Cos(r), math.Sin(r)
+	return Mat(c, s, -s, c, cx-c*cx+s*cy, cy-s*cx-c*cy)
+}
+
+func f32m(m [6]float64) [6]float32 {
+	return [6]float32{float32(m[0]), float32(m[1]), float32(m[2]), float32(m[3]), float32(m[4]), float32(m[5])}
+}
+
+func col(c *css.Color, opacity float64) *gfx.Color {
+	if c == nil {
+		return nil
+	}
+	v := c.WithAlpha(c.A * opacity).Float32()
+	g := gfx.Color(v)
+	return &g
+}
+
+// drawSVG paints content into the box at device rect (x, y, w, h), mapping the viewBox with
+// preserveAspectRatio xMidYMid meet.
+func drawSVG(s *gfx.Surface, svg *SVG, x, y, w, h float64) {
+	vb := svg.ViewBox
+	scale := math.Min(w/vb[2], h/vb[3])
+	tx := x + (w-vb[2]*scale)/2 - vb[0]*scale
+	ty := y + (h-vb[3]*scale)/2 - vb[1]*scale
+	s.Save()
+	s.Concat(f32m([6]float64{scale, 0, 0, scale, tx, ty}))
+	drawShape(s, svg.Root, 1)
+	s.Restore()
+}
+
+func drawShape(s *gfx.Surface, sh *Shape, inherited float64) {
+	op := sh.Opacity
+	if op == 0 {
+		op = 1
+	}
+	if sh.Transform != nil {
+		s.Save()
+		s.Concat(f32m(*sh.Transform))
+		defer s.Restore()
+	}
+	if sh.Kind == "g" {
+		if op < 1 {
+			s.SaveLayerAlpha(float32(op))
+			defer s.Restore()
+		}
+		for _, k := range sh.Kids {
+			drawShape(s, k, inherited)
+		}
+		return
+	}
+	// A lone shape's opacity is folded into its paint, as cc folds a one-draw layer.
+	fill := col(sh.Fill, op)
+	var st *gfx.Stroke
+	if sh.Stroke != nil && sh.StrokeWidth > 0 {
+		st = &gfx.Stroke{Color: *col(sh.Stroke, op), Width: float32(sh.StrokeWidth), Cap: sh.Cap, Join: sh.Join}
+		if len(sh.Dash) > 0 {
+			scale := 1.0
+			if sh.PathLength > 0 {
+				scale = shapeLength(sh) / sh.PathLength
+			}
+			for _, d := range sh.Dash {
+				st.Dash = append(st.Dash, float32(d*scale))
+			}
+		}
+	}
+	switch sh.Kind {
+	case "path":
+		s.Path(sh.D, fill, st)
+	case "circle":
+		s.Oval(float32(sh.Cx), float32(sh.Cy), float32(sh.R), float32(sh.R), fill, st)
+	case "ellipse":
+		s.Oval(float32(sh.Cx), float32(sh.Cy), float32(sh.Rx), float32(sh.Ry), fill, st)
+	case "rect":
+		r := gfx.Rect{float32(sh.X), float32(sh.Y), float32(sh.W), float32(sh.H)}
+		rx := sh.Rx
+		if fill != nil {
+			s.FillRRect(r, gfx.Uniform(float32(rx)), *fill, true)
+		}
+	}
+}
+
+func shapeLength(sh *Shape) float64 {
+	switch sh.Kind {
+	case "circle":
+		return 2 * math.Pi * sh.R
+	}
+	return 0
+}
