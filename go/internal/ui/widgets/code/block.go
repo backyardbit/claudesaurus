@@ -75,7 +75,13 @@ func Source(lang, source string) *ui.Node {
 			stack[len(stack)-1].Add(child)
 			stack = append(stack, child)
 		}
-		stack[len(stack)-1].Add(ui.Text(t.Text))
+		// Adjacent emitter leaves become one DOM text node.
+		parent := stack[len(stack)-1]
+		if i := len(parent.Kids); i > 0 && parent.Kids[i-1].IsText {
+			parent.Kids[i-1].Text += t.Text
+		} else {
+			parent.Add(ui.Text(t.Text))
+		}
 	}
 	return n
 }

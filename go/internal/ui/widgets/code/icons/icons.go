@@ -29,7 +29,7 @@ func New(name string, size float64, class string) *ui.Node {
 
 var shapes = map[string][]paint.Shape{
 	"copy": {
-		{Kind: "rect", W: 14, H: 14, X: 8, Y: 8, Rx: 2, Ry: 2},
+		{Kind: "path", D: "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2"},
 		{Kind: "path", D: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"},
 	},
 	"check": {

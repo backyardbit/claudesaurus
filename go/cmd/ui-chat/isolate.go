@@ -25,7 +25,7 @@ func isolate(root *oracle) (shell.Slots, []image.Rectangle) {
 			sizes[o.Cls] = append(sizes[o.Cls], o)
 			x, y, w, h := o.Box[0], o.Box[1], o.Box[2], o.Box[3]
 			omit = append(omit, image.Rect(int(math.Floor(2*x)), int(math.Floor(2*y)), int(math.Ceil(2*(x+w))), int(math.Ceil(2*(y+h)))))
-			o.Children = nil
+			o.stub = true
 		default:
 			for _, k := range o.Children {
 				visit(k)
