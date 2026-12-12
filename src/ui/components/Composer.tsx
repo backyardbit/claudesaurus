@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { ProjectChoice } from "../../shared/projectIcons";
+import { PROJECTS_AGENT_ID, type ProjectChoice } from "../../shared/projectIcons";
 import type { AgentChoice, PastSession, PromptImage } from "../../shared/protocol";
 import { formatAge, shortPath } from "../format";
 import { useActions, useAppState } from "../store";
@@ -173,7 +173,7 @@ export function Composer() {
   const agents = useAppState((s) => s.agents);
   const projects = useAppState((s) => s.projects);
   const projectsProblem = useAppState((s) => s.projectsProblem);
-  const canOpenProjects = agent?.id === "claude";
+  const canOpenProjects = agent?.id === PROJECTS_AGENT_ID;
   const auth = useAppState((s) => (s.phase === "auth" ? s.auth : null));
   const draft = useAppState((s) => s.draft);
   const suggestion = useAppState((s) => (s.running ? null : s.suggestion));

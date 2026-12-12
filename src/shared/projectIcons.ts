@@ -79,6 +79,7 @@ export const PROJECT_COLORS: ReadonlyMap<string, string> = new Map([
 ]);
 
 export const DEFAULT_PROJECT_ICON = "Projects";
+export const PROJECTS_AGENT_ID = "claude-acp";
 
 export type ProjectChoice = {
   id: string;

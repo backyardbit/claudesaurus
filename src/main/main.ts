@@ -29,7 +29,7 @@ import { attachPrIpc } from "./prIpc";
 import { createProjectsClient } from "./projects/api";
 import { claudeIconFontUrl } from "./projects/iconFont";
 import { readClaudeSignIn } from "./projects/signIn";
-import { agentName, resolveAgentId } from "./registry";
+import { agentName, CLAUDE_ID, resolveAgentId } from "./registry";
 import { createReplayAgent } from "./replay";
 import {
   createResumeReporter,
@@ -671,7 +671,7 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       break;
     }
     case "listProjects":
-      if (currentAgentId !== "claude") break;
+      if (currentAgentId !== CLAUDE_ID) break;
       void createProjectsClient({ signIn: readClaudeSignIn })
         .list({})
         .then(
@@ -697,7 +697,7 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
         );
       break;
     case "openProject":
-      if (currentAgentId !== "claude") break;
+      if (currentAgentId !== CLAUDE_ID) break;
       void openProjectsPane(cwd, message.projectId, page.theme()).catch((error: Error) =>
         send({ type: "toast", text: error.message }),
       );
