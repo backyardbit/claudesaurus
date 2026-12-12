@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Shiki 4.6.0 codeToTokens output for each source line in the PR fixture.
+// Shiki 4.6.0 codeToTokens output for PR fixture lines and language samples in both Pierre themes.
 func TestPierre(t *testing.T) {
 	raw, e := os.ReadFile("testdata/pierre.golden")
 	if e != nil {
@@ -40,7 +40,7 @@ func TestPierre(t *testing.T) {
 			b.WriteString(span.Text)
 		}
 		if b.String() != x.Line || !reflect.DeepEqual(colors(got), colors(x.Spans)) {
-			t.Errorf("%q: got %v want %v", x.Line, got, x.Spans)
+			t.Errorf("%s %q: got %v want %v", x.File, x.Line, got, x.Spans)
 		}
 	}
 }

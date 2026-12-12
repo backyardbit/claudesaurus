@@ -20,6 +20,18 @@ import (
 	"time"
 )
 
+func class(n *ui.Node, name string) *ui.Node {
+	n.Cls = name
+	return n
+}
+
+const (
+	controlBase  = "relative inline-flex shrink-0 cursor-pointer items-center justify-center "
+	controlFocus = "outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 [&_svg]:pointer-events-none [&_svg]:shrink-0 "
+	smallControl = controlBase + "whitespace-nowrap rounded-[var(--control-radius)] border font-medium " + controlFocus + "h-6 gap-1 px-2 text-xs [&_svg:not([class*='size-'])]:size-3.5 "
+	warningClass = "inline-flex shrink-0 cursor-help items-center rounded-sm text-amber-600 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+)
+
 type Viewer struct {
 	Page     *state.PRPage
 	Dark     bool
@@ -118,13 +130,15 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 	if !v.DetailLoad.Loaded {
 		return n
 	}
-	more := style(button("", func() { p.toggle("actions") }).Add(a.Icon("Ellipsis", 15, "")), "width:22.5px;padding:0;color:var(--muted)")
+	more := style(button("", func() { p.toggle("actions") }).Add(a.Icon("Ellipsis", 15, "lucide-more-horizontal size-4")), "width:22.5px;padding:0;color:var(--muted)")
+	more.Cls = controlBase + "gap-1.5 whitespace-nowrap rounded-[var(--control-radius)] border font-medium text-sm " + controlFocus + "[&_svg:not([class*='size-'])]:size-3.5 border-transparent text-muted-foreground [:hover,[data-pressed]]:bg-accent [:hover,[data-pressed]]:text-foreground size-6"
 	if p.Menu == "actions" {
 		style(more, "background:var(--hover);border-radius:999px")
 	}
 	checkout := button("", func() { p.toggle("checkout") })
+	checkout.Cls = smallControl + "border-input bg-popover text-foreground shadow-xs/5 [:hover,[data-pressed]]:bg-accent/50 dark:bg-input/32 dark:[:hover,[data-pressed]]:bg-input/64"
 	checkout.Kids = nil
-	checkout.Add(a.Icon("GitBranch", 11.25, ""), ui.Text("Check out"), a.Icon("ChevronDown", 11.25, ""))
+	checkout.Add(a.Icon("GitBranch", 11.25, "size-3"), ui.Text("Check out"), style(a.Icon("ChevronDown", 11.25, "size-3 text-muted-foreground"), "color:var(--muted)"))
 	prNumber := func() *ui.Node {
 		badge := style(button("#", func() { s.Copy(v.URL) }), "color:var(--positive);height:15px;padding:0;gap:0")
 		badge.Add(ui.Text(fmt.Sprint(v.Number)))
@@ -135,15 +149,29 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 		} else if v.StateLabel == "draft" {
 			style(badge, "color:var(--muted)")
 		}
+		tone := map[string]string{"merged": "text-violet-600 dark:text-violet-300/90", "closed": "text-red-600 dark:text-red-300/90", "draft": "text-zinc-500 dark:text-zinc-400/80"}
+		badge.Cls = "shrink-0 font-medium underline-offset-2 hover:underline " + cmp.Or(tone[v.StateLabel], "text-emerald-600 dark:text-emerald-300/90")
 		badge.Attr = map[string]string{"title": v.StateLabel}
 		return badge
 	}
 	repo := style(dim(v.Repository), "white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis")
+	repo.Cls = "min-w-0 truncate"
 	identity := style(row(repo, prNumber()), "gap:3.75px")
 	short := style(row(prNumber(), style(label(v.Title), "font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0")), "position:absolute;top:13.125px;left:0;right:0;gap:5.625px")
-	checkIcon := func() *ui.Node { return asSpan(row(style(a.Icon("CircleDot", 13.125, ""), "color:var(--pending)"))) }
+	short.Kids[1].Cls = "min-w-0 truncate font-medium text-foreground"
+	const identityBase = "col-start-1 row-start-1 flex min-w-0 items-center text-xs transition-opacity motion-reduce:transition-none "
+	visible, hidden := "opacity-100 delay-75 duration-150", "pointer-events-none opacity-0 duration-100"
+	if v.Condensed {
+		visible, hidden = hidden, visible
+	}
+	identity.Cls = identityBase + "gap-1 text-muted-foreground " + visible
+	short.Cls = identityBase + "gap-1.5 " + hidden
+	checkIcon := func() *ui.Node {
+		return class(asSpan(row(style(a.Icon("CircleDot", 13.125, "size-3.5 text-amber-600 dark:text-amber-400/90"), "color:var(--pending)"))), "inline-flex shrink-0 cursor-pointer items-center")
+	}
 	if v.ChecksSummary != "" {
 		short.Add(asSpan(style(row(checkIcon(), ui.Text(v.ChecksSummary)), "gap:3.75px;font-size:10px;flex:none;color:var(--muted)")))
+		short.Kids[2].Cls = "flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground"
 	}
 	if embedded {
 		style(short, "top:9.375px")
@@ -153,12 +181,12 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 	} else {
 		style(short, "visibility:hidden;pointer-events:none")
 	}
-	titleArea := box("flex:1;min-width:0;position:relative;display:flex;flex-direction:column;justify-content:center;height:100%", identity, short)
+	titleArea := box("flex:1;min-width:0;position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:center;height:100%", identity, short)
 	actions := style(row(more, style(checkout, "background:var(--well);border:1px solid var(--line);gap:3.75px;padding:0 7.5px;box-shadow:0 1px 2px color-mix(in srgb, black 5%, transparent)")), "flex:none;height:41.25px;gap:3.75px")
 	if p.Dark {
 		style(checkout, "background:color-mix(in oklab, var(--line) 32%, transparent)")
 	}
-	top := style(row(titleArea, actions), "height:41.25px")
+
 	if v.Primary != "" {
 		actions.Add(style(button(map[string]string{"merge": "Merge", "ready": "Ready", "resolve": "Resolve"}[v.Primary], func() {
 			if v.Primary == "resolve" {
@@ -167,21 +195,35 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 				s.Action(v.Primary, "")
 			}
 		}), "background:var(--claude);color:white;padding:0 7.5px;border:1px solid var(--claude);box-shadow:0 1px 2px color-mix(in srgb, black 5%, transparent)"))
+		actions.Kids[len(actions.Kids)-1].Cls = smallControl + "border-primary bg-primary text-primary-foreground shadow-xs [:hover,[data-pressed]]:bg-primary/90"
 	}
+	h := "h-11"
+	style(titleArea, "height:41.25px;margin-left:15px")
+	style(actions, "margin-right:15px")
 	if embedded {
-		style(top, "height:33.75px")
+		h = "h-9"
+		style(titleArea, "height:33.75px")
 		style(actions, "height:33.75px")
 	}
-	style(top, "padding:0 15px")
-	head := box("flex:none;border-bottom:1px solid color-mix(in oklab, var(--line) 60%, transparent)", top)
+	titleArea.Cls = "ml-4 grid min-w-0 items-center " + h
+	actions.Cls = "mr-4 flex min-w-0 flex-nowrap items-center justify-end gap-1 " + h
+	// Flex wrapping implements the two-column grid with full-width detail rows.
+	head := box("display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:7.5px;row-gap:0;flex:none;border-bottom:1px solid color-mix(in oklab, var(--line) 60%, transparent)", titleArea, actions)
+	head.Cls = "grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 border-b border-border/60"
 	title := ui.El("h1", "min-w-0 flex-1 text-base font-semibold leading-snug", ui.Text(v.Title))
 	style(title, "font-size:15px;font-weight:600;line-height:1.375;flex:1")
 	titleRow := style(row(title), "min-height:22.5px;align-items:flex-start;gap:3.75px")
+	titleRow.Cls = "group flex min-w-0 items-start gap-1"
 	if v.CanEdit {
 		p.edit(titleRow, "title", v.Title, s.UpdateTitle)
 	}
 	author := asSpan(style(row(avatar(actor(v.Author), 15), label(actor(v.Author))), "gap:5.625px;font-weight:500"))
 	info := asSpan(style(row(author, dim("·"), ui.El("span", "", ui.Text("updated "), ui.Text(p.age(v.UpdatedAt)))), "margin-top:7.5px;height:15px;gap:5.625px;color:var(--muted)"))
+	author.Cls = "flex min-w-0 items-center gap-1.5 font-medium"
+	author.Kids[0].Cls = "flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[8px] font-medium text-muted-foreground"
+	author.Kids[1].Cls = "truncate"
+	info.Cls = "flex min-w-0 items-center gap-1.5 mt-2 text-xs text-muted-foreground"
+	info.Kids[1].Cls = "shrink-0 text-muted-foreground/50"
 	branch := func(name string) *ui.Node {
 		b := style(button("", func() { s.Copy(name) }), "font-family:var(--mono);background:var(--well);padding:3.75px 7.5px;max-width:240px;border-radius:11.5px;min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis;font-weight:400")
 		b.Kids = nil
@@ -189,20 +231,33 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 		return b
 	}
 	base := branch(v.BaseBranch)
+	base.Cls = "min-w-0 max-w-48 shrink truncate rounded-md bg-muted px-2 py-1 font-mono text-xs text-foreground"
 	base.Tag = "code"
 	base.Kids = nil
 	base.Add(ui.Text(v.BaseBranch))
 	style(base, "max-width:180px;display:block")
-	files := asSpan(style(row(a.Icon("FileDiff", 13.125, ""), ui.El("span", "", ui.Text(fmt.Sprint(v.ChangedFiles)), ui.Text(" files"))), "gap:5.625px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums"))
+	fileLabel := "files"
+	if v.ChangedFiles == 1 {
+		fileLabel = "file"
+	}
+	files := asSpan(style(row(a.Icon("FileDiff", 13.125, "size-3.5"), ui.El("span", "", ui.Text(fmt.Sprint(v.ChangedFiles)), ui.Text(" "), ui.Text(fileLabel))), "gap:5.625px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums"))
 	counts := asSpan(style(row(files, stats(v.Additions, v.Deletions)), "flex:none;margin-left:auto"))
 	branches := style(row(base), "margin-top:15px")
+	files.Cls = "inline-flex items-center gap-1.5 tabular-nums"
+	counts.Cls = "ml-auto inline-flex shrink-0 items-center justify-end gap-2"
+	branches.Cls = "mt-4 flex min-w-0 items-center gap-2 text-xs text-muted-foreground"
 	if v.Freshness != "" {
 		warning := style(button("", func() { p.toggle("freshness") }), "padding:0;width:13.125px;height:13.125px;color:#e17100")
 		warning.Kids = nil
+		warning.Cls = warningClass
 		warning.Attr = map[string]string{"title": v.Freshness}
-		branches.Add(warning.Add(a.Icon("TriangleAlert", 13.125, "")))
+		branches.Add(warning.Add(a.Icon("TriangleAlert", 13.125, "size-3.5")))
 	}
 	headBranch := branch(v.HeadBranch)
+	headBranch.Cls = "grid min-w-0 max-w-64 shrink cursor-pointer rounded-md bg-muted px-2 py-1 font-mono text-xs text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+	style(headBranch, "display:flex;position:relative")
+	headBranch.Kids[0].Cls = "col-start-1 row-start-1 min-w-0 truncate transition-opacity duration-150 opacity-100"
+	headBranch.Add(style(ui.El("span", "col-start-1 row-start-1 truncate text-center transition-opacity duration-150 opacity-0", ui.Text("Copied")), "position:absolute;inset:3.75px 7.5px;text-align:center;opacity:0"))
 	headBranch.BeforeScroll = func(n *ui.Node) {
 		if n.Hover {
 			n.S.Background = css.Color(n.Vars["--hover"])
@@ -210,27 +265,41 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 			n.S.Background = css.Color(n.Vars["--well"])
 		}
 	}
-	branches.Add(style(a.Icon("ArrowLeft", 15, ""), "color:var(--muted)"), headBranch, counts)
+	branches.Add(style(a.Icon("ArrowLeft", 15, "size-4 shrink-0"), "color:var(--muted)"), headBranch, counts)
 	compact := asSpan(style(row(label(v.BaseBranch)), "font-family:var(--font-mono);gap:3.75px;color:var(--muted);min-width:0"))
 	if v.Freshness != "" {
 		warning := style(button("", func() { p.toggle("freshness") }), "width:11.25px;height:11.25px;padding:0;color:var(--pending)")
 		warning.Kids = nil
-		compact.Add(warning.Add(a.Icon("TriangleAlert", 11.25, "")))
+		warning.Cls = warningClass
+		compact.Add(warning.Add(a.Icon("TriangleAlert", 11.25, "size-3")))
 	}
-	compact.Add(a.Icon("ArrowLeft", 11.25, ""), style(label(v.HeadBranch), "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0"))
-	compactCounts := asSpan(style(row(asSpan(style(row(a.Icon("FileDiff", 11.25, ""), ui.Text(fmt.Sprint(v.ChangedFiles))), "gap:3.75px;font-variant-numeric:tabular-nums")), stats(v.Additions, v.Deletions)), "margin-left:auto;flex:none;color:var(--muted)"))
+	compact.Add(a.Icon("ArrowLeft", 11.25, "size-3 shrink-0"), style(label(v.HeadBranch), "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0"))
+	compactCounts := asSpan(style(row(asSpan(style(row(a.Icon("FileDiff", 11.25, "size-3"), ui.Text(fmt.Sprint(v.ChangedFiles))), "gap:3.75px;font-variant-numeric:tabular-nums")), stats(v.Additions, v.Deletions)), "margin-left:auto;flex:none;color:var(--muted)"))
 	summaryLine := style(row(compact, compactCounts), "padding:0 15px 7.5px;font-size:11px;line-height:1.5;gap:3.75px")
+	compact.Cls = "inline-flex min-w-0 shrink items-center gap-1 font-mono text-[11px] text-muted-foreground"
+	compact.Kids[0].Cls = "truncate"
+	compact.Kids[len(compact.Kids)-1].Cls = "truncate"
+	compactCounts.Cls = "ml-auto inline-flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground"
+	compactCounts.Kids[0].Cls = "inline-flex items-center gap-1 tabular-nums"
+	compactCounts.Kids[1].Cls = strings.TrimSuffix(compactCounts.Kids[1].Cls, "text-xs") + "text-[11px]"
+	summaryLine.Cls = "flex min-w-0 items-center gap-1 px-4 pb-2"
 	full := box("display:flex;flex-direction:column", box("margin-top:11.25px;padding:0 15px 15px", titleRow, info, branches))
+	full.Kids[0].Cls = "col-span-2 mt-3 min-w-0 px-4 pb-4"
 	fold := func(content *ui.Node, open bool) *ui.Node {
-		wrapper := box("overflow:hidden", content)
+		wrapper := box("display:block;flex:none;width:100%;overflow:hidden", content)
+		wrapper.Cls = "col-span-2 grid grid-rows-[1fr]"
+		content.Cls = "min-h-0 overflow-hidden opacity-100 transition-opacity duration-200 ease-out motion-reduce:transition-none"
 		if !open {
+			wrapper.Cls = "col-span-2 grid grid-rows-[0fr] transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none"
+			content.Cls = "min-h-0 overflow-hidden opacity-0"
 			style(wrapper, "height:0;visibility:hidden;pointer-events:none")
 		}
 		return wrapper
 	}
-	head.Add(fold(summaryLine, v.Condensed), fold(full, !v.Condensed))
+	head.Add(fold(box("height:100%;min-height:0;overflow:hidden", summaryLine), v.Condensed), fold(full, !v.Condensed))
 	body := box("position:relative;flex:1;min-height:0;overflow:hidden")
 
+	body.Cls = "relative min-h-0 flex-1 overflow-hidden"
 	body.Capture = func(e *ui.Event) {
 		if e.Type != "scroll" || e.Target == nil {
 			return
@@ -248,12 +317,16 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 		}
 		page := box("height:100%;overflow:auto;font-size:13.125px;line-height:1.625")
 		layer := box("position:absolute;inset:0", page)
+		page.Cls = map[string]string{"summary": "h-full overflow-y-auto", "timeline": "h-full overflow-y-auto px-4 py-5", "code": "flex h-full min-h-0 flex-col"}[tab]
+		style(page, "display:block;padding:0")
+		layer.Cls = "absolute inset-0"
 		layer.Key = tab
 		if tab == "summary" {
 			style(layer, "overflow:hidden;z-index:1")
 			layer.Content = paint.Layer(func(n *ui.Node) bool { return n.S.Visibility != "hidden" })
 		}
 		if v.Tab != tab {
+			layer.Cls += " invisible"
 			style(layer, "visibility:hidden;pointer-events:none")
 		}
 		switch tab {
@@ -266,20 +339,33 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 		}
 		body.Add(layer)
 	}
-	nav := style(row(), "flex:none;margin:7.5px 11.25px 11.25px;height:41.25px;background:var(--well);border-radius:18px;border:1px solid var(--line);padding:5.625px 15px 5.625px 5.625px;gap:1.875px")
+	nav := style(row(), "flex:none;margin:7.5px 11.25px 11.25px;height:41.25px;background:var(--well);border-radius:999px;border:1px solid var(--line);padding:5.625px 15px 5.625px 5.625px;gap:1.875px")
 	nav.Tag = "nav"
+	nav.Cls = "mx-3 mt-2 mb-3 flex h-11 shrink-0 items-center gap-0.5 rounded-full border bg-card pr-4 pl-1.5"
 	if embedded {
 		nav = style(row(), "flex:none;gap:1.875px;height:36px;padding:0 11.25px;border-top:1px solid color-mix(in oklab, var(--line) 60%, transparent);background:var(--bg)")
 		nav.Tag = "nav"
+		nav.Cls = "flex h-[2.4rem] shrink-0 items-center gap-0.5 border-t border-border/60 bg-background px-3"
 	}
 	for _, name := range []string{"Summary", "Timeline", "Code"} {
 		id := strings.ToLower(name)
-		b := style(button(name, func() { s.ShowTab(id); p.Menu = "" }), "height:26.25px;padding:0 11.25px;color:var(--muted);font-weight:400")
+		b := style(button(name, func() { s.ShowTab(id); p.Menu = "" }), "height:26.25px;padding:0 11.25px;border-radius:999px;color:var(--muted);font-weight:400")
 		if embedded {
 			style(b, "height:22.5px;padding:0 9.375px;border-radius:11.5px")
 		}
 		if v.Tab == id {
 			style(b, "background:color-mix(in oklab, var(--fg) 12%, transparent);color:var(--fg)")
+		}
+		b.Cls = "inline-flex items-center gap-1.5 text-xs transition-colors "
+		if embedded {
+			b.Cls += "rounded-md px-2.5 py-1 "
+		} else {
+			b.Cls += "rounded-full px-3 py-1.5 "
+		}
+		if v.Tab == id {
+			b.Cls += "bg-foreground/12 text-foreground"
+		} else {
+			b.Cls += "text-muted-foreground hover:text-foreground"
 		}
 		nav.Add(b)
 	}
@@ -297,7 +383,15 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 		}
 		nav.Add(fill(), row(info, orderButton))
 	} else if v.Tab != "code" {
-		nav.Add(fill(), asSpan(style(row(checkIcon(), ui.Text(v.ChecksSummary)), "gap:5.625px;color:var(--muted)")))
+		nav.Add(class(asSpan(style(row(checkIcon(), ui.Text(v.ChecksSummary)), "margin-left:auto;gap:5.625px;color:var(--muted);line-height:1.3333333334")), "ml-auto inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"))
+	}
+	for _, control := range []*ui.Node{identity, short, more, checkout, info, branches, base, headBranch, counts.Kids[1]} {
+		style(control, "line-height:1.3333333334")
+	}
+	for _, tab := range nav.Kids {
+		if tab.Tag == "button" {
+			style(tab, "line-height:1.3333333334")
+		}
 	}
 	n.Add(head, body, nav)
 	if p.Menu != "" || v.ConfirmTitle != "" {
@@ -333,7 +427,8 @@ func (p *Viewer) edit(container *ui.Node, id, text string, save func(string)) {
 		container.Add(box("flex:1;min-width:0", view.Field(current, "Edit "+id, func(s string) { p.drafts[key] = s }, nil), row(button("Cancel", func() { delete(p.drafts, key) }), button("Save", func() { save(p.drafts[key]); delete(p.drafts, key) }))))
 		return
 	}
-	b := style(button("", func() { p.drafts[key] = text }).Add(a.Icon("Pencil", 11.25, "")), "width:22.5px;padding:0;opacity:0")
+	b := style(button("", func() { p.drafts[key] = text }).Add(a.Icon("Pencil", 11.25, "size-3")), "width:22.5px;padding:0;opacity:0")
+	b.Cls = "relative inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--control-radius)] border font-medium text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 [&_svg]:pointer-events-none [&_svg]:shrink-0 size-6 [&_svg:not([class*='size-'])]:size-3.5 border-transparent [:hover,[data-pressed]]:bg-accent shrink-0 text-muted-foreground opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
 	b.Attr = map[string]string{"title": "Edit " + id}
 	b.BeforeScroll = func(n *ui.Node) {
 		n.S.Opacity = 0
@@ -344,7 +439,11 @@ func (p *Viewer) edit(container *ui.Node, id, text string, save func(string)) {
 	container.Add(b)
 }
 func stats(add, del int) *ui.Node {
-	return asSpan(style(row(style(label(fmt.Sprintf("+%d", add)), "color:var(--positive)"), style(label(fmt.Sprintf("-%d", del)), "color:var(--red)")), "font-family:var(--mono);gap:3.75px;flex:none"))
+	n := asSpan(style(row(style(label(fmt.Sprintf("+%d", add)), "color:var(--positive)"), style(label(fmt.Sprintf("-%d", del)), "color:var(--red)")), "font-family:var(--mono);gap:3.75px;flex:none"))
+	n.Cls = "inline-flex items-baseline gap-1 tabular-nums shrink-0 font-mono text-xs"
+	n.Kids[0].Cls = "text-emerald-600 dark:text-emerald-300/90"
+	n.Kids[1].Cls = "text-destructive"
+	return n
 }
 func (p *Viewer) menu(v state.PRView) *ui.Node {
 	s := p.Page
@@ -357,7 +456,7 @@ func (p *Viewer) menu(v state.PRView) *ui.Node {
 		b.Kids = nil
 		if p.Menu == "actions" {
 			icon := cmp.Or(map[string]string{"Refresh": "RefreshCw", "Fix findings in a chat": "Hammer", "Convert to draft": "GitPullRequestDraft", "Copy link": "Link", "Close pull request": "GitPullRequestClosed"}[text], "GitMerge")
-			b.Add(a.Icon(icon, 13.125, ""))
+			b.Add(a.Icon(icon, 13.125, "size-3.5"))
 			if text == "Close pull request" {
 				style(b, "color:var(--error-foreground)")
 			}
@@ -412,7 +511,7 @@ func (p *Viewer) menu(v state.PRView) *ui.Node {
 			b.Kids = nil
 			b.Tag = "div"
 			b.Attr = map[string]string{"role": "menuitem", "tabindex": "0"}
-			b.Add(asSpan(style(row(a.Icon(icon, 13.125, "")), "align-self:flex-start;margin-top:1.875px;flex:none")), asSpan(box("display:flex;flex-direction:column;text-align:left;line-height:18.75px;min-width:0;white-space:normal", label(title), style(dim(detail), "font-size:11.25px;line-height:15px;white-space:normal"))))
+			b.Add(asSpan(style(row(a.Icon(icon, 13.125, "size-3.5")), "align-self:flex-start;margin-top:1.875px;flex:none")), asSpan(box("display:flex;flex-direction:column;text-align:left;line-height:18.75px;min-width:0;white-space:normal", label(title), style(dim(detail), "font-size:11.25px;line-height:15px;white-space:normal"))))
 			m.Add(style(b, "min-height:41.25px;height:auto;width:100%;justify-content:flex-start;font-size:13.125px;font-weight:400;gap:7.5px;padding:3.75px 7.5px"))
 		}
 		handoff("ask", "Ask a question", "Opens a chat that knows which pull request you mean.", "MessageCircleQuestion")
@@ -464,12 +563,15 @@ func (p *Viewer) editor(id, hint, action string, submit func(string)) *ui.Node {
 }
 func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 	s := p.Page
-	meta := ui.El("section", "px-4 py-3 text-xs")
-	style(meta, "line-height:1.3333333334")
+	meta := ui.El("section", "px-4 py-3")
+	style(meta, "font-size:11.25px;line-height:1.3333333334")
 	field := func(name, icon string) *ui.Node {
-		heading := asSpan(style(row(a.Icon(icon, 13.125, ""), ui.Text(name)), "gap:5.625px;width:90px;flex:none;color:var(--muted)"))
+		heading := asSpan(style(row(a.Icon(icon, 13.125, "size-3.5"), ui.Text(name)), "gap:5.625px;width:90px;flex:none;color:var(--muted)"))
 		value := asSpan(style(row(), "gap:5.625px"))
-		meta.Add(style(row(heading, asSpan(box("flex:1;min-width:0", value))), "padding:5.625px 0"))
+		heading.Cls = "flex w-24 shrink-0 items-center gap-1.5 text-muted-foreground"
+		value.Cls = "flex min-w-0 flex-wrap items-center gap-1.5"
+		content := class(asSpan(box("flex:1;min-width:0", value)), "min-w-0 flex-1 text-foreground")
+		meta.Add(class(style(row(heading, content), "padding:5.625px 0;line-height:1.3333333334"), "flex items-center gap-2 py-1.5 text-xs"))
 		return value
 	}
 	reviewers := field("Reviewers", "Users")
@@ -551,7 +653,7 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 			}
 		}), "flex:1;height:26.25px;gap:7.5px;font-weight:400;line-height:15px;padding:0 7.5px")
 		b.Kids = nil
-		b.Add(style(a.Icon(icon, 13.125, ""), "color:"+color), style(label(k.Name), "flex:1;text-align:left"), dim(title))
+		b.Add(style(a.Icon(icon, 13.125, "size-3.5"), "color:"+color), style(label(k.Name), "flex:1;text-align:left"), dim(title))
 		krow := style(row(b), "padding-right:3.75px")
 		if i > 0 {
 			style(krow, "margin-top:1.875px")

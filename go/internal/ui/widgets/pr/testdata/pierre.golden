@@ -2406,5 +2406,799 @@
     "Color": "#636363"
    }
   ]
+ },
+ {
+  "file": "test.tsx",
+  "line": "const n = 42;",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "const",
+    "Color": "#a631be"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "n",
+    "Color": "#d5901c"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "=",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "42",
+    "Color": "#1ca1c7"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "test.tsx",
+  "line": "const n = 42;",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "const",
+    "Color": "#d568ea"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "n",
+    "Color": "#ffab16"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "=",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "42",
+    "Color": "#68cdf2"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "test.jsx",
+  "line": "const ok = true;",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "const",
+    "Color": "#a631be"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "ok",
+    "Color": "#d5901c"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "=",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "true",
+    "Color": "#1ca1c7"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "test.jsx",
+  "line": "const ok = true;",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "const",
+    "Color": "#d568ea"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "ok",
+    "Color": "#ffab16"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "=",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "true",
+    "Color": "#68cdf2"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "test.json",
+  "line": "{ \"ok\": true, \"id\": 42 }",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "{",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "\"ok\"",
+    "Color": "#d5512f"
+   },
+   {
+    "Text": ":",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "true",
+    "Color": "#1ca1c7"
+   },
+   {
+    "Text": ",",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "\"id\"",
+    "Color": "#d5512f"
+   },
+   {
+    "Text": ":",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "42",
+    "Color": "#1ca1c7"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "}",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "test.json",
+  "line": "{ \"ok\": true, \"id\": 42 }",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "{",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "\"ok\"",
+    "Color": "#ff855e"
+   },
+   {
+    "Text": ":",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "true",
+    "Color": "#68cdf2"
+   },
+   {
+    "Text": ",",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "\"id\"",
+    "Color": "#ff855e"
+   },
+   {
+    "Text": ":",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "42",
+    "Color": "#68cdf2"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "}",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "test.jsonc",
+  "line": "// Flags",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "// Flags",
+    "Color": "#737373"
+   }
+  ]
+ },
+ {
+  "file": "test.jsonc",
+  "line": "// Flags",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "// Flags",
+    "Color": "#737373"
+   }
+  ]
+ },
+ {
+  "file": "test.yaml",
+  "line": "enabled: true",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "enabled",
+    "Color": "#d5512f"
+   },
+   {
+    "Text": ":",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "true",
+    "Color": "#1ca1c7"
+   }
+  ]
+ },
+ {
+  "file": "test.yaml",
+  "line": "enabled: true",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "enabled",
+    "Color": "#ff855e"
+   },
+   {
+    "Text": ":",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "true",
+    "Color": "#68cdf2"
+   }
+  ]
+ },
+ {
+  "file": "test.toml",
+  "line": "count = 42",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "count",
+    "Color": "#d47628"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "=",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "42",
+    "Color": "#1ca1c7"
+   }
+  ]
+ },
+ {
+  "file": "test.toml",
+  "line": "count = 42",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "count",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "=",
+    "Color": "#636363"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "42",
+    "Color": "#68cdf2"
+   }
+  ]
+ },
+ {
+  "file": "test.rs",
+  "line": "let n = 42;",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "let",
+    "Color": "#a631be"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "n",
+    "Color": "#d47628"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "=",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "42",
+    "Color": "#1ca1c7"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "test.rs",
+  "line": "let n = 42;",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "let",
+    "Color": "#d568ea"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "n",
+    "Color": "#ffa359"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "=",
+    "Color": "#08c0ef"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "42",
+    "Color": "#68cdf2"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "test.java",
+  "line": "return 42;",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "return",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#d5512f"
+   },
+   {
+    "Text": "42",
+    "Color": "#1ca1c7"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "test.java",
+  "line": "return 42;",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "return",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#ff855e"
+   },
+   {
+    "Text": "42",
+    "Color": "#68cdf2"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "test.c",
+  "line": "return 0;",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "return",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "0",
+    "Color": "#1ca1c7"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "test.c",
+  "line": "return 0;",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "return",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "0",
+    "Color": "#68cdf2"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "test.cpp",
+  "line": "return true;",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "return",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "true",
+    "Color": "#1ca1c7"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "test.cpp",
+  "line": "return true;",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "return",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "true",
+    "Color": "#68cdf2"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "test.cs",
+  "line": "return false;",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "return",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "false",
+    "Color": "#1ca1c7"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "test.cs",
+  "line": "return false;",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "return",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "false",
+    "Color": "#68cdf2"
+   },
+   {
+    "Text": ";",
+    "Color": "#636363"
+   }
+  ]
+ },
+ {
+  "file": "test.css",
+  "line": "/* docs */",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "/* docs */",
+    "Color": "#737373"
+   }
+  ]
+ },
+ {
+  "file": "test.css",
+  "line": "/* docs */",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "/* docs */",
+    "Color": "#737373"
+   }
+  ]
+ },
+ {
+  "file": "test.sql",
+  "line": "SELECT 42;",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "SELECT",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "42",
+    "Color": "#1ca1c7"
+   },
+   {
+    "Text": ";",
+    "Color": "#0a0a0a"
+   }
+  ]
+ },
+ {
+  "file": "test.sql",
+  "line": "SELECT 42;",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "SELECT",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "42",
+    "Color": "#68cdf2"
+   },
+   {
+    "Text": ";",
+    "Color": "#fafafa"
+   }
+  ]
+ },
+ {
+  "file": "test.rb",
+  "line": "return true",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "return",
+    "Color": "#d32a61"
+   },
+   {
+    "Text": " ",
+    "Color": "#0a0a0a"
+   },
+   {
+    "Text": "true",
+    "Color": "#1ca1c7"
+   }
+  ]
+ },
+ {
+  "file": "test.rb",
+  "line": "return true",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "return",
+    "Color": "#ff678d"
+   },
+   {
+    "Text": " ",
+    "Color": "#fafafa"
+   },
+   {
+    "Text": "true",
+    "Color": "#68cdf2"
+   }
+  ]
+ },
+ {
+  "file": "test.sh",
+  "line": "# hello",
+  "dark": false,
+  "spans": [
+   {
+    "Text": "# hello",
+    "Color": "#737373"
+   }
+  ]
+ },
+ {
+  "file": "test.sh",
+  "line": "# hello",
+  "dark": true,
+  "spans": [
+   {
+    "Text": "# hello",
+    "Color": "#737373"
+   }
+  ]
  }
 ]

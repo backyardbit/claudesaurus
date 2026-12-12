@@ -30,7 +30,7 @@ func asset(pkg, file string) []byte {
 }
 func main() {
 	data := map[string]json.RawMessage{}
-	for _, lang := range strings.Fields("typescript javascript go python") {
+	for _, lang := range strings.Fields("typescript javascript go python tsx jsx json jsonc yaml toml rust java c cpp csharp css sql ruby shellscript") {
 		raw := asset("@shikijs/langs", "dist/"+lang+".mjs")
 		_, src, ok := bytes.Cut(raw, []byte("JSON.parse("))
 		if !ok {

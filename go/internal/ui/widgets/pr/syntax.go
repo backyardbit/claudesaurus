@@ -82,6 +82,21 @@ func palette(name string) theme {
 var light = sync.OnceValue(func() theme { return palette("light") })
 var dark = sync.OnceValue(func() theme { return palette("dark") })
 
+// A qualified parent selector beats a generic capture scope.
+func (t theme) childColor(parent, child string) string {
+	for child != "" {
+		if c := t[parent+" "+child]; c != "" {
+			return c
+		}
+		i := strings.LastIndexByte(child, '.')
+		if i < 0 {
+			break
+		}
+		child = child[:i]
+	}
+	return ""
+}
+
 func (t theme) color(scope, base string) string {
 	if strings.Contains(scope, " ") {
 		for _, key := range strings.Fields(scope) {
@@ -102,15 +117,24 @@ func (t theme) color(scope, base string) string {
 	return base
 }
 
-var grammars = sync.OnceValue(func() map[string]*grammar {
-	result := map[string]*grammar{}
-	for name, exts := range map[string]string{"typescript": "ts mts cts", "javascript": "js mjs cjs", "go": "go", "python": "py"} {
-		var g grammar
-		if e := json.Unmarshal(syntax()[name], &g); e != nil {
-			panic(e)
-		}
+// Parse each grammar on its first visible file. Aliases share compiled patterns.
+var grammars = sync.OnceValue(func() map[string]func() *grammar {
+	result := map[string]func() *grammar{}
+	for name, exts := range map[string]string{
+		"typescript": "ts mts cts", "javascript": "js mjs cjs", "go": "go", "python": "py pyi",
+		"tsx": "tsx", "jsx": "jsx", "json": "json", "jsonc": "jsonc", "yaml": "yaml yml", "toml": "toml",
+		"rust": "rs", "java": "java", "c": "c h", "cpp": "cc cpp cxx hpp hxx hh", "csharp": "cs",
+		"css": "css", "sql": "sql", "ruby": "rb", "shellscript": "sh bash zsh",
+	} {
+		load := sync.OnceValue(func() *grammar {
+			var g grammar
+			if err := json.Unmarshal(syntax()[name], &g); err != nil {
+				panic(err)
+			}
+			return &g
+		})
 		for _, ext := range strings.Fields(exts) {
-			result[ext] = &g
+			result[ext] = load
 		}
 	}
 	return result
@@ -130,6 +154,8 @@ func compile(s string) *re.Regexp {
 		s = strings.ReplaceAll(s, `\g<brackets>`, nested)
 	}
 	s = strings.NewReplacer("+{0,1}", "*", `\h`, "[a-fA-F0-9]", "[:alnum:]", `\p{L}\p{N}`, "[:alpha:]", `\p{L}`, "[:digit:]", `\d`, "[:space:]", `\s`, "[:word:]", `\w`).Replace(s)
+	// Oniguruma possessive whitespace and C-style comment repeats are atomic groups in regexp2.
+	s = strings.NewReplacer(`(?:[^*]++|\*+(?!/))*+`, `(?>(?:(?>[^*]+)|\*+(?!/))*)`, `[\t ]++`, `(?>[\t ]+)`, `\s*+`, `(?>\s*)`, `\s++`, `(?>\s+)`).Replace(s)
 	r, e := re.Compile(s, re.Multiline)
 	if e != nil {
 		return nil
@@ -257,8 +283,21 @@ func (g *grammar) scanRange(src []rune, colors []string, t theme, initial scope,
 						continue
 					}
 
+					parent := current.rule.Name
+					if hit != nil {
+						parent = hit.Name
+					}
+					override := ""
+					for _, key := range strings.Fields(parent) {
+						if c := t.childColor(key, rule.Name); c != "" {
+							override = c
+						}
+					}
 					for k := group.Index; k < group.Index+group.Length; k++ {
 						colors[k] = t.color(rule.Name, colors[k])
+						if override != "" {
+							colors[k] = override
+						}
 					}
 				}
 			}
@@ -274,8 +313,8 @@ func highlight(name, line string, isDark bool) []ink {
 	if isDark {
 		t = dark()
 	}
-	if g := grammars()[strings.TrimPrefix(path.Ext(name), ".")]; g != nil && len(line) < 2048 {
-		if spans := g.scan(line, t); spans != nil {
+	if load := grammars()[strings.ToLower(strings.TrimPrefix(path.Ext(name), "."))]; load != nil && len(line) < 2048 {
+		if spans := load().scan(line, t); spans != nil {
 			return spans
 		}
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/projects"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/celebration"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code"
@@ -204,7 +205,29 @@ func (d *Document) Tree() *ui.Node {
 		d.PR.Width = d.width
 		return d.PR.Tree()
 	}
-	return d.app.Tree()
+	root := d.app.Tree()
+	if d.Chat.SidePanelOpen && d.Chat.SidePanelTab == "pr" && d.Chat.OpenPR != nil {
+		// With a docked iframe Chromium composites transcript ink over the
+		// opaque scroller. Promoting the scroller itself includes its background
+		// and changes the rounding of antialiased glyphs.
+		if _, overlay := state.PanelWidth("pr", d.Chat.Layout.Widths["pr"], d.width); !overlay {
+			promoteTranscript(root)
+		}
+	}
+	return root
+}
+
+func promoteTranscript(n *ui.Node) bool {
+	if n.Cls == "column" {
+		n.Content = paint.Layer(func(*ui.Node) bool { return true })
+		return true
+	}
+	for _, k := range n.Kids {
+		if promoteTranscript(k) {
+			return true
+		}
+	}
+	return false
 }
 func (d *Document) Post(ch string, data json.RawMessage) {
 	if d.app != nil {
