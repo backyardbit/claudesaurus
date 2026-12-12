@@ -19,6 +19,12 @@ import (
 // Content lets an editor or a replaced widget draw within the current layer.
 type Content interface{ Paint(Canvas, *layout.Node) }
 
+// TextContent gives editors the same glyph blending and no-text pass as DOM text.
+// Coordinates are device pixels. The clip is the control border box.
+type TextContent interface {
+	PaintText(Canvas, *layout.Node, func(string, float64, float64, css.Color))
+}
+
 // Background is an element's CSS background-image: an SVG drawn with background-size: contain,
 // centred.
 type Background struct{ SVG *SVG }
@@ -248,6 +254,14 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		s.FillDRRect(expand(d+width), rad(d+width), expand(d), rad(d), gfx.Color(n.S.OutlineColor.Float32()), true)
 	}
 	switch c := n.Content.(type) {
+	case TextContent:
+		s.Save()
+		s.ClipRRect(rect(x, y, w, h), gfx.Radii{}, false, false)
+		prev := p.clip
+		p.clip = p.clip.Intersect(image.Rect(int(x), int(y), int(x+w), int(y+h)))
+		c.PaintText(s, n, func(t string, x, y float64, color css.Color) { p.text(&n.S, t, x, y, color) })
+		p.clip = prev
+		s.Restore()
 	case Content:
 		s.Save()
 		c.Paint(s, n)

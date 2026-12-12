@@ -41,6 +41,15 @@ func (s *Scene) close() {
 
 func (s *Scene) Update(n *Node) {
 	s.Root = Reconcile(s.Root, n)
+	// One-shot focus requests must target the retained node after reconciliation.
+	if s.Root != nil {
+		s.Root.Walk(func(k *Node) {
+			if _, ok := k.Attr["autofocus"]; ok && focusable(k) {
+				delete(k.Attr, "autofocus")
+				s.Input.Focus(k, true)
+			}
+		})
+	}
 	if s.Input.Focused != nil {
 		found := false
 		s.Root.Walk(func(k *Node) {
