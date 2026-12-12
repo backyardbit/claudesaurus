@@ -268,6 +268,9 @@ when the network is down, and starts the agent as the registry says:
   against the registry's SHA-256, and unpacked with the system's `unzip` or `tar`, which keep
   its symlinks. Antigravity's is about 100 MB to download and 300 MB unpacked.
 
+Codex's npm adapter runs with the latest `@openai/codex` CLI, resolved separately so a cached
+adapter does not hide newly available models. `CODEX_PATH` can override the CLI it runs.
+
 The pane shows the progress while an agent downloads and starts. Each agent uses its own login
 and settings (`~/.codex`, `~/.grok`, `~/.gemini`). An agent that needs a sign-in first shows its
 ways to sign in: one the agent does itself, usually in the browser, starts when picked; one done

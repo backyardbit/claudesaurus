@@ -50,12 +50,32 @@ export async function prepareLaunch(
     name,
     launch:
       distribution.kind === "npx"
-        ? {
-            command: besideNode(claude.nodePath, "npx"),
-            args: ["--yes", distribution.package, ...distribution.args],
-            env: new Map(),
-          }
+        ? npmLaunch(agentId, claude.nodePath, distribution)
         : { command: "uvx", args: [distribution.package, ...distribution.args], env: new Map() },
+  };
+}
+
+export function npmLaunch(
+  agentId: string,
+  nodePath: string,
+  distribution: { package: string; args: string[] },
+): LaunchCommand {
+  const codex = agentId === "codex-acp";
+  return {
+    command: besideNode(nodePath, "npx"),
+    args: codex
+      ? [
+          "--yes",
+          "--package",
+          distribution.package,
+          "--package",
+          "@openai/codex@latest",
+          "--",
+          "codex-acp",
+          ...distribution.args,
+        ]
+      : ["--yes", distribution.package, ...distribution.args],
+    env: codex ? new Map([["CODEX_PATH", process.env.CODEX_PATH ?? "codex"]]) : new Map(),
   };
 }
 
