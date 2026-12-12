@@ -20,6 +20,20 @@ detect reordered nodes of identical dimensions. The text estimate uses the
 core's bare tile pass, native text bounds and a one-pixel neighborhood.
 Displaced Chromium text can count in the other column.
 
+The checked-in reference set uses hidden scrollbars. The integrated
+[production sweep](../../internal/page/native/PARITY.md) uses visible
+scrollbars and the full native document. Compare changes against the same
+reference set. The gutter changes line breaks throughout an overflowing
+chat and changes the width of the PR summary by 10 CSS pixels.
+
+For the embedded PR states, the top-level DOM dump stops at the iframe.
+The wide panel has 17 nonempty elements through that boundary and the
+narrow panel has 16. Their iframe rectangles in CSS pixels are
+`(385, 36.75, 415, 563.25)` and `(0, 36.75, 700, 563.25)` respectively.
+The frame interior contributes to the pixel comparison. The remaining
+top-level boxes include the Markdown transcript, even behind an overlay.
+Use `-state side-panel-pr-narrow -boxes` to inspect the 700px fixture.
+
 The PNGs were captured at 2x with Chromium 160.0.8195.19 using the React
 golden capture script and the spike oracle's geometry dump. The JSON files
 keep only the geometry needed for comparison. Rendering reads state from
