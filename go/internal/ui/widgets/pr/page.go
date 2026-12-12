@@ -57,7 +57,7 @@ func (p *Viewer) md(id, s string) *ui.Node {
 	if p.Markdown != nil {
 		n := p.Markdown(id, s, false)
 		n.Cls = "chat-markdown w-full min-w-0 text-sm"
-		style(n, "font-size:13.125px;line-height:1.625;color:color-mix(in srgb, var(--fg) 80%, transparent)")
+		style(n, "font-size:13.125px;line-height:1.625;color:color-mix(in oklab, var(--fg) 80%, transparent)")
 		for i, k := range n.Kids {
 			style(k, "margin:0")
 			if i > 0 {
@@ -101,6 +101,11 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 		p.folded = map[string]bool{}
 	}
 	n := box("--muted:var(--muted-foreground);--mono:var(--font-mono);--sans:var(--font-sans);--faint:var(--muted-foreground);display:flex;position:relative;flex-direction:column;width:100%;height:100%;min-height:0;overflow:hidden;background:var(--bg);color:var(--fg);font-size:11.25px;line-height:1.3333333334")
+	n.Cls = "flex h-full min-h-0 w-full flex-col bg-background"
+	style(n, "--positive:#009966;--pending:#e17100")
+	if p.Dark {
+		style(n, "--positive:color-mix(in srgb, #5ee9b5 90%, transparent);--pending:color-mix(in srgb, #ffb900 90%, transparent)")
+	}
 	if v.Loading {
 		return n.Add(dim("Loading pull request…"))
 	}
@@ -112,12 +117,12 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 	if !v.DetailLoad.Loaded {
 		return n
 	}
-	more := style(button("", func() { p.toggle("actions") }).Add(a.Icon("Ellipsis", 15, "")), "width:22.5px;padding:0")
+	more := style(button("", func() { p.toggle("actions") }).Add(a.Icon("Ellipsis", 15, "")), "width:22.5px;padding:0;color:var(--muted)")
 	checkout := button("", func() { p.toggle("checkout") })
 	checkout.Kids = nil
 	checkout.Add(a.Icon("GitBranch", 11.25, ""), ui.Text("Check out"), a.Icon("ChevronDown", 11.25, ""))
 	prNumber := func() *ui.Node {
-		badge := style(button("#", func() { s.Copy(v.URL) }), "color:var(--green);height:15px;padding:0;gap:0")
+		badge := style(button("#", func() { s.Copy(v.URL) }), "color:var(--positive);height:15px;padding:0;gap:0")
 		badge.Add(ui.Text(fmt.Sprint(v.Number)))
 		if v.StateLabel == "merged" {
 			style(badge, "color:#8250df")
@@ -131,10 +136,13 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 	}
 	repo := style(dim(v.Repository), "white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis")
 	identity := style(row(repo, prNumber()), "gap:3.75px")
-	short := style(row(prNumber(), style(label(v.Title), "font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0")), "position:absolute;left:0;right:0;gap:5.625px")
-	checkIcon := func() *ui.Node { return asSpan(row(style(a.Icon("CircleDot", 13.125, ""), "color:var(--yellow)"))) }
+	short := style(row(prNumber(), style(label(v.Title), "font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0")), "position:absolute;top:13.125px;left:0;right:0;gap:5.625px")
+	checkIcon := func() *ui.Node { return asSpan(row(style(a.Icon("CircleDot", 13.125, ""), "color:var(--pending)"))) }
 	if v.ChecksSummary != "" {
 		short.Add(asSpan(style(row(checkIcon(), ui.Text(v.ChecksSummary)), "gap:3.75px;font-size:10px;flex:none;color:var(--muted)")))
+	}
+	if embedded {
+		style(short, "top:9.375px")
 	}
 	if v.Condensed {
 		style(identity, "visibility:hidden;pointer-events:none")
@@ -142,7 +150,10 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 		style(short, "visibility:hidden;pointer-events:none")
 	}
 	titleArea := box("flex:1;min-width:0;position:relative;display:flex;flex-direction:column;justify-content:center;height:100%", identity, short)
-	actions := style(row(more, style(checkout, "background:var(--well);border:1px solid var(--line);gap:3.75px;padding:0 7.5px")), "flex:none;height:41.25px;gap:3.75px")
+	actions := style(row(more, style(checkout, "background:var(--well);border:1px solid var(--line);gap:3.75px;padding:0 7.5px;box-shadow:0 1px 2px color-mix(in srgb, black 5%, transparent)")), "flex:none;height:41.25px;gap:3.75px")
+	if p.Dark {
+		style(checkout, "background:color-mix(in oklab, var(--line) 32%, transparent)")
+	}
 	top := style(row(titleArea, actions), "height:41.25px")
 	if v.Primary != "" {
 		actions.Add(style(button(map[string]string{"merge": "Merge", "ready": "Ready", "resolve": "Resolve"}[v.Primary], func() {
@@ -151,7 +162,7 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 			} else {
 				s.Action(v.Primary, "")
 			}
-		}), "background:var(--claude);color:white;padding:0 7.5px;border:1px solid var(--claude)"))
+		}), "background:var(--claude);color:white;padding:0 7.5px;border:1px solid var(--claude);box-shadow:0 1px 2px color-mix(in srgb, black 5%, transparent)"))
 	}
 	if embedded {
 		style(top, "height:33.75px")
@@ -168,29 +179,29 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 	author := asSpan(style(row(avatar(actor(v.Author), 15), label(actor(v.Author))), "gap:5.625px;font-weight:500"))
 	info := asSpan(style(row(author, dim("·"), ui.El("span", "", ui.Text("updated "), ui.Text(p.age(v.UpdatedAt)))), "margin-top:7.5px;height:15px;gap:5.625px;color:var(--muted)"))
 	branch := func(name string) *ui.Node {
-		b := style(button("", func() { s.Copy(name) }), "font-family:var(--mono);background:var(--well);padding:0 7.5px;max-width:240px;min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis;font-weight:400")
+		b := style(button("", func() { s.Copy(name) }), "font-family:var(--mono);background:var(--well);padding:3.75px 7.5px;max-width:240px;border-radius:11.5px;min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis;font-weight:400")
 		b.Kids = nil
-		b.Add(style(ui.El("code", "truncate", ui.Text(name)), "min-width:0;overflow:hidden;text-overflow:ellipsis"))
+		b.Add(style(ui.El("code", "truncate", ui.Text(name)), "text-align:left;min-width:0;overflow:hidden;text-overflow:ellipsis"))
 		return b
 	}
 	base := branch(v.BaseBranch)
 	base.Tag = "code"
 	base.Kids = nil
 	base.Add(ui.Text(v.BaseBranch))
-	style(base, "max-width:180px")
-	files := asSpan(style(row(a.Icon("FileDiff", 13.125, ""), ui.Text(fmt.Sprint(v.ChangedFiles)), ui.Text(" files")), "gap:5.625px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums"))
+	style(base, "max-width:180px;display:block")
+	files := asSpan(style(row(a.Icon("FileDiff", 13.125, ""), ui.El("span", "", ui.Text(fmt.Sprint(v.ChangedFiles)), ui.Text(" files"))), "gap:5.625px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums"))
 	counts := asSpan(style(row(files, stats(v.Additions, v.Deletions)), "flex:none;margin-left:auto"))
 	branches := style(row(base), "margin-top:15px")
 	if v.Freshness != "" {
-		warning := style(button("", func() { p.toggle("freshness") }), "padding:0;width:13.125px;height:13.125px;color:var(--yellow)")
+		warning := style(button("", func() { p.toggle("freshness") }), "padding:0;width:13.125px;height:13.125px;color:#e17100")
 		warning.Kids = nil
 		warning.Attr = map[string]string{"title": v.Freshness}
 		branches.Add(warning.Add(a.Icon("TriangleAlert", 13.125, "")))
 	}
-	branches.Add(a.Icon("ArrowLeft", 15, ""), branch(v.HeadBranch), counts)
+	branches.Add(style(a.Icon("ArrowLeft", 15, ""), "color:var(--muted)"), branch(v.HeadBranch), counts)
 	compact := asSpan(style(row(label(v.BaseBranch)), "font-family:var(--font-mono);gap:3.75px;color:var(--muted);min-width:0"))
 	if v.Freshness != "" {
-		warning := style(button("", func() { p.toggle("freshness") }), "width:11.25px;height:11.25px;padding:0;color:var(--yellow)")
+		warning := style(button("", func() { p.toggle("freshness") }), "width:11.25px;height:11.25px;padding:0;color:var(--pending)")
 		warning.Kids = nil
 		compact.Add(warning.Add(a.Icon("TriangleAlert", 11.25, "")))
 	}
@@ -314,7 +325,7 @@ func (p *Viewer) edit(container *ui.Node, id, text string, save func(string)) {
 	container.Add(b)
 }
 func stats(add, del int) *ui.Node {
-	return asSpan(style(row(style(label(fmt.Sprintf("+%d", add)), "color:var(--green)"), style(label(fmt.Sprintf("-%d", del)), "color:var(--red)")), "font-family:var(--mono);gap:3.75px;flex:none"))
+	return asSpan(style(row(style(label(fmt.Sprintf("+%d", add)), "color:var(--positive)"), style(label(fmt.Sprintf("-%d", del)), "color:var(--red)")), "font-family:var(--mono);gap:3.75px;flex:none"))
 }
 func (p *Viewer) menu(v state.PRView) *ui.Node {
 	s := p.Page
@@ -382,7 +393,7 @@ func (p *Viewer) menu(v state.PRView) *ui.Node {
 			b.Kids = nil
 			b.Tag = "div"
 			b.Attr = map[string]string{"role": "menuitem", "tabindex": "0"}
-			b.Add(asSpan(style(row(a.Icon(icon, 13.125, "")), "align-self:flex-start;margin-top:1.875px")), asSpan(box("display:flex;flex-direction:column;text-align:left;line-height:18.75px", label(title), style(dim(detail), "font-size:11.25px;line-height:15px;white-space:normal"))))
+			b.Add(asSpan(style(row(a.Icon(icon, 13.125, "")), "align-self:flex-start;margin-top:1.875px;flex:none")), asSpan(box("display:flex;flex-direction:column;text-align:left;line-height:18.75px;min-width:0;white-space:normal", label(title), style(dim(detail), "font-size:11.25px;line-height:15px;white-space:normal"))))
 			m.Add(style(b, "min-height:41.25px;height:auto;width:100%;justify-content:flex-start;font-size:13.125px;font-weight:400;gap:7.5px;padding:3.75px 7.5px"))
 		}
 		handoff("ask", "Ask a question", "Opens a chat that knows which pull request you mean.", "MessageCircleQuestion")
@@ -480,14 +491,14 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 			if name == "Comments" {
 				count = v.Activity.CommentCount
 			}
-			heading.Add(style(dim(fmt.Sprint(count)), "font-size:11.25px;line-height:15px;font-weight:400"))
+			heading.Add(style(dim(fmt.Sprint(count)), "font-size:11.25px;line-height:15px;font-weight:400;font-variant-numeric:tabular-nums"))
 		}
 		if name == "Comments" && len(v.Comments) > 0 {
 			order := "Newest first"
 			if s.OldestComments {
 				order = "Oldest first"
 			}
-			b := style(button("", func() { s.OldestComments = !s.OldestComments }), "height:26.25px;padding:0 7.5px;gap:3.75px;color:var(--muted);line-height:15px;font-size:11px;font-weight:400")
+			b := style(button("", func() { s.OldestComments = !s.OldestComments }), "height:26.25px;padding:0 7.5px;gap:3.75px;color:var(--muted);line-height:15px;font-size:11.25px;font-weight:400")
 			b.Kids = nil
 			bar.Add(b.Add(a.Icon("ArrowDownUp", 11.25, ""), ui.Text(order)))
 		}
@@ -509,9 +520,9 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 		title, icon, color := "Failed", "X", "var(--red)"
 		switch k.Status {
 		case "success":
-			title, icon, color = "Passed", "CheckCircle2", "var(--green)"
+			title, icon, color = "Passed", "CheckCircle2", "var(--positive)"
 		case "pending":
-			title, icon, color = "Running", "Loader", "var(--yellow)"
+			title, icon, color = "Running", "Loader", "var(--pending)"
 		case "skipped":
 			title, icon, color = "Skipped", "Minus", "var(--muted)"
 		}
@@ -590,14 +601,17 @@ func (p *Viewer) reactionBar(parent *ui.Node, v state.PRView, subject string) {
 	act := func(content string) { p.Page.React(subject, content, !active[content]); p.folded[key] = false }
 	for _, r := range reactions {
 		active[r.Content] = r.ViewerHasReacted
-		b := style(button("", func() { act(r.Content) }), "padding:0 7.5px;border:1px solid var(--line);gap:3.75px;font-weight:400;line-height:15px")
+		b := style(button("", func() { act(r.Content) }), "padding:0 7.5px;border:1px solid color-mix(in oklab, var(--line) 70%, transparent);gap:3.75px;font-weight:400;line-height:15px;color:var(--muted);background:color-mix(in oklab, var(--well) 40%, transparent)")
+		if r.ViewerHasReacted {
+			style(b, "color:var(--primary);border-color:var(--primary)")
+		}
 		b.Attr = map[string]string{"title": r.Tooltip}
 		b.Kids = nil
 		b.Add(label(r.Emoji), style(label(fmt.Sprint(r.Count)), "font-variant-numeric:tabular-nums"))
 		bar.Add(b)
 	}
 	if v.ViewerPermissions.Comment {
-		b := style(button("", func() { p.folded[key] = !p.folded[key] }), "width:26.375px;padding:0;border:1px solid var(--line);color:var(--muted)")
+		b := style(button("", func() { p.folded[key] = !p.folded[key] }), "width:26.375px;padding:0;border:1px solid color-mix(in oklab, var(--line) 70%, transparent);color:var(--muted)")
 		b.Kids = nil
 		bar.Add(b.Add(a.Icon("SmilePlus", 13.125, "")))
 	}
