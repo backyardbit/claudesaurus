@@ -29,6 +29,7 @@ type MediaSlots = markdown.Media
 // Slots receive the current view. Bind intents to the same Chat passed to New.
 // Supply native.Bridge.Schedule for timer wakes and capture handlers in order.
 type Slots struct {
+	LoadImage                                                ImageLoader
 	Toast                                                    func(string) *ui.Node
 	UpdateToast                                              func(*state.Chat, string) *ui.Node
 	Composer, Panel, PanelToggle, Celebration, Working, Plan Child
@@ -40,6 +41,7 @@ type Slots struct {
 	Preview                                                  func(key, language, source string) *ui.Node
 }
 type App struct {
+	images                         images
 	Chat                           *state.Chat
 	Slots                          Slots
 	controls                       code.Controls
@@ -56,6 +58,9 @@ func New(c *state.Chat, slots Slots) *App {
 // Close cancels a pending clock wake. Call on the page loop at teardown.
 func (a *App) Close() {
 	a.closed = true
+	if a.images.cancel != nil {
+		a.images.cancel()
+	}
 	if a.timer != nil {
 		a.timer.Stop()
 	}
@@ -187,7 +192,7 @@ func (a *App) Tree() *ui.Node {
 	if v.Welcome {
 		col.Add(welcome(v))
 	}
-	rows := timeline.Renderer{Renderer: markdown.Renderer{Controls: &a.controls, Media: a.Slots.Media}, Slots: a.Slots.Timeline}
+	rows := timeline.Renderer{Renderer: markdown.Renderer{Controls: &a.controls, Media: a.media()}, Slots: a.Slots.Timeline}
 	col.Add(rows.Rows(v.Rows)...)
 	if a.Slots.Question != nil {
 		for _, q := range v.Questions {
