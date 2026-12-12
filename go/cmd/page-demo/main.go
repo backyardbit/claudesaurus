@@ -43,6 +43,7 @@ func main() {
 	software := flag.Bool("software", false, "CPU frames (OnPaint) instead of IOSurfaces")
 	logFile := flag.String("log", filepath.Join(os.TempDir(), "page-demo.log"), "log file (the page's console, CEF, stats)")
 	duration := flag.Duration("duration", 0, "quit after this long (0: until ctrl+q)")
+	seam := flag.Bool("seam", false, "open the page through page.Open and page.Page, as the main process does")
 	dump := flag.String("dump", "", "on exit, write the last frame the page painted here as PNG")
 	flag.Parse()
 
@@ -68,6 +69,9 @@ func main() {
 		if err != nil {
 			logger.Println("terminal:", err)
 			return 1
+		}
+		if *seam {
+			return runSeam(logger, t, root, *which, *name, *duration)
 		}
 		defer t.Close()
 		defer t.Recover()
