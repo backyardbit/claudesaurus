@@ -45,6 +45,8 @@ type Options struct {
 	InitScripts []string
 	// Software asks CEF for CPU bitmaps instead of IOSurfaces.
 	Software bool
+	// FrameTap sees every paint's whole source next to the frame made from it (BrowserConfig).
+	FrameTap func(src []byte, width, height, stride int, f Frame)
 	// Surface, if set, receives the frames instead of a surface made on Terminal.
 	Surface Presenter
 	// Scale overrides the display scale (PIXEL_DISPLAY_SCALE, else the screen's).
@@ -197,6 +199,7 @@ func OpenHost(opts Options) (*Host, error) {
 		Theme:        h.theme,
 		InitScripts:  append([]string{SelectPickerScript}, opts.InitScripts...),
 		CornerRadius: radius,
+		FrameTap:     opts.FrameTap,
 	}, Events{
 		OnFrame:  h.onFrame,
 		OnIPC:    h.onIPC,

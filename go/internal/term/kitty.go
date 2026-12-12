@@ -162,18 +162,22 @@ func (g *graphicsWriter) editFrame(id int, r Rect, medium Medium, data []byte, q
 
 // compose copies a rectangle of the image's root frame onto itself (a=c). The terminal refuses
 // overlapping rectangles, so callers move content in bands no taller than the shift.
+//
+// In the protocol X,Y is the source rectangle's corner and x,y the destination's, and C=1
+// replaces pixels where the default would alpha-blend them.
 func (g *graphicsWriter) compose(id int, src Rect, dstX, dstY int) {
 	var k kittyCmd
 	k.keyByte('a', 'c')
 	k.key('i', id)
 	k.key('r', 1)
 	k.key('c', 1)
-	k.key('x', src.X)
-	k.key('y', src.Y)
+	k.key('X', src.X)
+	k.key('Y', src.Y)
 	k.key('w', src.W)
 	k.key('h', src.H)
-	k.key('X', dstX)
-	k.key('Y', dstY)
+	k.key('x', dstX)
+	k.key('y', dstY)
+	k.key('C', 1)
 	k.key('q', QuietErrors)
 	g.emit(k.buf, nil)
 }

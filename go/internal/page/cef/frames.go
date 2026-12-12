@@ -15,13 +15,15 @@ type rect = term.Rect
 // terminal surface's writer goroutine).
 //
 // CEF's IOSurface (or OnPaint buffer) holds the whole current frame but is only valid during the
-// paint callback, so each paint copies out just the damaged pixels, into a buffer the consumer
-// isn't reading. Buffers rotate: each one remembers what changed since it was last brought up
-// to date (its stale rects), and is caught up from the IOSurface when it is next used. In the
-// steady state that is two or three buffers and one copy of the damage per paint.
+// paint callback, so each paint copies the whole frame into a buffer the consumer isn't reading
+// (two or three rotate). The copy is whole on purpose: CEF's dirty rects miss pixels that change
+// next to them, and a buffer caught up by damage alone drifts from what CEF painted.
 type frameStore struct {
-	mu     sync.Mutex
-	emit   func(Frame)
+	mu   sync.Mutex
+	emit func(Frame)
+	// tap, if set, sees every paint's whole source (the IOSurface, still locked) next to the
+	// frame made from it, before the frame is emitted. For verification only.
+	tap    func(src []byte, width, height, stride int, f Frame)
 	radius int
 	scale  float64
 	mask   []uint8 // corner coverage, radius×radius, top-left orientation
@@ -40,14 +42,9 @@ type frameStore struct {
 }
 
 type frameBuf struct {
-	pix   []byte
-	stale []rect
-	whole bool // stale everywhere
-	busy  bool
+	pix  []byte
+	busy bool
 }
-
-// maxStale is how many stale rects a buffer keeps before it just copies everything.
-const maxStale = 32
 
 func newFrameStore(radius int, emit func(Frame)) *frameStore {
 	fs := &frameStore{emit: emit, radius: radius, whole: true, scale: 1}
@@ -78,12 +75,19 @@ func (fs *frameStore) lastAt() time.Time {
 // acquire returns a free buffer of the current size, making one if all are in use.
 func (fs *frameStore) acquire() *frameBuf {
 	size := fs.width * fs.height * 4
+	kept := fs.bufs[:0]
+	for _, b := range fs.bufs {
+		if b.busy || len(b.pix) == size { // free buffers of an old size go
+			kept = append(kept, b)
+		}
+	}
+	fs.bufs = kept
 	for _, b := range fs.bufs {
 		if !b.busy && len(b.pix) == size {
 			return b
 		}
 	}
-	b := &frameBuf{pix: make([]byte, size), whole: true}
+	b := &frameBuf{pix: make([]byte, size)}
 	fs.bufs = append(fs.bufs, b)
 	return b
 }
@@ -92,8 +96,7 @@ func (fs *frameStore) resize(width, height int) {
 	fs.width, fs.height = width, height
 	kept := fs.bufs[:0]
 	for _, b := range fs.bufs {
-		if b.busy { // the consumer still reads it; drop it once released
-			b.whole = true
+		if b.busy { // the consumer still reads it; acquire skips it, being the wrong size
 			kept = append(kept, b)
 		}
 	}
@@ -109,53 +112,25 @@ func (fs *frameStore) paint(src []byte, width, height, stride int, damage []rect
 	if width != fs.width || height != fs.height {
 		fs.resize(width, height)
 	}
-	bounds := rect{X: 0, Y: 0, W: width, H: height}
-	var dmg []rect
-	for _, d := range damage {
-		if d = d.Intersect(bounds); !d.Empty() {
-			dmg = append(dmg, d)
-		}
-	}
-	whole := fs.whole
-	if len(dmg) == 0 && !whole {
+	if len(damage) == 0 && !fs.whole {
 		fs.mu.Unlock()
 		return // painted nothing (PixelGUI skips these too)
 	}
 	b := fs.acquire()
-	var copied []rect
-	if whole || b.whole {
-		copyRect(b.pix, width*4, src, stride, bounds)
-		copied = []rect{bounds}
-	} else {
-		for _, r := range append(b.stale, dmg...) {
-			copyRect(b.pix, width*4, src, stride, r)
-		}
-		copied = append(b.stale, dmg...)
-	}
-	fs.roundCorners(b.pix, src, stride, copied)
-	if len(fs.overlays) > 0 {
-		// Overlays are redrawn over whatever the copy just refreshed, and count as damage so
-		// every buffer gets them back.
-		dmg = append(dmg, fs.drawOverlays(b.pix)...)
-	}
-	if whole {
-		dmg = nil
-	}
-	for _, other := range fs.bufs {
-		if other == b {
-			continue
-		}
-		if dmg == nil || len(other.stale)+len(dmg) > maxStale {
-			other.whole, other.stale = true, nil
-		} else if !other.whole {
-			other.stale = append(other.stale, dmg...)
-		}
-	}
-	b.stale, b.whole, b.busy = nil, false, true
+	bounds := rect{W: width, H: height}
+	copyRect(b.pix, width*4, src, stride, bounds)
+	fs.roundCorners(b.pix, src, stride, []rect{bounds})
+	fs.drawOverlays(b.pix)
+	b.busy = true
 	fs.latest = b
 	fs.whole = false
-	frame := Frame{Pix: b.pix, Width: width, Height: height, Damage: dmg, Release: fs.releaser(b)}
+	// No damage: CEF's dirty rects are close but not exact (pixels next to them change too), so
+	// the surface compares the whole frame with what the terminal shows and sends the difference.
+	frame := Frame{Pix: b.pix, Width: width, Height: height, Release: fs.releaser(b)}
 	fs.mu.Unlock()
+	if fs.tap != nil {
+		fs.tap(src, width, height, stride, frame)
+	}
 	fs.emit(frame)
 }
 
@@ -223,12 +198,7 @@ func (fs *frameStore) setOverlay(o overlay) {
 		copy(b.pix, fs.latest.pix)
 	}
 	dmg := fs.drawOverlays(b.pix)
-	for _, other := range fs.bufs {
-		if other != b && !other.whole {
-			other.stale = append(other.stale, dmg...)
-		}
-	}
-	b.stale, b.whole, b.busy = nil, false, true
+	b.busy = true
 	fs.latest = b
 	frame := Frame{Pix: b.pix, Width: fs.width, Height: fs.height, Damage: dmg, Release: fs.releaser(b)}
 	fs.mu.Unlock()
@@ -387,4 +357,12 @@ func (fs *frameStore) roundCorners(dst, src []byte, srcStride int, copied []rect
 			}
 		}
 	}
+}
+
+// RoundCorners fades a whole BGRA premultiplied frame's corners to transparent, as frames are
+// shown in Rex (for checking frames against CEF's own).
+func RoundCorners(pix []byte, width, height, radius int) {
+	fs := &frameStore{radius: radius, width: width, height: height, mask: cornerMask(radius)}
+	src := append([]byte(nil), pix...)
+	fs.roundCorners(pix, src, width*4, []rect{{W: width, H: height}})
 }

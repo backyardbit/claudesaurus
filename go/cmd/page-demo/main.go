@@ -36,6 +36,14 @@ func main() {
 		golden(os.Args[2:])
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "verify" {
+		verify(os.Args[2:])
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "corpus" {
+		corpus(os.Args[2:])
+		return
+	}
 	which := flag.String("page", "ui", "ui (the chat) or pr (the PR viewer)")
 	name := flag.String("fixture", "tools", "chat fixture in spec/golden/fixtures to play (or pr fixture with -page pr)")
 	mock := flag.String("mock", "", "no bridge: let the page run its own dev mock with this query (e.g. empty, dark)")

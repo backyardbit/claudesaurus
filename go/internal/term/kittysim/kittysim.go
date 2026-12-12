@@ -388,9 +388,10 @@ func (s *Screen) run(keys map[string]string, payload string) error {
 		if num(keys, "r", 1) != 1 || num(keys, "c", 1) != 1 {
 			return fmt.Errorf("EINVAL: only the root frame is modelled")
 		}
-		at := image.Pt(num(keys, "x", 0), num(keys, "y", 0))
+		// As the protocol says: X,Y is the source corner, x,y the destination's.
+		at := image.Pt(num(keys, "X", 0), num(keys, "Y", 0))
 		src := image.Rectangle{Min: at, Max: at.Add(image.Pt(num(keys, "w", img.W), num(keys, "h", img.H)))}
-		dst := src.Sub(src.Min).Add(image.Pt(num(keys, "X", 0), num(keys, "Y", 0)))
+		dst := src.Sub(src.Min).Add(image.Pt(num(keys, "x", 0), num(keys, "y", 0)))
 		bounds := image.Rect(0, 0, img.W, img.H)
 		if !src.In(bounds) || !dst.In(bounds) {
 			return fmt.Errorf("EINVAL: compose outside the image")
@@ -399,9 +400,15 @@ func (s *Screen) run(keys map[string]string, payload string) error {
 			return fmt.Errorf("EINVAL: source and destination rectangles overlap")
 		}
 		rowBytes := src.Dx() * 4
+		replace := num(keys, "C", 0) == 1
 		for row := 0; row < src.Dy(); row++ {
-			copy(img.Pix[((dst.Min.Y+row)*img.W+dst.Min.X)*4:][:rowBytes],
-				img.Pix[((src.Min.Y+row)*img.W+src.Min.X)*4:][:rowBytes])
+			d := img.Pix[((dst.Min.Y+row)*img.W+dst.Min.X)*4:][:rowBytes]
+			from := img.Pix[((src.Min.Y+row)*img.W+src.Min.X)*4:][:rowBytes]
+			if replace {
+				copy(d, from)
+			} else {
+				blend(d, from) // the default: alpha blend onto the destination
+			}
 		}
 	case "d":
 		switch keys["d"] {

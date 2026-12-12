@@ -52,6 +52,9 @@ type BrowserConfig struct {
 	// CornerRadius rounds the frame's corners to transparent, in device pixels (PixelGUI's
 	// page box in Rex: cornerRadius 10 × display scale).
 	CornerRadius int
+	// FrameTap sees every paint's whole source next to the frame made from it, on CEF's UI
+	// thread, before the frame is presented. For verification only.
+	FrameTap func(src []byte, width, height, stride int, f Frame)
 }
 
 // IPC is a call from the page's bridge: ipcRenderer.send (Invoke false) or invoke. Payload is
@@ -143,6 +146,7 @@ func NewBrowser(cfg BrowserConfig, events Events) *Browser {
 		}
 	})
 	b.frames.scale = cfg.Scale
+	b.frames.tap = cfg.FrameTap
 	b.cdp = newDevtools(b.id)
 	browsers.Store(b.id, b)
 
