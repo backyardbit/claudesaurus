@@ -6,10 +6,32 @@ const require = createRequire(import.meta.url);
 const postcss = createRequire(require.resolve("vite"))("postcss");
 const dir = fileURLToPath(new URL("../../../../src/ui/", import.meta.url));
 const allowed = new Set(
-  `--animate-ghost-pulse --background --code-background --code-foreground --color-accent --color-accent-foreground --color-background --color-border --color-card --color-destructive --color-destructive-foreground --color-error --color-foreground --color-info --color-info-foreground --color-input --color-muted --color-muted-foreground --color-placeholder --color-popover --color-popover-foreground --color-primary --color-primary-foreground --color-ring --color-secondary --color-success --color-warning --control-radius --destructive --diffs-font-family --diffs-header-font-family --error --error-foreground --font-mono --font-sans --foreground --info-foreground --muted-foreground --primary --radius --radius-2xl --radius-lg --radius-md --radius-sm --success --success-foreground --panel-width --span --at --accent --bg --blue --claude --column --eggshell --eye --faint --fg --green --hover --line --mine-fg --mine --mono --muted --red --sans --skin-dark --skin-light --status --thumb --well --yellow --effort-color --context-color --context-fraction --effort-fraction --stop --logo
--webkit-box-orient -webkit-font-smoothing -webkit-line-clamp align-items align-self appearance background-clip background border-bottom-color border-bottom-width border-bottom border-collapse border-color border-left border-radius border-right border-top border bottom box-shadow box-sizing color-scheme color column-gap container-type container content cursor display fill flex-basis flex-direction flex-shrink flex-wrap flex font-family font-size font-style font-variant-numeric font-weight font gap grid-column grid-template-columns height inset justify-content left letter-spacing line-height margin-bottom margin-left margin-right margin-top margin mask max-height max-width min-height min-width opacity outline-offset outline overflow-wrap overflow-x overflow-y overflow padding-bottom padding-left padding-right padding-top padding padding-block place-items pointer-events position resize right row-gap scrollbar-width stroke-dasharray stroke-linecap stroke-linejoin stroke-width stroke tab-size text-align text-decoration text-overflow top transform-origin transform transition-delay transition user-select visibility white-space width z-index animation animation-timing-function list-style word-break vertical-align text-underline-offset`.split(
-    /\s+/,
-  ),
+  `--accent --animate-ghost-pulse --at --background --bg --blue --claude --code-background
+--code-foreground --color-accent --color-accent-foreground --color-background --color-border
+--color-card --color-destructive --color-destructive-foreground --color-error --color-foreground
+--color-info --color-info-foreground --color-input --color-muted --color-muted-foreground
+--color-placeholder --color-popover --color-popover-foreground --color-primary
+--color-primary-foreground --color-ring --color-secondary --color-success --color-warning
+--column --context-color --context-fraction --control-radius --destructive --diffs-font-family
+--diffs-header-font-family --effort-color --effort-fraction --eggshell --error
+--error-foreground --eye --faint --fg --font-mono --font-sans --foreground --green --hover
+--info-foreground --line --logo --mine --mine-fg --mono --muted --muted-foreground --panel-width
+--primary --radius --radius-2xl --radius-lg --radius-md --radius-sm --red --sans --skin-dark
+--skin-light --span --status --stop --success --success-foreground --thumb --well --yellow
+-webkit-box-orient -webkit-font-smoothing -webkit-line-clamp align-items align-self animation
+animation-timing-function appearance background background-clip border border-bottom
+border-bottom-color border-bottom-width border-collapse border-color border-left border-radius
+border-right border-top bottom box-shadow box-sizing color color-scheme column-gap container
+container-type content cursor display fill flex flex-basis flex-direction flex-shrink flex-wrap
+font font-family font-size font-style font-variant-numeric font-weight gap grid-column
+grid-template-columns height inset justify-content left letter-spacing line-height list-style
+margin margin-bottom margin-left margin-right margin-top mask max-height max-width min-height
+min-width opacity outline outline-offset overflow overflow-wrap overflow-x overflow-y padding
+padding-block padding-bottom padding-left padding-right padding-top place-items pointer-events
+position resize right row-gap scrollbar-width stroke stroke-dasharray stroke-linecap
+stroke-linejoin stroke-width tab-size text-align text-decoration text-overflow
+text-underline-offset top transform transform-origin transition transition-delay user-select
+vertical-align visibility white-space width word-break z-index`.split(/\s+/),
 );
 function selectors(s) {
   let i = 0;

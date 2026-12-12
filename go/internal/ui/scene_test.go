@@ -23,6 +23,7 @@ func scene(t *testing.T, kids ...*Node) *Scene {
 	t.Cleanup(s.Close)
 	return s
 }
+
 func frame(t *testing.T, s *Scene) []term.Rect {
 	t.Helper()
 	_, d, _, err := s.Frame(400, 300, time.Unix(0, 0))
@@ -31,6 +32,7 @@ func frame(t *testing.T, s *Scene) []term.Rect {
 	}
 	return d
 }
+
 func TestInputAndDamage(t *testing.T) {
 	a, b := El("button", "status-button", Text("A")), El("button", "status-button", Text("B"))
 	a.Key, b.Key = "a", "b"
@@ -80,6 +82,7 @@ func TestInputAndDamage(t *testing.T) {
 		t.Fatal("keyed state lost")
 	}
 }
+
 func TestSelectionScrollAndClip(t *testing.T) {
 	a, b := Text("one"), Text("two")
 	panel := El("div", "", El("div", "", a), El("div", "", b), El("div", "", Text("three")), El("div", "", Text("four")))
@@ -112,6 +115,7 @@ func TestSelectionScrollAndClip(t *testing.T) {
 		t.Fatal(panel.ScrollY)
 	}
 }
+
 func TestUnicode(t *testing.T) {
 	if got := gfx.Segments("á👩‍💻", true); len(got) != 2 {
 		t.Fatal(got)
@@ -126,6 +130,7 @@ func TestUnicode(t *testing.T) {
 		t.Fatal(a.Frags)
 	}
 }
+
 func TestClockAndTheme(t *testing.T) {
 	panel := El("div", "side-panel-activity")
 	pulse := El("span", "animate-ghost-pulse")

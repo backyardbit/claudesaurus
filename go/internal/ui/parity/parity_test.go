@@ -4,10 +4,6 @@ package parity
 
 import (
 	"encoding/json"
-	"github.com/backyardbit/claudesaurus/go/internal/ui"
-	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
-	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
-	"github.com/backyardbit/claudesaurus/go/internal/ui/style"
 	"image"
 	"image/png"
 	"os"
@@ -15,6 +11,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/style"
 )
 
 type oracle struct {
@@ -23,6 +24,7 @@ type oracle struct {
 	Lines          [][4]float64
 	Children       []*oracle
 }
+
 type budget struct{ Text, Other, TextDelta, OtherDelta int }
 
 func read(t *testing.T, file string, v any) {
@@ -34,6 +36,7 @@ func read(t *testing.T, file string, v any) {
 		t.Fatal(err)
 	}
 }
+
 func TestParity(t *testing.T) {
 	env, err := style.Load("../../../../dist/ui/assets")
 	if err != nil {
@@ -160,17 +163,27 @@ func TestParity(t *testing.T) {
 		})
 	}
 }
+
 func abs(v int) int { return max(v, -v) }
 
-// Compare with the last committed budgets as well as the local main branch.
+// Check every available baseline, including reductions made earlier on this branch.
 func TestBudgetsNeverIncrease(t *testing.T) {
 	var limits map[string]budget
 	read(t, "budget", &limits)
-	for _, ref := range []string{"HEAD", "main"} {
+	history, err := exec.Command("git", "log", "--format=%H", "--diff-filter=AM", "--", "testdata/budget.json").Output()
+	if err != nil {
+		t.Log("source archive without git history")
+		return
+	}
+	refs := strings.Fields(string(history))
+	if err := exec.Command("git", "cat-file", "-e", "main:go/internal/ui/parity/testdata/budget.json").Run(); err == nil {
+		refs = append(refs, "main")
+	}
+	for _, ref := range refs {
 		b, err := exec.Command("git", "show", ref+":go/internal/ui/parity/testdata/budget.json").Output()
 		if err != nil {
-			continue
-		} // First addition or source archive.
+			t.Fatalf("read budget at %s: %v", ref, err)
+		}
 		var prior map[string]budget
 		if err := json.Unmarshal(b, &prior); err != nil {
 			t.Fatal(err)

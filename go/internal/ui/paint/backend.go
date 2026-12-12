@@ -3,8 +3,9 @@
 package paint
 
 import (
-	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
 	"image"
+
+	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
 )
 
 // Canvas separates widget painting from the Skia context and surface lifecycle.
@@ -25,7 +26,9 @@ type Canvas interface {
 	SetImage(*image.NRGBA)
 	Text(gfx.Font, float32, float32, string, string, float32, float32, gfx.Color, gfx.TextStyle)
 }
+
 type Backend func(w, h int) (Canvas, error)
 
 func Metal(w, h int) (Canvas, error) { return gfx.NewSurface(w, h, gfx.Metal) }
-func CPU(w, h int) (Canvas, error)   { return gfx.NewSurface(w, h, gfx.CPU) }
+
+func CPU(w, h int) (Canvas, error) { return gfx.NewSurface(w, h, gfx.CPU) }

@@ -5,15 +5,17 @@ package parity
 
 import (
 	"fmt"
+	"math"
+
 	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/style"
-	"math"
 )
 
 type node = layout.Node
 
 func el(p *node, tag, cls string) *node { n := layout.El(tag, cls); p.Add(n); return n }
+
 func Build(env style.Env, open bool) *node {
 	html := layout.El("html", "")
 	body := el(html, "body", "")
@@ -70,11 +72,12 @@ func Build(env style.Env, open bool) *node {
 	ctx := el(anchor(), "button", "status-button context")
 	ring := el(ctx, "svg", "context-ring")
 	ring.Replaced, ring.IW, ring.IH, ring.Aspect = true, 15, 15, 1
-	track := el(ring, "circle", "context-ring-track")
+	el(ring, "circle", "context-ring-track")
 	var fill *node
 	if open {
 		ctx.Inline = map[string]string{"--context-color": "var(--yellow)"}
 		fill = el(ring, "circle", "context-ring-fill")
+		fill.Inline = map[string]string{"stroke-dasharray": "76 100"}
 		el(ctx, "span", "context-percent").Add(text("76"), text("%"))
 	}
 	env.Apply(html)
@@ -83,11 +86,10 @@ func Build(env style.Env, open bool) *node {
 	ta.Inline = map[string]string{"height": fmt.Sprintf("%gpx", height)}
 	ta.Content = &paint.Placeholder{Text: "Ask Claude anything", Color: ta.S.Placeholder}
 	dino.Content = standingDino(dino)
-	line := style.Color(track.Computed["stroke"])
-	g := &paint.Shape{Kind: "g", Kids: []*paint.Shape{{Kind: "circle", Cx: 8, Cy: 8, R: 6.25, Stroke: &line, StrokeWidth: 2.25}}}
+
+	g := &paint.Shape{Kind: "g", Kids: []*paint.Shape{{Kind: "circle", Cx: 8, Cy: 8, R: 6.25, UseStyle: true}}}
 	if fill != nil {
-		c := style.Color(fill.Computed["stroke"])
-		g.Kids = append(g.Kids, &paint.Shape{Kind: "circle", Cx: 8, Cy: 8, R: 6.25, Stroke: &c, StrokeWidth: 2.25, Cap: 1, PathLength: 100, Dash: []float64{76, 100}})
+		g.Kids = append(g.Kids, &paint.Shape{Kind: "circle", Cx: 8, Cy: 8, R: 6.25, UseStyle: true, PathLength: 100})
 	}
 	ring.Content = &paint.SVG{ViewBox: [4]float64{0, 0, 16, 16}, Root: g}
 	return html

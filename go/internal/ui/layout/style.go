@@ -43,8 +43,10 @@ type Len struct {
 	V, Offset float64
 }
 
-func P(v float64) Len    { return Len{U: Px, V: v} }
-func Pc(v float64) Len   { return Len{U: Pct, V: v} }
+func P(v float64) Len { return Len{U: Px, V: v} }
+
+func Pc(v float64) Len { return Len{U: Pct, V: v} }
+
 func (l Len) Auto() bool { return l.U == Auto }
 
 // resolve gives the length in device px against a percentage base (device px), or def for auto
@@ -119,12 +121,22 @@ type Face struct {
 
 // Shadow is one box-shadow, in CSS px.
 type Shadow struct {
+	Inset              bool
 	X, Y, Blur, Spread float64
 	Color              css.Color
 }
 
+// Gradient is the chat progress indicator's two coincident color stops.
+type Gradient struct {
+	Start, End css.Color
+	Fraction   float64
+}
+
 // Style is a computed style. Lengths are CSS px; layout converts them.
 type Style struct {
+	Fixed, Dashed                                 bool
+	Gradient                                      *Gradient
+	Decoration                                    string
 	Display                                       Display
 	Cursor, UserSelect, PointerEvents, Visibility string
 	ScrollX, ScrollY, Pre, Anywhere               bool
@@ -144,14 +156,17 @@ type Style struct {
 	Padding                                                 [4]float64
 	Border                                                  [4]float64
 
-	BorderColor css.Color
-	Background  css.Color
-	Radius      float64 // CSS px; RadiusPct makes it a percentage of the box
-	RadiusPct   bool
-	Shadows     []Shadow
-	Opacity     float64
-	Dash        [2]float64
-	RotateDeg   float64 // transform: rotate(), about the box's centre
+	BorderColor  css.Color
+	Background   css.Color
+	Radius       float64 // CSS px; RadiusPct makes it a percentage of the box
+	RadiusPct    bool
+	Shadows      []Shadow
+	Opacity      float64
+	StrokeWidth  float64
+	Stroke, Fill *css.Color
+	RoundCap     bool
+	Dash         [2]float64
+	RotateDeg    float64 // transform: rotate(), about the box's centre
 
 	Tracks, Clamp               int
 	IconTrack, RowGap           float64
@@ -185,8 +200,19 @@ type Style struct {
 // Inherit gives a child's starting style: inherited properties kept, the rest initial.
 func (s Style) Inherit() Style {
 	return Style{
-		Display: Block,
-		Cursor:  s.Cursor, UserSelect: s.UserSelect, PointerEvents: s.PointerEvents, Visibility: s.Visibility, Pre: s.Pre, Anywhere: s.Anywhere, Selection: s.Selection,
+		StrokeWidth:   s.StrokeWidth,
+		Stroke:        s.Stroke,
+		Fill:          s.Fill,
+		RoundCap:      s.RoundCap,
+		Display:       Block,
+		Decoration:    s.Decoration,
+		Cursor:        s.Cursor,
+		UserSelect:    s.UserSelect,
+		PointerEvents: s.PointerEvents,
+		Visibility:    s.Visibility,
+		Pre:           s.Pre,
+		Anywhere:      s.Anywhere,
+		Selection:     s.Selection,
 		Margin:        [4]Len{P(0), P(0), P(0), P(0)},
 		Opacity:       1,
 		Shrink:        1,
@@ -204,9 +230,11 @@ func (s Style) Inherit() Style {
 }
 
 func (s *Style) SetMargin(top, right, bottom, left Len) { s.Margin = [4]Len{top, right, bottom, left} }
+
 func (s *Style) SetPadding(top, right, bottom, left float64) {
 	s.Padding = [4]float64{top, right, bottom, left}
 }
+
 func (s *Style) SetBorder(w float64, c css.Color) {
 	s.Border = [4]float64{w, w, w, w}
 	s.BorderColor = c
@@ -217,7 +245,8 @@ func (s *Style) fontPx() float64 { return s.FontSize * Zoom }
 
 // linePx is a unitless line-height's used value. Blink multiplies the font size, already a
 // rounded LayoutUnit, and truncates: 13.2px * 1.55 at 2x is 40.921875, not 40.90625.
-func (s *Style) linePx() float64   { return LU(LURound(s.FontSize*Zoom) * s.LineHeight) }
+func (s *Style) linePx() float64 { return LU(LURound(s.FontSize*Zoom) * s.LineHeight) }
+
 func (s *Style) letterPx() float64 { return s.LetterSpacing * Zoom }
 
 // FontMetrics are a font's ascent and descent at a device size, rounded to whole pixels as

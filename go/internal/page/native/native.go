@@ -84,6 +84,7 @@ func Open(o page.Options) (_ page.Page, err error) {
 	r.SetTitle(o.Name)
 	return r, nil
 }
+
 func (r *rendered) enqueue(f func()) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -98,6 +99,7 @@ func (r *rendered) enqueue(f func()) {
 	default:
 	}
 }
+
 func (r *rendered) Post(ch string, v any) {
 	data, err := protocol.Marshal(v)
 	if err != nil {
@@ -105,13 +107,18 @@ func (r *rendered) Post(ch string, v any) {
 	}
 	r.enqueue(func() { r.view.Post(ch, data) })
 }
+
 func (r *rendered) SetDrawing(d protocol.Drawing) {
 	r.enqueue(func() { r.strategy = page.Strategy(d) })
 }
-func (r *rendered) SetTitle(t string)           { r.terminal.SetTitle(t) }
-func (r *rendered) SetClipboard(t string)       { r.terminal.SetClipboard(t) }
+
+func (r *rendered) SetTitle(t string) { r.terminal.SetTitle(t) }
+
+func (r *rendered) SetClipboard(t string) { r.terminal.SetClipboard(t) }
+
 func (r *rendered) Theme() *agent.TerminalTheme { return r.themes.Current() }
-func (r *rendered) Stop()                       { r.once.Do(func() { close(r.stop); r.terminal.Close() }) }
+
+func (r *rendered) Stop() { r.once.Do(func() { close(r.stop); r.terminal.Close() }) }
 
 func args(values []any) ([]json.RawMessage, error) {
 	out := make([]json.RawMessage, len(values))
@@ -124,6 +131,7 @@ func args(values []any) ([]json.RawMessage, error) {
 	}
 	return out, nil
 }
+
 func (r *rendered) bridge(ctx context.Context, h page.Handler) Bridge {
 	return Bridge{Schedule: r.enqueue, Send: func(ch string, values ...any) {
 		a, err := args(values)
@@ -150,6 +158,7 @@ func (r *rendered) bridge(ctx context.Context, h page.Handler) Bridge {
 		}()
 	}}
 }
+
 func (r *rendered) update() {
 	root := r.view.Tree()
 	if th := r.Theme(); th != nil {
@@ -168,6 +177,7 @@ func (r *rendered) update() {
 	}
 	r.scene.Update(root)
 }
+
 func (r *rendered) Run(ctx context.Context, h page.Handler) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

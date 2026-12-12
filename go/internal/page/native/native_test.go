@@ -17,11 +17,13 @@ import (
 type testView struct{ bridge Bridge }
 
 func (v testView) Post(ch string, data json.RawMessage) { v.bridge.Send(ch, data) }
+
 func (v testView) Tree() *ui.Node {
 	body := ui.El("body", "", ui.El("button", "status-button", ui.Text("Hello")))
 	body.Inline = map[string]string{"background": "#123456"}
 	return ui.El("html", "", body)
 }
+
 func TestNativeTerminal(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())

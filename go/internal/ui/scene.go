@@ -30,6 +30,7 @@ type Scene struct {
 }
 
 func (s *Scene) Close() { frameMu.Lock(); defer frameMu.Unlock(); s.close() }
+
 func (s *Scene) close() {
 	if s.canvas != nil {
 		s.canvas.Close()
@@ -37,6 +38,7 @@ func (s *Scene) close() {
 	}
 	s.previous = term.Frame{}
 }
+
 func (s *Scene) Update(n *Node) {
 	s.Root = Reconcile(s.Root, n)
 	if s.Input.Focused != nil {
@@ -65,10 +67,12 @@ func (s *Scene) enter() func() {
 	}
 	return func() { layout.Zoom = prev; frameMu.Unlock() }
 }
+
 func (s *Scene) Handle(e term.Event) bool {
 	defer s.enter()()
 	return s.Input.Handle(s.Root, e)
 }
+
 func (s *Scene) Frame(w, h int, now time.Time) (term.Frame, []term.Rect, bool, error) {
 	defer s.enter()()
 	if w <= 0 || h <= 0 || s.Root == nil {

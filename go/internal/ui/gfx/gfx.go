@@ -72,8 +72,11 @@ func cf(c *Color) *C.float {
 	}
 	return (*C.float)(unsafe.Pointer(&c[0]))
 }
-func cr(r *Rect) *C.float   { return (*C.float)(unsafe.Pointer(&r[0])) }
+
+func cr(r *Rect) *C.float { return (*C.float)(unsafe.Pointer(&r[0])) }
+
 func crr(r *Radii) *C.float { return (*C.float)(unsafe.Pointer(&r[0])) }
+
 func b2i(b bool) C.int {
 	if b {
 		return 1
@@ -81,21 +84,30 @@ func b2i(b bool) C.int {
 	return 0
 }
 
-func (s *Surface) Clear(c Color)                { C.nui_clear(s.p, cf(&c)) }
-func (s *Surface) Save()                        { C.nui_save(s.p) }
-func (s *Surface) Restore()                     { C.nui_restore(s.p) }
+func (s *Surface) Clear(c Color) { C.nui_clear(s.p, cf(&c)) }
+
+func (s *Surface) Save() { C.nui_save(s.p) }
+
+func (s *Surface) Restore() { C.nui_restore(s.p) }
+
 func (s *Surface) SaveLayerAlpha(alpha float32) { C.nui_save_layer_alpha(s.p, C.float(alpha)) }
-func (s *Surface) Concat(m [6]float32)          { C.nui_concat(s.p, (*C.float)(unsafe.Pointer(&m[0]))) }
-func (s *Surface) ClipRect(r Rect, aa bool)     { C.nui_clip_rect(s.p, cr(&r), b2i(aa)) }
+
+func (s *Surface) Concat(m [6]float32) { C.nui_concat(s.p, (*C.float)(unsafe.Pointer(&m[0]))) }
+
+func (s *Surface) ClipRect(r Rect, aa bool) { C.nui_clip_rect(s.p, cr(&r), b2i(aa)) }
+
 func (s *Surface) ClipRRect(r Rect, radii Radii, aa, difference bool) {
 	C.nui_clip_rrect(s.p, cr(&r), crr(&radii), b2i(aa), b2i(difference))
 }
+
 func (s *Surface) FillRRect(r Rect, radii Radii, c Color, aa bool) {
 	C.nui_fill_rrect(s.p, cr(&r), crr(&radii), cf(&c), b2i(aa))
 }
+
 func (s *Surface) FillDRRect(outer Rect, oradii Radii, inner Rect, iradii Radii, c Color, aa bool) {
 	C.nui_fill_drrect(s.p, cr(&outer), crr(&oradii), cr(&inner), crr(&iradii), cf(&c), b2i(aa))
 }
+
 func (s *Surface) BlurRRect(r Rect, radii Radii, c Color, sigma float32) {
 	C.nui_blur_rrect(s.p, cr(&r), crr(&radii), cf(&c), C.float(sigma))
 }

@@ -300,7 +300,10 @@ Collect shape(const SkFont& font, const char* utf8, size_t len, const char* feat
   static thread_local auto shaper = SkShapers::HB::ShapeThenWrap(unicode, font_mgr());
   Collect c;
   if (!len) return c;
-  auto fonts = SkShaper::MakeFontMgrRunIterator(utf8, len, font, font_mgr());
+  SkFont base = font;
+  if (features && std::string(features).find("italic") != std::string::npos)
+    base.setSkewX(-0.21256f);
+  auto fonts = SkShaper::MakeFontMgrRunIterator(utf8, len, base, font_mgr());
   auto bidi = SkShapers::unicode::BidiRunIterator(unicode, utf8, len, 0);
   auto script = SkShapers::HB::ScriptRunIterator(utf8, len);
   SkShaper::TrivialLanguageRunIterator lang("en-US", len);
@@ -351,8 +354,14 @@ extern "C" void nui_text_blend(unsigned char* pixels, int w, int h, int font, fl
   Collect run = shape(f, utf8, len, features);
   SkSurfaceProps props(0, kUnknown_SkPixelGeometry, 0, 1);
   float col[3] = {c[0] * 255, c[1] * 255, c[2] * 255};
+  const SkTypeface* lastFace = nullptr;
+  bool colorGlyph = false;
   for (size_t k = 0; k < run.glyphs.size(); ++k) {
     const SkFont& f = run.fonts[k];
+    if (lastFace != f.getTypeface()) {
+      lastFace = f.getTypeface();
+      colorGlyph = lastFace && lastFace->getTableSize(SkSetFourByteTag('s','b','i','x')) != 0;
+    }
     SkGlyphID id = run.glyphs[k];
     SkPoint pt = run.positions[k];
     pt.fX += letter_spacing * k;  // CSS letter-spacing follows every character (one glyph each here)
@@ -377,8 +386,10 @@ extern "C" void nui_text_blend(unsigned char* pixels, int w, int h, int font, fl
       for (int i = 0; i < box.width(); i++, src += 4, dst += 4) {
         int a = (int)(src[3] * c[3] + 0.5f);
         if (!a) continue;
-        for (int ch = 0; ch < 3; ch++)
-          dst[ch] = (unsigned char)((col[ch] * a + dst[ch] * (255 - a)) / 255 + 0.5f);
+        for (int ch = 0; ch < 3; ch++) {
+          const float ink = colorGlyph ? src[ch] * 255.f / src[3] : col[ch];
+          dst[ch] = (unsigned char)((ink * a + dst[ch] * (255 - a)) / 255 + 0.5f);
+        }
       }
     }
   }

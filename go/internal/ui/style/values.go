@@ -3,11 +3,12 @@
 package style
 
 import (
-	l "github.com/backyardbit/claudesaurus/go/internal/ui/layout"
-	"github.com/backyardbit/claudesaurus/go/internal/ui/spike/css"
 	"math"
 	"strconv"
 	"strings"
+
+	l "github.com/backyardbit/claudesaurus/go/internal/ui/layout"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/spike/css"
 )
 
 func parts(s string, sep byte) []string {
@@ -30,7 +31,9 @@ func parts(s string, sep byte) []string {
 	}
 	return out
 }
+
 func num(s string) float64 { v, _ := strconv.ParseFloat(strings.TrimSpace(s), 64); return v }
+
 func Color(v string) css.Color {
 	switch v {
 	case "white":
@@ -80,6 +83,7 @@ func Color(v string) css.Color {
 	}
 	return css.Transparent
 }
+
 func (e Env) length(v string, em float64) l.Len {
 	if v == "auto" || v == "none" || v == "" {
 		return l.Len{}
@@ -154,6 +158,7 @@ func (e Env) length(v string, em float64) l.Len {
 	}
 	return l.P(num(v))
 }
+
 func (e Env) set(s *l.Style, k, v string) {
 	if v == "" || v == "inherit" || strings.HasPrefix(k, "--") {
 		return
@@ -175,6 +180,7 @@ func (e Env) set(s *l.Style, k, v string) {
 	case "display":
 		s.Display = map[string]l.Display{"inline": l.Inline, "inline-block": l.InlineBlock, "flex": l.Flex, "inline-flex": l.InlineFlex, "grid": l.Grid, "inline-grid": l.InlineGrid, "none": l.None}[v]
 	case "position":
+		s.Fixed = v == "fixed"
 		s.Position = map[string]l.Position{"relative": l.Relative, "absolute": l.Absolute, "fixed": l.Absolute}[v]
 	case "z-index":
 		s.ZIndex = int(num(v))
@@ -218,6 +224,7 @@ func (e Env) set(s *l.Style, k, v string) {
 			}
 		}
 	case "border", "border-top", "border-bottom", "border-left", "border-right":
+		s.Dashed = len(fields) > 1 && fields[1] == "dashed"
 		for i := range 4 {
 			if side() == -1 || side() == i {
 				s.Border[i] = length(fields[0]).V
@@ -238,10 +245,14 @@ func (e Env) set(s *l.Style, k, v string) {
 		s.Shadows = nil
 		for _, sh := range parts(v, ',') {
 			f := parts(sh, ' ')
-			if len(f) < 3 || f[0] == "inset" {
+			inset := len(f) > 0 && f[0] == "inset"
+			if inset {
+				f = f[1:]
+			}
+			if len(f) < 3 {
 				continue
 			}
-			a := l.Shadow{X: length(f[0]).V, Y: length(f[1]).V, Color: Color(f[len(f)-1])}
+			a := l.Shadow{Inset: inset, X: length(f[0]).V, Y: length(f[1]).V, Color: Color(f[len(f)-1])}
 			if len(f) > 3 {
 				a.Blur = length(f[2]).V
 			}
@@ -252,6 +263,22 @@ func (e Env) set(s *l.Style, k, v string) {
 		}
 	case "background", "background-color":
 		s.Background = Color(fields[0])
+		s.Gradient = nil
+		if body, ok := strings.CutPrefix(v, "linear-gradient("); ok {
+			args := parts(strings.TrimSuffix(body, ")"), ',')
+			if len(args) == 3 {
+				a, b := parts(args[1], ' '), parts(args[2], ' ')
+				if len(a) == 2 && len(b) == 2 {
+					s.Gradient = &l.Gradient{Start: Color(a[0]), End: Color(b[0]), Fraction: length(a[1]).V / 100}
+				}
+			}
+		}
+	case "text-decoration":
+		s.Decoration = v
+	case "font-style":
+		if v == "italic" && !strings.Contains(s.Features, "italic") {
+			s.Features += ",italic"
+		}
 	case "color":
 		s.Color = Color(v)
 	case "::selection/background":
@@ -260,6 +287,20 @@ func (e Env) set(s *l.Style, k, v string) {
 		s.Thumb = Color(v)
 	case "::placeholder/color":
 		s.Placeholder = Color(v)
+	case "stroke-width":
+		s.StrokeWidth = num(v)
+	case "stroke-linecap":
+		s.RoundCap = v == "round"
+	case "stroke", "fill":
+		c := Color(v)
+		if v == "currentColor" {
+			c = s.Color
+		}
+		if k == "stroke" {
+			s.Stroke = &c
+		} else {
+			s.Fill = &c
+		}
 	case "stroke-dasharray":
 		for i, x := range strings.Fields(strings.ReplaceAll(v, ",", " ")) {
 			if i < 2 {

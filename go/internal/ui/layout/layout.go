@@ -50,6 +50,7 @@ func finish(n *Node, ox, oy float64) {
 // ---- Intrinsic sizes (border-box widths, device px) ----
 
 func (n *Node) maxContent() float64 { return n.intrinsic(false) }
+
 func (n *Node) minContent() float64 { return n.intrinsic(true) }
 
 func (n *Node) intrinsic(min bool) float64 {
@@ -563,7 +564,7 @@ func (f *flexItem) crossSizeFor(k *Node, cw float64) float64 {
 
 func layoutAbsolute(n *Node) {
 	cb := n.Parent
-	for cb.Parent != nil && cb.S.Position == Static {
+	for cb.Parent != nil && (n.S.Fixed || cb.S.Position == Static) {
 		cb = cb.Parent
 	}
 	_, r, _, l := cb.pad()

@@ -102,6 +102,7 @@ func (n *Node) pad() (t, r, b, l float64) {
 }
 
 func (n *Node) padX() float64 { _, r, _, l := n.pad(); return r + l }
+
 func (n *Node) padY() float64 { t, _, b, _ := n.pad(); return t + b }
 
 // margins in device px; auto margins are 0 here.

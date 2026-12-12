@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/spike/css"
 )
 
@@ -18,6 +19,8 @@ type SVG struct {
 
 // Shape is an SVG element: g, path, circle, ellipse or rect.
 type Shape struct {
+	// UseStyle binds presentation attributes to the corresponding retained SVG child.
+	UseStyle                      bool
 	Kind                          string
 	D                             string
 	Cx, Cy, R, Rx, Ry, X, Y, W, H float64
@@ -56,18 +59,38 @@ func col(c *css.Color, opacity float64) *gfx.Color {
 
 // drawSVG paints content into the box at device rect (x, y, w, h), mapping the viewBox with
 // preserveAspectRatio xMidYMid meet.
-func drawSVG(s Canvas, svg *SVG, x, y, w, h float64) {
+func drawSVG(s Canvas, svg *SVG, node *layout.Node, x, y, w, h float64) {
 	vb := svg.ViewBox
 	scale := math.Min(w/vb[2], h/vb[3])
 	tx := x + (w-vb[2]*scale)/2 - vb[0]*scale
 	ty := y + (h-vb[3]*scale)/2 - vb[1]*scale
 	s.Save()
 	s.Concat(f32m([6]float64{scale, 0, 0, scale, tx, ty}))
-	drawShape(s, svg.Root, 1)
+	drawShape(s, svg.Root, node)
 	s.Restore()
 }
 
-func drawShape(s Canvas, sh *Shape, inherited float64) {
+func drawShape(s Canvas, sh *Shape, node *layout.Node) {
+	if sh.UseStyle && node != nil {
+		styled := *sh
+		st := node.S
+		if st.StrokeWidth > 0 {
+			styled.StrokeWidth = st.StrokeWidth
+		}
+		if st.Stroke != nil {
+			styled.Stroke = st.Stroke
+		}
+		if st.Fill != nil {
+			styled.Fill = st.Fill
+		}
+		if st.RoundCap {
+			styled.Cap = 1
+		}
+		if st.Dash != [2]float64{} {
+			styled.Dash = st.Dash[:]
+		}
+		sh = &styled
+	}
 	op := sh.Opacity
 	if op == 0 {
 		op = 1
@@ -82,8 +105,12 @@ func drawShape(s Canvas, sh *Shape, inherited float64) {
 			s.SaveLayerAlpha(float32(op))
 			defer s.Restore()
 		}
-		for _, k := range sh.Kids {
-			drawShape(s, k, inherited)
+		for i, k := range sh.Kids {
+			var child *layout.Node
+			if node != nil && i < len(node.Kids) {
+				child = node.Kids[i]
+			}
+			drawShape(s, k, child)
 		}
 		return
 	}

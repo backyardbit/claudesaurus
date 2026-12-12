@@ -17,6 +17,9 @@ func (n *Node) ranges() (right, bottom float64) {
 	}
 	for _, k := range n.Kids {
 		r, b := k.ranges()
+		if k.S.Fixed {
+			continue
+		}
 		right = max(right, r)
 		bottom = max(bottom, b)
 	}
@@ -33,12 +36,14 @@ func (n *Node) ranges() (right, bottom float64) {
 	}
 	return
 }
+
 func (n *Node) ScrollBy(dx, dy float64) bool {
 	x, y := n.ScrollX, n.ScrollY
 	n.ScrollX = max(0, min(n.MaxScrollX, x+dx))
 	n.ScrollY = max(0, min(n.MaxScrollY, y+dy))
 	return x != n.ScrollX || y != n.ScrollY
 }
+
 func (n *Node) ScrollIntoView() {
 	top, bottom := n.Y, n.Y+n.H
 	for p := n.Parent; p != nil; p = p.Parent {
@@ -55,7 +60,11 @@ func (n *Node) ScrollIntoView() {
 		bottom += before - p.ScrollY
 	}
 }
+
 func (n *Node) offset(x, y float64) {
+	if n.S.Fixed {
+		x, y = 0, 0
+	}
 	x += n.S.TranslateX.resolve(n.W, 0)
 	y += n.S.TranslateY.resolve(n.H, 0)
 	n.X += x

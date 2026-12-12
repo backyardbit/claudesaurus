@@ -3,9 +3,10 @@
 package layout
 
 import (
-	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
 	"math"
 	"strings"
+
+	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
 )
 
 type itemKind int

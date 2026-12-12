@@ -4,13 +4,15 @@ package style
 
 import (
 	"fmt"
-	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
-	l "github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+
+	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
+	l "github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 )
 
 type Node = l.Node
@@ -20,7 +22,19 @@ type Env struct {
 	Dark, Reduced, Starting        bool
 }
 
+var loaded = map[string]Env{}
+var loadMu sync.Mutex
+
 func Load(dir string) (Env, error) {
+	loadMu.Lock()
+	defer loadMu.Unlock()
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return Env{}, err
+	}
+	if e, ok := loaded[dir]; ok {
+		return e, nil
+	}
 	var e Env
 	for _, name := range []string{"inter", "jetbrains-mono"} {
 		paths, _ := filepath.Glob(filepath.Join(dir, name+"-latin-wght-normal-*.woff2"))
@@ -42,8 +56,10 @@ func Load(dir string) (Env, error) {
 			e.Mono = face
 		}
 	}
+	loaded[dir] = e
 	return e, nil
 }
+
 func anyMatch(n *Node, rules []rule) bool {
 	for _, r := range rules {
 		if match(n, r.Tests, "") {
@@ -52,6 +68,7 @@ func anyMatch(n *Node, rules []rule) bool {
 	}
 	return false
 }
+
 func has(n *Node, rules []rule) bool {
 	for _, k := range n.Children() {
 		if !k.IsText && (anyMatch(k, rules) || has(k, rules)) {
@@ -60,6 +77,7 @@ func has(n *Node, rules []rule) bool {
 	}
 	return false
 }
+
 func sibling(n *Node, d int) *Node {
 	if n.Parent == nil {
 		return nil
@@ -72,6 +90,7 @@ func sibling(n *Node, d int) *Node {
 	}
 	return nil
 }
+
 func match(n *Node, ts []test, pseudo string) bool {
 	if n == nil {
 		return false
@@ -153,6 +172,7 @@ func match(n *Node, ts []test, pseudo string) bool {
 	}
 	return true
 }
+
 func (e Env) enabled(n *Node, r rule) bool {
 	for _, c := range r.Conditions {
 		if c == "start" {
@@ -187,6 +207,7 @@ func (e Env) enabled(n *Node, r rule) bool {
 	}
 	return true
 }
+
 func (e Env) Apply(root *Node) {
 	if root.Attr == nil {
 		root.Attr = map[string]string{}
@@ -290,6 +311,7 @@ func (e Env) Apply(root *Node) {
 		n.Kids = kids
 	})
 }
+
 func expand(s string, vars map[string]string, depth int) string {
 	if depth > 24 {
 		return ""
@@ -311,6 +333,7 @@ func expand(s string, vars map[string]string, depth int) string {
 		s = s[:i] + expand(v, vars, depth+1) + s[end+1:]
 	}
 }
+
 func closeParen(s string, i int) int {
 	depth := 0
 	for ; i < len(s); i++ {

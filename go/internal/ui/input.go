@@ -20,7 +20,8 @@ type Node = layout.Node
 type Event = layout.Event
 
 func El(tag, cls string, kids ...*Node) *Node { return layout.El(tag, cls, kids...) }
-func Text(s string) *Node                     { return layout.Text(s) }
+
+func Text(s string) *Node { return layout.Text(s) }
 
 // Reconcile preserves the node identity used by focus, scroll, selection and transitions.
 func Reconcile(old, next *Node) *Node {
@@ -59,6 +60,7 @@ type point struct {
 	node   *Node
 	offset int
 }
+
 type Input struct {
 	Focused, hover, down   *Node
 	anchor, end            point
@@ -107,6 +109,7 @@ func Hit(root *Node, x, y int) *Node {
 	walk(root, 0)
 	return hit
 }
+
 func ancestors(n *Node) []*Node {
 	var path []*Node
 	for ; n != nil; n = n.Parent {
@@ -114,6 +117,7 @@ func ancestors(n *Node) []*Node {
 	}
 	return path
 }
+
 func dispatch(n *Node, kind string, input term.Event) bool {
 	if n == nil {
 		return false
@@ -138,11 +142,14 @@ func dispatch(n *Node, kind string, input term.Event) bool {
 	}
 	return e.PreventDefault
 }
+
 func disabled(n *Node) bool { _, ok := n.Attr["disabled"]; return ok }
+
 func focusable(n *Node) bool {
 	_, tab := n.Attr["tabindex"]
 	return !disabled(n) && (tab || n.Editor != nil || n.Tag == "button" || n.Tag == "textarea" || n.Tag == "input" || n.Tag == "a" && n.Attr["href"] != "")
 }
+
 func (i *Input) Focus(n *Node, keyboard bool) {
 	if i.Focused == n {
 		if n != nil {
@@ -169,6 +176,7 @@ func (i *Input) Focus(n *Node, keyboard bool) {
 		dispatch(n, "focus", nil)
 	}
 }
+
 func (i *Input) tab(root *Node, back bool) {
 	var list []*Node
 	rank := func(n *Node) int {
@@ -201,6 +209,7 @@ func (i *Input) tab(root *Node, back bool) {
 	}
 	i.Focus(list[(idx+len(list))%len(list)], true)
 }
+
 func (i *Input) wheel(root *Node, e term.WheelEvent) bool {
 	n := Hit(root, e.X, e.Y)
 	if dispatch(n, "wheel", e) {
@@ -235,6 +244,7 @@ func (i *Input) wheel(root *Node, e term.WheelEvent) bool {
 	}
 	return false
 }
+
 func (i *Input) Handle(root *Node, input term.Event) bool {
 	switch e := input.(type) {
 	case term.WheelEvent:

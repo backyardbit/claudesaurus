@@ -9,6 +9,7 @@ type test struct {
 	Op  string
 	Any []rule
 }
+
 type rule struct {
 	Tests      []test
 	Conditions []string

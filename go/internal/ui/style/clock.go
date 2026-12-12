@@ -3,20 +3,23 @@
 package style
 
 import (
-	l "github.com/backyardbit/claudesaurus/go/internal/ui/layout"
-	"github.com/backyardbit/claudesaurus/go/internal/ui/spike/css"
 	"math"
 	"strings"
 	"time"
+
+	l "github.com/backyardbit/claudesaurus/go/internal/ui/layout"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/spike/css"
 )
 
 // Clock is driven by presentation timestamps, including a fixture's fake time.
 type Clock struct{ states map[*Node]*motion }
+
 type motion struct {
 	target, current l.Style
 	transitions     map[string]transition
 	born            time.Time
 }
+
 type transition struct {
 	from     l.Style
 	start    time.Time
@@ -44,6 +47,7 @@ func ease(x float64, curve string) float64 {
 	}
 	return bez((lo+hi)/2, b, 1)
 }
+
 func differs(k string, a, b l.Style) bool {
 	switch k {
 	case "opacity":
@@ -61,6 +65,7 @@ func differs(k string, a, b l.Style) bool {
 	}
 	return false
 }
+
 func blend(s *l.Style, k string, a l.Style, t float64) {
 	mix := func(x, y float64) float64 { return x + (y-x)*t }
 	length := func(x, y l.Len) l.Len {

@@ -6,6 +6,7 @@
 package paint
 
 import (
+	"fmt"
 	"image"
 	"math"
 	"sort"
@@ -163,6 +164,13 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 			if f.SelectedW > 0 {
 				p.s.FillRRect(rect(f.SelectedX, f.Y, f.SelectedW, f.H), gfx.Radii{}, gfx.Color(n.S.Selection.Float32()), false)
 			}
+			if n.S.Decoration == "underline" || n.S.Decoration == "line-through" {
+				y := f.Baseline + layout.Zoom
+				if n.S.Decoration == "line-through" {
+					y = f.Y + f.H/2
+				}
+				p.s.FillRRect(rect(f.X, snap(y), f.W, max(1, snap(n.S.FontSize*layout.Zoom/16))), gfx.Radii{}, gfx.Color(n.S.Color.Float32()), false)
+			}
 			// Blink snaps each line's top to a whole pixel; the baseline keeps its offset.
 			p.text(&n.S, f.Text, f.X, snap(f.LineTop)+f.Baseline-f.LineTop, n.S.Color)
 		}
@@ -194,8 +202,19 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 	bt, br, bb, bl := n.S.Border[0]*layout.Zoom, n.S.Border[1]*layout.Zoom, n.S.Border[2]*layout.Zoom, n.S.Border[3]*layout.Zoom
 	hasBorder := bt+br+bb+bl > 0 && n.S.BorderColor.A > 0
 
-	for _, sh := range n.S.Shadows {
-		p.shadow(n, sh, x, y, w, h, rr)
+	for i := len(n.S.Shadows) - 1; i >= 0; i-- {
+		sh := n.S.Shadows[i]
+		if !sh.Inset {
+			p.shadow(n, sh, x, y, w, h, rr)
+		}
+	}
+	if g := n.S.Gradient; g != nil {
+		s.Save()
+		s.ClipRRect(rect(x, y, w, h), toRadii(rr), true, false)
+		cut := w * max(0, min(1, g.Fraction))
+		s.FillRRect(rect(x, y, cut, h), gfx.Radii{}, gfx.Color(g.Start.Float32()), false)
+		s.FillRRect(rect(x+cut, y, w-cut, h), gfx.Radii{}, gfx.Color(g.End.Float32()), false)
+		s.Restore()
 	}
 	if n.S.Background.A > 0 {
 		if p.opt.BleedShrink && hasBorder && n.S.BorderColor.A == 1 {
@@ -205,7 +224,19 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 			s.FillRRect(rect(x, y, w, h), toRadii(rr), gfx.Color(n.S.Background.Float32()), true)
 		}
 	}
-	if hasBorder {
+	for _, sh := range n.S.Shadows {
+		if sh.Inset && sh.X > 0 {
+			s.Save()
+			s.ClipRRect(rect(x, y, w, h), toRadii(rr), true, false)
+			s.FillRRect(rect(x, y, sh.X*layout.Zoom, h), gfx.Radii{}, gfx.Color(sh.Color.Float32()), false)
+			s.Restore()
+		}
+	}
+	if hasBorder && n.S.Dashed {
+		width := float32(bt)
+		path := fmt.Sprintf("M%g %g h%g v%g h%g Z", x+bt/2, y+bt/2, w-bt, h-bt, bt-w)
+		s.Path(path, nil, &gfx.Stroke{Color: gfx.Color(n.S.BorderColor.Float32()), Width: width, Dash: []float32{3 * width, 3 * width}})
+	} else if hasBorder {
 		r, rad := inset(x, y, w, h, rr, bt, br, bb, bl)
 		s.FillDRRect(rect(x, y, w, h), toRadii(rr), r, rad, gfx.Color(n.S.BorderColor.Float32()), true)
 	}
@@ -223,9 +254,9 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		s.Restore()
 	case *SVG:
 		// SVGRootPainter: the viewport is the pixel-snapped border box.
-		drawSVG(s, c, x, y, w, h)
+		drawSVG(s, c, n, x, y, w, h)
 	case *Background:
-		drawSVG(s, c.SVG, x, y, w, h)
+		drawSVG(s, c.SVG, nil, x, y, w, h)
 	case *Placeholder:
 		pt := n.S.Padding[0] * layout.Zoom
 		a, d := n.S.FontMetrics()
