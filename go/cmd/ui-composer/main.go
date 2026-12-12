@@ -30,6 +30,7 @@ func (v view) Tree() *ui.Node {
 	html.Capture = v.Capture
 	return html
 }
+
 func main() {
 	var logFile *os.File
 	if len(os.Args) > 1 {

@@ -1,6 +1,6 @@
-// Run after spec/golden/capture.mjs has installed pinned Playwright.
 import fs from "node:fs";
 import http from "node:http";
+import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import { chromium } from "../../../.tmp/golden-tools/node_modules/playwright-core/index.mjs";
 
@@ -44,54 +44,55 @@ try {
   console.log(browser.version());
   for (const state of JSON.parse(read("states.json")).states) {
     const { name } = state;
-    if (
-      !/^(welcome-light|slash-menu|model-menu|resume-menu|agent-menu|chip-|other-agent|queue|suggestion|attachment)/.test(
-        name,
-      )
-    )
-      continue;
+    if (state.page !== "ui") continue;
+    if (process.argv.length > 2 && !process.argv.slice(2).includes(name)) continue;
     const page = await browser.newPage({
-      viewport: { width: 800, height: 600 },
+      viewport: state.viewport ?? { width: 800, height: 600 },
       deviceScaleFactor: 2,
       timezoneId: "UTC",
       locale: "en-US",
       colorScheme: "light",
     });
-    const chat = fixture(state.fixture ?? "session");
-    if (!state.fixture) {
-      chat.messages.pop();
-      chat.messages[1][1].session.configOptions[1].currentValue = "medium";
-      chat.replies = {
-        listSessions: [
-          [
-            0,
-            {
-              type: "sessions",
-              sessions: ["Fix the flaky upload test", "Add dark mode", null].map((title, i) => ({
-                sessionId: `mock-${i}`,
-                title,
-                updatedAt: new Date(epoch - [2, 30, 216][i] * 3600000).toISOString(),
-              })),
-            },
-          ],
-        ],
-      };
-    }
-    await page.addInitScript(
-      `globalThis.__GOLDEN__=${JSON.stringify({ epoch, chat })};globalThis.messages=[];${read("fixtures/bridge.js").replace("for (const listener", "messages.push(message);for (const listener")}`,
-    );
+    const chat = state.fixture ? fixture(state.fixture) : null;
+    const pr = state.pr ? JSON.parse(read(`fixtures/${state.pr}.json`)) : null;
+    const mock = chat
+      ? ""
+      : `${stripTypeScriptTypes(fs.readFileSync("src/ui/mock.ts", "utf8")).replace("export function createMockBridge", "function createMockBridge")};window.claudesaurus=createMockBridge();`;
+    await page.addInitScript(`globalThis.__GOLDEN__=${JSON.stringify({ epoch, chat, pr })};
+    ${read("fixtures/bridge.js")}
+    if(window===window.top){
+      ${mock}
+      globalThis.messages=[];
+      window.claudesaurus.subscribe(m=>messages.push(structuredClone(m)));
+    }`);
     await page.clock.install({ time: epoch });
     await page.clock.pauseAt(epoch);
-    await page.goto(`http://127.0.0.1:${server.address().port}/ui/index.html`);
+    await page.goto(`http://127.0.0.1:${server.address().port}/ui/index.html?${state.query ?? ""}`);
     const advance = async (ms) => {
       await page.clock.runFor(ms);
       await new Promise((r) => setTimeout(r, 75));
     };
+    await new Promise((r) => setTimeout(r, 250));
     await advance(400);
     for (const step of state.steps) {
       if (step.type) await page.keyboard.type(step.type);
       if (step.press) await page.keyboard.press(step.press);
-      if (step.click) await page.locator(step.click).click({ force: true });
+      if (step.wait) await new Promise((r) => setTimeout(r, step.wait));
+      if (step.scroll)
+        await page.locator(step.scroll).evaluate((n, t) => {
+          n.scrollTop = t === "bottom" ? n.scrollHeight : t;
+          n.dispatchEvent(new Event("scroll"));
+        }, step.top);
+      if (step.click || step.waitFor || step.scrollIntoView) {
+        let loc = (step.frame ? page.frameLocator(step.frame) : page).locator(
+          step.click ?? step.waitFor ?? step.scrollIntoView,
+        );
+        if (step.hasText) loc = loc.filter({ hasText: step.hasText });
+        loc = loc.nth(step.nth ?? 0);
+        if (step.click) await loc.click({ force: true, timeout: 3000 });
+        if (step.scrollIntoView) await loc.evaluate((n) => n.scrollIntoView({ block: "start" }));
+        if (step.waitFor) await loc.waitFor({ timeout: 5000 });
+      }
       if (step.paste)
         await page.locator("textarea").evaluate((el, i) => {
           const d = new DataTransfer();
@@ -105,7 +106,7 @@ try {
       await advance(400 + (step.run ?? 0));
     }
     await page.evaluate(() => document.fonts.ready);
-    await advance(500);
+    await new Promise((r) => setTimeout(r, 200));
     const data = await page.evaluate(() => {
       const rect = ({ x, y, width, height }) => [x, y, width, height];
       function walk(n) {
@@ -125,8 +126,21 @@ try {
       }
       return { messages, root: walk(document.querySelector(".composer-wrap")) };
     });
-    fs.writeFileSync(`${out}/${name}.json`, JSON.stringify({ ...data, steps: state.steps }));
-    await page.screenshot({ path: `${out}/${name}.png`, caret: "hide", animations: "disabled" });
+    fs.writeFileSync(
+      `${out}/${name}.json`,
+      JSON.stringify({
+        ...data,
+        steps: state.steps,
+        viewport: page.viewportSize(),
+        dark: state.query?.includes("dark"),
+      }),
+    );
+    await page.screenshot({
+      style: ".side-panel, .side-panel-scrim, .celebration { visibility:hidden !important; }",
+      path: `${out}/${name}.png`,
+      caret: "hide",
+      animations: "disabled",
+    });
     console.log(name, data.root.box);
     if (name === "welcome-light") {
       const trace = [];
@@ -145,6 +159,19 @@ try {
         { ime: "に" },
         { ime: "日本" },
         { insert: "日本" },
+        { cmd: "moveToBeginningOfDocument" },
+        { cmd: "moveWordRightAndModifySelection" },
+        { key: "Backspace" },
+        { cmd: "deleteForward" },
+        { cmd: "moveToEndOfDocument" },
+        { cmd: "moveToLeftEndOfLine" },
+        { cmd: "deleteToEndOfLine" },
+        { insert: "a👨‍👨‍👦" },
+        { key: "Backspace" },
+        { cmd: "selectAll" },
+        { insert: "soft wrapping ".repeat(32) },
+        { cmd: "moveToLeftEndOfLine" },
+        { cmd: "selectAll" },
         { insert: "\nhello".repeat(2500) },
       ]) {
         if (action.type) await page.keyboard.type(action.type);

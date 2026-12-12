@@ -4,11 +4,13 @@ package composer
 
 import (
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/png"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +19,6 @@ import (
 	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
-	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/parity"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
@@ -37,6 +38,9 @@ type oracle struct {
 func read(t *testing.T, name string, v any) {
 	t.Helper()
 	b, err := os.ReadFile(captures + name + ".json")
+	if os.IsNotExist(err) && name == "editor" {
+		b, err = os.ReadFile("testdata/editor.json")
+	}
 	if os.IsNotExist(err) {
 		t.Skip("Run node go/cmd/ui-composer/oracle.mjs from the repository root")
 	}
@@ -47,6 +51,7 @@ func read(t *testing.T, name string, v any) {
 		t.Fatal(err)
 	}
 }
+
 func scene(t *testing.T, w *Widget) *ui.Scene {
 	env, err := style.Load(rootDir + "dist/ui/assets")
 	if err != nil {
@@ -66,6 +71,7 @@ func scene(t *testing.T, w *Widget) *ui.Scene {
 	t.Cleanup(s.Close)
 	return s
 }
+
 func frame(t *testing.T, s *ui.Scene) term.Frame {
 	f, _, _, err := s.Frame(1600, 1200, time.Unix(0, 0))
 	if err != nil {
@@ -73,6 +79,7 @@ func frame(t *testing.T, s *ui.Scene) term.Frame {
 	}
 	return f
 }
+
 func TestChromiumEditor(t *testing.T) {
 	var trace []struct {
 		Action                     struct{ Type, Cmd, Key, Ime, Insert string }
@@ -90,6 +97,8 @@ func TestChromiumEditor(t *testing.T) {
 			for _, r := range a.Type {
 				s.Handle(term.KeyEvent{Key: string(r), Text: string(r)})
 			}
+		case a.Key == "Backspace":
+			s.Handle(term.KeyEvent{Key: "backspace"})
 		case a.Key != "":
 			s.Handle(term.KeyEvent{Key: "enter", Mods: term.Mods{Shift: true}})
 		case a.Ime != "":
@@ -102,12 +111,19 @@ func TestChromiumEditor(t *testing.T) {
 			}
 		default:
 			key := map[string]term.KeyEvent{
-				"moveWordLeft":                {Key: "left", Mods: term.Mods{Alt: true}},
-				"moveRightAndModifySelection": {Key: "right", Mods: term.Mods{Shift: true}},
-				"moveToRightEndOfLine":        {Key: "e", Mods: term.Mods{Ctrl: true}},
-				"deleteWordBackward":          {Key: "w", Mods: term.Mods{Ctrl: true}},
-				"undo":                        {Key: "z", Mods: term.Mods{Super: true}},
-				"redo":                        {Key: "z", Mods: term.Mods{Super: true, Shift: true}},
+				"moveToBeginningOfDocument":       {Key: "up", Mods: term.Mods{Super: true}},
+				"moveWordRightAndModifySelection": {Key: "right", Mods: term.Mods{Shift: true, Alt: true}},
+				"deleteForward":                   {Key: "d", Mods: term.Mods{Ctrl: true}},
+				"moveToEndOfDocument":             {Key: "down", Mods: term.Mods{Super: true}},
+				"moveToLeftEndOfLine":             {Key: "a", Mods: term.Mods{Ctrl: true}},
+				"deleteToEndOfLine":               {Key: "k", Mods: term.Mods{Ctrl: true}},
+				"selectAll":                       {Key: "a", Mods: term.Mods{Super: true}},
+				"moveWordLeft":                    {Key: "left", Mods: term.Mods{Alt: true}},
+				"moveRightAndModifySelection":     {Key: "right", Mods: term.Mods{Shift: true}},
+				"moveToRightEndOfLine":            {Key: "e", Mods: term.Mods{Ctrl: true}},
+				"deleteWordBackward":              {Key: "w", Mods: term.Mods{Ctrl: true}},
+				"undo":                            {Key: "z", Mods: term.Mods{Super: true}},
+				"redo":                            {Key: "z", Mods: term.Mods{Super: true, Shift: true}},
 			}[a.Cmd]
 			s.Handle(key)
 		}
@@ -122,6 +138,7 @@ func TestChromiumEditor(t *testing.T) {
 		}
 	}
 }
+
 func TestComposerParity(t *testing.T) {
 	files, _ := filepath.Glob(captures + "*.json")
 	if len(files) == 0 {
@@ -135,15 +152,22 @@ func TestComposerParity(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var dump struct {
 				Root     *oracle
+				Dark     bool
+				Viewport struct{ Width, Height int }
 				Messages []json.RawMessage
 				Steps    []struct {
+					Run                int64
 					Type, Press, Click string
 					Paste              *p.PromptImage
 				}
 			}
 			read(t, name, &dump)
 			c := state.NewChat(nil)
-			c.Now = func() int64 { return time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC).UnixMilli() }
+			now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC).UnixMilli() + 400
+			for _, step := range dump.Steps {
+				now += step.Run + 400
+			}
+			c.Now = func() int64 { return now }
 			w := New(c, nil)
 			for _, step := range dump.Steps {
 				if strings.HasPrefix(step.Type, "/") {
@@ -167,7 +191,7 @@ func TestComposerParity(t *testing.T) {
 				if step.Press != "" {
 					c.Handle(state.Key{Key: step.Press})
 				}
-				if step.Click != "" {
+				if strings.HasPrefix(name, "chip-") && step.Click != "" {
 					id := strings.TrimPrefix(name, "chip-")
 					if id == "settings" || id == "context" {
 						id = "@" + id
@@ -176,6 +200,27 @@ func TestComposerParity(t *testing.T) {
 				}
 			}
 			s := scene(t, w)
+			width := dump.Viewport.Width
+			if width == 0 {
+				width = 800
+			}
+			s.Env.Dark = dump.Dark
+			if strings.HasPrefix(name, "side-panel-") && name != "side-panel-toggle" {
+				tab := "activity"
+				if strings.Contains(name, "-pr") {
+					tab = "pr"
+				}
+				panel, overlay := state.PanelWidth(tab, 0, width)
+				if !overlay {
+					s.Root.Walk(func(n *node) {
+						if n.Cls == "app" {
+							p := el("div", "side-panel")
+							p.Inline = attrs{"--panel-width": fmt.Sprint(panel) + "px"}
+							n.Add(p)
+						}
+					})
+				}
+			}
 			var wrap *node
 			s.Root.Walk(func(n *node) {
 				if n.Cls == "composer-wrap" {
@@ -186,21 +231,27 @@ func TestComposerParity(t *testing.T) {
 				}
 			})
 			w.ed.hidden = true
-			f := frame(t, s)
+			f, _, _, err := s.Frame(width*2, 1200, time.Unix(0, 0))
+			if err != nil {
+				t.Fatal(err)
+			}
 			boxes, lines, bad, wrong := 0, 0, 0, 0
 			var areas []image.Rectangle
 			var check func(*node, *oracle)
 			check = func(n *node, o *oracle) {
 				if n.IsText {
 					lines++
-					mismatch := n.Text != o.Text || len(n.Frags) != len(o.Lines)
-					if !mismatch {
-						for i, g := range n.Frags {
-							if [4]float64{g.X / 2, g.Y / 2, g.W / 2, g.H / 2} != o.Lines[i] {
-								mismatch = true
-							}
+					var rects [][4]float64
+					for _, f := range n.Frags {
+						add := func(width float64) { rects = append(rects, [4]float64{f.X / 2, f.Y / 2, width / 2, f.H / 2}) }
+						if f.UnclippedW > 0 {
+							add(f.UnclippedW)
+							add(f.PrefixW)
+						} else {
+							add(f.W)
 						}
 					}
+					mismatch := n.Text != o.Text || !slices.Equal(rects, o.Lines)
 					if mismatch {
 						wrong++
 						if wrong <= 3 {
@@ -243,14 +294,32 @@ func TestComposerParity(t *testing.T) {
 				}
 			}
 			check(wrap, dump.Root)
-			canvas, err := paint.Metal(1600, 1200)
+			if bad+wrong > 0 {
+				t.Errorf("layout differs in %d boxes, %d text nodes", bad, wrong)
+			}
+			canvas, err := paint.Metal(width*2, paint.TileHeight(1200))
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer canvas.Close()
-			canvas.Clear(gfx.Color{1, 1, 1, 1})
-			paint.Paint(canvas, s.Root, paint.Options{BleedShrink: true, BlendText: true, NoText: true})
-			bare := canvas.Image()
+			bare := image.NewNRGBA(image.Rect(0, 0, width*2, 1200))
+			var tiles paint.TileCache
+			tiles.Raster(canvas, s.Root, 1200, true, func(y, end, origin int) {
+				tile := canvas.Image()
+				copy(bare.Pix[y*bare.Stride:end*bare.Stride], tile.Pix[(y-origin)*tile.Stride:])
+			})
+			var inkBoxes []image.Rectangle
+			mark := func(x, y, w, h float64) {
+				inkBoxes = append(inkBoxes, image.Rect(int(math.Floor(x)), int(math.Floor(y)), int(math.Ceil(x+w)), int(math.Ceil(y+h))))
+			}
+			wrap.Walk(func(n *node) {
+				if n.Editor != nil {
+					mark(n.X, n.Y, n.W, n.H)
+				}
+				for _, g := range n.Frags {
+					mark(g.X, g.Y, g.W, g.H)
+				}
+			})
 			refFile, err := os.Open(captures + name + ".png")
 			if err != nil {
 				t.Fatal(err)
@@ -267,7 +336,7 @@ func TestComposerParity(t *testing.T) {
 			var pixels [2]int
 			var high [2]int
 			for y := range 1200 {
-				for x := range 1600 {
+				for x := range width * 2 {
 					inside := false
 					for _, a := range areas {
 						if image.Pt(x, y).In(a) {
@@ -288,6 +357,15 @@ func TestComposerParity(t *testing.T) {
 						for i := x - 1; i <= x+1; i++ {
 							if got.NRGBAAt(i, j) != bare.NRGBAAt(i, j) {
 								ink = 1
+							}
+						}
+					}
+					if ink == 1 {
+						ink = 0
+						for _, r := range inkBoxes {
+							if image.Pt(x, y).In(r) {
+								ink = 1
+								break
 							}
 						}
 					}
