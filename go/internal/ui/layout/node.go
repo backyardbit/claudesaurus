@@ -67,6 +67,15 @@ func (n *Node) Walk(f func(*Node)) {
 	}
 }
 
+// ScaleTransform returns the positive uniform paint scale and pivot, in device pixels.
+func (n *Node) ScaleTransform() (scale, x, y float64) {
+	scale = n.S.Scale
+	if scale <= 0 {
+		scale = 1
+	}
+	return scale, n.X + n.S.Origin[0].resolve(n.W, n.W/2), n.Y + n.S.Origin[1].resolve(n.H, n.H/2)
+}
+
 func (n *Node) inFlow() bool { return n.S.Position != Absolute && n.S.Display != None }
 
 func (n *Node) isInlineLevel() bool {
