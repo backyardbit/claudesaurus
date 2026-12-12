@@ -100,6 +100,19 @@ func (l *list) visible(y, h, pad float32) bool {
 	return l.transformed || y+h+pad >= l.top && y-pad <= l.bottom
 }
 
+type gradientOp struct {
+	r          gfx.Rect
+	start, end gfx.Color
+	cut        float32
+}
+
+func (o gradientOp) draw(c Canvas) { c.StepGradient(o.r, o.start, o.end, o.cut) }
+func (l *list) StepGradient(r gfx.Rect, start, end gfx.Color, cut float32) {
+	if l.visible(r[1], r[3], 1) {
+		l.add(gradientOp{r, start, end, cut})
+	}
+}
+
 type fillOp struct {
 	r     gfx.Rect
 	rad   gfx.Radii

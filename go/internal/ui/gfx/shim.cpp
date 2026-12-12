@@ -28,9 +28,11 @@
 #include "include/core/SkTypeface.h"
 #include "include/effects/SkDashPathEffect.h"
 #ifdef SK_GRAPHITE
+#include "include/effects/SkGradient.h"
 #include "../../skia/graphite.h"
 #include "include/gpu/graphite/Image.h"
 #else
+#include "include/effects/SkGradientShader.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
 #include "include/gpu/ganesh/mtl/GrMtlBackendContext.h"
@@ -154,6 +156,22 @@ extern "C" void nui_clip_rrect(nui_surface* s, const float r[4], const float rad
 }
 extern "C" void nui_fill_rrect(nui_surface* s, const float r[4], const float radii[8], const float c[4], int aa) {
   s->canvas->drawRRect(rrect(r, radii), fill_paint(c, aa));
+}
+// Blink keeps the fractional channel values of a CSS gradient through dithering.
+extern "C" void nui_step_gradient(nui_surface* s, const float r[4], const float a[4],
+                                    const float b[4], float cut) {
+  const SkPoint pts[] = {{r[0], r[1]}, {r[0] + r[2], r[1]}};
+  const SkColor4f colors[] = {color(a), color(a), color(b), color(b)};
+  const float stops[] = {0, cut, cut, 1};
+  SkPaint paint;
+  paint.setDither(true);
+#ifdef SK_GRAPHITE
+  SkGradient gradient({colors, stops, SkTileMode::kClamp}, {});
+  paint.setShader(SkShaders::LinearGradient(pts, gradient));
+#else
+  paint.setShader(SkGradientShader::MakeLinear(pts, colors, nullptr, stops, 4, SkTileMode::kClamp));
+#endif
+  s->canvas->drawRect(rect(r), paint);
 }
 extern "C" void nui_fill_drrect(nui_surface* s, const float o[4], const float orad[8], const float i[4],
                                 const float irad[8], const float c[4], int aa) {

@@ -12,6 +12,7 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
+	css "github.com/backyardbit/claudesaurus/go/internal/ui/style"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/pr/view"
 	a "github.com/backyardbit/claudesaurus/go/internal/ui/widgets/subagents"
 	"math"
@@ -109,7 +110,7 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 	review.Kids = nil
 	review.Add(a.Icon("MessageSquare", 13.125, ""), ui.Text("Review"))
 	overlay := box("position:absolute;inset:0;overflow:hidden;z-index:5;pointer-events:none", review)
-	overlay.Content = paint.Layer(func(*ui.Node) bool { return true })
+	overlay.Content = paint.Layer(func(*ui.Node) bool { return !v.AllFolded })
 	overlay.Cls = "pointer-events-none absolute inset-x-0 bottom-0 z-10"
 	surface := box("height:calc(100% - 37.5px);overflow:auto;scrollbar-width:none;padding-right:10px")
 	surface.Cls = "diff-render-surface [--code-background:var(--background)] outline-none h-full overflow-auto [scrollbar-gutter:stable]"
@@ -147,16 +148,37 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 		}
 		h := style(row(), "height:32px;width:100%;gap:8px;padding:0 12px 0 8px;cursor:pointer;font-weight:400")
 		h.Attr = map[string]string{"data-diffs-header": ""}
+		h.BeforeScroll = func(n *ui.Node) {
+			if n.Hover {
+				n.S.Shadows = []layout.Shadow{{Inset: true, X: 3, Color: css.Color(n.Vars["--fg"]).WithAlpha(.24)}}
+			} else {
+				n.S.Shadows = nil
+			}
+		}
 		h.Handler = func(ev *ui.Event) {
 			if ev.Type == "click" {
 				s.ToggleFile(f.Key)
 			}
 		}
-		toggle := style(button("", func() { s.ToggleFile(f.Key) }), "width:18.75px;height:18.75px;padding:0;color:var(--fg)")
+		toggle := style(button("", func() { s.ToggleFile(f.Key) }), "width:18.75px;height:18.75px;padding:0;color:var(--muted)")
 		toggle.Kids = nil
 		toggle.Add(a.Icon(arrow, 15, "size-4"))
 		counts := style(stats(f.Added, f.Removed), "font-size:11px;line-height:1")
-		section.Add(h.Add(box("width:22.5px;height:18.875px", toggle), fileSymbol(f.Kind), style(label(f.Name), "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"), style(row(counts), "height:12px")))
+		title := style(label(f.Name), "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap")
+		title.Attr = map[string]string{"data-title": ""}
+		title.BeforeScroll = func(n *ui.Node) {
+			n.S.Color = n.Parent.S.Color
+			n.S.Decoration = ""
+			if n.Hover {
+				n.S.Color = css.Color("color-mix(in srgb, " + n.Vars["--fg"] + " 84%, " + n.Vars["--primary"] + ")")
+				n.S.Decoration = "underline"
+			}
+			for _, k := range n.Kids {
+				k.S.Color = n.S.Color
+				k.S.Decoration = n.S.Decoration
+			}
+		}
+		section.Add(h.Add(box("width:22.5px;height:18.875px", toggle), fileSymbol(f.Kind), title, style(row(counts), "height:12px;align-items:flex-end")))
 		if f.Folded || len(f.Rows) == 0 {
 			if cached := p.files[f.Key]; cached != nil {
 				cached.scroll = 0
@@ -441,7 +463,7 @@ func (p *Viewer) cell(x *fileView, index int, side string, v state.PRView) *ui.N
 		if !p.Dark {
 			style(k, "color:#e8e8e8")
 		}
-		k.Add(box("height:100%;width:" + x.gutter() + ";background:color-mix(in srgb, var(--bg) 80%, white)"))
+		k.Add(box("height:100%;width:" + x.gutter() + ";border-right:2px solid var(--bg);background:color-mix(in srgb, var(--bg) 80%, white)"))
 		return k
 	}
 	f := x.model.File

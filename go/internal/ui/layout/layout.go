@@ -69,6 +69,7 @@ func ResolveScroll(root *Node) {
 
 func place(root *Node, w, h float64) {
 	root.Walk(func(n *Node) {
+		n.X, n.Y = 0, 0
 		n.laid = false
 		n.baseline = -1
 		n.Frags = nil
@@ -86,17 +87,29 @@ func place(root *Node, w, h float64) {
 	root.relTo = nil
 	finish(root, 0, 0)
 	var abs []*Node
-	root.Walk(func(n *Node) {
+	// A display:none subtree has no boxes, including positioned descendants.
+	var collect func(*Node)
+	collect = func(n *Node) {
+		if n.S.Display == None {
+			return
+		}
 		if n != root && n.S.Position == Absolute {
 			abs = append(abs, n)
 		}
-	})
+		for _, k := range n.Kids {
+			collect(k)
+		}
+	}
+	collect(root)
 	for _, n := range abs {
 		layoutAbsolute(n)
 	}
 }
 
 func finish(n *Node, ox, oy float64) {
+	if n.S.Display == None {
+		return
+	}
 	n.X, n.Y = ox+n.rx, oy+n.ry
 	for i := range n.Frags {
 		n.Frags[i].X += ox

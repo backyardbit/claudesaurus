@@ -46,7 +46,7 @@ type App struct {
 	Chat                           *state.Chat
 	Slots                          Slots
 	controls                       code.Controls
-	timer                          *time.Timer
+	timer, panelTimer              *time.Timer
 	closed                         bool
 	lastEnd, lastHeight, lastCount int
 	lastRange                      float64
@@ -63,6 +63,9 @@ func (a *App) Close() {
 	if a.images.cancel != nil {
 		a.images.cancel()
 	}
+	if a.panelTimer != nil {
+		a.panelTimer.Stop()
+	}
 	if a.timer != nil {
 		a.timer.Stop()
 	}
@@ -70,10 +73,20 @@ func (a *App) Close() {
 
 func (a *App) tick(v state.ChatView) {
 	schedule := a.Slots.Schedule
-	if schedule == nil || a.closed || a.timer != nil {
+	if schedule == nil || a.closed {
 		return
 	}
-	if v.Toast == "" && v.Celebration == nil && v.Working == "" {
+	// SidePanel.useNow runs independently of the chat's working animation.
+	// An idle main agent can still have live background commands or a swarm.
+	p := v.Panel
+	live := p.SidePanelOpen && ((p.EffectiveTab == "activity" && len(p.Running)+len(p.LiveBackground) > 0) ||
+		(p.EffectiveTab == "swarms" && p.LiveSwarmCount > 0))
+	if live && a.panelTimer == nil {
+		a.panelTimer = time.AfterFunc(time.Second, func() { schedule(func() { a.panelTimer = nil }) })
+	} else if !live && a.panelTimer != nil && a.panelTimer.Stop() {
+		a.panelTimer = nil
+	}
+	if a.timer != nil || v.Toast == "" && v.Celebration == nil && v.Working == "" {
 		return
 	}
 	a.timer = time.AfterFunc(time.Second/12, func() { schedule(func() { a.timer = nil }) })

@@ -305,12 +305,19 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 	if len(s.Steps) > 1 && target(scene.Root, ".html-frame", "", 0) != nil {
 		settle(1500 * time.Millisecond)
 	}
+	var panelStart int64
 	for i, step := range s.Steps {
 		if step.ScrollTop != nil && c != nil {
 			sc := find(scene.Root, "scroller")
 			sc.ScrollBy(0, *step.ScrollTop*2-sc.ScrollY)
 			sc.Handler(&ui.Event{Type: "scroll", Current: sc, Target: sc})
 		}
+		// page-demo settles once after scrolling a click target into view,
+		// before dispatching the click and settling again.
+		if f != nil && step.Click != "" {
+			now += 400
+		}
+		stepStart := now
 		if i > 0 && f != nil {
 			now += step.Run + 400
 		}
@@ -401,7 +408,24 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 			}
 			now = c.Celebration.ID + 100 + partyMS
 		default:
-			continue
+			if f == nil || i == 0 {
+				continue
+			}
+		}
+		if f != nil {
+			// SidePanel.useNow samples on opening and then at whole seconds.
+			// The click precedes the 400 ms settle in capture.mjs.
+			if c.SidePanelOpen && panelStart == 0 {
+				panelStart = stepStart
+			}
+			if !c.SidePanelOpen {
+				panelStart = 0
+			}
+			if panelStart != 0 {
+				c.Now = func() int64 { return panelStart + (now-panelStart)/1000*1000 }
+			} else {
+				c.Now = clock
+			}
 		}
 		draw()
 		// Intent-based PR clicks bypass the mouse. Re-hit-test at the recorded
