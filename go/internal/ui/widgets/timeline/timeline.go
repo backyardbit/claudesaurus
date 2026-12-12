@@ -8,6 +8,9 @@ import (
 	"strconv"
 
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code/icons"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/markdown"
@@ -71,7 +74,15 @@ func (r Renderer) row(row state.Row) *ui.Node {
 		bubble := div("bubble")
 		for _, image := range row.Images {
 			src := "data:" + image.MimeType + ";base64," + image.Data
-			bubble.Add(r.Picture(src, "Attachment", ""))
+			attachment := r.Picture(src, "Attachment", "")
+			// Apply the bubble's 16rem x 12rem limits before measuring
+			// shrink-to-fit width. Inline Markdown images keep intrinsic size.
+			if attachment.Replaced && attachment.IW > 0 && attachment.IH > 0 {
+				scale := min(1, 240/attachment.IW, 180/attachment.IH)
+				attachment.IW *= scale
+				attachment.IH *= scale
+			}
+			bubble.Add(attachment)
 		}
 		if len(row.Images) > 0 {
 			return div("user", bubble.Add(el("anon", "", text(row.Text))))
@@ -132,7 +143,6 @@ func (r Renderer) row(row state.Row) *ui.Node {
 		b.Add(label)
 		if row.Kind == "thought" {
 			b.Cls = "thought-row"
-
 		}
 		b.Add(icons.New("chevron-right", 13, cls))
 		if row.Kind == "fold" {
@@ -175,7 +185,11 @@ func (r Renderer) row(row state.Row) *ui.Node {
 			n.Add(div("compaction-line", text(row.Text)))
 		}
 		for _, c := range row.Children {
-			d := el("details", "", click(el("summary", "", text(c.Label)), toggle))
+			summary := click(el("summary", "", text(c.Label)), toggle)
+			// Chromium reserves .66em for the triangle and .2em for its gap.
+			summary.Inline = map[string]string{"padding-left": "0.86em"}
+			summary.Content = disclosure(row.Expanded)
+			d := el("details", "", summary)
 			if row.Expanded {
 				d.Attr = map[string]string{"open": ""}
 				d.Add(div("compaction-summary", r.Normalized(row.ID, c.Text, c.Streaming)))
@@ -223,4 +237,22 @@ func (r Renderer) row(row state.Row) *ui.Node {
 		}
 		return wrap
 	}
+}
+
+type disclosure bool
+
+func (open disclosure) Paint(c paint.Canvas, n *ui.Node) {
+	if len(n.Kids[0].Frags) == 0 {
+		return
+	}
+	f := n.Kids[0].Frags[0]
+	em := float32(n.S.FontSize * layout.Zoom)
+	col := gfx.Color(n.S.Color.Float32())
+	side := .66 * em
+	c.Concat([6]float32{side, 0, 0, side, float32(f.X) - .86*em, float32(f.Baseline) - side})
+	path := "M0 0 L.8660254 .5 L0 1 Z"
+	if open {
+		path = "M0 0 L1 0 L.5 .8660254 Z"
+	}
+	c.Path(path, &col, nil)
 }

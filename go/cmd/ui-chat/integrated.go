@@ -162,6 +162,7 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 		}
 	}
 	var got *image.NRGBA
+	var pointer *term.MouseEvent
 	draw := func() {
 		for {
 			for len(pending) > 0 {
@@ -180,6 +181,11 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 			// Let CSS transitions settle, as capture.mjs does after each step.
 			_, _, _, err := scene.Frame(w*2, h*2, time.UnixMilli(now))
 			must(err)
+			// A stationary pointer can change targets after a fold or scroll.
+			if pointer != nil && scene.Handle(*pointer) {
+				_, _, _, err = scene.Frame(w*2, h*2, time.UnixMilli(now))
+				must(err)
+			}
 			frame, _, _, err := scene.Frame(w*2, h*2, time.UnixMilli(now+400))
 			must(err)
 			d.AfterFrame()
@@ -303,8 +309,8 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 					fmt.Fprintln(os.Stderr, s.Name, "missing click", step.Click)
 					continue
 				}
-				if step.Click == ".plan-pill .chip" || step.Click == ".run-more" {
-					scene.Handle(term.MouseEvent{Kind: term.MouseMove, X: step.At.X * 2, Y: step.At.Y * 2})
+				if step.At.X != 0 || step.At.Y != 0 {
+					pointer = &term.MouseEvent{Kind: term.MouseMove, X: step.At.X * 2, Y: step.At.Y * 2}
 				}
 				n.Handler(&ui.Event{Type: "click", Target: n, Current: n})
 			}
