@@ -50,16 +50,7 @@ func Icon(name string, size float64, class string) *ui.Node {
 	n.Replaced, n.IW, n.IH, n.Aspect = true, size, size, 1
 	svg := &paint.SVG{ViewBox: [4]float64{0, 0, 24, 24}, Root: &paint.Shape{Kind: "g", Kids: slices.Clone(icons[name])}}
 	n.Content = svg
-	for i, sh := range svg.Root.Kids {
-		// The core rect primitive is fill only. Lucide frames are stroked paths.
-		if sh.Kind == "rect" {
-			x, y, w, h, r := sh.X, sh.Y, sh.W, sh.H, sh.Rx
-			path := *sh
-			path.Kind = "path"
-			path.D = fmt.Sprintf("M%g %g h%g q%g 0 %g %g v%g q0 %g -%g %g h-%g q-%g 0 -%g -%g v-%g q0 -%g %g -%g Z", x+r, y, w-2*r, r, r, r, h-2*r, r, r, r, w-2*r, r, r, r, h-2*r, r, r, r)
-			svg.Root.Kids[i] = &path
-		}
-
+	for _, sh := range svg.Root.Kids {
 		k := el(sh.Kind, "")
 		k.Inline = map[string]string{"stroke": "currentColor", "fill": "none"}
 		n.Add(k)
@@ -67,16 +58,27 @@ func Icon(name string, size float64, class string) *ui.Node {
 	return n
 }
 
-//go:generate bash -c "cp ../../../../../src/ui/agents/{antigravity,muse,codex,kiro}.svg logos/"
+//go:generate bash -c "cp ../../../../../src/ui/agents/{antigravity,muse,codex,kiro,grok,pi,cursor,opencode}.svg logos/"
 //go:embed logos/*.svg
 var multicolor embed.FS
 
-type emblem string
+type emblem struct {
+	doc  string
+	mask bool
+}
 
 func (doc emblem) Paint(c paint.Canvas, n *ui.Node) {
 	if surface, ok := c.(interface{ SVG(string, gfx.Rect) bool }); ok {
+		if doc.mask {
+			c.SaveLayerAlpha(1)
+			defer c.Restore()
+		}
+		x0, y0, w0, h0 := paint.SnapRect(n.X, n.Y, n.W, n.H)
+		c.ClipRRect(gfx.Rect{float32(x0), float32(y0), float32(w0), float32(h0)}, gfx.Radii{}, false, false)
+		color := css.Color(n.Vars["--fg"])
+		data := strings.ReplaceAll(doc.doc, "currentColor", fmt.Sprintf("#%02x%02x%02x", int(color.R*255), int(color.G*255), int(color.B*255)))
 		x, y, w, h := paint.BackgroundRect(n)
-		surface.SVG(string(doc), gfx.Rect{float32(x), float32(y), float32(w), float32(h)})
+		surface.SVG(data, gfx.Rect{float32(x), float32(y), float32(w), float32(h)})
 	}
 }
 
@@ -84,7 +86,7 @@ func AgentMark(id, name string) *ui.Node {
 	info := state.AgentLogo(id, name)
 	id = info.Asset
 	logo := el("span", "agent-logo")
-	if paths := icons[id]; len(paths) > 0 {
+	if paths := icons[id]; id == "claude" && len(paths) > 0 {
 		color := css.Color("#D97757")
 		root := &paint.Shape{Kind: "g"}
 		for _, path := range paths {
@@ -92,11 +94,14 @@ func AgentMark(id, name string) *ui.Node {
 			root.Kids = append(root.Kids, shape)
 		}
 		logo.Content = &paint.Background{SVG: &paint.SVG{ViewBox: [4]float64{0, 0, 24, 24}, Root: root}}
-		if info.Mask {
-			logo.BeforeScroll = func(n *ui.Node) { color = n.S.Color }
-		}
 	} else if data, err := multicolor.ReadFile("logos/" + id + ".svg"); err == nil {
-		logo.Content = emblem(strings.ReplaceAll(string(data), "1em", "100%"))
+		doc := strings.ReplaceAll(string(data), "1em", "100%")
+		if id == "antigravity" {
+			// Let the Gaussian filters sample the full viewBox before masking.
+			doc = strings.Replace(doc, `<mask height="23"`, `<mask height="24"`, 1)
+			doc = strings.Replace(doc, `x="0" y="1"><path`, `x="0" y="0"><path`, 1)
+		}
+		logo.Content = emblem{doc, info.Mask}
 	} else {
 		return span("agent-mark", info.Initial)
 	}
@@ -206,17 +211,9 @@ func Track(v state.RunView) *ui.Node {
 		k := span("", "")
 		k.Attr = map[string]string{"data-state": s.State}
 		k.Inline = map[string]string{"--at": s.At, "flex": strconv.Itoa(s.Grow)}
-		// Represent the hard stop in the progress gradient as a filled child.
 		k.Inline["flex-basis"] = "0"
-		k.Inline["background"] = "var(--line)"
-		k.Inline["border-radius"] = "1px"
-		if s.State == "done" {
-			k.Inline["background"] = "color-mix(in oklab, var(--fg) 42%, var(--bg))"
-		}
 		if s.State == "working" {
-			bar := span("", "")
-			bar.Inline = map[string]string{"display": "block", "width": s.At, "height": "100%", "background": "var(--blue)"}
-			k.Add(bar)
+			k.Inline["background"] = "linear-gradient(to right, var(--blue) var(--at), var(--line) var(--at))"
 		}
 		n.Add(k)
 	}

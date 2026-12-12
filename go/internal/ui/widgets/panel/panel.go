@@ -296,6 +296,7 @@ func (p Panel) activity(v state.PanelView) *ui.Node {
 			n.Add(span("panel-finished-state", state.StatusLabel(string(s.Status))))
 		}
 		if s.Status == "closed" {
+			n.Content = paint.Layer(func(*ui.Node) bool { return !v.Overlay })
 			mark(n, "disabled", true)
 			n.Handler = nil
 		} else {
