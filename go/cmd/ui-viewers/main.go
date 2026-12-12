@@ -12,10 +12,10 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
-	"github.com/backyardbit/claudesaurus/go/internal/ui/parity"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/style"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/composer"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/markdown"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/panel"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/pr"
@@ -147,6 +147,9 @@ func tree(name string, env style.Env) *ui.Node {
 	pan := panel.Panel{Chat: c, PR: func(string) *ui.Node { return viewer.Content() }}
 	var slots shell.Slots
 	pan.Bind(&slots)
+	dock := composer.New(c, nil)
+	slots.Composer = dock.Slot
+	slots.Capture = append(slots.Capture, dock.Capture)
 	el := ui.El
 	slots.Timeline.Tool = func(r state.Row, _ func([]state.Row) []*ui.Node) *ui.Node {
 		return el("div", "tool", el("button", "tool-row", el("span", "tool-icon active", subagents.Icon("SquareTerminal", 15, "")), el("span", "tool-label", ui.Text(r.Tool.Label)), el("span", "tool-detail", ui.Text(r.Tool.Detail)), el("span", "tool-meta", el("span", "background-state", ui.Text(r.Tool.Meta)))))
@@ -155,15 +158,7 @@ func tree(name string, env style.Env) *ui.Node {
 	root := shell.New(c, slots).Tree()
 	main := root.Kids[0].Kids[0].Kids[0].Kids[0]
 	scroll := main.Kids[0]
-	// The shared parity fixture supplies the composer until its own slot lands.
-	dock := parity.Build(env, true).Kids[0].Kids[0].Kids[0].Kids[0].Kids[1]
-	dock.Walk(func(n *ui.Node) {
-		if n.Cls == "popover-anchor" && len(n.Kids) > 1 {
-			n.Kids = n.Kids[:1]
-			n.Kids[0].Hover = false
-		}
-	})
-	main.Kids[1].Add(dock.Kids...)
+	scroll.Inline = map[string]string{"scrollbar-width": "none"}
 	scroll.BeforeScroll = nil
 	if name == "subagents-updates" {
 		scroll.BeforeScroll = func(n *ui.Node) { n.ScrollY = float64(int(n.MaxScrollY)) }

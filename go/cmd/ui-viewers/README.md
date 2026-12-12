@@ -25,8 +25,8 @@ the original golden fixtures independently of these measurements.
   the panel, click the second tab and advance 500 ms.
 - For `projects-dashboard`, use the projects page with the parser project
   selected, no icon font and bridge responses from `testdata/projects.json`.
-- Chat captures use shell.New with panel.Bind, a fixture tool row and the
-  core parity composer. They reproduce the initial scroll of each fixture.
+- Chat captures use shell.New with panel.Bind, composer.Widget and a
+  fixture tool row. They reproduce the initial scroll of each fixture.
 - The PR and Projects fixtures mount the standalone viewers with local
   bridge responses. No GitHub or project mutations are sent.
 

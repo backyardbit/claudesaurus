@@ -9,6 +9,7 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	a "github.com/backyardbit/claudesaurus/go/internal/ui/widgets/subagents"
 	"strconv"
@@ -100,6 +101,8 @@ func (p Panel) Nodes(v state.PanelView) []*ui.Node {
 	if v.SidePanelOpen {
 		s := btn("side-panel-scrim", c.CloseSidePanel)
 		s.Attr["data-tab"] = t
+		s.Content = paint.Layer(func(*ui.Node) bool { return v.Overlay })
+		s.Inline = map[string]string{"overflow": "hidden"}
 		nodes = append(nodes, s)
 	}
 	handle := el("hr", "side-panel-resizer")
@@ -174,7 +177,7 @@ func (p Panel) Nodes(v state.PanelView) []*ui.Node {
 		mark(n, "hidden", t != "pr")
 		if p.PR != nil {
 			key := state.PRKey(*v.OpenPR)
-			frame := el("div", "side-panel-pr-frame", p.PR(key))
+			frame := el("iframe", "side-panel-pr-frame", p.PR(key))
 			frame.Key = key
 			frame.Attr = map[string]string{"data-ready": ""}
 			n.Add(el("div", "side-panel-pr-stage", frame))
@@ -182,6 +185,7 @@ func (p Panel) Nodes(v state.PanelView) []*ui.Node {
 		body.Add(n)
 	}
 	aside := el("aside", "side-panel", handle, head, body)
+	aside.Content = paint.Layer(func(*ui.Node) bool { return v.Overlay })
 	aside.Attr = map[string]string{"data-tab": t}
 	mark(aside, "hidden", !v.SidePanelOpen)
 	mark(aside, "data-dragging", v.Dragging)

@@ -8,6 +8,7 @@ import (
 	api "github.com/backyardbit/claudesaurus/go/internal/pr"
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/pr/view"
 	a "github.com/backyardbit/claudesaurus/go/internal/ui/widgets/subagents"
@@ -244,6 +245,7 @@ func stats(add, del int) *ui.Node {
 func (p *Viewer) menu(v state.PRView) *ui.Node {
 	s := p.Page
 	m := box("position:absolute;top:36px;right:15px;width:335.68px;max-width:95%;max-height:80%;overflow:auto;background:var(--well);border:1px solid var(--line);padding:3.75px;border-radius:10px;box-shadow:0 10px 15px -3px color-mix(in srgb, black 10%, transparent), 0 4px 6px -4px color-mix(in srgb, black 10%, transparent);z-index:10")
+	m.Content = paint.Layer(func(*ui.Node) bool { return true })
 	add := func(text string, f func()) {
 		b := style(button("", func() { p.Menu = ""; f() }), "height:26.25px;width:100%;justify-content:flex-start;font-size:13.125px;font-weight:400;padding:0 7.5px;gap:7.5px;line-height:18.75px")
 		b.Tag = "div"
