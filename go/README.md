@@ -1,20 +1,126 @@
 # Claudesaurus in Go
 
-A rewrite of Claudesaurus in Go, held to the same behaviour as the TypeScript app (see `spec/` once
-it lands, and `src/` as the reference). The UI renderer is not chosen yet: `bench/` is measuring
-HTML engines. Everything here is independent of that choice.
+A rewrite of Claudesaurus in Go, held to the same behaviour as the TypeScript app (`spec/` says
+what that is, and `src/` is the reference). `cmd/claudesaurus` is the whole main process: the
+launcher, the chat, the pull request viewer and the chat's MCP server in one program.
 
-One module, `github.com/backyardbit/claudesaurus/go`. Each package has one owner while the port
-runs in parallel; don't edit another owner's package, depend on it through a small interface you
-define in your own package instead.
+What it does not have yet is the page. The renderer that turns the page's HTML into pixels in the
+terminal is not chosen (`bench/` is measuring HTML engines), so the page is the one seam left:
+the `Page` interface of `internal/page`. Until a renderer implements it, the main process is
+driven through a debug transport, see below.
 
-| Package                                                                                          | Ports                                                                                                                                                                                                      | Owner         |
-| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `internal/protocol`                                                                              | `src/shared/protocol.ts`: messages between main process and page                                                                                                                                           | core          |
-| `internal/acp`                                                                                   | ACP JSON-RPC client over stdio                                                                                                                                                                             | core          |
-| `internal/agent`                                                                                 | `src/main/agent.ts`, `launch`, `registry`, `modes`, `capabilities`, `settings`, `sessionStore`, `resume`, `replay`, `status`, `background`, `agentQuestions`, `autoClose`, `systemPrompt`, `theme`, `util` | core          |
-| `internal/mcp`, `internal/subagents`, `internal/rex`, `internal/worktree`, `internal/chatsocket` | `src/main/mcpServer.ts`, `claudesaurusTools`, `subagents.ts`, `rexPanes.ts`, `chatSocket.ts`, worktree handling                                                                                            | orchestration |
-| `internal/term`, `cmd/term-demo`, `cmd/term-trace`                                               | what PixelGUI's native engine does: Kitty graphics output, keyboard/mouse/focus/resize input, terminal colours (see `internal/term/NOTES.md`)                                                              | terminal      |
-| `cmd/claudesaurus`, `internal/launcher`, `internal/updater`, `internal/install`, `internal/pr`   | `bin/*.mjs`, `src/main/main.ts` flags, `install.ts`, `updater.ts`, `src/main/pr*`                                                                                                                          | launcher      |
+One module, `github.com/backyardbit/claudesaurus/go`. It builds with Go 1.24.
+
+| Package                                | Ports                                                                                                                                                                                                                               |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cmd/claudesaurus`                     | `bin/claudesaurus.mjs`: the program. It is `launcher.Main(app.Apps())`                                                                                                                                                              |
+| `internal/app`                         | `src/main/main.ts` and `src/main/prViewer.ts`: the chat and the viewer, which join everything below                                                                                                                                 |
+| `internal/page`                        | `src/main/page.ts`: the page seam, the terminal theme of a page, and the JSON lines debug transport                                                                                                                                 |
+| `internal/launcher`                    | `bin/claudesaurus.mjs` and the flags of `src/main/main.ts`: flags, resume files, the restart loop, the entries the program runs as                                                                                                  |
+| `internal/protocol`                    | `src/shared/protocol.ts`, `src/shared/meta.ts`: messages between main process and page, byte for byte                                                                                                                               |
+| `internal/acp`                         | ACP JSON-RPC client over an agent's stdio                                                                                                                                                                                           |
+| `internal/agent`                       | `src/main/agent.ts`, `launch`, `registry`, `modes`, `capabilities`, `settings`, `sessionStore`, `resume`, `replay`, `status`, `background`, `workflowRuns`, `agentQuestions`, `autoClose`, `systemPrompt`, `theme`, `util`, `debug` |
+| `internal/agent/agenttest`             | A stand-in for an agent, for tests                                                                                                                                                                                                  |
+| `internal/subagents`                   | `src/main/subagents.ts`, `src/shared/subagents.ts`, and the chat socket's dispatch of `src/main/main.ts`                                                                                                                            |
+| `internal/worktree`                    | The worktree pool of `src/main/subagents.ts`, which subagents and pull request checkouts share                                                                                                                                      |
+| `internal/rex`                         | `src/main/rexPanes.ts` and every other call to the `rex` command line                                                                                                                                                               |
+| `internal/chatsocket`                  | `src/main/chatSocket.ts`                                                                                                                                                                                                            |
+| `internal/mcp`                         | `src/main/mcpServer.ts`: the claudesaurus MCP server                                                                                                                                                                                |
+| `internal/pr`                          | `src/main/pr/*`, `src/main/prIpc.ts`: the pull request viewer's GitHub side and its page's requests                                                                                                                                 |
+| `internal/install`, `internal/updater` | `src/main/install.ts`, `bin/runtime.mjs`, `bin/rex-actions.mjs`, `src/main/updater.ts`: agent binaries, Rex's palette actions, updates (`RUNTIME.md`, `PACKAGING.md`)                                                               |
+| `internal/term`                        | What PixelGUI's native engine does: Kitty graphics output, keyboard/mouse/focus/resize input, terminal colours (`NOTES.md`)                                                                                                         |
+| `internal/jsfmt`, `internal/paths`     | Text cut and written as JavaScript does; the folders the app keeps its files in                                                                                                                                                     |
+| `cmd/acp-smoke`, `cmd/mcp-smoke`       | One prompt through the session to a real agent; the MCP server's answers, for a diff with the TypeScript server                                                                                                                     |
+| `cmd/term-demo`, `cmd/term-trace`      | The terminal engine drawing, and a recorder of what a program and its terminal say to each other                                                                                                                                    |
 
 Every TypeScript test file has a Go counterpart that checks the same cases.
+
+## How the program is put together
+
+`launcher.Main` is the launcher. It starts the app as a child, this program again with
+`CLAUDESAURUS_ENTRY` set to `main` (the chat) or `pr` (the viewer), and starts it again after
+`/restart`. A chat names this program a third time, with `CLAUDESAURUS_ENTRY=mcp`, as the MCP
+server its agent is to run.
+
+`internal/app` is where the packages meet:
+
+- the chat (`chat.go`) owns the agent session (`agent.Session`), the subagents
+  (`subagents.Manager`), the chat socket and its dispatch, the status and resume reports, the
+  session store, the settings, the debug capture, the updater, and the page;
+- the subagent manager gets the agent package's registry and status names, the chat's agent,
+  model, mode and title, and the page's theme; the agent session gets the MCP server entry, the
+  permission mode, Rex panes for sign-ins, and `install` for agent binaries;
+- the viewer (`wiring.go`) gets the page, the resume reporter, the chat socket to hand tasks
+  over, Rex's panes and the worktree pool;
+- the launcher's check of the terminal is `internal/term`'s.
+
+The TypeScript main process runs on one thread. The chat keeps that: one lock stands for the
+thread, the pieces written for one thread get a clock that takes it, and what arrives from other
+goroutines waits its turn in a queue.
+
+### Starting Claude
+
+Claude's ACP adapter is a Node program that the TypeScript app has in its `node_modules`. A Go
+build has none, so, in order: the entry file named by `CLAUDESAURUS_CLAUDE_ADAPTER`; the adapter
+in a `node_modules` beside the program; otherwise
+`npx --yes @agentclientprotocol/claude-agent-acp@<version>`, the version `package.json` depends on
+(a test keeps `app.ClaudeAdapterVersion` in step). `CLAUDESAURUS_NODE` names the Node to run it
+with.
+
+## The page, and driving the main process without one
+
+`page.Page` is what a renderer has to provide: send a `MainMessage` to the page, hand each
+`UiMessage` and each request on the pull request channel to the main process, name the pane, set
+the clipboard, pick how frames are drawn, tell the terminal's theme, and report focus, size,
+theme changes, reloads and Ctrl+Q. A renderer sets `page.Renderer`; it is given the terminal the
+launcher already opened and probed (`page.Options.Terminal`), and `page.Themes` for the theme
+handling that does not depend on how the page is drawn.
+
+With `CLAUDESAURUS_PAGE=jsonl` nothing is drawn and no terminal is needed. The page's messages
+travel as JSON lines, a `UiMessage` a line in and a `MainMessage` a line out, each byte for byte
+what `src/shared/protocol.ts` and `JSON.stringify` make of it. The streams are a Unix socket the
+program connects to (`CLAUDESAURUS_PAGE_SOCKET=/path`), descriptors (`CLAUDESAURUS_PAGE_FD=3`, or
+`3,4` to read and write; only when the app is started directly, since the launcher passes on
+standard input and output alone), or standard input and output. What a page does besides its
+messages are lines whose `type` starts with `page:` or `pr:`; `internal/page/jsonl.go` lists them.
+
+    cd go && go build -o /tmp/claudesaurus ./cmd/claudesaurus
+    CLAUDESAURUS_PAGE=jsonl /tmp/claudesaurus
+    {"type":"ready"}
+    {"type":"prompt","text":"Reply with the word pong","images":[]}
+    {"type":"quit"}
+
+`cmd/claudesaurus/main_test.go` does this with a stand-in agent: the launcher, the chat, a
+prompt, a permission request, the MCP server and the chat socket, a reload, the viewer handing a
+task to a chat, and a subagent's pane.
+
+## Checks
+
+    cd go && go vet ./... && go test ./... && go test -race ./...
+    GOOS=darwin GOARCH=arm64 go vet ./... && GOOS=darwin GOARCH=arm64 go build ./...
+    diff <(go run ./cmd/claudesaurus --help) <(CLAUDESAURUS_DELEGATED=1 node ../bin/claudesaurus.mjs --help)
+
+`CLAUDESAURUS_DELEGATED=1` keeps the Node launcher from handing over to a newer installed
+version, whose help may differ.
+
+Comparing the MCP server with the TypeScript one, after `pnpm build` has made `dist/mcp.cjs`:
+
+    go build -o /tmp/mcp-smoke ./cmd/mcp-smoke
+    for m in 0 1; do
+      diff <(/tmp/mcp-smoke -subagent $m) <(/tmp/mcp-smoke -subagent $m -- node ../dist/mcp.cjs)
+    done
+    diff <(/tmp/mcp-smoke -subagent 1 -replay internal/mcp/testdata/requests.jsonl) \
+         <(/tmp/mcp-smoke -subagent 1 -replay internal/mcp/testdata/requests.jsonl -- node ../dist/mcp.cjs)
+
+`internal/mcp/testdata` holds the TypeScript server's answers, which `go test` compares the Go
+server with byte for byte; regenerate them with the `-- node ../dist/mcp.cjs` side when
+`src/main/mcpServer.ts` changes.
+
+## Not checked yet
+
+- Nothing was run against a real Rex or a real terminal from this tree: every `rex` call is
+  checked against the TypeScript's arguments through a fake runner, and the terminal engine
+  against a simulated terminal.
+- The module is built and tested with a newer Go than the `go 1.24.5` of `go.mod`; `go vet`
+  refuses newer APIs, but the tests have not run under 1.24.
+- macOS: shared memory frames need a build with cgo (`internal/term/NOTES.md`).
