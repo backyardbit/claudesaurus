@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -151,7 +152,13 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 	load := func(steps []fixture.Step) {
 		for _, step := range steps {
 			now += step.Delay.Milliseconds()
-			d.Post(page.ChannelMain, fixture.Resolve(step.Message, epoch))
+			// Resolving through a map sorts tool input keys, changing
+			// JSON.stringify output. Keep untimed messages in wire order.
+			msg := step.Message
+			if bytes.Contains(msg, []byte(`"$now"`)) || bytes.Contains(msg, []byte(`"$iso"`)) {
+				msg = fixture.Resolve(msg, epoch)
+			}
+			d.Post(page.ChannelMain, msg)
 		}
 	}
 	var got *image.NRGBA
@@ -291,6 +298,9 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 				if n == nil || n.Handler == nil {
 					fmt.Fprintln(os.Stderr, s.Name, "missing click", step.Click)
 					continue
+				}
+				if step.Click == ".plan-pill .chip" || step.Click == ".run-more" || step.Click == ".thought-row" {
+					scene.Handle(term.MouseEvent{Kind: term.MouseMove, X: step.At.X * 2, Y: step.At.Y * 2})
 				}
 				n.Handler(&ui.Event{Type: "click", Target: n, Current: n})
 			}
