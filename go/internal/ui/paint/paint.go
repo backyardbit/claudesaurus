@@ -83,6 +83,7 @@ type textRun struct {
 
 type painter struct {
 	isolated *layout.Node
+	phaseX   float64
 	s        Canvas
 	opt      Options
 	texts    []textRun
@@ -220,12 +221,26 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 	}
 	s := p.s
 	clip, alpha := p.clip, p.alpha
+	layer, _ := n.Content.(Layer)
+	promoted := layer != nil && (p.isolated == n || layer(n))
+	// A floating control can overlap a scroller without an explicit z-index.
+	// Preserve its paint order while blurring on its own layer tile grid.
+	if l, ok := s.(*list); ok && promoted && p.isolated == nil && n.S.Position == layout.Absolute && n.S.ZIndex == 0 && len(n.S.Shadows) > 0 && !p.opt.BlendText {
+		p.overlay(l, n, later)
+		return
+	}
 	p.alpha *= n.S.Opacity
 	opened := 0
-	layer, _ := n.Content.(Layer)
-	if n.S.Opacity < 1 || layer != nil && p.isolated != n && layer(n) {
+	if n.S.Opacity < 1 || promoted && p.isolated != n {
 		s.SaveLayerAlpha(float32(n.S.Opacity))
 		opened++
+	}
+	phaseX := p.phaseX
+	// Layout has already translated the text runs. Snap boxes and SVG origins
+	// in the composited layer's local coordinates before translating them.
+	if promoted && n.S.TranslateX.U == layout.Pct {
+		dx := layout.LU(n.S.TranslateX.V*n.W/100 + n.S.TranslateX.Offset*layout.Zoom)
+		p.phaseX += dx - snap(dx)
 	}
 	if n.S.Scale > 0 && n.S.Scale != 1 {
 		scale, ox, oy := n.ScaleTransform()
@@ -236,7 +251,8 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		s.Concat(f32m([6]float64{scale, 0, 0, scale, ox * (1 - scale), oy * (1 - scale)}))
 		opened++
 	}
-	x, y, w, h := SnapRect(n.X, n.Y, n.W, n.H)
+	x, y, w, h := SnapRect(n.X-p.phaseX, n.Y, n.W, n.H)
+	x += p.phaseX
 	if n.S.RotateDeg != 0 || n.S.SkewDeg != [2]float64{} {
 		cx, cy := x+n.W/2, y+n.H/2
 		r := n.S.RotateDeg * math.Pi / 180
@@ -327,7 +343,7 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 			s.FillRRect(rect(x+w-8*z, top+2*z, 6*z, hThumb-4*z), gfx.Uniform(float32(3*z)), gfx.Color(n.S.Thumb.Float32()), true)
 		}
 	}
-	p.clip, p.alpha = clip, alpha
+	p.clip, p.alpha, p.phaseX = clip, alpha, phaseX
 	for ; opened > 0; opened-- {
 		s.Restore()
 	}

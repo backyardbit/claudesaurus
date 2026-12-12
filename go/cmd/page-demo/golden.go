@@ -36,12 +36,13 @@ type goldenState struct {
 		Height int     `json:"height"`
 		Scale  float64 `json:"scale"`
 	} `json:"viewport"`
-	Page  string          `json:"page"`
-	Query string          `json:"query"`
-	Epoch int64           `json:"epoch"`
-	Chat  json.RawMessage `json:"chat"`
-	PR    json.RawMessage `json:"pr"`
-	Steps []goldenStep    `json:"steps"`
+	Page     string          `json:"page"`
+	Query    string          `json:"query"`
+	Epoch    int64           `json:"epoch"`
+	Chat     json.RawMessage `json:"chat"`
+	PR       json.RawMessage `json:"pr"`
+	Projects json.RawMessage `json:"projects"`
+	Steps    []goldenStep    `json:"steps"`
 }
 
 type goldenStep struct {
@@ -236,7 +237,7 @@ func renderGolden(verifyPreview bool, logger *log.Logger, repo, dist string, st 
 	if err != nil {
 		return err
 	}
-	config, _ := json.Marshal(map[string]any{"epoch": st.Epoch, "chat": nullable(st.Chat), "pr": nullable(st.PR)})
+	config, _ := json.Marshal(map[string]any{"epoch": st.Epoch, "chat": nullable(st.Chat), "pr": nullable(st.PR), "projects": nullable(st.Projects)})
 	now := time.Now().UnixMilli()
 	// capture.mjs: page.addInitScript(bridge), then clock.install (the clock's source and a log
 	// entry) and clock.pauseAt (another log entry); each new document replays the log.

@@ -220,6 +220,7 @@ function stateInput(state) {
     epoch: EPOCH,
     chat: state.fixture ? readFixture(state.fixture) : null,
     pr: state.pr ? readFixture(state.pr) : null,
+    projects: state.projects ? readFixture(state.projects) : null,
   };
 }
 
@@ -227,10 +228,12 @@ async function captureWeb(chosenStates, out) {
   const { chromium } = loadPlaywright();
   if (!flag("--no-build")) {
     execFileSync("pnpm", ["exec", "vite", "build"], { cwd: root, stdio: "inherit" });
-    execFileSync("pnpm", ["exec", "vite", "build", "--config", "vite.pr.config.mts"], {
-      cwd: root,
-      stdio: "inherit",
-    });
+    for (const name of ["pr", "projects"]) {
+      execFileSync("pnpm", ["exec", "vite", "build", "--config", `vite.${name}.config.mts`], {
+        cwd: root,
+        stdio: "inherit",
+      });
+    }
   }
   const dist = path.join(root, "dist");
   const { server, port } = await serve(dist);
@@ -256,7 +259,7 @@ async function captureWeb(chosenStates, out) {
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       const input = stateInput(state);
-      const golden = { epoch: EPOCH, chat: input.chat, pr: input.pr };
+      const golden = { epoch: EPOCH, chat: input.chat, pr: input.pr, projects: input.projects };
       await page.addInitScript(`globalThis.__GOLDEN__ = ${JSON.stringify(golden)};\n${bridge}`);
       await page.clock.install({ time: EPOCH });
       await page.clock.pauseAt(EPOCH);
@@ -277,6 +280,7 @@ async function captureWeb(chosenStates, out) {
         query: input.query,
         fixture: state.fixture ?? null,
         pr: state.pr ?? null,
+        projects: state.projects,
         steps,
       };
       if (errors.length > 0) console.warn(`${state.name}: page errors: ${errors.join(" | ")}`);

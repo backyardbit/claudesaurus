@@ -42,7 +42,7 @@ the original golden fixtures independently of these measurements.
 - For `side-panel-swarms`, replay the subagents fixture for 6000 ms, open
   the panel, click the second tab and advance 500 ms.
 - For `projects-dashboard`, use the projects page with the parser project
-  selected, no icon font and bridge responses from `testdata/projects.json`.
+  selected, no icon font and bridge responses from `spec/golden/fixtures/projects.json`.
 - Chat captures use shell.New with panel.Bind, composer.Widget and a
   fixture tool row. They reproduce the initial scroll of each fixture.
 - The PR and Projects fixtures mount the standalone viewers with local

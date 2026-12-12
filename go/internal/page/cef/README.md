@@ -58,7 +58,7 @@ the same steps through the host's terminal input path, and writes the last frame
 `page-demo corpus` renders `bench/corpus` through the host: 0 pixels off headless Chrome's
 references on all four static pages.
 
-With production scrollbars, 47 of 68 states are identical. Another 16 differ by 1–29 pixels.
+With production scrollbars, 49 of 70 states are identical. Another 16 differ by 1–29 pixels.
 The five conversation states with an animated HTML canvas differ by 1,760–7,600 pixels as
 the square moves between captures. Playwright’s full Chromium is 158.0.8127.18 and CEF embeds
 158.0.8127.108. See [the per-state table](../native/PARITY.md) for exact RGB counts.
