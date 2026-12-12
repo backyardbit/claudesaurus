@@ -191,6 +191,8 @@ func (p Panel) Nodes(v state.PanelView) []*ui.Node {
 			key := state.PRKey(*v.OpenPR)
 			frame := el("iframe", "side-panel-pr-frame", p.PR(key))
 			frame.Key = key
+			// Keep intrinsic sizes inside the embedded document out of the stage’s flex sizing.
+			frame.Inline = map[string]string{"position": "absolute", "inset": "0", "min-width": "0"}
 			// The embedded document rasterizes relative to the snapped iframe origin.
 			frame.BeforeScroll = func(n *ui.Node) {
 				if len(n.Kids) > 0 {

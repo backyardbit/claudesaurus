@@ -38,6 +38,8 @@ func Icon(name string, size float64, class string) *ui.Node {
 	switch name {
 	case "CircleHelp":
 		classes = "lucide lucide-circle-question-mark lucide-help-circle lucide-circle-help"
+	case "TriangleAlert":
+		classes = "lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert"
 	case "SquareTerminal":
 		classes += " lucide-terminal-square"
 	}
