@@ -11,12 +11,14 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/pr/view"
+	a "github.com/backyardbit/claudesaurus/go/internal/ui/widgets/subagents"
 	"strconv"
-	"strings"
 )
 
 type fileView struct {
 	source                        string
+	dark                          bool
+	spans                         map[int][]ink
 	loaded, loading, split, dirty bool
 	problem                       string
 	reveal                        map[int]int
@@ -28,16 +30,33 @@ type fileView struct {
 
 func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 	s := p.Page
-	mode := "Split"
-	if v.Mode == "split" {
-		mode = "Stacked"
-	}
+
 	fold := "Collapse all"
 	if v.AllFolded {
 		fold = "Expand all"
 	}
-	controls := style(row(button(cmp.Or(v.Commit, "All commits"), func() { p.toggle("commits") }), fill(), button(fold, s.ToggleFiles), button(mode, func() { s.Mode = strings.ToLower(mode) }), button("Review", func() { s.ReviewOpen = !s.ReviewOpen })), "height:37.5px;padding:0 8px")
+	control := func(title, icon string, fn func()) *ui.Node {
+		b := style(button("", fn), "width:26.25px;height:26.25px;padding:0")
+		b.Attr = map[string]string{"title": title}
+		return b.Add(a.Icon(icon, 13, ""))
+	}
+	added, removed := 0, 0
+	for _, f := range v.Files {
+		added += f.Added
+		removed += f.Removed
+	}
+	mode := func(id, icon string) *ui.Node {
+		b := control(id, icon, func() { s.Mode = id })
+		if id == v.Mode {
+			style(b, "background:var(--hover)")
+		}
+		return b
+	}
+	commit := style(button(cmp.Or(v.Commit, "All commits"), func() { p.toggle("commits") }), "background:var(--hover);max-width:240px;overflow:hidden").Add(a.Icon("ChevronDown", 12, ""))
+	controls := style(row(commit, dim(fmt.Sprintf("%d files", len(v.Files))), fill(), stats(added, removed), control(fold, "ChevronsUpDown", s.ToggleFiles), mode("stacked", "Rows2"), mode("split", "Columns2")), "height:37.5px;padding:0 15px;gap:3.75px;font-size:11.25px;border-bottom:1px solid var(--line)")
 	n.Add(controls)
+	review := style(button("Review", func() { s.ReviewOpen = !s.ReviewOpen }), "position:absolute;bottom:71px;right:15px;background:var(--well);border:1px solid var(--line);height:26.25px;z-index:5").Add(a.Icon("MessageSquare", 13, ""))
+	n.Add(review)
 	if v.ReviewOpen {
 		n.Add(view.Field(s.ReviewSummary, "Review summary", func(t string) { s.ReviewSummary = t }, nil))
 		choices := row()
@@ -61,12 +80,12 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 		section := box("border-bottom:1px solid var(--line)")
 		section.Key = f.Key
 		n.Add(section)
-		arrow := "⌄"
+		arrow := "ChevronDown"
 		if f.Folded {
-			arrow = "›"
+			arrow = "ChevronRight"
 		}
-		h := style(button(arrow+"  "+f.Name, func() { s.ToggleFile(f.Key) }), "height:31px;width:100%;justify-content:flex-start;font-family:var(--mono);background:var(--well);border-radius:0")
-		section.Add(h.Add(fill(), stats(f.Added, f.Removed)))
+		h := style(button("", func() { s.ToggleFile(f.Key) }), "height:31px;width:100%;justify-content:flex-start;font-family:var(--sans);border-radius:0;gap:10px;padding:0 18px 0 11px")
+		section.Add(h.Add(a.Icon(arrow, 13, ""), style(a.Icon("File", 14, ""), "color:var(--blue)"), label(f.Name), fill(), stats(f.Added, f.Removed)))
 		if f.Folded || len(f.Rows) == 0 {
 			continue
 		}
@@ -79,8 +98,23 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 			x.split = s.Mode == "split"
 			x.model = Build(f, x.split, x.source, x.reveal)
 			x.dirty = false
+			x.spans = nil
+		}
+		if x.dark != p.Dark || x.spans == nil {
+			x.dark = p.Dark
+			x.spans = map[int][]ink{}
 		}
 		section.Add(p.window(x, v))
+		if !x.loaded && f.Kind != "new" && f.Kind != "deleted" {
+			last := 1
+			for j := len(f.Rows) - 1; j >= 0; j-- {
+				if f.Rows[j].NewLine > 0 {
+					last = f.Rows[j].NewLine + 1
+					break
+				}
+			}
+			section.Add(style(button("More unchanged context may be available", func() { p.expand(x, last) }), "width:100%;color:var(--muted)"))
+		}
 		if x.problem != "" {
 			section.Add(dim(x.problem))
 		}
@@ -217,10 +251,10 @@ func (p *Viewer) cell(x *fileView, index int, side string, v state.PRView) *ui.N
 	bg, sign := "transparent", " "
 	switch r.Kind {
 	case "remove":
-		bg = "color-mix(in oklab, var(--red) 13%, var(--bg))"
+		bg = "color-mix(in oklab, var(--red) 5%, var(--bg))"
 		sign = "-"
 	case "add":
-		bg = "color-mix(in oklab, var(--green) 13%, var(--bg))"
+		bg = "color-mix(in oklab, var(--green) 5%, var(--bg))"
 		sign = "+"
 	}
 	if v.Selection != nil && v.Selection.FileKey == f.Key {
@@ -257,33 +291,31 @@ func (p *Viewer) cell(x *fileView, index int, side string, v state.PRView) *ui.N
 		}
 		return b
 	}
-	if !x.split || side == "left" {
+	if !x.split && r.Kind == "remove" || x.split && side == "left" {
 		k.Add(gutter(r.OldLine, "left"))
 	}
-	if !x.split || side == "right" {
+	if !x.split && r.Kind != "remove" || x.split && side == "right" {
 		k.Add(gutter(r.NewLine, "right"))
 	}
-	k.Add(dim(sign + " "))
+	if sign != " " {
+		color := "var(--red)"
+		if sign == "+" {
+			color = "var(--green)"
+		}
+		style(k, "border-left:4px solid "+color)
+	}
+	k.Add(box("width:10px;flex:none"))
 	code := box("white-space:pre;overflow:visible")
-	for _, t := range tokens(f.Name, r.Text) {
-		color := ""
-		for _, scope := range t.Scopes {
-			if pair, ok := pierre[strings.Split(scope, ".")[0]]; ok {
-				color = pair[0]
-				if p.Dark {
-					color = pair[1]
-				}
-			}
+	spans, ok := x.spans[index]
+	if !ok {
+		if len(x.spans) > 256 {
+			clear(x.spans)
 		}
-		if color == "" {
-			code.Add(ui.Text(t.Text))
-		} else {
-			code.Add(style(label(t.Text), "color:"+color))
-		}
+		spans = highlight(f.Name, r.Text, p.Dark)
+		x.spans[index] = spans
+	}
+	for _, t := range spans {
+		code.Add(style(label(t.Text), "color:"+t.Color))
 	}
 	return k.Add(code)
 }
-
-// Pierre light and dark tokenColors for the closest highlight.js scopes.
-var pierre = map[string][2]string{
-	"keyword": {"#d32a61", "#ff678d"}, "string": {"#199f43", "#5ecc71"}, "comment": {"#737373", "#737373"}, "number": {"#1ca1c7", "#68cdf2"}, "literal": {"#1ca1c7", "#68cdf2"}, "variable": {"#d47628", "#ffa359"}, "title": {"#693acf", "#9d6afb"}, "type": {"#a631be", "#d568ea"}, "params": {"#636363", "#a3a3a3"}, "built_in": {"#693acf", "#9d6afb"}}
