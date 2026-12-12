@@ -1,0 +1,325 @@
+#include "shim.h"
+
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "include/core/SkCanvas.h"
+#include "include/core/SkColorSpace.h"
+#include "include/core/SkData.h"
+#include "include/core/SkFont.h"
+#include "include/core/SkFontArguments.h"
+#include "include/core/SkFontMetrics.h"
+#include "include/core/SkFontMgr.h"
+#include "include/core/SkBlurTypes.h"
+#include "include/core/SkMaskFilter.h"
+#include "include/core/SkPaint.h"
+#include "include/core/SkPath.h"
+#include "include/core/SkPathEffect.h"
+#include "include/core/SkRRect.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkShader.h"
+#include "include/core/SkSurface.h"
+#include "include/core/SkTextBlob.h"
+#include "include/core/SkTypeface.h"
+#include "include/effects/SkDashPathEffect.h"
+#include "include/gpu/ganesh/GrDirectContext.h"
+#include "include/gpu/ganesh/SkSurfaceGanesh.h"
+#include "include/gpu/ganesh/mtl/GrMtlBackendContext.h"
+#include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
+#include "include/ports/SkFontMgr_mac_ct.h"
+#include "include/utils/SkParsePath.h"
+#include "modules/skshaper/include/SkShaper.h"
+#include "modules/skshaper/include/SkShaper_harfbuzz.h"
+#include "modules/skunicode/include/SkUnicode_icu.h"
+#include "modules/svg/include/SkSVGDOM.h"
+
+extern "C" int spk_metal_device(const void** device, const void** queue);
+
+struct spk_surface {
+  sk_sp<SkSurface> surface;
+  sk_sp<GrDirectContext> gpu;
+  SkCanvas* canvas;
+  int width, height;
+};
+
+static sk_sp<GrDirectContext> metal_context() {
+  static sk_sp<GrDirectContext> ctx = [] {
+    const void* device = nullptr;
+    const void* queue = nullptr;
+    if (!spk_metal_device(&device, &queue)) return sk_sp<GrDirectContext>();
+    GrMtlBackendContext backend;
+    backend.fDevice.retain(device);
+    backend.fQueue.retain(queue);
+    return GrDirectContexts::MakeMetal(backend);
+  }();
+  return ctx;
+}
+
+extern "C" spk_surface* spk_surface_new(int width, int height, int backend) {
+  auto info = SkImageInfo::Make(width, height, kRGBA_8888_SkColorType, kPremul_SkAlphaType,
+                                SkColorSpace::MakeSRGB());
+  auto* s = new spk_surface();
+  s->width = width;
+  s->height = height;
+  if (backend == 1) {
+    s->gpu = metal_context();
+    if (!s->gpu) { delete s; return nullptr; }
+    s->surface = SkSurfaces::RenderTarget(s->gpu.get(), skgpu::Budgeted::kNo, info, 0,
+                                          kTopLeft_GrSurfaceOrigin, nullptr);
+  } else {
+    s->surface = SkSurfaces::Raster(info);
+  }
+  if (!s->surface) { delete s; return nullptr; }
+  s->canvas = s->surface->getCanvas();
+  return s;
+}
+
+extern "C" void spk_surface_free(spk_surface* s) { delete s; }
+
+extern "C" int spk_surface_read(spk_surface* s, void* rgba) {
+  if (s->gpu) s->gpu->flushAndSubmit(GrSyncCpu::kYes);
+  auto info = SkImageInfo::Make(s->width, s->height, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType,
+                                SkColorSpace::MakeSRGB());
+  return s->surface->readPixels(info, rgba, s->width * 4, 0, 0) ? 1 : 0;
+}
+
+static SkColor4f color(const float c[4]) { return {c[0], c[1], c[2], c[3]}; }
+static SkRect rect(const float r[4]) { return SkRect::MakeXYWH(r[0], r[1], r[2], r[3]); }
+static SkRRect rrect(const float r[4], const float radii[8]) {
+  SkVector v[4] = {{radii[0], radii[1]}, {radii[2], radii[3]}, {radii[4], radii[5]}, {radii[6], radii[7]}};
+  SkRRect rr;
+  rr.setRectRadii(rect(r), v);
+  return rr;
+}
+// Ganesh sends a paint's colour as an 8-bit premultiplied vertex attribute, which rounds
+// translucent colours before blending; Graphite (what Chromium uses) keeps them float. A colour
+// shader makes Ganesh take the colour as a float uniform too.
+static int g_float_colors = 0;
+extern "C" void spk_set_float_colors(int on) { g_float_colors = on; }
+static SkPaint fill_paint(const float c[4], int aa) {
+  SkPaint p(color(c));
+  if (g_float_colors && c[3] < 1) p.setShader(SkShaders::Color(color(c), nullptr));
+  p.setAntiAlias(aa != 0);
+  return p;
+}
+
+extern "C" void spk_clear(spk_surface* s, const float c[4]) { s->canvas->clear(color(c)); }
+extern "C" void spk_save(spk_surface* s) { s->canvas->save(); }
+extern "C" void spk_restore(spk_surface* s) { s->canvas->restore(); }
+extern "C" void spk_save_layer_alpha(spk_surface* s, float alpha) { s->canvas->saveLayerAlphaf(nullptr, alpha); }
+extern "C" void spk_concat(spk_surface* s, const float m[6]) {
+  s->canvas->concat(SkMatrix::MakeAll(m[0], m[2], m[4], m[1], m[3], m[5], 0, 0, 1));
+}
+extern "C" void spk_clip_rect(spk_surface* s, const float r[4], int aa) {
+  s->canvas->clipRect(rect(r), aa != 0);
+}
+extern "C" void spk_clip_rrect(spk_surface* s, const float r[4], const float radii[8], int aa, int difference) {
+  s->canvas->clipRRect(rrect(r, radii), difference ? SkClipOp::kDifference : SkClipOp::kIntersect, aa != 0);
+}
+extern "C" void spk_fill_rrect(spk_surface* s, const float r[4], const float radii[8], const float c[4], int aa) {
+  s->canvas->drawRRect(rrect(r, radii), fill_paint(c, aa));
+}
+extern "C" void spk_fill_drrect(spk_surface* s, const float o[4], const float orad[8], const float i[4],
+                                const float irad[8], const float c[4], int aa) {
+  s->canvas->drawDRRect(rrect(o, orad), rrect(i, irad), fill_paint(c, aa));
+}
+extern "C" void spk_blur_rrect(spk_surface* s, const float r[4], const float radii[8], const float c[4], float sigma) {
+  SkPaint p = fill_paint(c, 1);
+  if (sigma > 0) p.setMaskFilter(SkMaskFilter::MakeBlur(kNormal_SkBlurStyle, sigma));
+  s->canvas->drawRRect(rrect(r, radii), p);
+}
+
+static void stroke_setup(SkPaint& p, float width, int cap, int join, float miter, const float* dash, int n, float phase) {
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setStrokeWidth(width);
+  p.setStrokeCap(cap == 1 ? SkPaint::kRound_Cap : cap == 2 ? SkPaint::kSquare_Cap : SkPaint::kButt_Cap);
+  p.setStrokeJoin(join == 1 ? SkPaint::kRound_Join : join == 2 ? SkPaint::kBevel_Join : SkPaint::kMiter_Join);
+  p.setStrokeMiter(miter);
+  if (n > 0) p.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(dash, n), phase));
+}
+
+extern "C" void spk_path(spk_surface* s, const char* d, const float fill[4], const float stroke[4], float width,
+                         int cap, int join, float miter, const float* dash, int n, float phase, int aa) {
+  auto path = SkParsePath::FromSVGString(d);
+  if (!path) return;
+  if (fill && fill[3] > 0) s->canvas->drawPath(*path, fill_paint(fill, aa));
+  if (stroke && width > 0 && stroke[3] > 0) {
+    SkPaint p = fill_paint(stroke, aa);
+    stroke_setup(p, width, cap, join, miter, dash, n, phase);
+    s->canvas->drawPath(*path, p);
+  }
+}
+
+extern "C" void spk_oval(spk_surface* s, float cx, float cy, float rx, float ry, const float fill[4],
+                         const float stroke[4], float width, int cap, const float* dash, int n, int aa) {
+  SkRect r = SkRect::MakeLTRB(cx - rx, cy - ry, cx + rx, cy + ry);
+  if (fill && fill[3] > 0) s->canvas->drawOval(r, fill_paint(fill, aa));
+  if (stroke && width > 0 && stroke[3] > 0) {
+    SkPaint p = fill_paint(stroke, aa);
+    stroke_setup(p, width, cap, 0, 4, dash, n, 0);
+    if (n > 0) {
+      // SVG circles start at 3 o'clock and run clockwise, as a path.
+      SkPath path;
+      path.addOval(r, SkPathDirection::kCW, 1);
+      s->canvas->drawPath(path, p);
+    } else {
+      s->canvas->drawOval(r, p);
+    }
+  }
+}
+
+static sk_sp<SkFontMgr> font_mgr() {
+  static sk_sp<SkFontMgr> mgr = SkFontMgr_New_CoreText(nullptr);
+  return mgr;
+}
+
+extern "C" int spk_svg(spk_surface* s, const char* svg, size_t len, const float r[4]) {
+  SkMemoryStream stream(svg, len, false);
+  auto dom = SkSVGDOM::Builder().setFontManager(font_mgr()).make(stream);
+  if (!dom) return 0;
+  s->canvas->save();
+  s->canvas->translate(r[0], r[1]);
+  dom->setContainerSize(SkSize::Make(r[2], r[3]));
+  dom->render(s->canvas);
+  s->canvas->restore();
+  return 1;
+}
+
+static std::vector<sk_sp<SkTypeface>> g_fonts;
+static std::map<std::pair<int, float>, sk_sp<SkTypeface>> g_instances;
+
+extern "C" int spk_font_load(const void* data, size_t len) {
+  auto tf = font_mgr()->makeFromData(SkData::MakeWithCopy(data, len));
+  if (!tf) return -1;
+  g_fonts.push_back(tf);
+  return (int)g_fonts.size() - 1;
+}
+
+extern "C" int spk_font_axes(int font, char* out, int cap) {
+  auto tf = g_fonts[font];
+  int n = tf->getVariationDesignParameters({});
+  if (n <= 0) return 0;
+  std::vector<SkFontParameters::Variation::Axis> axes(n);
+  tf->getVariationDesignParameters(SkSpan(axes.data(), n));
+  std::string s;
+  for (auto& a : axes) {
+    char buf[96];
+    snprintf(buf, sizeof buf, "%c%c%c%c %g..%g def %g; ", (char)(a.tag >> 24), (char)(a.tag >> 16),
+             (char)(a.tag >> 8), (char)a.tag, a.min, a.max, a.def);
+    s += buf;
+  }
+  snprintf(out, cap, "%s", s.c_str());
+  return n;
+}
+
+static sk_sp<SkTypeface> instance(int font, float wght) {
+  auto key = std::make_pair(font, wght);
+  auto it = g_instances.find(key);
+  if (it != g_instances.end()) return it->second;
+  SkFontArguments::VariationPosition::Coordinate coord = {SkSetFourByteTag('w', 'g', 'h', 't'), wght};
+  SkFontArguments args;
+  args.setVariationDesignPosition({&coord, 1});
+  auto tf = g_fonts[font]->makeClone(args);
+  g_instances[key] = tf;
+  return tf;
+}
+
+static SkFont make_font(int font, float size, float wght, int edging, int subpixel, int hinting) {
+  SkFont f(instance(font, wght), size);
+  f.setEdging(edging == 0 ? SkFont::Edging::kAlias
+                          : edging == 2 ? SkFont::Edging::kSubpixelAntiAlias : SkFont::Edging::kAntiAlias);
+  f.setSubpixel(subpixel != 0);
+  f.setHinting((SkFontHinting)hinting);
+  return f;
+}
+
+extern "C" void spk_font_metrics(int font, float size, float wght, spk_metrics* out) {
+  SkFont f = make_font(font, size, wght, 1, 1, 0);
+  SkFontMetrics m;
+  f.getMetrics(&m);
+  out->ascent = -m.fAscent;
+  out->descent = m.fDescent;
+  out->line_gap = m.fLeading;
+  out->x_height = m.fXHeight;
+  out->cap_height = m.fCapHeight;
+}
+
+namespace {
+struct Collect : SkShaper::RunHandler {
+  std::vector<SkGlyphID> glyphs;
+  std::vector<SkPoint> positions;
+  SkPoint advance = {0, 0};
+  SkFont font;
+  std::vector<SkGlyphID> run_glyphs;
+  std::vector<SkPoint> run_positions;
+  void beginLine() override {}
+  void runInfo(const RunInfo&) override {}
+  void commitRunInfo() override {}
+  Buffer runBuffer(const RunInfo& info) override {
+    font = info.fFont;
+    run_glyphs.assign(info.glyphCount, 0);
+    run_positions.assign(info.glyphCount, {0, 0});
+    return {run_glyphs.data(), run_positions.data(), nullptr, nullptr, advance};
+  }
+  void commitRunBuffer(const RunInfo& info) override {
+    glyphs.insert(glyphs.end(), run_glyphs.begin(), run_glyphs.end());
+    positions.insert(positions.end(), run_positions.begin(), run_positions.end());
+    advance.fX += info.fAdvance.fX;
+  }
+  void commitLine() override {}
+};
+
+std::vector<SkShaper::Feature> parse_features(const char* features, size_t len) {
+  std::vector<SkShaper::Feature> out;
+  if (!features) return out;
+  std::string s(features);
+  size_t start = 0;
+  while (start < s.size()) {
+    size_t end = s.find(',', start);
+    if (end == std::string::npos) end = s.size();
+    std::string tag = s.substr(start, end - start);
+    uint32_t value = 1;
+    if (!tag.empty() && tag[0] == '-') { value = 0; tag = tag.substr(1); }
+    if (tag.size() == 4)
+      out.push_back({SkSetFourByteTag(tag[0], tag[1], tag[2], tag[3]), value, 0, len});
+    start = end + 1;
+  }
+  return out;
+}
+
+Collect shape(const SkFont& font, const char* utf8, size_t len, const char* features) {
+  static std::unique_ptr<SkShaper> shaper =
+      SkShapers::HB::ShapeDontWrapOrReorder(SkUnicodes::ICU::Make(), nullptr);
+  Collect c;
+  SkShaper::TrivialFontRunIterator fonts(font, len);
+  SkShaper::TrivialBiDiRunIterator bidi(0, len);
+  SkShaper::TrivialScriptRunIterator script(SkSetFourByteTag('l', 'a', 't', 'n'), len);
+  SkShaper::TrivialLanguageRunIterator lang("en-US", len);
+  auto feats = parse_features(features, len);
+  shaper->shape(utf8, len, fonts, bidi, script, lang, feats.data(), feats.size(), 1e9f, &c);
+  return c;
+}
+}  // namespace
+
+extern "C" float spk_text_width(int font, float size, float wght, const char* utf8, size_t len, const char* features) {
+  return shape(make_font(font, size, wght, 1, 1, 0), utf8, len, features).advance.fX;
+}
+
+extern "C" void spk_text(spk_surface* s, int font, float size, float wght, const char* utf8, size_t len,
+                         const char* features, float x, float baseline, const float c[4], int edging,
+                         int subpixel, int hinting) {
+  SkFont f = make_font(font, size, wght, edging, subpixel, hinting);
+  Collect run = shape(f, utf8, len, features);
+  if (run.glyphs.empty()) return;
+  SkTextBlobBuilder builder;
+  const auto& buf = builder.allocRunPos(f, (int)run.glyphs.size());
+  for (size_t i = 0; i < run.glyphs.size(); i++) {
+    buf.glyphs[i] = run.glyphs[i];
+    buf.points()[i] = run.positions[i];
+  }
+  SkPaint p(color(c));
+  p.setAntiAlias(true);
+  s->canvas->drawTextBlob(builder.make(), x, baseline, p);
+}
