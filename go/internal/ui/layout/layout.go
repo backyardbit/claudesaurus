@@ -160,7 +160,7 @@ func (n *Node) layout(w, h, cbW, cbH float64) {
 	if n.Replaced {
 		n.W = w
 		if h < 0 {
-			h = n.replacedHeight(w)
+			h = clampLen(n.replacedHeight(w), n.S.MinHeight, n.S.MaxHeight, cbH)
 		}
 		n.H = h
 		return
@@ -493,8 +493,10 @@ func (n *Node) layoutFlex(cw, ch, cbH float64) float64 {
 		for _, f := range fi {
 			lineCross = math.Max(lineCross, f.cross+f.cStart+f.cEnd)
 		}
-		// Stretched items in an auto-height row take the line's height.
+		// A single auto-height flex line is constrained before cross-axis
+		// alignment. Otherwise min-height leaves centered children at the top.
 		if !column {
+			lineCross = max(0, clampLen(lineCross+n.padY(), n.S.MinHeight, n.S.MaxHeight, cbH)-n.padY())
 			for _, f := range fi {
 				k := f.n
 				if align(k) == AlignStretch && !f.cAuto && k.S.Height.Auto() && f.cross+f.cStart+f.cEnd < lineCross {
