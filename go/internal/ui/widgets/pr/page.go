@@ -55,16 +55,22 @@ var style = view.Style
 var fill = view.Fill
 
 func (p *Viewer) Tree() *ui.Node {
-	root := view.Document("pr", p.content(false))
+	portal := box("height:0;--muted:var(--muted-foreground);color:var(--fg)")
+	content := p.content(false, portal)
+	root := view.Document("pr", content)
 	toasts := class(box("position:absolute;top:60px;right:15px;width:337.5px;max-width:95%;display:flex;flex-direction:column;gap:7.5px;z-index:100"), "fixed top-16 right-4 z-100 flex w-[calc(100%-2rem)] max-w-90 flex-col gap-2")
 	if msg := p.Page.Toast; msg != "" {
 		toasts.Add(box("background:var(--bg);padding:11.25px;border:1px solid var(--line);border-radius:13.5px", ui.Text(msg)))
 	}
 	root.Kids[0].Add(box("height:0", toasts))
+	if len(portal.Kids) > 0 {
+		root.Kids[0].Add(portal)
+		root.Capture, content.Capture = content.Capture, nil
+	}
 	return root
 }
 func (p *Viewer) Content() *ui.Node {
-	n := p.content(true)
+	n := p.content(true, nil)
 	n.Attr = map[string]string{"data-native-page": "pr"}
 	return n
 }
@@ -115,7 +121,7 @@ func (p *Viewer) toggle(id string) {
 		p.Menu = id
 	}
 }
-func (p *Viewer) content(embedded bool) *ui.Node {
+func (p *Viewer) content(embedded bool, portal *ui.Node) *ui.Node {
 	s := p.Page
 	v := s.View()
 	if p.drafts == nil || p.target != s.Reference {
@@ -211,6 +217,12 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 			}
 		}), "background:var(--claude);color:white;padding:0 7.5px;border:1px solid var(--claude);box-shadow:0 1px 2px color-mix(in srgb, black 5%, transparent)"))
 		actions.Kids[len(actions.Kids)-1].Cls = smallControl + "border-primary bg-primary text-primary-foreground shadow-xs [:hover,[data-pressed]]:bg-primary/90"
+	}
+	if p.Menu == "actions" {
+		rest := actions.Kids[1:]
+		actions.Kids = nil
+		actions.Add(focusGuard(), more, focusGuard(), focusGuard(), asSpan(box("display:none")), focusGuard())
+		actions.Add(rest...)
 	}
 	h := "h-11"
 	style(titleArea, "height:41.25px;margin-left:15px")
@@ -433,7 +445,10 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 				e.Stopped = true
 			}
 		}
-		n.Add(cover, p.menu(v))
+		if portal == nil {
+			portal = n
+		}
+		portal.Add(cover, p.menu(v))
 	}
 	return n
 }
@@ -474,6 +489,14 @@ func stats(add, del int) *ui.Node {
 	n.Kids[1].Cls = "text-destructive"
 	return n
 }
+
+// Base UI inserts focus guards on both sides of the trigger and popup.
+func focusGuard() *ui.Node {
+	return asSpan(box("position:absolute;left:0;top:0;width:1px;height:1px;pointer-events:none"))
+}
+
+const menuItem = "flex min-h-7 cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1 text-sm text-foreground outline-none data-disabled:pointer-events-none data-disabled:opacity-64 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[variant=destructive]:text-destructive-foreground [&>svg]:shrink-0 [&>svg:not([class*='size-'])]:size-4"
+
 func (p *Viewer) menu(v state.PRView) *ui.Node {
 	s := p.Page
 	m := box("position:absolute;top:36px;right:15px;width:335.68px;max-width:95%;max-height:80%;overflow:auto;background:var(--well);border:1px solid var(--line);padding:3.75px;border-radius:13.5px;box-shadow:0 10px 15px -3px #0000001a, 0 4px 6px -4px #0000001a;z-index:10")
@@ -484,20 +507,23 @@ func (p *Viewer) menu(v state.PRView) *ui.Node {
 		b.Attr = map[string]string{"role": "menuitem", "tabindex": "0"}
 		b.Kids = nil
 		if p.Menu == "actions" {
+			b.Cls = menuItem
 			icon := cmp.Or(map[string]string{"Refresh": "RefreshCw", "Fix findings in a chat": "Hammer", "Convert to draft": "GitPullRequestDraft", "Copy link": "Link", "Close pull request": "GitPullRequestClosed"}[text], "GitMerge")
 			b.Add(a.Icon(icon, 13.125, "size-3.5"))
 			if text == "Close pull request" {
 				style(b, "color:var(--error-foreground)")
 			}
 			if strings.HasPrefix(text, "✓ ") {
+				b.Cls += " bg-foreground/[0.08]"
 				style(b, "background:color-mix(in oklab, var(--fg) 8%, transparent);border-radius:9.5px")
 				text = strings.TrimPrefix(text, "✓ ")
 			}
 			if slices.Contains(v.MergeMethods, text) {
-				text = strings.ToUpper(text[:1]) + text[1:]
+				m.Add(b.Add(class(label(strings.ToUpper(text[:1])+text[1:]), "capitalize")))
+				return
 			}
 		}
-		m.Add(b.Add(label(text)))
+		m.Add(b.Add(ui.Text(text)))
 	}
 	if v.ConfirmTitle != "" {
 		m.Add(label(v.ConfirmTitle), box("padding:8px", ui.Text(v.ConfirmText)))
@@ -533,7 +559,9 @@ func (p *Viewer) menu(v state.PRView) *ui.Node {
 			right = min(right, max(float64(p.Width)*0.025, float64(p.Width)-345))
 		}
 		style(m, fmt.Sprintf("right:%.8fpx", right))
-		separator := func() { m.Add(box("height:1px;margin:3.75px 7.5px;background:var(--line)")) }
+		separator := func() {
+			m.Add(class(box("height:1px;margin:3.75px 7.5px;background:var(--line)"), "mx-2 my-1 h-px bg-border"))
+		}
 		add("Refresh", s.Refresh)
 		handoff := func(kind, title, detail, icon string) {
 			b := button("", func() { p.Menu = ""; s.Handoff(kind) })
@@ -541,6 +569,13 @@ func (p *Viewer) menu(v state.PRView) *ui.Node {
 			b.Tag = "div"
 			b.Attr = map[string]string{"role": "menuitem", "tabindex": "0"}
 			b.Add(asSpan(style(row(a.Icon(icon, 13.125, "size-3.5")), "align-self:flex-start;margin-top:1.875px;flex:none")), asSpan(box("display:flex;flex-direction:column;text-align:left;line-height:18.75px;min-width:0;white-space:normal", label(title), style(dim(detail), "font-size:11.25px;line-height:15px;white-space:normal"))))
+			b.Cls = menuItem
+			b.Kids[0].Cls = "mt-0.5 shrink-0 self-start"
+			if icon == "MessageCircleQuestion" {
+				b.Kids[0].Kids[0].Cls = "lucide lucide-message-circle-question-mark lucide-message-circle-question size-3.5"
+			}
+			b.Kids[1].Cls = "flex min-w-0 flex-col"
+			b.Kids[1].Kids[1].Cls = "text-xs text-muted-foreground"
 			m.Add(style(b, "min-height:41.25px;height:auto;width:100%;justify-content:flex-start;font-size:13.125px;font-weight:400;gap:7.5px;padding:3.75px 7.5px"))
 		}
 		handoff("ask", "Ask a question", "Opens a chat that knows which pull request you mean.", "MessageCircleQuestion")
@@ -577,6 +612,12 @@ func (p *Viewer) menu(v state.PRView) *ui.Node {
 		separator()
 		action("close", "Close pull request")
 		action("reopen", "Reopen pull request")
+		list := class(box("padding:3.75px;overflow:auto;width:100%", m.Kids...), "max-h-(--available-height) w-full overflow-y-auto p-1")
+		m.Kids = nil
+		panel := class(box("border:1px solid var(--line);border-radius:13.5px", list), "floating rounded-lg shadow-lg outline-none min-w-72")
+		m.Cls = "z-[130]"
+		style(m, "padding:0;border:0;overflow:hidden;z-index:130")
+		m.Add(focusGuard(), panel, focusGuard())
 	}
 
 	return m
