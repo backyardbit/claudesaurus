@@ -2,6 +2,11 @@
 
 package layout
 
+import (
+	"strconv"
+	"strings"
+)
+
 // Chat grids have one flexible track, optionally preceded by a fixed
 // icon and followed by intrinsic columns. Subtitles span 2 / -1.
 func (n *Node) layoutGrid(cw float64) float64 {
@@ -24,7 +29,17 @@ func (n *Node) layoutGrid(cw float64) float64 {
 		widths[0] = D(n.S.IconTrack)
 		flex = 1
 	}
+	// Explicit rows span columns 2 / -1 and do not consume an auto slot
+	// in the first row, even when they precede the status in DOM order.
+	lastRow := 0
+	autoIcon := strings.HasPrefix(n.Computed["grid-template-columns"], "auto ")
 	for _, k := range n.flexItems() {
+		if explicit, _ := strconv.Atoi(k.Computed["grid-row"]); explicit > 0 && k.S.Subtitle && tracks > 1 {
+			cells = append(cells, cell{k, explicit - 1, 1, tracks})
+			lastRow = max(lastRow, explicit-1)
+			continue
+		}
+
 		if col == tracks {
 			row++
 			col = 0
@@ -36,11 +51,15 @@ func (n *Node) layoutGrid(cw float64) float64 {
 			}
 			col, end = 1, tracks
 		}
-		if !equal && col > flex {
+		if autoIcon && col == 0 || !equal && col > flex {
 			widths[col] = max(widths[col], k.maxContent())
 		}
 		cells = append(cells, cell{k, row, col, end})
 		col = end
+	}
+	row = max(row, lastRow)
+	if tracks == 4 && strings.Contains(n.Computed["grid-template-columns"], "fit-content(40%)") {
+		widths[2] = min(widths[2], LU(cw*.4))
 	}
 	gap := D(n.S.Gap)
 	avail := cw - gap*float64(tracks-1)

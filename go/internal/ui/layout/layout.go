@@ -236,6 +236,10 @@ func (n *Node) flexItems() []*Node {
 		if !k.inFlow() {
 			continue
 		}
+		if k.Computed["display"] == "contents" {
+			items = append(items, k.flexItems()...)
+			continue
+		}
 		if k.IsText {
 			if trimSpaces(collapse(k.Text)) == "" {
 				continue

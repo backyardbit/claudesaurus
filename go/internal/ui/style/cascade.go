@@ -297,6 +297,10 @@ func (e Env) Apply(root *Node) {
 			}
 		}
 		for _, d := range decl {
+			if d[0] == "gap" && d[1] == "inherit" {
+				n.S.Gap, n.S.RowGap = parent.Gap, parent.RowGap
+				continue
+			}
 			local.set(&n.S, d[0], d[1])
 		}
 		kids := n.Children()
