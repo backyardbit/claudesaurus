@@ -30,8 +30,12 @@ func (p *Viewer) thread(n *ui.Node, th api.ReviewThread, v state.PRView) {
 	if len(th.Comments) == 1 {
 		noun = "comment"
 	}
-	expanded := p.folded[key] == th.IsResolved
-	toggle := style(button("", func() { p.folded[key] = !p.folded[key] }), "height:auto;display:block;padding:0;font-weight:400;line-height:15px;color:var(--muted)")
+	collapsed, known := p.folded[key]
+	if !known {
+		collapsed = th.IsResolved
+	}
+	expanded := !collapsed
+	toggle := style(button("", func() { p.folded[key] = expanded }), "height:auto;display:block;padding:0;font-weight:400;line-height:15px;color:var(--muted)")
 	toggle.Kids = nil
 	toggle.Attr = map[string]string{"aria-expanded": strconv.FormatBool(expanded), "title": th.Path}
 	toggle.Cls = "hover:text-foreground"

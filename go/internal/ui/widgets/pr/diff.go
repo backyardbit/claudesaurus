@@ -266,6 +266,11 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 		}
 	}
 	for _, th := range v.Orphans {
+		location := th.Path
+		if th.Line != nil {
+			location += fmt.Sprintf(":%d", *th.Line)
+		}
+		n.Add(dim(location))
 		p.thread(n, th, v)
 	}
 	for _, o := range v.Omitted {

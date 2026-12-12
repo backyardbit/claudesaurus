@@ -251,6 +251,7 @@ func (p *Viewer) content(embedded bool, portal *ui.Node) *ui.Node {
 	author.Kids[1].Cls = "truncate"
 	info.Cls = "flex min-w-0 items-center gap-1.5 mt-2 text-xs text-muted-foreground"
 	info.Kids[1].Cls = "shrink-0 text-muted-foreground/50"
+	style(info.Kids[1], "color:color-mix(in oklab,var(--muted-foreground) 50%,transparent)")
 	branch := func(name string) *ui.Node {
 		b := style(button("", func() { s.Copy(name) }), "font-family:var(--mono);background:var(--well);padding:3.75px 7.5px;max-width:240px;border-radius:11.5px;min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis;font-weight:400")
 		b.Kids = nil
@@ -653,6 +654,7 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 	people := class(asSpan(style(row(), "gap:0")), "flex items-center -space-x-1")
 	for _, r := range v.Reviewers {
 		mark := class(avatar(r.Login, 15), "flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[8px] font-medium text-muted-foreground")
+		style(mark, "box-shadow:0 0 0 2px var(--bg)")
 		name := style(ui.El("span", "truncate", ui.Text(r.Login)), "position:absolute;left:-1px;top:7px;width:1px;height:1px;overflow:hidden;visibility:hidden")
 		person := class(asSpan(style(row(mark, name), "gap:0")), "flex min-w-0 items-center gap-0 [&>img]:ring-2 [&>img]:ring-background [&>span:first-child]:ring-2 [&>span:first-child]:ring-background [&>span:last-child]:sr-only")
 		people.Add(class(asSpan(box("position:relative", person)), "relative rounded-full hover:z-10"))
@@ -897,6 +899,29 @@ func avatar(name string, size float64) *ui.Node {
 	n.Attr = map[string]string{"title": name}
 	return n
 }
+
+// The event's content-visibility boundary snaps its paint origin first.
+// Keep the logical SVG bounds unchanged for layout and hit testing.
+func eventIcon(name, classes string) *ui.Node {
+	icon := a.Icon(name, 13.125, classes)
+	icon.BeforeScroll = func(n *ui.Node) {
+		if n.H <= 0 {
+			return
+		}
+		svg := n.Content.(*paint.SVG)
+		item := n.Parent
+		for item != nil && !strings.HasPrefix(item.Key, "group:") {
+			item = item.Parent
+		}
+		if item == nil {
+			return
+		}
+		dy := math.Round(item.Y) + math.Round(n.Y-item.Y) - math.Round(n.Y)
+		svg.ViewBox[1] = -dy * svg.ViewBox[3] / n.H
+	}
+	return icon
+}
+
 func (p *Viewer) timeline(n *ui.Node, v state.PRView) {
 	list := box("position:relative;max-width:720px;margin:0 auto;font-size:11.25px;line-height:1.3333333334")
 	style(n, "padding:18.75px 15px")
@@ -994,7 +1019,7 @@ func (p *Viewer) timeline(n *ui.Node, v state.PRView) {
 		switch {
 		case e.Kind == "opened":
 			mark.Kids = nil
-			mark.Add(asSpan(style(row(a.Icon("GitPullRequest", 13.125, "size-3.5")), "width:26.25px;height:26.25px;justify-content:center;color:var(--muted);background:var(--bg)")))
+			mark.Add(asSpan(style(row(eventIcon("GitPullRequest", "size-3.5")), "width:26.25px;height:26.25px;justify-content:center;color:var(--muted);background:var(--bg)")))
 			mark.Kids[0].Cls = "flex size-7 items-center justify-center bg-background text-muted-foreground"
 			body.Cls = "py-1.5 text-xs"
 			style(mark, "top:50%;transform:translateY(-50%)")
@@ -1030,7 +1055,7 @@ func (p *Viewer) timeline(n *ui.Node, v state.PRView) {
 				if p.folded[key] {
 					arrow = "ChevronUp"
 				}
-				body.Add(style(a.Icon(arrow, 13.125, "size-3.5 shrink-0 text-muted-foreground transition-transform"), "color:var(--muted)"))
+				body.Add(style(eventIcon(arrow, "size-3.5 shrink-0 text-muted-foreground transition-transform"), "color:var(--muted)"))
 			}
 		}
 	}
