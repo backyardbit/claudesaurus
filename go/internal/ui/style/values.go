@@ -242,11 +242,22 @@ func (e Env) set(s *l.Style, k, v string) {
 			}
 		}
 		if len(fields) >= 3 {
-			s.BorderColor = Color(fields[2])
+			color := Color(fields[2])
+			if k == "border-left" && s.Border[0]+s.Border[1]+s.Border[2] > 0 {
+				s.LeftBorderColor = &color
+			} else {
+				s.BorderColor = color
+				if k == "border" {
+					s.LeftBorderColor = nil
+				}
+			}
 		}
 	case "border-bottom-width":
 		s.Border[2] = length(v).V
 	case "border-color", "border-bottom-color":
+		if k == "border-color" {
+			s.LeftBorderColor = nil
+		}
 		s.BorderColor = Color(v)
 	case "border-radius":
 		r := length(fields[0])

@@ -156,20 +156,21 @@ type Style struct {
 	Padding                                                 [4]float64
 	Border                                                  [4]float64
 
-	BorderColor  css.Color
-	Background   css.Color
-	Radius       float64 // CSS px; RadiusPct makes it a percentage of the box
-	RadiusPct    bool
-	Shadows      []Shadow
-	Opacity      float64
-	StrokeWidth  float64
-	Stroke, Fill *css.Color
-	RoundCap     bool
-	Dash         [2]float64
-	Scale        float64 // Zero means no scale transform.
-	Origin       [2]Len
-	SkewDeg      [2]float64
-	RotateDeg    float64 // transform: rotate(), about the box's centre
+	BorderColor     css.Color
+	LeftBorderColor *css.Color
+	Background      css.Color
+	Radius          float64 // CSS px; RadiusPct makes it a percentage of the box
+	RadiusPct       bool
+	Shadows         []Shadow
+	Opacity         float64
+	StrokeWidth     float64
+	Stroke, Fill    *css.Color
+	RoundCap        bool
+	Dash            [2]float64
+	Scale           float64 // Zero means no scale transform.
+	Origin          [2]Len
+	SkewDeg         [2]float64
+	RotateDeg       float64 // transform: rotate(), about the box's centre
 
 	Tracks, Clamp               int
 	IconTrack, RowGap           float64
@@ -243,6 +244,7 @@ func (s *Style) SetPadding(top, right, bottom, left float64) {
 func (s *Style) SetBorder(w float64, c css.Color) {
 	s.Border = [4]float64{w, w, w, w}
 	s.BorderColor = c
+	s.LeftBorderColor = nil
 }
 
 // Device-px font size and line height, as Blink computes them.

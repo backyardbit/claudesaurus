@@ -427,6 +427,15 @@ func (p *painter) decorate(n *layout.Node, x, y, w, h float64, rr [4][2]float64,
 	} else if hasBorder {
 		r, rad := inset(x, y, w, h, rr, bt, br, bb, bl)
 		s.FillDRRect(rect(x, y, w, h), toRadii(rr), r, rad, gfx.Color(n.S.BorderColor.Float32()), true)
+		if left := n.S.LeftBorderColor; left != nil && bl > 0 {
+			// Extend the two corner joins into the clipped-out interior.
+			depth := min(w/2, max(bl, rr[0][0], rr[3][0]))
+			path := fmt.Sprintf("M%g %g L%g %g L%g %g L%g %g Z", x, y, x+depth, y+depth*bt/bl, x+depth, y+h-depth*bb/bl, x, y+h)
+			s.Save()
+			s.ClipPath(path)
+			s.FillDRRect(rect(x, y, w, h), toRadii(rr), r, rad, gfx.Color(left.Float32()), true)
+			s.Restore()
+		}
 	}
 	if n.S.OutlineWidth > 0 {
 		d := n.S.OutlineOffset * layout.Zoom

@@ -30,3 +30,17 @@ func TestPageIsolation(t *testing.T) {
 		t.Fatalf("projects root %v rail %v", projects.S.FontSize, rail.S.Width)
 	}
 }
+
+func TestLeftBorderAccent(t *testing.T) {
+	var s l.Style
+	var env Env
+	env.set(&s, "border", "1px solid #d0d1d2")
+	env.set(&s, "border-left", "3px solid #0969da")
+	if s.BorderColor != Color("#d0d1d2") || s.LeftBorderColor == nil || *s.LeftBorderColor != Color("#0969da") {
+		t.Fatal("left accent changed other edges")
+	}
+	env.set(&s, "border", "1px solid #000000")
+	if s.LeftBorderColor != nil {
+		t.Fatal("shorthand did not reset left accent")
+	}
+}
