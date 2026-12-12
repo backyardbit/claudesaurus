@@ -2,12 +2,13 @@ package state
 
 import (
 	"encoding/json"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 const goldenDir = "../../../../spec/golden/fixtures/"
@@ -74,6 +75,7 @@ func replay(t *testing.T, name string) *Chat {
 	load(name)
 	return c
 }
+
 func TestGoldenFixtures(t *testing.T) {
 	for _, name := range strings.Fields("session connecting auth failed agents other-agent queue suggestion tools markdown streaming-html notices subagents") {
 		t.Run(name, func(t *testing.T) {

@@ -3,11 +3,12 @@ package state
 import (
 	"cmp"
 	"fmt"
-	"github.com/backyardbit/claudesaurus/go/internal/agent"
-	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 	"math"
 	"strings"
 	"time"
+
+	"github.com/backyardbit/claudesaurus/go/internal/agent"
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
 )
 
 func Basename(path string) string {
@@ -25,6 +26,7 @@ func ShortPath(path string) string {
 	}
 	return path
 }
+
 func fixed(v float64) string {
 	// JS toFixed rounds exact ties upward.
 	if math.Mod(v, 0.5) == 0.25 {
@@ -32,6 +34,7 @@ func fixed(v float64) string {
 	}
 	return fmt.Sprintf("%.1f", v)
 }
+
 func FormatDuration(ms int64) string {
 	if ms < 1000 {
 		return fmt.Sprintf("%dms", ms)
@@ -42,6 +45,7 @@ func FormatDuration(ms int64) string {
 	}
 	return fmt.Sprintf("%dm %.0fs", ms/60000, math.Round(sec-float64(ms/60000)*60))
 }
+
 func FormatCompactDuration(ms int64) string {
 	sec := max(0, (ms+500)/1000)
 	if sec < 60 {
@@ -59,6 +63,7 @@ func FormatCompactDuration(ms int64) string {
 	}
 	return fmt.Sprintf("%dh %dm", m/60, m%60)
 }
+
 func FormatTokens(n float64) string {
 	if n >= 1e6 {
 		return fixed(n/1e6) + "M"
@@ -68,6 +73,7 @@ func FormatTokens(n float64) string {
 	}
 	return jsfmt.Number(n)
 }
+
 func FormatAge(iso string, now int64) string {
 	d, err := time.Parse(time.RFC3339Nano, iso)
 	if err != nil {

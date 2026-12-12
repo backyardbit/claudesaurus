@@ -2,13 +2,13 @@ package state
 
 import (
 	"cmp"
-
 	"fmt"
-	"github.com/backyardbit/claudesaurus/go/internal/projects"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/backyardbit/claudesaurus/go/internal/projects"
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 type Pending struct{ ID, ThreadID, Body, CreatedAt, Problem string }
@@ -16,6 +16,7 @@ type ProjectStatus struct {
 	State   string  `json:"state"`
 	Message *string `json:"message"`
 }
+
 type ProjectView struct {
 	Dashboard                                DashboardView
 	Sheet                                    SheetView
@@ -31,6 +32,7 @@ type ProjectView struct {
 	Busy                                     bool
 	Status                                   ProjectStatus
 }
+
 type ProjectPage struct {
 	PageBridge
 	Now                func() int64
@@ -42,6 +44,7 @@ type ProjectPage struct {
 	nextPoll           int64
 	*ProjectData
 }
+
 type ProjectData struct {
 	OutputName                                  string
 	Collapsed                                   map[string]bool
@@ -80,6 +83,7 @@ func NewProjects(b PageBridge, width int) *ProjectPage {
 	}, "start")
 	return s
 }
+
 func (s *ProjectPage) Refresh() {
 	s.nextPoll = s.Now() + 60000
 	if s.ProjectData != nil {
@@ -88,6 +92,7 @@ func (s *ProjectPage) Refresh() {
 	}
 	s.Listing.load(s.PageBridge, func(v any) { s.List = result[[]projects.Summary](v); s.Select(s.Selected) }, "call", "list", Input{})
 }
+
 func (s *ProjectPage) Select(id string) {
 	s.Selected = id
 	var selected, open *projects.Summary
@@ -126,6 +131,7 @@ func (s *ProjectPage) Select(id string) {
 	s.dashboard()
 	s.effects()
 }
+
 func (s *ProjectPage) load(key, method string, in Input, done func(any)) {
 	d := s.ProjectData
 	r := d.Requests[key]
@@ -141,6 +147,7 @@ func (s *ProjectPage) load(key, method string, in Input, done func(any)) {
 		}
 	}, "call", method, in)
 }
+
 func (s *ProjectPage) refreshData() {
 	s.load("timeline", "timeline", Input{"cursor": nil}, func(v any) {
 		a := result[projects.Timeline](v)
@@ -154,6 +161,7 @@ func (s *ProjectPage) refreshData() {
 		s.load("thread", "thread", Input{"threadId": s.ThreadID}, func(v any) { s.Thread = result[[]projects.Message](v) })
 	}
 }
+
 func (s *ProjectPage) LoadEarlier() {
 	if s.Cursor == nil || value(s.Requests["earlier"]).Loading {
 		return
@@ -165,6 +173,7 @@ func (s *ProjectPage) LoadEarlier() {
 		s.Paged = true
 	})
 }
+
 func (s *ProjectPage) dashboard() {
 	if s.Pane != "dashboard" {
 		return
@@ -182,6 +191,7 @@ func (s *ProjectPage) dashboard() {
 		s.load("routines", "routines", Input{}, func(v any) { s.Routines = result[[]projects.Routine](v) })
 	}
 }
+
 func (s *ProjectPage) OpenOverlay(kind, target string) {
 	s.Overlay, s.Target = kind, target
 	s.OutputName = ""
@@ -198,6 +208,7 @@ func (s *ProjectPage) OpenOverlay(kind, target string) {
 		s.load("overlay", method, Input{key: target}, func(v any) { s.Preview = result[ProjectPreview](v) })
 	}
 }
+
 func (s *ProjectPage) ShowPane(pane, tab, thread string) {
 	s.Pane = pane
 	if tab != "" {
@@ -221,6 +232,7 @@ func (s *ProjectPage) ShowPane(pane, tab, thread string) {
 	s.dashboard()
 	s.effects()
 }
+
 func (s *ProjectPage) Handle(e Key, thread, text string) bool {
 	switch {
 	case e.Ctrl && e.Key == "q":
@@ -238,6 +250,7 @@ func (s *ProjectPage) Handle(e Key, thread, text string) bool {
 	}
 	return true
 }
+
 func (s *ProjectPage) Open(href string) {
 	if id := capture(threadURL, href); id != "" {
 		s.ShowPane("thread", "", id)
@@ -253,6 +266,7 @@ func (s *ProjectPage) soon() {
 		s.refetch = s.Now() + 800
 	}
 }
+
 func (s *ProjectPage) Tick(visible bool) {
 	now := s.Now()
 	if now >= s.nextPoll {
@@ -267,6 +281,7 @@ func (s *ProjectPage) Tick(visible bool) {
 		s.refreshData()
 	}
 }
+
 func (s *ProjectPage) Focus(on bool) { s.Focused = on; s.effects() }
 func (s *ProjectPage) Apply(e projects.Event) {
 	if s.ProjectData == nil || e.ProjectID != s.Project.ID {
@@ -291,6 +306,7 @@ func (s *ProjectPage) Apply(e projects.Event) {
 	}
 	s.effects()
 }
+
 func (s *ProjectPage) SendMessage(thread, body string) {
 	body = strings.TrimSpace(body)
 	if body == "" {
@@ -300,9 +316,11 @@ func (s *ProjectPage) SendMessage(thread, body string) {
 	s.Pending = append(s.Pending, a)
 	s.Retry(a.ID)
 }
+
 func (s *ProjectPage) Discard(id string) {
 	s.Pending = slices.DeleteFunc(s.Pending, func(a Pending) bool { return a.ID == id })
 }
+
 func (s *ProjectPage) Retry(id string) {
 	d := s.ProjectData
 	for i, a := range d.Pending {
@@ -330,6 +348,7 @@ func (s *ProjectPage) Retry(id string) {
 		return
 	}
 }
+
 func (s *ProjectPage) Act(method string, args Input) {
 	d := s.ProjectData
 	args["projectId"] = d.Project.ID
@@ -344,17 +363,21 @@ func (s *ProjectPage) Act(method string, args Input) {
 		}
 	}, "call", method, args)
 }
+
 func (s *ProjectPage) MarkRead(thread, last string, unread bool) {
 	s.Act("markRead", Input{"threadId": nullable(thread), "lastReadMessageId": nullable(last), "unread": unread})
 }
+
 func (s *ProjectPage) Rename(thread, name string) {
 	if name = strings.TrimSpace(name); name != "" {
 		s.Act("updateThread", Input{"threadId": thread, "displayName": name})
 	}
 }
+
 func (s *ProjectPage) Resolve(thread string, resolved bool) {
 	s.Act("updateThread", Input{"threadId": thread, "resolved": resolved})
 }
+
 func (s *ProjectPage) effects() {
 	if s.ProjectData == nil {
 		return
@@ -382,6 +405,7 @@ func (s *ProjectPage) effects() {
 	}
 	s.lastChat, s.lastThread = chat, thread
 }
+
 func (s *ProjectPage) chatMessages() []projects.Message {
 	var a []projects.Message
 	for _, m := range s.Arrived {
@@ -391,6 +415,7 @@ func (s *ProjectPage) chatMessages() []projects.Message {
 	}
 	return slices.DeleteFunc(MergeMessages(s.Latest, s.Earlier, a), func(m projects.Message) bool { return !m.InTimeline })
 }
+
 func (s *ProjectPage) View() ProjectView {
 	v := ProjectView{ThreadsLabel: "Threads", ThreadTitle: "Thread"}
 	for _, closed := range []bool{false, true} {

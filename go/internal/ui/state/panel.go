@@ -3,10 +3,11 @@ package state
 import (
 	"cmp"
 	"fmt"
-	"github.com/backyardbit/claudesaurus/go/internal/pr"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"slices"
 	"strings"
+
+	"github.com/backyardbit/claudesaurus/go/internal/pr"
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 type Panel struct {
@@ -16,6 +17,7 @@ type Panel struct {
 	OpenPR              *pr.Ref
 	PRStates            map[string]string
 }
+
 type PanelView struct {
 	Width             int
 	Overlay, Dragging bool
@@ -51,6 +53,7 @@ func PanelWidth(tab string, width, viewport int) (int, bool) {
 		return max(220, min(width, 480)), viewport <= 560
 	}
 }
+
 func (s *State) SidePanel() PanelView {
 	v := PanelView{Panel: s.Panel, Swarms: s.Swarms(), ToggleMode: "idle", EffectiveTab: "activity"}
 	blocked := 0
@@ -138,12 +141,14 @@ func (s *State) SidePanel() PanelView {
 	}
 	return v
 }
+
 func plural(n int) string {
 	if n == 1 {
 		return ""
 	}
 	return "s"
 }
+
 func PRKey(r pr.Ref) string { return fmt.Sprintf("%s#%d", r.Repository, r.Number) }
 func ParsePullRequestURL(url string) *pr.Ref {
 	url = strings.TrimSpace(url)
@@ -156,6 +161,7 @@ func ParsePullRequestURL(url string) *pr.Ref {
 	}
 	return &pr.Ref{Repository: t.Repository, Number: t.Number}
 }
+
 func (s *State) OpenLink(url string) {
 	r := ParsePullRequestURL(url)
 	if r == nil {
@@ -169,6 +175,7 @@ func (s *State) OpenLink(url string) {
 	s.SidePanelOpen = true
 	s.SidePanelTab = "pr"
 }
+
 func (s *State) OpenSidePanel(tab string) {
 	v := s.SidePanel()
 	if !v.CanOpen {
@@ -180,6 +187,7 @@ func (s *State) OpenSidePanel(tab string) {
 	s.SidePanelOpen = true
 	s.SetSidePanelTab(tab)
 }
+
 func (s *State) SetSidePanelTab(tab string) {
 	if !slices.Contains(s.SidePanel().Tabs, tab) {
 		return
@@ -189,6 +197,7 @@ func (s *State) SetSidePanelTab(tab string) {
 		s.OpenPR = p.Ptr(s.OpenPRs[0])
 	}
 }
+
 func (s *State) CloseSidePanel() { s.SidePanelOpen = false }
 func (s *State) ToggleSidePanel() {
 	if s.SidePanelOpen {
@@ -197,11 +206,13 @@ func (s *State) ToggleSidePanel() {
 		s.OpenSidePanel("")
 	}
 }
+
 func (s *State) SelectSwarm(id string) {
 	s.Swarm = id
 	s.SidePanelOpen = true
 	s.SidePanelTab = "swarms"
 }
+
 func (s *State) SelectPR(key string) {
 	for _, r := range s.OpenPRs {
 		if PRKey(r) == key {
@@ -212,6 +223,7 @@ func (s *State) SelectPR(key string) {
 		}
 	}
 }
+
 func (s *State) SetPRState(r pr.Ref, status string) { s.PRStates[PRKey(r)] = status }
 func (s *State) ClosePR(key string) {
 	if key == "" && s.OpenPR != nil {
@@ -258,22 +270,26 @@ func (l *PanelLayout) measure(tab string) (int, bool) {
 	w, overlay := PanelWidth(tab, l.Widths[tab], l.Viewport)
 	return w, l.Viewport > 0 && overlay
 }
+
 func (l *PanelLayout) resize(tab string, n int) {
 	if l.Widths == nil {
 		l.Widths = map[string]int{}
 	}
 	l.Widths[tab], _ = PanelWidth(tab, max(1, n), l.Viewport)
 }
+
 func (l *PanelLayout) StartResize(tab string, x int) {
 	l.Dragging = true
 	l.tab, l.startX = tab, x
 	l.startWidth, _ = l.measure(tab)
 }
+
 func (l *PanelLayout) Drag(x int) {
 	if l.Dragging {
 		l.resize(l.tab, l.startWidth+l.startX-x)
 	}
 }
+
 func (l *PanelLayout) ResizeKey(tab string, k Key) bool {
 	step := 24
 	if k.Shift {

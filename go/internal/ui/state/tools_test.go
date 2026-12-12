@@ -18,6 +18,7 @@ func TestToolDiff(t *testing.T) {
 		eq(t, got, c.want)
 	}
 }
+
 func TestReconstructDiff(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
 	lines := func() string {

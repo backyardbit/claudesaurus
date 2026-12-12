@@ -3,11 +3,12 @@ package state
 import (
 	"cmp"
 	"encoding/json"
-	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"math"
 	"slices"
 	"strings"
+
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 type PermissionView struct {
@@ -24,6 +25,7 @@ func ProposalText(r p.MainPermissionRequest) string {
 	t := Tool{Content: decode[[]ToolContent](p.Field(raw, "content"))}
 	return strings.TrimSpace(strings.Join(t.Texts(), "\n\n"))
 }
+
 func (s *State) Permission(r p.MainPermissionRequest) PermissionView {
 	name := cmp.Or(value(s.Agent).Name, "The agent")
 	v := PermissionView{MainPermissionRequest: r, Title: value(first(r.ToolCall.Title, p.Ptr(name+" wants to use a tool"))), Proposal: ProposalText(r)}
@@ -39,6 +41,7 @@ func (s *State) Permission(r p.MainPermissionRequest) PermissionView {
 	}
 	return v
 }
+
 func (v PermissionView) Choose(s *State, id, feedback string) {
 	if id != v.RejectID {
 		feedback = ""
@@ -50,12 +53,14 @@ type Choice struct {
 	Value, Title, Description, Preview string
 	Selected                           bool
 }
+
 type Field struct {
 	Key, Title, Description, Kind, Preview string
 	Multiple, Secret, Integer, Required    bool
 	Choices                                []Choice
 	Values                                 []string
 }
+
 type schemaChoice struct {
 	Const       *string
 	Title       *string
@@ -64,6 +69,7 @@ type schemaChoice struct {
 		Option struct{ Preview string } `json:"_claude/askUserQuestionOption"`
 	} `json:"_meta"`
 }
+
 type schema struct {
 	Type, Title, Description string
 	Enum                     []string
@@ -141,6 +147,7 @@ properties:
 	}
 	return fields
 }
+
 func (f *Field) Set(v ...string) {
 	f.Values = v
 	f.Preview = ""
@@ -154,6 +161,7 @@ func (f *Field) Set(v ...string) {
 		}
 	}
 }
+
 func (f *Field) Toggle(v string) {
 	if f.Kind == "boolean" {
 		if len(f.Values) > 0 {
@@ -171,6 +179,7 @@ func (f *Field) Toggle(v string) {
 		f.Set(v)
 	}
 }
+
 func (f Field) answer() any {
 	text := jsfmt.Trim(strings.Join(f.Values, ""))
 	switch f.Kind {
@@ -217,6 +226,7 @@ func (s *State) Form(q p.Question) *Form {
 	}
 	return f
 }
+
 func (f Form) Blocked() bool {
 	for _, field := range f.Fields {
 		if field.Required && field.answer() == nil {
@@ -225,6 +235,7 @@ func (f Form) Blocked() bool {
 	}
 	return false
 }
+
 func (f Form) Content() json.RawMessage {
 	var out p.Object
 	for _, field := range f.Fields {
@@ -235,6 +246,7 @@ func (f Form) Content() json.RawMessage {
 	raw, _ := p.Marshal(out)
 	return raw
 }
+
 func (f *Form) Respond(s *State, action string) {
 	a := p.QuestionAnswer{Action: action}
 	if action == "accept" {
