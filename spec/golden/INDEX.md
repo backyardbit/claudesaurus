@@ -42,10 +42,13 @@ and highlighter, which the clock does not drive); clicks scroll their target int
 click its centre. `manifest.json` records, from the last run, each step's resolved click
 coordinates and the scroller offset, so a renderer without a DOM can replay them.
 
-Repeated runs give byte-identical PNGs for every state but the five that show the conversation's
-HTML preview (`conversation`, `-dark`, `-jump-latest`, `-jump-latest-dark`, `-copied-toast`): its sandboxed frame
-animates a canvas on a timer, and where the square is when the picture is taken varies from run
-to run (on every renderer).
+Five conversation states opt into `previewClock` in [states.json](states.json). The browser
+bridge and the native replay harness insert [a test clock](fixtures/preview-clock.html) before
+the preview's own script. It runs inside the sandbox even when the iframe has a separate renderer
+process. At load it advances timers and animation frames to 1,000 ms (ten canvas ticks) and
+stops there. This clock stays independent of the outer chat clock, including when Playwright
+attaches to an already running frame. The screenshot includes the canvas. The terminal animation
+tests leave the preview clock off so they can still check movement.
 
 States with no fixture use the page's own dev mock, [`src/ui/mock.ts`](../../src/ui/mock.ts),
 selected by query (`empty`, `update`, `dark`); its scripted turn and its reactions to prompts

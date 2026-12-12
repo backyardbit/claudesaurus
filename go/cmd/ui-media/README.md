@@ -11,8 +11,10 @@ Ctrl-Q exits. The tests launch the bundle, so rebuild it after changing Go
 code. The PTY tests read Kitty graphics including shared memory, click the
 preview and verify animation, then exercise four video containers when
 ffmpeg is available. TestFences compares slot crops at 2x. It reports the
-raw pixel count and checks a separate count excluding the moving canvas
-and the floating Latest button. Writing and Source are native code-widget
+raw pixel count and excludes only the floating Latest button from the
+slot check. The conversation fixture steps its sandboxed canvas to 1,000 ms
+using the same test clock as the Chromium, CEF and integrated native captures.
+The PTY animation test runs without that clock. Writing and Source are native code-widget
 states. The math oracle is documented in internal/ui/katex.
 
 ## Shell integration

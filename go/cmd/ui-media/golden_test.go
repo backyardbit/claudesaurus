@@ -60,7 +60,8 @@ func TestFences(t *testing.T) {
 		t.Fatal(lang)
 		return ""
 	}
-	conversation := fence(mock, "html")
+	conversation := strings.Replace(fence(mock, "html"), "~~~html\n",
+		"~~~html\n"+string(read(golden+"fixtures/preview-clock.html")), 1)
 	for _, tc := range []struct {
 		name                 string
 		p                    probe
@@ -101,13 +102,9 @@ func TestFences(t *testing.T) {
 			if w != 1486 || h != tc.height {
 				t.Fatalf("unexpected slot %dx%d, want 1486x%d", w, h, tc.height)
 			}
-			// Compare just the visible part of clipped previews. The jump
-			// pill is a shell overlay, and the canvas is animated independently.
-			var canvas, overlay image.Rectangle
-			if strings.HasPrefix(tc.name, "conversation") {
-				// mock.ts has a 260x40 CSS pixel canvas beside the button.
-				canvas = image.Rect(282, 24, 802, 104)
-			}
+			// Include the clocked canvas. Only the floating shell control
+			// occludes the visible part of the isolated slot.
+			var overlay image.Rectangle
 			if strings.Contains(tc.name, "jump-latest") {
 				overlay = image.Rect(640, 0, 860, 59)
 				h = min(h, 59)
@@ -121,7 +118,7 @@ func TestFences(t *testing.T) {
 					d, e, f, _ := got.At(x, y).RGBA()
 					if a != d || b != e || c != f {
 						diff++
-						if !image.Pt(x, y).In(canvas) && !image.Pt(x, y).In(overlay) {
+						if !image.Pt(x, y).In(overlay) {
 							static++
 						}
 						if max(a, d)-min(a, d) > 257 || max(b, e)-min(b, e) > 257 || max(c, f)-min(c, f) > 257 {
@@ -134,7 +131,7 @@ func TestFences(t *testing.T) {
 			if static > tc.maxStatic || tc.p.Source && strong > 32 {
 				t.Errorf("slot regression: %d static (limit %d), %d above one level", static, tc.maxStatic, strong)
 			}
-			t.Logf("%dx%d diff %d outside canvas/overlay %d above one level %d bounds %v", w, h, diff, static, strong, bounds)
+			t.Logf("%dx%d diff %d outside overlay %d above one level %d bounds %v", w, h, diff, static, strong, bounds)
 		})
 	}
 }
