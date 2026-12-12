@@ -27,6 +27,12 @@ machine of that platform:
         -X github.com/backyardbit/claudesaurus/go/internal/launcher.Release=1" \
       -o bin/claudesaurus ./cmd/claudesaurus
 
+On macOS that `CGO_ENABLED=0` costs something since the terminal engine was merged: its shared
+memory frames go through cgo there (`internal/term/shm_darwin.go`), and a build without cgo sends
+frames through temp files instead (`internal/term/NOTES.md`). So the `darwin` archives are to be
+built on a Mac with `CGO_ENABLED=1`, which links nothing but the system's own library; the `linux`
+ones need no cgo. Which of the two a macOS release uses is still to be decided and measured.
+
 `Release=1` is what makes a build "packaged": it hands over to a newer installed version at
 start, and it keeps itself up to date. A plain `go build` or `go run` counts as running from
 source and does neither, as a TypeScript checkout with `node_modules` does.
