@@ -3,15 +3,17 @@ package state
 import (
 	"context"
 	"fmt"
-	"github.com/backyardbit/claudesaurus/go/internal/pr"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/backyardbit/claudesaurus/go/internal/pr"
 )
 
 func filePatch(f string, lines []string) string {
 	return fmt.Sprintf("diff --git a/%[1]s b/%[1]s\nindex 1111111..2222222 100644\n--- a/%[1]s\n+++ b/%[1]s\n@@ -1 +1,%[2]d @@\n+%[3]s\n", f, len(lines), strings.Join(lines, "\n+"))
 }
+
 func namesOf(files []DiffFile) []string {
 	var a []string
 	for _, f := range files {
@@ -20,6 +22,7 @@ func namesOf(files []DiffFile) []string {
 	slices.Sort(a)
 	return a
 }
+
 func TestPRInvariants(t *testing.T) {
 	t.Run("PullRequest.orderDiffFiles_perm: the Code tab shows every file once", func(t *testing.T) {
 		paths := strings.Fields("src/app.ts src/app.test.ts src/util.ts src/util.spec.ts lib/util.ts lib/deep/thing.tsx README.md pnpm-lock.yaml dist/bundle.js x.ts a/x.ts b/x.ts b/b/x.ts")
@@ -145,4 +148,31 @@ func TestGoldenPR(t *testing.T) {
 	eq(t, s.View().AllFolded, false)
 	s.Reviewers()
 	eq(t, len(s.View().Candidates) > 0, true)
+}
+
+func TestReviewSelectionAndReactions(t *testing.T) {
+	var replies []func(any, error)
+	s := NewPR(PageBridge{Invoke: func(reply func(any, error), args ...any) { replies = append(replies, reply) }}, &pr.Context{})
+	s.Select(pr.Context{Reference: pr.Ref{Repository: "org/repo", Number: 1}})
+	replies[0](pr.Detail{Title: "stale"}, nil)
+	eq(t, s.Detail.Title, "")
+	replies[2](pr.Detail{Title: "new"}, nil)
+	replies[3](pr.Activity{}, nil)
+	eq(t, s.View().Title, "new")
+	s.React("", "heart", true)
+	eq(t, s.View().Reactions[""][0].Tooltip, "You reacted with heart emoji")
+	replies[4](nil, nil)
+	replies[6](pr.Activity{}, nil)
+	eq(t, s.View().Reactions[""][0].Count, 1)
+	s.Refresh()
+	replies[8](pr.Activity{Reactions: []pr.Reaction{{Content: "heart", Count: 2, ViewerHasReacted: true}}}, nil)
+	eq(t, len(s.Reactions), 0)
+	s.Detail.ViewerPermissions.Comment = true
+	s.Slices = []pr.DiffResult{{Patch: filePatch("file", []string{"first", "last"})}}
+	s.ToggleFiles()
+	f := s.View().Files[0]
+	eq(t, f.Folded, false)
+	eq(t, s.BeginComment(f, LineRange{Start: 1, End: 2, Side: "right"}), true)
+	eq(t, s.FinishComment(" Nice ", false), true)
+	eq(t, s.View().Files[0].Pending[0].Body, "Nice")
 }

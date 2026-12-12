@@ -2,12 +2,13 @@ package state
 
 import (
 	"encoding/json"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 const goldenDir = "../../../../spec/golden/fixtures/"
@@ -74,6 +75,7 @@ func replay(t *testing.T, name string) *Chat {
 	load(name)
 	return c
 }
+
 func TestGoldenFixtures(t *testing.T) {
 	for _, name := range strings.Fields("session connecting auth failed agents other-agent queue suggestion tools markdown streaming-html notices subagents") {
 		t.Run(name, func(t *testing.T) {
@@ -195,4 +197,27 @@ func TestGoldenFixtures(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPreviewInteractions(t *testing.T) {
+	c := replay(t, "markdown")
+	now := c.Now()
+	c.Now = func() int64 { return now }
+	block := c.View().Rows[1].Blocks[2]
+	c.Open.Toggle(block.Key)
+	c.CopyBlock(block)
+	b := c.View().Rows[1].Blocks[2]
+	eq(t, b.SourceSelected, true)
+	eq(t, b.Preview, "")
+	eq(t, b.Copied, true)
+	now += 1500
+	eq(t, c.View().Rows[1].Blocks[2].Copied, false)
+	eq(t, c.Toast, "Copied")
+	now += 300
+	eq(t, c.View().Toast, "")
+	video := Video("test.mp4", "Movie", "/tmp")
+	eq(t, video.URL, "file:///tmp/test.mp4")
+	video.Loaded(0)
+	eq(t, video.Heading, "Cannot play test.mp4")
+	eq(t, strings.Contains(video.Problem, "ProRes"), true)
 }

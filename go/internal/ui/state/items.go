@@ -2,9 +2,10 @@ package state
 
 import (
 	"encoding/json"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"strings"
 	"unicode"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 type Item struct {
@@ -17,6 +18,7 @@ type Item struct {
 	Tool                                                          *Tool
 	Severity, Title, Description, Status, Summary, Error, Message string
 }
+
 type Tool struct {
 	diff                              *toolDiff
 	ID, Title, ToolName, Kind, Status string
@@ -34,11 +36,13 @@ type Tool struct {
 	Timed     bool
 	Children  []Item
 }
+
 type ToolContent struct {
 	Type, Path, NewText, TerminalID string
 	OldText                         *string
 	Content                         Block
 }
+
 type Block struct {
 	Type, Text, Name, URI, Data, MimeType string
 	Title                                 *string
@@ -53,6 +57,7 @@ func (b Block) String() string {
 	}
 	return ""
 }
+
 func blocks(bs []Block) string {
 	var b strings.Builder
 	for _, v := range bs {
@@ -60,6 +65,7 @@ func blocks(bs []Block) string {
 	}
 	return b.String()
 }
+
 func appendItem(list *[]Item, it Item, now int64) {
 	if n := len(*list); n > 0 {
 		last := &(*list)[n-1]
@@ -69,6 +75,7 @@ func appendItem(list *[]Item, it Item, now int64) {
 	}
 	*list = append(*list, it)
 }
+
 func RootOf(items []Item, id string) string {
 	for _, it := range items {
 		if t := it.Tool; t != nil && (t.ID == id || FindTool(t.Children, id) != nil) {
@@ -77,6 +84,7 @@ func RootOf(items []Item, id string) string {
 	}
 	return ""
 }
+
 func FindTool(items []Item, id string) *Tool {
 	for _, it := range items {
 		if t := it.Tool; t != nil {
@@ -90,6 +98,7 @@ func FindTool(items []Item, id string) *Tool {
 	}
 	return nil
 }
+
 func (t *Tool) Settled() bool { return t.Status == "failed" || t.Status == "completed" }
 func settle(items []Item, now int64, bg map[string]bool) {
 	for i := range items {
@@ -106,6 +115,7 @@ func settle(items []Item, now int64, bg map[string]bool) {
 		}
 	}
 }
+
 func (t *Tool) Texts() []string {
 	var a []string
 	for _, c := range t.Content {
@@ -115,6 +125,7 @@ func (t *Tool) Texts() []string {
 	}
 	return a
 }
+
 func decode[T any](b []byte) T { var v T; _ = json.Unmarshal(b, &v); return v }
 func (t *Tool) merge(u p.SessionUpdate, meta p.ClaudeCodeMeta, now int64) {
 	raw, _ := u.MarshalJSON()
@@ -150,6 +161,7 @@ func (t *Tool) merge(u p.SessionUpdate, meta p.ClaudeCodeMeta, now int64) {
 		t.EndedAt = &now
 	}
 }
+
 func (s *State) update(u p.SessionUpdate, now int64) {
 	kind := u.SessionUpdate
 	switch kind {

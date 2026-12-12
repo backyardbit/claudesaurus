@@ -2,11 +2,12 @@ package state
 
 import (
 	"cmp"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 type Workflow struct {
@@ -39,6 +40,7 @@ func capture(r *regexp.Regexp, s string) string {
 	}
 	return ""
 }
+
 func balanced(s string, r *regexp.Regexp, open, close byte) string {
 	loc := r.FindStringIndex(s)
 	if loc == nil {
@@ -161,10 +163,12 @@ func ParseWorkflowText(text string) Workflow {
 	}
 	return w
 }
+
 func (w Workflow) sorted() Workflow {
 	slices.SortStableFunc(w.Members, func(a, b Member) int { return cmp.Compare(a.Phase, b.Phase) })
 	return w
 }
+
 func (w Workflow) Advance(t *Tool, now int64) Workflow {
 	in := decode[struct{ Name, Title, Description, Script string }](t.RawInput)
 	meta := ScriptMeta(in.Script)
@@ -219,18 +223,21 @@ func (w Workflow) Advance(t *Tool, now int64) Workflow {
 	w.Members = append(members, snap.Members...)
 	return w.sorted()
 }
+
 func timestamp(v *float64) *int64 {
 	if v == nil {
 		return nil
 	}
 	return p.Ptr(int64(*v))
 }
+
 func add(a, b *float64) *float64 {
 	if b == nil {
 		return a
 	}
 	return p.Ptr(value(a) + *b)
 }
+
 func (w Workflow) Report(r p.WorkflowReport) Workflow {
 	for _, phase := range r.Phases {
 		if !slices.Contains(w.Phases, phase) {
@@ -245,7 +252,18 @@ func (w Workflow) Report(r p.WorkflowReport) Workflow {
 	w.Members = nil
 	var tokens, calls *float64
 	for _, a := range r.Agents {
-		m := Member{Key: cmp.Or(value(a.Phase), "-") + ":" + a.Label, Label: a.Label, Phase: -1, Attempt: int(a.Attempt), Tokens: a.Tokens, ToolCalls: a.ToolCalls, Activity: value(a.Activity), Status: string(a.State), StartedAt: int64(value(first(a.StartedAt, r.StartedAt))), EndedAt: timestamp(a.EndedAt)}
+		m := Member{
+			Key:       cmp.Or(value(a.Phase), "-") + ":" + a.Label,
+			Label:     a.Label,
+			Phase:     -1,
+			Attempt:   int(a.Attempt),
+			Tokens:    a.Tokens,
+			ToolCalls: a.ToolCalls,
+			Activity:  value(a.Activity),
+			Status:    string(a.State),
+			StartedAt: int64(value(first(a.StartedAt, r.StartedAt))),
+			EndedAt:   timestamp(a.EndedAt),
+		}
 		if a.Phase != nil {
 			m.Phase = slices.Index(w.Phases, *a.Phase)
 		}

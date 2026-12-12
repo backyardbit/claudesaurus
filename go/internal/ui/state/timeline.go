@@ -3,9 +3,10 @@ package state
 import (
 	"cmp"
 	"fmt"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"slices"
 	"strings"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 type Expansion map[string]bool
@@ -28,6 +29,7 @@ type Row struct {
 	Permissions                          []PermissionView
 	Edits                                Edits
 }
+
 type AgentRow struct {
 	ID, Title, AgentID, AgentName, Branch, Status, Label, Question, Activity, Verb, Tooltip string
 	Disabled                                                                                bool
@@ -40,6 +42,7 @@ var bgLine = rx(`(?m)^Command "(.*)" \((.+?)\) (?:exited with code (-?\d+)|finis
 func StatusLabel(status string) string {
 	return map[string]string{"starting": "Starting", "working": "Working", "blocked": "Needs you", "done": "Done", "failed": "Failed", "asking": "Asking", "cancelled": "Stopped", "closed": "Closed"}[status]
 }
+
 func (s *State) sub(id string) *p.SubagentInfo {
 	for _, a := range s.Subagents {
 		if a.ID == id {
@@ -48,6 +51,7 @@ func (s *State) sub(id string) *p.SubagentInfo {
 	}
 	return nil
 }
+
 func (s *State) UpdateRows(text string) []AgentRow {
 	var rows []AgentRow
 	for _, idx := range updateLine.FindAllStringSubmatchIndex(text, -1) {
@@ -66,6 +70,7 @@ func (s *State) UpdateRows(text string) []AgentRow {
 	}
 	return rows
 }
+
 func BackgroundRows(text string) []AgentRow {
 	var rows []AgentRow
 	for _, m := range bgLine.FindAllStringSubmatch(text, -1) {
@@ -81,6 +86,7 @@ func BackgroundRows(text string) []AgentRow {
 	}
 	return rows
 }
+
 func (s *State) agentRow(t *Tool) AgentRow {
 	in := t.Args()
 	r := AgentRow{ID: t.SpawnedID(), Title: cmp.Or(in.Title, "Subagent"), AgentID: in.Agent, AgentName: cmp.Or(in.Agent, "Subagent"), Status: "starting"}
@@ -125,6 +131,7 @@ func (s *State) agentRow(t *Tool) AgentRow {
 	}
 	return r
 }
+
 func SplitTurns(items []Item) [][]Item {
 	var out [][]Item
 	for i, it := range items {
@@ -137,6 +144,7 @@ func SplitTurns(items []Item) [][]Item {
 	}
 	return out
 }
+
 func FoldRuns(items []Item, bg map[string]bool) [][]Item {
 	var runs [][]Item
 	prev := false
@@ -152,6 +160,7 @@ func FoldRuns(items []Item, bg map[string]bool) [][]Item {
 	}
 	return runs
 }
+
 func holds(it Item, permissions []p.MainPermissionRequest) bool {
 	t := it.Tool
 	if t == nil || len(permissions) == 0 {
@@ -171,6 +180,7 @@ func holds(it Item, permissions []p.MainPermissionRequest) bool {
 	}
 	return false
 }
+
 func LoosePermissions(items []Item, requests []p.MainPermissionRequest) []p.MainPermissionRequest {
 	var out []p.MainPermissionRequest
 	for _, r := range requests {
@@ -180,6 +190,7 @@ func LoosePermissions(items []Item, requests []p.MainPermissionRequest) []p.Main
 	}
 	return out
 }
+
 func FoldedItems(items []Item, ps []p.MainPermissionRequest, bg map[string]bool) map[string]bool {
 	folded := map[string]bool{}
 	answer := -1
@@ -199,6 +210,7 @@ func FoldedItems(items []Item, ps []p.MainPermissionRequest, bg map[string]bool)
 	}
 	return folded
 }
+
 func WorkedLabel(t *TurnTime) string {
 	if t == nil || t.EndedAt == nil {
 		if t != nil && t.Stopped {
@@ -212,6 +224,7 @@ func WorkedLabel(t *TurnTime) string {
 	}
 	return "Worked for " + d
 }
+
 func TurnEdits(items []Item) Edits {
 	files := map[string]bool{}
 	var e Edits
@@ -233,6 +246,7 @@ func TurnEdits(items []Item) Edits {
 	e.Files = len(files)
 	return e
 }
+
 func (s *State) itemRow(it Item, stream bool, open Expansion) Row {
 	r := Row{ID: it.ID, Kind: it.Kind, Text: it.Text, Severity: it.Severity, Images: it.Images, Key: it.Kind + ":" + it.ID, Streaming: stream}
 	r.Expanded = open[r.Key]
@@ -311,9 +325,19 @@ func (s *State) itemRow(it Item, stream bool, open Expansion) Row {
 	if r.Kind == "assistant" || r.Kind == "thought" || r.Kind == "parent" {
 		r.Text = NormalizeMath(r.Text)
 		r.Blocks = CodeBlocks(r.Text, r.Streaming)
+		for i := range r.Blocks {
+			b := &r.Blocks[i]
+			b.Key = fmt.Sprintf("source:%s:%d", it.ID, i)
+			if b.Previewable && open[b.Key] {
+				b.SourceSelected = true
+				b.Preview = ""
+				b.Placeholder = ""
+			}
+		}
 	}
 	return r
 }
+
 func (s *State) Timeline(open Expansion) []Row {
 	var rows []Row
 	bg := map[string]bool{}
