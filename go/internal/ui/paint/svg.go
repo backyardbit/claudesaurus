@@ -148,7 +148,7 @@ func drawShape(s Canvas, sh *Shape, node *layout.Node) {
 func shapeLength(sh *Shape) float64 {
 	switch sh.Kind {
 	case "circle":
-		return 2 * math.Pi * sh.R
+		return gfx.CircleLength(sh.Cx, sh.Cy, sh.R)
 	}
 	return 0
 }

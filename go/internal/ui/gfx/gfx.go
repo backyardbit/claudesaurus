@@ -1,15 +1,12 @@
 //go:build skia && darwin
 
-// Package gfx is the native paint layer: a thin cgo binding to a prebuilt Skia m144
-// (~/.cache/claudesaurus-skia/m144), drawing into an offscreen CPU or Ganesh-Metal surface.
+// Package gfx is the native paint layer: a thin cgo binding to Skia
+// drawing into an offscreen CPU, Ganesh-Metal or Graphite-Dawn-Metal surface.
 // Every coordinate is in device pixels.
 package gfx
 
 /*
-#cgo CXXFLAGS: -std=c++17 -I${SRCDIR}/../../../../.tmp/skia -DSK_METAL -DSK_GANESH -Wno-deprecated-declarations
 #cgo CFLAGS: -fobjc-arc
-#cgo LDFLAGS: -L${SRCDIR}/../../../../.tmp/skia/out/Release-macos-arm64
-#cgo LDFLAGS: -lsvg -lskshaper -lskunicode_icu -lskunicode_core -lskia -lharfbuzz -licu -lexpat -lpng -lzlib -lwuffs -ljpeg -lwebp -lwebp_sse41 -lskcms
 #cgo LDFLAGS: -framework CoreText -framework CoreGraphics -framework CoreFoundation -framework Metal -framework Foundation -framework ImageIO -framework ApplicationServices -lc++
 #include <stdlib.h>
 #include "shim.h"
@@ -62,8 +59,22 @@ func SetFloatColors(on bool) { C.nui_set_float_colors(b2i(on)) }
 
 func (s *Surface) Image() *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, s.w, s.h))
-	C.nui_surface_read(s.p, unsafe.Pointer(&img.Pix[0]))
+	if C.nui_surface_read(s.p, unsafe.Pointer(&img.Pix[0]), 0, C.int(s.h), 0) == 0 {
+		panic("Skia surface readback failed")
+	}
 	return img
+}
+
+// ReadBGRA copies consecutive full-width rows directly into a terminal frame.
+func (s *Surface) ReadBGRA(dst []byte, first int) {
+	stride := s.w * 4
+	rows := len(dst) / stride
+	if rows == 0 || rows*stride != len(dst) || first < 0 || first > s.h-rows {
+		panic("invalid Skia readback bounds")
+	}
+	if C.nui_surface_read(s.p, unsafe.Pointer(&dst[0]), C.int(first), C.int(rows), 1) == 0 {
+		panic("Skia surface readback failed")
+	}
 }
 
 func cf(c *Color) *C.float {
@@ -143,6 +154,11 @@ func (s *Surface) Path(d string, fill *Color, st *Stroke) {
 		miter = 4
 	}
 	C.nui_path(s.p, cd, cf(fill), cf(sc), C.float(w), C.int(capv), C.int(join), C.float(miter), dashPtr(dash), C.int(len(dash)), C.float(off), 1)
+}
+
+// CircleLength measures the local path as Blink does for SVG pathLength.
+func CircleLength(cx, cy, radius float64) float64 {
+	return float64(C.nui_circle_length(C.float(cx), C.float(cy), C.float(radius)))
 }
 
 func (s *Surface) Oval(cx, cy, rx, ry float32, fill *Color, st *Stroke) {
@@ -254,9 +270,10 @@ func (f Font) Width(size, wght float32, text, features string) float32 {
 
 // TextStyle is how glyphs are rasterized.
 type TextStyle struct {
-	Edging   int // 0 alias, 1 antialias, 2 LCD
-	Subpixel bool
-	Hinting  int // SkFontHinting: 0 none, 1 slight, 2 normal, 3 full
+	LetterSpacing float32
+	Edging        int // 0 alias, 1 antialias, 2 LCD
+	Subpixel      bool
+	Hinting       int // SkFontHinting: 0 none, 1 slight, 2 normal, 3 full
 }
 
 func (s *Surface) Text(f Font, size, wght float32, text, features string, x, baseline float32, c Color, ts TextStyle) {
@@ -264,7 +281,7 @@ func (s *Surface) Text(f Font, size, wght float32, text, features string, x, bas
 	defer freeT()
 	cfeat, freeF := cstr(features)
 	defer freeF()
-	C.nui_text(s.p, C.int(f), C.float(size), C.float(wght), ct, C.size_t(len(text)), cfeat, C.float(x), C.float(baseline), cf(&c), C.int(ts.Edging), b2i(ts.Subpixel), C.int(ts.Hinting))
+	C.nui_text(s.p, C.int(f), C.float(size), C.float(wght), ct, C.size_t(len(text)), cfeat, C.float(x), C.float(baseline), cf(&c), C.int(ts.Edging), b2i(ts.Subpixel), C.int(ts.Hinting), C.float(ts.LetterSpacing))
 }
 
 // SetImage replaces the surface's pixels.

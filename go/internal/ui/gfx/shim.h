@@ -9,14 +9,14 @@ extern "C" {
 
 typedef struct nui_surface nui_surface;
 
-// backend: 0 = CPU raster, 1 = Ganesh on Metal (offscreen).
+// backend: 0 = CPU raster, 1 = Ganesh or Graphite on Metal (offscreen).
 nui_surface* nui_surface_new(int width, int height, int backend);
 void nui_surface_free(nui_surface*);
 // Pass translucent colours to the GPU as float uniforms (default off: it also turns off
 // Ganesh's analytic blur and oval ops, which costs more pixels than it saves).
 void nui_set_float_colors(int on);
 // Copies the surface out as unpremultiplied RGBA8888 (width*height*4 bytes).
-int nui_surface_read(nui_surface*, void* rgba);
+int nui_surface_read(nui_surface*, void* rgba, int first, int rows, int bgra);
 
 void nui_bgra(nui_surface*, const void* pixels, int w, int h, const float dst[4]);
 void nui_clear(nui_surface*, const float rgba[4]);
@@ -40,6 +40,7 @@ void nui_blur_rrect(nui_surface*, const float rect[4], const float radii[8], con
 void nui_path(nui_surface*, const char* svg_d, const float fill[4], const float stroke[4], float stroke_width,
               int cap, int join, float miter, const float* dash, int dash_count, float dash_phase, int aa);
 // Primitive shapes, as SVG draws them.
+float nui_circle_length(float cx, float cy, float radius);
 void nui_oval(nui_surface*, float cx, float cy, float rx, float ry, const float fill[4], const float stroke[4],
               float stroke_width, int cap, const float* dash, int dash_count, int aa);
 // Draws an SVG document (for CSS background images) into the rect.
@@ -56,7 +57,7 @@ void nui_font_metrics(int font, float size, float wght, nui_metrics* out);
 float nui_text_width(int font, float size, float wght, const char* utf8, size_t len, const char* features);
 // edging: 0 alias, 1 antialias, 2 subpixel (LCD). subpixel_pos: position glyphs at subpixel offsets.
 void nui_text(nui_surface*, int font, float size, float wght, const char* utf8, size_t len, const char* features,
-              float x, float baseline, const float rgba[4], int edging, int subpixel_pos, int hinting);
+              float x, float baseline, const float rgba[4], int edging, int subpixel_pos, int hinting, float letter_spacing);
 
 // Writes unpremultiplied RGBA8888 into the surface.
 int nui_surface_write(nui_surface*, const void* rgba);
