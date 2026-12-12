@@ -194,3 +194,12 @@ func (l *list) Oval(x, y, rx, ry float32, f *gfx.Color, s *gfx.Stroke) {
 	l.shape(shapeOp{oval: true, rect: gfx.Rect{x, y, rx, ry}}, f, s)
 }
 func (l *list) Path(path string, f *gfx.Color, s *gfx.Stroke) { l.shape(shapeOp{path: path}, f, s) }
+
+// A live frame is borrowed until BGRA returns. Replay the preceding draws
+// before the producer can recycle it, and leave unrelated tiles cached.
+func (l *list) BGRA(pix []byte, w, h int, dst gfx.Rect) {
+	if l.visible(dst[1], dst[3], 1) {
+		l.flush()
+		l.Canvas.BGRA(pix, w, h, dst)
+	}
+}
