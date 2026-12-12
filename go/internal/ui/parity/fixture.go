@@ -4,9 +4,11 @@
 package parity
 
 import (
+	"fmt"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/style"
+	"math"
 )
 
 type node = layout.Node
@@ -77,8 +79,8 @@ func Build(env style.Env, open bool) *node {
 	}
 	env.Apply(html)
 	// Composer sizes the textarea from its scrollHeight.
-	ta.Inline = map[string]string{"height": "30px"}
-	env.Apply(html)
+	height := math.Round(ta.S.FontSize*ta.S.LineHeight + ta.S.Padding[0] + ta.S.Padding[2])
+	ta.Inline = map[string]string{"height": fmt.Sprintf("%gpx", height)}
 	ta.Content = &paint.Placeholder{Text: "Ask Claude anything", Color: ta.S.Placeholder}
 	dino.Content = standingDino(dino)
 	line := style.Color(track.Computed["stroke"])

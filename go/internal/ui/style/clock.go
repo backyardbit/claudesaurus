@@ -99,7 +99,7 @@ func (c *Clock) Apply(e Env, root *Node, now time.Time) bool {
 	starts := map[*Node]l.Style{}
 	fresh := false
 	root.Walk(func(n *Node) {
-		if !n.IsText && c.states[n] == nil {
+		if !n.IsText && n.Tag != "anon" && c.states[n] == nil {
 			fresh = true
 		}
 	})

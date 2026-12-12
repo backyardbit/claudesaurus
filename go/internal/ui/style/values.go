@@ -147,7 +147,7 @@ func (e Env) length(v string, em float64) l.Len {
 	for _, a := range []struct {
 		suffix string
 		factor float64
-	}{{"rem", 15}, {"em", em}, {"px", 1}, {"vw", e.Width / 100}, {"vh", e.Height / 100}, {"cqh", e.Height / 100}} {
+	}{{"rem", 15}, {"em", em}, {"px", 1}, {"vw", e.Width / 100}, {"vh", e.Height / 100}, {"cqh", e.containerHeight / 100}} {
 		if s, ok := strings.CutSuffix(v, a.suffix); ok {
 			return l.P(num(s) * a.factor)
 		}
@@ -173,7 +173,7 @@ func (e Env) set(s *l.Style, k, v string) {
 	}
 	switch k {
 	case "display":
-		s.Display = map[string]l.Display{"inline": l.Inline, "inline-block": l.InlineBlock, "flex": l.Flex, "inline-flex": l.InlineFlex, "inline-grid": l.InlineGrid, "none": l.None}[v]
+		s.Display = map[string]l.Display{"inline": l.Inline, "inline-block": l.InlineBlock, "flex": l.Flex, "inline-flex": l.InlineFlex, "grid": l.Grid, "inline-grid": l.InlineGrid, "none": l.None}[v]
 	case "position":
 		s.Position = map[string]l.Position{"relative": l.Relative, "absolute": l.Absolute, "fixed": l.Absolute}[v]
 	case "z-index":
@@ -310,8 +310,29 @@ func (e Env) set(s *l.Style, k, v string) {
 		s.Basis = length(v)
 	case "flex-wrap":
 		s.Wrap = v == "wrap"
-	case "gap", "column-gap":
-		s.Gap = length(fields[0]).V
+	case "gap":
+		s.RowGap = length(fields[0]).V
+		s.Gap = length(fields[len(fields)-1]).V
+	case "column-gap":
+		s.Gap = length(v).V
+	case "row-gap":
+		s.RowGap = length(v).V
+	case "grid-template-columns":
+		s.Tracks = len(fields)
+		s.IconTrack = length(fields[0]).V
+	case "grid-column":
+		s.Subtitle = v == "2 / -1"
+	case "text-overflow":
+		s.Ellipsis = v == "ellipsis"
+	case "-webkit-line-clamp":
+		s.Clamp = int(num(v))
+	case "outline":
+		s.OutlineWidth = length(fields[0]).V
+		if len(fields) >= 3 {
+			s.OutlineColor = Color(fields[2])
+		}
+	case "outline-offset":
+		s.OutlineOffset = length(v).V
 	case "align-items", "align-self", "place-items":
 		a := map[string]l.Align{"center": l.AlignCenter, "baseline": l.AlignBaseline, "flex-end": l.AlignEnd, "flex-start": l.AlignStart, "stretch": l.AlignStretch}[v]
 		if k == "align-self" {

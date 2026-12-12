@@ -144,3 +144,30 @@ func TestClockAndTheme(t *testing.T) {
 		t.Fatal(pulse.S.Opacity, panel.S.Opacity)
 	}
 }
+
+func TestGeneratedAndWrappedBoxes(t *testing.T) {
+	line := El("div", "compaction-line", Text("Fold"))
+	wrap := El("div", "", El("div", ""), El("div", ""))
+	wrap.Inline = map[string]string{"display": "flex", "flex-wrap": "wrap", "gap": "8px"}
+	for _, kid := range wrap.Kids {
+		kid.Inline = map[string]string{"width": "300px", "height": "20px"}
+	}
+	pre := El("pre", "", Text("  hello\n世界"))
+	pre.Inline = map[string]string{"white-space": "pre"}
+	row := El("div", "swarm-row", El("div", ""), El("span", "swarm-row-name", Text("name")), El("div", ""), El("div", "swarm-row-sub", Text("second")))
+	s := scene(t, line, wrap, pre, row)
+	frame(t, s)
+	frame(t, s)
+	if line.Before == nil || line.After == nil || line.Before.W <= 0 || len(line.Kids) != 3 {
+		t.Fatalf("compaction line children %d", len(line.Kids))
+	}
+	if wrap.H != 48 || wrap.Kids[1].Y-wrap.Kids[0].Y != 28 {
+		t.Fatal(wrap.H)
+	}
+	if f := pre.Kids[0].Frags; len(f) != 2 || f[0].Text != "  hello" {
+		t.Fatal(f)
+	}
+	if row.Kids[1].X != row.Kids[3].X || row.Kids[1].Y >= row.Kids[3].Y {
+		t.Fatal("grid placement")
+	}
+}

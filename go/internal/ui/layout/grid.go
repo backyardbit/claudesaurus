@@ -1,0 +1,79 @@
+//go:build skia && darwin
+
+package layout
+
+// Chat grids have one flexible track, optionally preceded by a fixed
+// icon and followed by intrinsic columns. Subtitles span 2 / -1.
+func (n *Node) layoutGrid(cw float64) float64 {
+	tracks := n.S.Tracks
+	if tracks == 0 {
+		tracks = 1
+	}
+	type cell struct {
+		k               *Node
+		row, start, end int
+	}
+	var cells []cell
+	widths := make([]float64, tracks)
+	row, col, flex := 0, 0, 0
+	if tracks > 1 {
+		widths[0] = D(n.S.IconTrack)
+		flex = 1
+	}
+	for _, k := range n.flexItems() {
+		if col == tracks {
+			row++
+			col = 0
+		}
+		end := col + 1
+		if k.S.Subtitle && tracks > 1 {
+			if col > 1 {
+				row++
+			}
+			col, end = 1, tracks
+		}
+		if col > flex {
+			widths[col] = max(widths[col], k.maxContent())
+		}
+		cells = append(cells, cell{k, row, col, end})
+		col = end
+	}
+	gap := D(n.S.Gap)
+	avail := cw - gap*float64(tracks-1)
+	for _, v := range widths {
+		avail -= v
+	}
+	widths[flex] = max(0, avail)
+	pt, _, _, pl := n.pad()
+	heights := make([]float64, row+1)
+	for _, c := range cells {
+		k := c.k
+		x, w := pl, 0.
+		for _, v := range widths[:c.start] {
+			x += v + gap
+		}
+		for _, v := range widths[c.start:c.end] {
+			w += v + gap
+		}
+		k.relTo = n
+		k.rx = x
+		k.layout(k.S.Width.resolve(cw, w-gap), -1, cw, -1)
+		heights[c.row] = max(heights[c.row], k.H)
+	}
+	y := 0.
+	for r, h := range heights {
+		for _, c := range cells {
+			if c.row == r {
+				c.k.ry = pt + y
+				if n.S.AlignItems == AlignCenter {
+					c.k.ry += LU((h - c.k.H) / 2)
+				}
+			}
+		}
+		y += h
+		if r < row {
+			y += D(n.S.RowGap)
+		}
+	}
+	return y
+}

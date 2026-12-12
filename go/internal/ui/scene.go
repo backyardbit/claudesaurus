@@ -29,7 +29,8 @@ type Scene struct {
 	previous           term.Frame
 }
 
-func (s *Scene) Close() {
+func (s *Scene) Close() { frameMu.Lock(); defer frameMu.Unlock(); s.close() }
+func (s *Scene) close() {
 	if s.canvas != nil {
 		s.canvas.Close()
 		s.canvas = nil
@@ -74,7 +75,7 @@ func (s *Scene) Frame(w, h int, now time.Time) (term.Frame, []term.Rect, bool, e
 		return term.Frame{}, nil, false, errors.New("ui: empty viewport or root")
 	}
 	if s.canvas == nil || w != s.previous.Width || h != s.previous.Height {
-		s.Close()
+		s.close()
 		backend := s.Backend
 		if backend == nil {
 			backend = paint.Metal
@@ -86,8 +87,27 @@ func (s *Scene) Frame(w, h int, now time.Time) (term.Frame, []term.Rect, bool, e
 		s.canvas = c
 	}
 	s.Env.Width, s.Env.Height = float64(w)/layout.Zoom, float64(h)/layout.Zoom
+	// Size containers establish query dimensions independently of their
+	// descendants. Re-evaluate once if the viewport or flex allocation moved.
+	type size struct{ w, h float64 }
+	previous := map[*Node]size{}
+	s.Root.Walk(func(n *Node) {
+		if n.Computed["container-type"] != "" || n.Computed["container"] != "" {
+			previous[n] = size{n.W, n.H}
+		}
+	})
 	active := s.clock.Apply(s.Env, s.Root, now)
 	layout.Layout(s.Root, s.Env.Width, s.Env.Height)
+	resize := false
+	s.Root.Walk(func(n *Node) {
+		if n.Computed["container-type"] != "" || n.Computed["container"] != "" {
+			resize = resize || previous[n] != (size{n.W, n.H})
+		}
+	})
+	if resize {
+		active = s.clock.Apply(s.Env, s.Root, now)
+		layout.Layout(s.Root, s.Env.Width, s.Env.Height)
+	}
 	s.Input.Selection(s.Root)
 	s.canvas.Clear(gfx.Color{1, 1, 1, 1})
 	paint.Paint(s.canvas, s.Root, paint.Options{BleedShrink: true, BlendText: true})

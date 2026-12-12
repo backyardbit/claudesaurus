@@ -160,6 +160,8 @@ func (n *Node) layout(w, h, cbW, cbH float64) {
 	}
 	var contentH float64
 	switch {
+	case n.S.Display == Grid:
+		contentH = n.layoutGrid(cw)
 	case n.isFlex():
 		contentH = n.layoutFlex(cw, ch, cbH)
 	case n.hasInlineContent():
@@ -243,6 +245,9 @@ func (n *Node) layoutFlex(cw, ch, cbH float64) float64 {
 	items := n.flexItems()
 	column := n.S.Column
 	gap := D(n.S.Gap)
+	if column {
+		gap = D(n.S.RowGap)
+	}
 	center := n.S.Display == InlineGrid
 	fi := make([]*flexItem, len(items))
 	sum := 0.0
@@ -312,6 +317,33 @@ func (n *Node) layoutFlex(cw, ch, cbH float64) float64 {
 		f.hyp = math.Max(f.minMain, math.Min(f.maxMain, f.base))
 		sum += f.hyp + f.mStart + f.mEnd
 		fi[i] = f
+	}
+	if n.S.Wrap && !column && len(fi) > 1 {
+		start, used, y := 0, 0., 0.
+		line := func(end int) {
+			kids, wrap := n.Kids, n.S.Wrap
+			n.Kids, n.S.Wrap = items[start:end], false
+			height := n.layoutFlex(cw, -1, cbH)
+			for _, k := range n.Kids {
+				k.ry += y
+			}
+			n.Kids, n.S.Wrap = kids, wrap
+			start, used, y = end, 0, y+height+D(n.S.RowGap)
+		}
+		for j, f := range fi {
+			w := f.hyp + f.mStart + f.mEnd
+			if j > start && used+gap+w > cw {
+				line(j)
+			}
+			if j > start {
+				used += gap
+			}
+			used += w
+		}
+		if start > 0 {
+			line(len(fi))
+			return y - D(n.S.RowGap)
+		}
 	}
 	if len(fi) > 1 {
 		sum += gap * float64(len(fi)-1)
@@ -548,10 +580,18 @@ func layoutAbsolute(n *Node) {
 	}
 	w := n.S.Width.resolve(cbW, -1)
 	if w < 0 {
-		w = n.shrinkToFit(avail)
+		if !math.IsNaN(left) && !math.IsNaN(right) {
+			w = avail
+		} else {
+			w = n.shrinkToFit(avail)
+		}
 	}
 	w = clampLen(w, n.S.MinWidth, n.S.MaxWidth, cbW)
-	n.layout(w, -1, cbW, cbH)
+	height := -1.
+	if n.S.Height.Auto() && !n.S.Top.Auto() && !n.S.Bottom.Auto() {
+		height = max(0, cbH-n.S.Top.resolve(cbH, 0)-n.S.Bottom.resolve(cbH, 0))
+	}
+	n.layout(w, height, cbW, cbH)
 	n.H = clampLen(n.H, n.S.MinHeight, n.S.MaxHeight, cbH)
 	ox := cb.X + D(cb.S.Border[3])
 	oy := cb.Y + D(cb.S.Border[0])

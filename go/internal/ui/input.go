@@ -27,6 +27,8 @@ func Reconcile(old, next *Node) *Node {
 	if old == nil || old == next || next == nil || old.Key != next.Key || old.Tag != next.Tag {
 		return next
 	}
+	old.Kids = old.Children()
+	next.Kids = next.Children()
 	keyed := map[string]*Node{}
 	for _, child := range old.Kids {
 		if child.Key != "" {
@@ -94,6 +96,9 @@ func Hit(root *Node, x, y int) *Node {
 		}
 		if inside && z >= highest && n.S.PointerEvents != "none" {
 			hit, highest = n, z
+			if strings.HasPrefix(n.Tag, "::") {
+				hit = n.Parent
+			}
 		}
 		for _, c := range n.Kids {
 			walk(c, z)
@@ -260,7 +265,8 @@ func (i *Input) Handle(root *Node, input term.Event) bool {
 			i.Cursor(shape)
 			i.cursor = shape
 		}
-		if dispatch(n, "mouse"+e.Kind.String(), e) && e.Kind != term.MouseUp {
+		prevented := dispatch(n, "mouse"+e.Kind.String(), e)
+		if prevented && e.Kind != term.MouseUp {
 			return true
 		}
 		switch e.Kind {
@@ -298,7 +304,7 @@ func (i *Input) Handle(root *Node, input term.Event) bool {
 			for _, p := range ancestors(i.down) {
 				p.Active = false
 			}
-			if i.down == n && i.anchor == i.end {
+			if !prevented && i.down == n && i.anchor == i.end {
 				dispatch(n, "click", e)
 			}
 			i.down = nil

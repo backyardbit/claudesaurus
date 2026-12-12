@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const postcss = createRequire(require.resolve("vite"))("postcss");
 const dir = fileURLToPath(new URL("../../../../src/ui/", import.meta.url));
 const allowed = new Set(
-  `--accent --bg --blue --claude --column --eggshell --eye --faint --fg --green --hover --line --mine-fg --mine --mono --muted --red --sans --skin-dark --skin-light --status --thumb --well --yellow --effort-color --context-color --context-fraction --effort-fraction --stop --logo
+  `--animate-ghost-pulse --background --code-background --code-foreground --color-accent --color-accent-foreground --color-background --color-border --color-card --color-destructive --color-destructive-foreground --color-error --color-foreground --color-info --color-info-foreground --color-input --color-muted --color-muted-foreground --color-placeholder --color-popover --color-popover-foreground --color-primary --color-primary-foreground --color-ring --color-secondary --color-success --color-warning --control-radius --destructive --diffs-font-family --diffs-header-font-family --error --error-foreground --font-mono --font-sans --foreground --info-foreground --muted-foreground --primary --radius --radius-2xl --radius-lg --radius-md --radius-sm --success --success-foreground --panel-width --span --at --accent --bg --blue --claude --column --eggshell --eye --faint --fg --green --hover --line --mine-fg --mine --mono --muted --red --sans --skin-dark --skin-light --status --thumb --well --yellow --effort-color --context-color --context-fraction --effort-fraction --stop --logo
 -webkit-box-orient -webkit-font-smoothing -webkit-line-clamp align-items align-self appearance background-clip background border-bottom-color border-bottom-width border-bottom border-collapse border-color border-left border-radius border-right border-top border bottom box-shadow box-sizing color-scheme color column-gap container-type container content cursor display fill flex-basis flex-direction flex-shrink flex-wrap flex font-family font-size font-style font-variant-numeric font-weight font gap grid-column grid-template-columns height inset justify-content left letter-spacing line-height margin-bottom margin-left margin-right margin-top margin mask max-height max-width min-height min-width opacity outline-offset outline overflow-wrap overflow-x overflow-y overflow padding-bottom padding-left padding-right padding-top padding padding-block place-items pointer-events position resize right row-gap scrollbar-width stroke-dasharray stroke-linecap stroke-linejoin stroke-width stroke tab-size text-align text-decoration text-overflow top transform-origin transform transition-delay transition user-select visibility white-space width z-index animation animation-timing-function list-style word-break vertical-align text-underline-offset`.split(
     /\s+/,
   ),
@@ -55,6 +55,39 @@ function selectors(s) {
   if (i !== s.length) throw Error(s);
   return result;
 }
+const keywords = {
+  display: "block inline inline-block flex inline-flex grid inline-grid none -webkit-box",
+  position: "static relative absolute fixed",
+  overflow: "visible hidden auto",
+  "overflow-x": "visible hidden auto",
+  "overflow-y": "visible hidden auto",
+  "box-sizing": "border-box content-box",
+  "text-align": "left center right",
+  "align-items": "baseline center flex-start flex-end",
+  "align-self": "center flex-start",
+  "justify-content": "center flex-end space-between",
+  "flex-wrap": "wrap",
+  "flex-direction": "column",
+  "white-space": "normal pre nowrap pre-wrap",
+  "overflow-wrap": "anywhere normal",
+  "pointer-events": "none auto",
+  "font-style": "italic",
+  "font-variant-numeric": "tabular-nums",
+  "text-overflow": "ellipsis",
+  "scrollbar-width": "none thin",
+  "container-type": "size",
+  "user-select": "none",
+  resize: "none",
+  appearance: "none",
+  "stroke-linecap": "round butt",
+  "stroke-linejoin": "round",
+  "color-scheme": "dark light",
+  "border-collapse": "collapse",
+  "place-items": "center",
+  "-webkit-line-clamp": "2 3",
+  "-webkit-box-orient": "vertical",
+  "-webkit-font-smoothing": "antialiased",
+};
 const rules = [];
 function walk(node, parent = "", conditions = []) {
   let decl = [];
@@ -74,12 +107,17 @@ function walk(node, parent = "", conditions = []) {
           )
         )
           throw n.error(m[1]);
+      if (Object.hasOwn(keywords, n.prop) && !keywords[n.prop].split(" ").includes(n.value))
+        throw n.error(n.value);
+      for (const m of n.value.matchAll(/(?<![\w#-])(?:-?\d*\.)?\d+([a-zA-Z]+)\b/g))
+        if (!/^(px|rem|em|vw|vh|cqh|deg|s|ms|fr)$/.test(m[1])) throw n.error(m[0]);
       if (
-        n.prop === "display" &&
-        !/^(block|inline-block|flex|inline-flex|grid|inline-grid|none|-webkit-box|inline)$/.test(
-          n.value,
-        )
+        n.prop === "grid-template-columns" &&
+        !/^(0\.8rem minmax\(0, 1fr\) auto auto|1\.15rem minmax\(0, 1fr\) auto)$/.test(n.value)
       )
+        throw n.error(n.value);
+      if (n.prop === "grid-column" && n.value !== "2 / -1") throw n.error(n.value);
+      if (n.value.includes("color-mix(") && !n.value.includes("color-mix(in oklab,"))
         throw n.error(n.value);
       decl.push([n.prop, n.value.replace(/\s+/g, " ")]);
       continue;
@@ -113,6 +151,10 @@ function walk(node, parent = "", conditions = []) {
 }
 function load(file) {
   walk(postcss.parse(readFileSync(dir + file, "utf8"), { from: dir + file }));
+}
+if (process.argv[2] === "--validate") {
+  walk(postcss.parse(process.argv[3]));
+  process.exit(0);
 }
 load("styles.css");
 const dark = readFileSync(`${dir}theme.ts`, "utf8").split("const DARK_FALLBACK")[1].split("};")[0];

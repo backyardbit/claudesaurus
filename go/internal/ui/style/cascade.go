@@ -15,9 +15,9 @@ import (
 
 type Node = l.Node
 type Env struct {
-	Sans, Mono              *l.Face
-	Width, Height           float64
-	Dark, Reduced, Starting bool
+	Sans, Mono                     *l.Face
+	Width, Height, containerHeight float64
+	Dark, Reduced, Starting        bool
 }
 
 func Load(dir string) (Env, error) {
@@ -53,7 +53,7 @@ func anyMatch(n *Node, rules []rule) bool {
 	return false
 }
 func has(n *Node, rules []rule) bool {
-	for _, k := range n.Kids {
+	for _, k := range n.Children() {
 		if !k.IsText && (anyMatch(k, rules) || has(k, rules)) {
 			return true
 		}
@@ -64,7 +64,7 @@ func sibling(n *Node, d int) *Node {
 	if n.Parent == nil {
 		return nil
 	}
-	kids := n.Parent.Kids
+	kids := n.Parent.Children()
 	for i := slices.Index(kids, n) + d; i >= 0 && i < len(kids); i += d {
 		if !kids[i].IsText {
 			return kids[i]
@@ -133,7 +133,12 @@ func match(n *Node, ts []test, pseudo string) bool {
 			case '#':
 				ok = n.Attr["id"] == op[1:]
 			case '.':
-				ok = slices.Contains(strings.Fields(n.Cls), op[1:])
+				for c := range strings.FieldsSeq(n.Cls) {
+					if c == op[1:] {
+						ok = true
+						break
+					}
+				}
 			case '[':
 				k, v, eq := strings.Cut(op[1:len(op)-1], "=")
 				a, exists := n.Attr[k]
@@ -165,7 +170,7 @@ func (e Env) enabled(n *Node, r rule) bool {
 		w := e.Width
 		if strings.HasPrefix(c, "container") {
 			p := n.Parent
-			for p != nil && p.Computed["container-type"] == "" && p.Computed["container"] == "" {
+			for p != nil && (p.Computed["container-type"] == "" && p.Computed["container"] == "" || strings.Contains(c, "swarms ") && !strings.HasPrefix(p.Computed["container"], "swarms ")) {
 				p = p.Parent
 			}
 			if p == nil {
@@ -191,7 +196,15 @@ func (e Env) Apply(root *Node) {
 		root.Attr["data-scheme"] = "dark"
 	}
 	root.Walk(func(n *Node) {
+		if strings.HasPrefix(n.Tag, "::") {
+			return
+		}
 		var parent = l.Style{Face: e.Sans, FontSize: 16, Weight: 400, LineHeight: 1.2}
+		if n.IsText || n.Tag == "anon" {
+			n.S = n.Parent.S.Inherit()
+			n.Vars = n.Parent.Vars
+			return
+		}
 		n.Vars = map[string]string{}
 		if n.Parent != nil {
 			parent = n.Parent.S
@@ -201,9 +214,7 @@ func (e Env) Apply(root *Node) {
 			n.Vars["--fg"] = program.Colors[1]
 		}
 		n.S = parent.Inherit()
-		if n.IsText || n.Tag == "anon" {
-			return
-		}
+
 		switch n.Tag {
 		case "button":
 			n.S.Display = l.InlineBlock
@@ -215,7 +226,8 @@ func (e Env) Apply(root *Node) {
 			n.S.Display = l.Inline
 		}
 		var decl [][2]string
-		for _, r := range program.Rules {
+		for _, idx := range candidates(n) {
+			r := program.Rules[idx]
 			pseudo := ""
 			if strings.HasPrefix(r.Tests[0].Op, "::") {
 				pseudo = r.Tests[0].Op
@@ -256,9 +268,26 @@ func (e Env) Apply(root *Node) {
 				n.S.FontSize = e.length(v, parent.FontSize).V
 			}
 		}
-		for _, d := range decl {
-			e.set(&n.S, d[0], d[1])
+		local := e
+		for p := n.Parent; p != nil; p = p.Parent {
+			if p.Computed["container-type"] == "size" && p.H > 0 {
+				local.containerHeight = p.H / l.Zoom
+				break
+			}
 		}
+		for _, d := range decl {
+			local.set(&n.S, d[0], d[1])
+		}
+		kids := n.Children()
+		n.Before = e.generated(n, n.Before, "::before", decl)
+		n.After = e.generated(n, n.After, "::after", decl)
+		if n.Before != nil {
+			kids = append([]*Node{n.Before}, kids...)
+		}
+		if n.After != nil {
+			kids = append(kids, n.After)
+		}
+		n.Kids = kids
 	})
 }
 func expand(s string, vars map[string]string, depth int) string {
@@ -296,4 +325,23 @@ func closeParen(s string, i int) int {
 		}
 	}
 	return -1
+}
+
+func (e Env) generated(parent, old *Node, tag string, decl [][2]string) *Node {
+	if parent.Computed[tag+"/content"] != `""` {
+		return nil
+	}
+	if old == nil {
+		old = l.El(tag, "")
+	}
+	old.Parent = parent
+	old.S = parent.S.Inherit()
+	old.Computed = map[string]string{}
+	for _, d := range decl {
+		if key, ok := strings.CutPrefix(d[0], tag+"/"); ok {
+			old.Computed[key] = d[1]
+			e.set(&old.S, key, d[1])
+		}
+	}
+	return old
 }

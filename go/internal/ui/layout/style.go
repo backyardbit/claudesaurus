@@ -70,6 +70,7 @@ const (
 	InlineBlock
 	Flex
 	InlineFlex
+	Grid
 	InlineGrid // only as a single centred cell (place-items: center)
 	None
 )
@@ -152,15 +153,20 @@ type Style struct {
 	Dash        [2]float64
 	RotateDeg   float64 // transform: rotate(), about the box's centre
 
-	Column     bool
-	Wrap       bool
-	AlignItems Align
-	AlignSelf  Align
-	Justify    Justify
-	Gap        float64
-	Grow       float64
-	Shrink     float64
-	Basis      Len
+	Tracks, Clamp               int
+	IconTrack, RowGap           float64
+	Subtitle, Ellipsis          bool
+	OutlineWidth, OutlineOffset float64
+	OutlineColor                css.Color
+	Column                      bool
+	Wrap                        bool
+	AlignItems                  Align
+	AlignSelf                   Align
+	Justify                     Justify
+	Gap                         float64
+	Grow                        float64
+	Shrink                      float64
+	Basis                       Len
 
 	Overflow bool // overflow other than visible: no automatic minimum size, clips
 

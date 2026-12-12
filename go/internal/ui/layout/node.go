@@ -9,6 +9,7 @@ import (
 
 // Node is an element or a text run in the retained tree.
 type Node struct {
+	Before, After                                   *Node
 	Tag, Cls, Key                                   string
 	Attr, Inline, Vars, Computed                    map[string]string
 	Hover, Active, Focus, FocusVisible, FocusWithin bool
@@ -138,4 +139,16 @@ func collapse(s string) string {
 		b.WriteByte(' ')
 	}
 	return b.String()
+}
+
+// Children returns the DOM children, excluding generated boxes.
+func (n *Node) Children() []*Node {
+	kids := n.Kids
+	if len(kids) > 0 && kids[0] == n.Before {
+		kids = kids[1:]
+	}
+	if len(kids) > 0 && kids[len(kids)-1] == n.After {
+		kids = kids[:len(kids)-1]
+	}
+	return kids
 }

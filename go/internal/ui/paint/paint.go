@@ -15,6 +15,9 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/ui/spike/css"
 )
 
+// Content lets an editor or a replaced widget draw within the current layer.
+type Content interface{ Paint(Canvas, *layout.Node) }
+
 // Background is an element's CSS background-image: an SVG drawn with background-size: contain,
 // centred.
 type Background struct{ SVG *SVG }
@@ -165,9 +168,6 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		}
 		return
 	}
-	if n.S.Display == layout.None {
-		return
-	}
 	s := p.s
 	clip, alpha := p.clip, p.alpha
 	p.alpha *= n.S.Opacity
@@ -209,7 +209,18 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		r, rad := inset(x, y, w, h, rr, bt, br, bb, bl)
 		s.FillDRRect(rect(x, y, w, h), toRadii(rr), r, rad, gfx.Color(n.S.BorderColor.Float32()), true)
 	}
+	if n.S.OutlineWidth > 0 {
+		d := n.S.OutlineOffset * layout.Zoom
+		width := n.S.OutlineWidth * layout.Zoom
+		rad := func(v float64) gfx.Radii { return gfx.Uniform(float32(max(0, rr[0][0]+v))) }
+		expand := func(v float64) gfx.Rect { return rect(x-v, y-v, w+2*v, h+2*v) }
+		s.FillDRRect(expand(d+width), rad(d+width), expand(d), rad(d), gfx.Color(n.S.OutlineColor.Float32()), true)
+	}
 	switch c := n.Content.(type) {
+	case Content:
+		s.Save()
+		c.Paint(s, n)
+		s.Restore()
 	case *SVG:
 		// SVGRootPainter: the viewport is the pixel-snapped border box.
 		drawSVG(s, c, x, y, w, h)

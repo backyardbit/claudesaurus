@@ -4,8 +4,8 @@ package parity
 
 import (
 	"encoding/json"
+	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
-	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/style"
 	"image"
@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 )
 
 type oracle struct {
@@ -44,7 +45,17 @@ func TestParity(t *testing.T) {
 	for _, name := range []string{"welcome-light", "chip-model"} {
 		t.Run(name, func(t *testing.T) {
 			root := Build(env, name == "chip-model")
-			layout.Layout(root, 800, 600)
+			scene := ui.Scene{Root: root, Env: env, Zoom: 2}
+			defer scene.Close()
+			frame, _, _, err := scene.Frame(1600, 1200, time.Unix(0, 0))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := image.NewNRGBA(image.Rect(0, 0, 1600, 1200))
+			for i := 0; i < len(frame.Pix); i += 4 {
+				got.Pix[i], got.Pix[i+1], got.Pix[i+2], got.Pix[i+3] = frame.Pix[i+2], frame.Pix[i+1], frame.Pix[i], frame.Pix[i+3]
+			}
+
 			var dump struct{ Root *oracle }
 			read(t, name, &dump)
 			boxes, lines := 0, 0
@@ -95,17 +106,14 @@ func TestParity(t *testing.T) {
 			}
 			check(root.Kids[0], dump.Root)
 			t.Log(boxes, "boxes", lines, "lines")
-			render := func(bare bool) *image.NRGBA {
-				s, err := gfx.NewSurface(1600, 1200, gfx.Metal)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer s.Close()
-				s.Clear(gfx.Color{1, 1, 1, 1})
-				paint.Paint(s, root, paint.Options{BleedShrink: true, BlendText: true, NoText: bare})
-				return s.Image()
+			s, err := paint.Metal(1600, 1200)
+			if err != nil {
+				t.Fatal(err)
 			}
-			got, bare := render(false), render(true)
+			defer s.Close()
+			s.Clear(gfx.Color{1, 1, 1, 1})
+			paint.Paint(s, root, paint.Options{BleedShrink: true, BlendText: true, NoText: true})
+			bare := s.Image()
 			f, err := os.Open("testdata/" + name + ".png")
 			if err != nil {
 				t.Fatal(err)

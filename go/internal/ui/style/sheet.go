@@ -15,14 +15,18 @@ type rule struct {
 	Decl       [][2]string
 }
 
-var program struct {
+type stylesheet struct {
 	Rules  []rule
 	Colors [2]string
 	Pulse  [][3]float64
 }
 
-func init() {
+var program = decode()
+
+func decode() stylesheet {
+	var program stylesheet
 	if err := json.Unmarshal([]byte(sheet), &program); err != nil {
 		panic(err)
 	}
+	return program
 }

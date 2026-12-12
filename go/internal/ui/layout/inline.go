@@ -15,6 +15,7 @@ const (
 	itemOpen
 	itemClose
 	itemAtomic
+	itemBreak
 )
 
 // inlineItem is one piece of an inline formatting context, flattened in document order.
@@ -33,6 +34,15 @@ func (n *Node) inlineItems() []inlineItem {
 				continue
 			}
 			switch {
+			case k.Tag == "br":
+				items = append(items, inlineItem{kind: itemBreak, n: k})
+			case k.IsText && k.S.Pre:
+				for i, part := range strings.Split(k.Text, "\n") {
+					if i > 0 {
+						items = append(items, inlineItem{kind: itemBreak, n: k})
+					}
+					items = append(items, inlineItem{kind: itemText, n: k, text: strings.ReplaceAll(part, "\t", "    ")})
+				}
 			case k.IsText:
 				items = append(items, inlineItem{kind: itemText, n: k, text: collapse(k.Text)})
 			case k.isAtomicInline():
@@ -51,13 +61,15 @@ func (n *Node) inlineItems() []inlineItem {
 		switch items[i].kind {
 		case itemText:
 			t := items[i].text
-			if space {
+			if space && !items[i].n.S.Pre {
 				t = strings.TrimLeft(t, " ")
 			}
 			items[i].text = t
 			if t != "" {
 				space = strings.HasSuffix(t, " ")
 			}
+		case itemBreak:
+			space = true
 		case itemAtomic:
 			space = false
 		}
@@ -163,11 +175,15 @@ func (n *Node) layoutInline(cw float64) float64 {
 	x := 0.0
 	for _, it := range items {
 		switch it.kind {
+		case itemBreak:
+			lines = append(lines, cur)
+			cur = nil
+			x = 0
 		case itemText:
 			if it.text == "" {
 				continue
 			}
-			if n.S.NoWrap || x+LUCeil(it.n.S.TextWidth(strings.TrimRight(it.text, " "))) <= cw {
+			if it.n.S.NoWrap || x+LUCeil(it.n.S.TextWidth(strings.TrimRight(it.text, " "))) <= cw {
 				w := LUCeil(it.n.S.TextWidth(it.text))
 				cur = append(cur, lineItem{it, x, w})
 				x += w
@@ -232,12 +248,36 @@ func (n *Node) layoutInline(cw float64) float64 {
 		lines = append(lines, cur)
 	}
 
+	clamped := n.S.Clamp > 0 && len(lines) > n.S.Clamp
+	if clamped {
+		lines = lines[:n.S.Clamp]
+	}
 	y := 0.0
 	for li, line := range lines {
+		if len(line) > 0 && (clamped && li == len(lines)-1 || n.S.Ellipsis && line[len(line)-1].x+line[len(line)-1].w > cw) {
+			last := &line[len(line)-1]
+			if last.kind == itemText {
+				parts := gfx.Segments(last.text, true)
+				lo, hi := 0, len(parts)
+				for lo < hi {
+					mid := (lo + hi + 1) / 2
+					if last.x+last.n.S.TextWidth(strings.Join(parts[:mid], "")+"…") <= cw {
+						lo = mid
+					} else {
+						hi = mid - 1
+					}
+				}
+				last.text = strings.Join(parts[:lo], "") + "…"
+				last.w = LUCeil(last.n.S.TextWidth(last.text))
+			}
+		}
 		// Trailing spaces hang: drop them from the last text on the line.
 		width := 0.0
 		for i := len(line) - 1; i >= 0; i-- {
 			if line[i].kind == itemText {
+				if line[i].n.S.Pre {
+					break
+				}
 				t := strings.TrimRight(line[i].text, " ")
 				if t != line[i].text {
 					line[i].text = t
