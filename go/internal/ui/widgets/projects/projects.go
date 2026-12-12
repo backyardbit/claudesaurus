@@ -31,7 +31,8 @@ var label = view.Label
 var fill = view.Fill
 
 func icon(name, title string, f func()) *ui.Node {
-	b := style(button("", f), "padding:0;width:23.4px;height:23.4px")
+	b := button("", f)
+	b.Inline = nil
 	b.Attr = map[string]string{"title": title}
 	b.Kids = nil
 	b.Cls = "icon-button"
@@ -118,9 +119,9 @@ func (p *Viewer) Tree() *ui.Node {
 		_, accent := state.ProjectLogo("", *project.Color, false)
 		style(app, "--accent:"+accent+";--tint:color-mix(in oklab, var(--accent) 14%, var(--bg))")
 	}
-	names := style(row(style(label(project.Name), "font-weight:680;letter-spacing:-0.01em")), "align-items:baseline;gap:7.8px")
+	names := ui.El("div", "project-names", ui.El("span", "project-title", ui.Text(project.Name)))
 	if project.Topic != nil {
-		names.Add(style(dim(*project.Topic), "font-size:10.14px"))
+		names.Add(ui.El("span", "project-topic", ui.Text(*project.Topic)))
 	}
 	live := ui.El("span", "live")
 	if s.Live {
@@ -134,7 +135,7 @@ func (p *Viewer) Tree() *ui.Node {
 		}
 	})
 	if v.ShowPane {
-		style(toggle, "background:var(--hover)")
+		toggle.Cls += " icon-button-on"
 	}
 	head := style(row(logo(project, 24), names, fill(), live, icon("Settings2", "Project settings", func() { s.OpenOverlay("settings", "") }), toggle), header)
 	head.Tag = "header"
