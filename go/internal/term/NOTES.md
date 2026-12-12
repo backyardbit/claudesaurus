@@ -258,7 +258,12 @@ so nobody has looked at these frames in Rex itself. See "needs a visual check" b
   The Go surface draws only the frame, so a transparent frame shows the terminal behind it.
 - OSC 5522 (kitty clipboard: pasting images). Rex doesn't support it, so it isn't probed past the
   DECRQM.
-- Linux: termios, pty and shm files are darwin-only (`*_darwin.go`).
+- Linux has its own termios, pty and shared memory (`tty_linux.go`, `shm_linux.go`, where a shared
+  memory object is a file in `/dev/shm`), so the tests run there; nothing was drawn in a real
+  terminal on Linux.
+- macOS shared memory goes through cgo (`shm_darwin.go`). A build without cgo, such as a
+  cross-compile from Linux, gets `shm_darwin_nocgo.go`: no shared memory, so the surface falls back
+  to a temp file or inline pixels. Release builds for macOS must be made on a Mac with cgo on.
 
 ## Needs a visual check in Rex
 

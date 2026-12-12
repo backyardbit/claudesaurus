@@ -376,16 +376,14 @@ func (t *Terminal) readInput(chunks chan<- []byte) {
 	wake := int(t.wakeR.Fd())
 	buf := make([]byte, 64<<10)
 	for {
-		var set syscall.FdSet
-		fdSet(&set, fd)
-		fdSet(&set, wake)
-		if err := syscall.Select(max(fd, wake)+1, &set, nil, nil, nil); err != nil {
+		woken, err := waitReadable(fd, wake)
+		if err != nil {
 			if err == syscall.EINTR {
 				continue
 			}
 			return
 		}
-		if fdIsSet(&set, wake) {
+		if woken {
 			return
 		}
 		n, err := syscall.Read(fd, buf)
@@ -401,9 +399,6 @@ func (t *Terminal) readInput(chunks chan<- []byte) {
 		}
 	}
 }
-
-func fdSet(s *syscall.FdSet, fd int)        { s.Bits[fd/32] |= 1 << (uint(fd) % 32) }
-func fdIsSet(s *syscall.FdSet, fd int) bool { return s.Bits[fd/32]&(1<<(uint(fd)%32)) != 0 }
 
 // readSize takes the size from TIOCGWINSZ.
 func (t *Terminal) readSize() {

@@ -242,6 +242,7 @@ func TestOpenProbesAndRestores(t *testing.T) {
 	s := term.NewSurface(SurfaceOptions{})
 	s.Present(pattern(64, 32, 1))
 	waitPresented(t, s, 1)
+	ft.settle(term) // the terminal reads the frame before Close unlinks what it never consumed
 	term.Close()
 	ft.settle(term)
 	ft.mu.Lock()
