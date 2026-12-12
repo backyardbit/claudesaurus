@@ -191,7 +191,7 @@
         "nth": 1,
         "scrollTop": 250,
         "at": {
-          "x": 759,
+          "x": 749,
           "y": 310
         }
       }
@@ -717,7 +717,7 @@
         "click": "[data-tool='bash-ok'] .tool-row",
         "scrollTop": 282,
         "at": {
-          "x": 400,
+          "x": 395,
           "y": 114
         }
       },
@@ -725,7 +725,7 @@
         "click": "[data-tool='bash-fail'] .tool-row",
         "scrollTop": 396,
         "at": {
-          "x": 400,
+          "x": 395,
           "y": 144
         }
       },
@@ -801,7 +801,7 @@
         "click": "[data-tool='agent'] .tool-row",
         "scrollTop": 282,
         "at": {
-          "x": 400,
+          "x": 395,
           "y": 292
         }
       },
@@ -843,7 +843,7 @@
         "click": "[data-tool='mcp'] .tool-row",
         "scrollTop": 282,
         "at": {
-          "x": 400,
+          "x": 395,
           "y": 203
         }
       },
@@ -952,7 +952,7 @@
         "nth": 1,
         "scrollTop": 962.5,
         "at": {
-          "x": 708,
+          "x": 698,
           "y": 145
         }
       },

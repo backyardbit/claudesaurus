@@ -11,6 +11,11 @@ func (n *Node) ranges(commit bool) (right, bottom float64) {
 		return
 	}
 	right, bottom = n.X+n.W, n.Y+n.H
+	// Scrollable content includes the trailing padding after the last
+	// fragment, even when it extends beyond the border box.
+	if n.S.ScrollX {
+		right -= D(n.S.Padding[1])
+	}
 	for _, f := range n.Frags {
 		right = max(right, f.X+f.W)
 		bottom = max(bottom, f.Y+f.H)
@@ -25,7 +30,8 @@ func (n *Node) ranges(commit bool) (right, bottom float64) {
 	}
 	n.MaxScrollX, n.MaxScrollY = 0, 0
 	if n.S.ScrollX {
-		n.MaxScrollX = max(0, right-n.X-n.W)
+		right += D(n.S.Padding[1])
+		n.MaxScrollX = max(0, math.Round(right)-math.Round(n.X+n.W))
 	}
 	if n.S.ScrollY {
 		n.MaxScrollY = max(0, math.Round(bottom)-math.Round(n.Y+n.H))

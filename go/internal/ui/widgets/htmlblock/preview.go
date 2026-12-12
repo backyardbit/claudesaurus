@@ -42,12 +42,27 @@ type slot struct {
 	pending               cef.Frame
 	closed                bool
 	height                int
+	lastHeight, bottom    float64
 	measure               chan struct{}
 }
 
 func (m *Manager) Preview(key, language, source string) *ui.Node {
 	if language != "html" && language != "svg" {
 		return nil
+	}
+	if language == "svg" {
+		// Keep padding, centering and the inline image baseline in the
+		// surrounding Inter line box. CEF paints only the image itself.
+		if w, h := svgSize(source); w > 0 && h > 0 {
+			n := m.node(key, "svg-image", source)
+			n.Tag = "img"
+			n.Attr = map[string]string{"alt": "SVG preview"}
+			n.Inline = map[string]string{"display": "inline-block", "width": "auto"}
+			n.Handler = nil
+			scale := min(1, 420/h)
+			n.IW, n.IH, n.Aspect = w*scale, h*scale, w/h
+			return ui.El("div", "svg-preview", n)
+		}
 	}
 	return m.node(key, language, source)
 }
@@ -92,6 +107,9 @@ func (m *Manager) node(key, language, source string) *ui.Node {
 	n.Key = key
 	n.Attr = map[string]string{"tabindex": "0", "title": "HTML preview"}
 	n.Handler = s.handle
+	if language == "html" || language == "svg" {
+		n.BeforeScroll = s.keepBottom
+	}
 	n.Replaced = true
 	n.Content = s
 	s.mailbox.Lock()
@@ -209,9 +227,9 @@ func (s *slot) observe(b *cef.Browser) {
 				Documents []struct{ ContentHeight float64 }
 			}
 			if err == nil && json.Unmarshal(data, &snap) == nil && len(snap.Documents) > 1 {
-				// DOMSnapshot reports device pixels. Page.getLayoutMetrics
-				// above already returns CSS pixels. Enlarging the viewport
-				// on the initial blank snapshot would set a permanent floor.
+				// Snapshot extents are in device pixels, unlike the child
+				// target's cssContentSize. A transient about:blank snapshot
+				// must not double the initial viewport before attachment.
 				_, _, scale = b.Size()
 				height = snap.Documents[1].ContentHeight
 			}
@@ -237,12 +255,39 @@ func (s *slot) observe(b *cef.Browser) {
 	}
 }
 
+// If a preview grows after the user explicitly reached the bottom,
+// preserve that position. Do not move readers who have scrolled back.
+func (s *slot) keepBottom(n *ui.Node) {
+	delta := n.H - s.lastHeight
+	s.lastHeight = n.H
+	if delta <= 0 || s.bottom <= 0 {
+		return
+	}
+	for p := n.Parent; p != nil; p = p.Parent {
+		if p.S.ScrollY {
+			if p.ScrollY == s.bottom && p.ScrollTargetY > p.ScrollY {
+				p.ScrollY = min(p.ScrollTargetY, p.ScrollY+delta)
+			}
+			return
+		}
+	}
+}
+
 func (s *slot) Paint(c paint.Canvas, n *layout.Node) {
 	if !Visible(n) {
 		return
 	}
 	x, y, w, h := paint.SnapRect(n.X, n.Y, n.W, n.H)
 	if !s.painted {
+		s.bottom = 0
+		for p := n.Parent; p != nil; p = p.Parent {
+			if p.S.ScrollY {
+				if p.ScrollY == p.MaxScrollY {
+					s.bottom = p.ScrollY
+				}
+				break
+			}
+		}
 		s.painted = true
 		if s.hidden {
 			s.hidden = false
@@ -270,7 +315,7 @@ func (s *slot) Paint(c paint.Canvas, n *layout.Node) {
 					case <-b.Closed():
 					}
 				}(s.browser)
-			} else {
+			} else if s.language != "svg-image" {
 				go s.observe(s.browser)
 			}
 		} else if a, b, z := s.browser.Size(); a != width || b != height || z != s.scale {

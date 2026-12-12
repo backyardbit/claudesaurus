@@ -72,7 +72,7 @@ func TestFences(t *testing.T) {
 		{"conversation-jump-latest-dark", probe{Markdown: conversation, Dark: true}, 971, 128, 32},
 		{"conversation-copied-toast", probe{Markdown: conversation}, 435, 128, 32},
 		{"markdown-blocks", probe{Markdown: fence(md, "html")}, 323, 106, 32},
-		{"markdown-html-source", probe{Markdown: fence(md, "html"), Source: true}, 276, 195, 11000},
+		{"markdown-html-source", probe{Markdown: fence(md, "html"), Source: true}, 276, 215, 11000},
 		{"streaming-html", probe{Markdown: fixture("streaming-html"), Writing: true}, 295, 135, 1300},
 		{"markdown-blocks", probe{Markdown: fence(md, "svg")}, 47, 186, 160},
 		{"markdown-html-source", probe{Markdown: fence(md, "svg")}, 0, 186, 160},
@@ -98,8 +98,8 @@ func TestFences(t *testing.T) {
 			}
 			want, got := load(golden+tc.name+".png"), load(out)
 			w, h := got.Bounds().Dx(), got.Bounds().Dy()
-			if w != 1506 || h != tc.height {
-				t.Fatalf("unexpected slot %dx%d, want 1506x%d", w, h, tc.height)
+			if w != 1486 || h != tc.height {
+				t.Fatalf("unexpected slot %dx%d, want 1486x%d", w, h, tc.height)
 			}
 			// Compare just the visible part of clipped previews. The jump
 			// pill is a shell overlay, and the canvas is animated independently.
@@ -109,7 +109,7 @@ func TestFences(t *testing.T) {
 				canvas = image.Rect(282, 24, 802, 104)
 			}
 			if strings.Contains(tc.name, "jump-latest") {
-				overlay = image.Rect(650, 0, 860, 59)
+				overlay = image.Rect(640, 0, 860, 59)
 				h = min(h, 59)
 			}
 			diff := 0

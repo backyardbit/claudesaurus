@@ -73,15 +73,15 @@ func (v *View) markdown(id, text string) *ui.Node {
 type disc struct{}
 
 func replaceDisc(li *ui.Node) {
-	if li.Tag != "li" || li.Parent == nil || li.Parent.Tag != "ul" || len(li.Kids) == 0 {
+	if li.Tag != "li" || li.Parent == nil || li.Parent.Tag != "ul" || li.Cls == "task-list-item" {
 		return
 	}
-	i := len(li.Kids) - 1
-	mark := li.Kids[i]
-	if mark.Tag == "span" && mark.Inline["position"] == "absolute" && len(mark.Kids) == 1 && mark.Kids[0].Text == "•" {
-		li.Kids = li.Kids[:i]
-		li.Content = disc{}
+	for parent := li.Parent.Parent; parent != nil; parent = parent.Parent {
+		if parent.Tag == "ul" || parent.Tag == "ol" {
+			return
+		}
 	}
+	li.Content = disc{}
 }
 
 func (disc) Paint(s paint.Canvas, li *ui.Node) {
@@ -131,7 +131,7 @@ func (v *View) Permission(p state.PermissionView) *ui.Node {
 		// As a flex item, the keycap paints its background as a block.
 		key := ui.El("kbd", "", ui.Text(strconv.Itoa(i+1)))
 		key.Inline = map[string]string{"display": "block"}
-		b := button(cls, func() { choose(o.OptionID) }, key, ui.Text(" "+o.Name))
+		b := button(cls, func() { choose(o.OptionID) }, key, ui.Text(o.Name))
 		b.Key = o.OptionID
 		opts.Add(b)
 	}

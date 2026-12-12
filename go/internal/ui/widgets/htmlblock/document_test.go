@@ -16,3 +16,19 @@ func TestSandbox(t *testing.T) {
 		t.Fatal("active SVG")
 	}
 }
+
+func TestSVGSize(t *testing.T) {
+	for _, tc := range []struct {
+		source string
+		w, h   float64
+	}{
+		{`<?xml version="1.0"?><svg height="60px" width="220"/>`, 220, 60},
+		{`<svg width="100%" height="60"/>`, 0, 0},
+		{`<svg viewBox="0 0 20 40"/>`, 0, 0},
+		{`<svg width="NaN" height="1"/>`, 0, 0},
+	} {
+		if w, h := svgSize(tc.source); w != tc.w || h != tc.h {
+			t.Errorf("%s got %g x %g", tc.source, w, h)
+		}
+	}
+}
