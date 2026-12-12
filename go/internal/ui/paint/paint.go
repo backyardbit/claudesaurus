@@ -216,64 +216,23 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 	x, y, w, h := SnapRect(n.X, n.Y, n.W, n.H)
 	rr := radii(n, w, h)
 	bt, br, bb, bl := n.S.Border[0]*layout.Zoom, n.S.Border[1]*layout.Zoom, n.S.Border[2]*layout.Zoom, n.S.Border[3]*layout.Zoom
-	hasBorder := bt+br+bb+bl > 0 && n.S.BorderColor.A > 0
-
-	for i := len(n.S.Shadows) - 1; i >= 0; i-- {
-		sh := n.S.Shadows[i]
-		if !sh.Inset {
-			p.shadow(n, sh, x, y, w, h, rr)
+	if len(n.Slices) < 2 {
+		p.decorate(n, x, y, w, h, rr, bt, br, bb, bl)
+	} else {
+		for i, f := range n.Slices {
+			sx, sy, sw, sh := SnapRect(n.X+f.X, n.Y+f.Y, f.W, f.H)
+			corners := radii(n, sw, sh)
+			left, right := bl, br
+			if i != 0 {
+				corners[0], corners[3] = [2]float64{}, [2]float64{}
+				left = 0
+			}
+			if i < len(n.Slices)-1 {
+				corners[1], corners[2] = [2]float64{}, [2]float64{}
+				right = 0
+			}
+			p.decorate(n, sx, sy, sw, sh, corners, bt, right, bb, left)
 		}
-	}
-	if g := n.S.Gradient; g != nil {
-		s.Save()
-		s.ClipRRect(rect(x, y, w, h), toRadii(rr), true, false)
-		cut := w * max(0, min(1, g.Fraction))
-		s.FillRRect(rect(x, y, cut, h), gfx.Radii{}, gfx.Color(g.Start.Float32()), false)
-		s.FillRRect(rect(x+cut, y, w-cut, h), gfx.Radii{}, gfx.Color(g.End.Float32()), false)
-		s.Restore()
-	}
-	if n.S.Background.A > 0 {
-		// Inline box decorations paint the full background behind the border.
-		if p.opt.BleedShrink && n.S.Display != layout.Inline && hasBorder && n.S.BorderColor.A == 1 {
-			r, rad := inset(x, y, w, h, rr, bt/2, br/2, bb/2, bl/2)
-			s.FillRRect(r, rad, gfx.Color(n.S.Background.Float32()), true)
-		} else {
-			s.FillRRect(rect(x, y, w, h), toRadii(rr), gfx.Color(n.S.Background.Float32()), true)
-		}
-	}
-	for _, sh := range n.S.Shadows {
-		if sh.Inset && sh.X > 0 {
-			s.Save()
-			s.ClipRRect(rect(x, y, w, h), toRadii(rr), true, false)
-			s.FillRRect(rect(x, y, sh.X*layout.Zoom, h), gfx.Radii{}, gfx.Color(sh.Color.Float32()), false)
-			s.Restore()
-		}
-	}
-	if hasBorder && n.S.Dashed {
-		width := float32(bt)
-		path := fmt.Sprintf("M%g %g h%g v%g h%g Z", x+bt/2, y+bt/2, w-bt, h-bt, bt-w)
-		dash, gap := 3*width, 3*width
-		if radius := rr[0][0] - bt/2; radius > 0 && bt > 0 {
-			// Follow the rounded border centreline. Fit a whole number of
-			// dash/gap pairs so the seam closes at the top-left tangent.
-			dx, dy := w-bt-2*radius, h-bt-2*radius
-			arc := func(dx, dy float64) string { return fmt.Sprintf("a%g %g 0 0 1 %g %g", radius, radius, dx, dy) }
-			path = fmt.Sprintf("M%g %gh%g%sv%g%sh%g%sv%g%sZ", x+rr[0][0], y+bt/2, dx, arc(radius, radius), dy, arc(-radius, radius), -dx, arc(-radius, -radius), -dy, arc(radius, -radius))
-			length := math.Floor(2*(dx+dy) + gfx.CircleLength(0, 0, radius))
-			pairs := max(1, math.Round(length/(5*bt)))
-			gap = max(0, float32(length/pairs)-dash)
-		}
-		s.Path(path, nil, &gfx.Stroke{Color: gfx.Color(n.S.BorderColor.Float32()), Width: width, Dash: []float32{dash, gap}})
-	} else if hasBorder {
-		r, rad := inset(x, y, w, h, rr, bt, br, bb, bl)
-		s.FillDRRect(rect(x, y, w, h), toRadii(rr), r, rad, gfx.Color(n.S.BorderColor.Float32()), true)
-	}
-	if n.S.OutlineWidth > 0 {
-		d := n.S.OutlineOffset * layout.Zoom
-		width := n.S.OutlineWidth * layout.Zoom
-		rad := func(v float64) gfx.Radii { return gfx.Uniform(float32(max(0, rr[0][0]+v))) }
-		expand := func(v float64) gfx.Rect { return rect(x-v, y-v, w+2*v, h+2*v) }
-		s.FillDRRect(expand(d+width), rad(d+width), expand(d), rad(d), gfx.Color(n.S.OutlineColor.Float32()), true)
 	}
 	switch c := n.Content.(type) {
 	case TextContent:
@@ -369,4 +328,67 @@ func (p *painter) shadow(n *layout.Node, sh layout.Shadow, x, y, w, h float64, r
 	}
 	s.BlurRRect(rect(x+sh.X*z-sp, y+sh.Y*z-sp, w+2*sp, h+2*sp), toRadii(r), gfx.Color(sh.Color.Float32()), float32(sh.Blur*z/2))
 	s.Restore()
+}
+
+func (p *painter) decorate(n *layout.Node, x, y, w, h float64, rr [4][2]float64, bt, br, bb, bl float64) {
+	s := p.s
+	hasBorder := bt+br+bb+bl > 0 && n.S.BorderColor.A > 0
+
+	for i := len(n.S.Shadows) - 1; i >= 0; i-- {
+		sh := n.S.Shadows[i]
+		if !sh.Inset {
+			p.shadow(n, sh, x, y, w, h, rr)
+		}
+	}
+	if g := n.S.Gradient; g != nil {
+		s.Save()
+		s.ClipRRect(rect(x, y, w, h), toRadii(rr), true, false)
+		cut := w * max(0, min(1, g.Fraction))
+		s.FillRRect(rect(x, y, cut, h), gfx.Radii{}, gfx.Color(g.Start.Float32()), false)
+		s.FillRRect(rect(x+cut, y, w-cut, h), gfx.Radii{}, gfx.Color(g.End.Float32()), false)
+		s.Restore()
+	}
+	if n.S.Background.A > 0 {
+		// Inline box decorations paint the full background behind the border.
+		if p.opt.BleedShrink && n.S.Display != layout.Inline && hasBorder && n.S.BorderColor.A == 1 {
+			r, rad := inset(x, y, w, h, rr, bt/2, br/2, bb/2, bl/2)
+			s.FillRRect(r, rad, gfx.Color(n.S.Background.Float32()), true)
+		} else {
+			s.FillRRect(rect(x, y, w, h), toRadii(rr), gfx.Color(n.S.Background.Float32()), true)
+		}
+	}
+	for _, sh := range n.S.Shadows {
+		if sh.Inset && sh.X > 0 {
+			s.Save()
+			s.ClipRRect(rect(x, y, w, h), toRadii(rr), true, false)
+			s.FillRRect(rect(x, y, sh.X*layout.Zoom, h), gfx.Radii{}, gfx.Color(sh.Color.Float32()), false)
+			s.Restore()
+		}
+	}
+	if hasBorder && n.S.Dashed {
+		width := float32(bt)
+		path := fmt.Sprintf("M%g %g h%g v%g h%g Z", x+bt/2, y+bt/2, w-bt, h-bt, bt-w)
+		dash, gap := 3*width, 3*width
+		if radius := rr[0][0] - bt/2; radius > 0 && bt > 0 {
+			// Follow the rounded border centreline. Fit a whole number of
+			// dash/gap pairs so the seam closes at the top-left tangent.
+			dx, dy := w-bt-2*radius, h-bt-2*radius
+			arc := func(dx, dy float64) string { return fmt.Sprintf("a%g %g 0 0 1 %g %g", radius, radius, dx, dy) }
+			path = fmt.Sprintf("M%g %gh%g%sv%g%sh%g%sv%g%sZ", x+rr[0][0], y+bt/2, dx, arc(radius, radius), dy, arc(-radius, radius), -dx, arc(-radius, -radius), -dy, arc(radius, -radius))
+			length := math.Floor(2*(dx+dy) + gfx.CircleLength(0, 0, radius))
+			pairs := max(1, math.Round(length/(5*bt)))
+			gap = max(0, float32(length/pairs)-dash)
+		}
+		s.Path(path, nil, &gfx.Stroke{Color: gfx.Color(n.S.BorderColor.Float32()), Width: width, Dash: []float32{dash, gap}})
+	} else if hasBorder {
+		r, rad := inset(x, y, w, h, rr, bt, br, bb, bl)
+		s.FillDRRect(rect(x, y, w, h), toRadii(rr), r, rad, gfx.Color(n.S.BorderColor.Float32()), true)
+	}
+	if n.S.OutlineWidth > 0 {
+		d := n.S.OutlineOffset * layout.Zoom
+		width := n.S.OutlineWidth * layout.Zoom
+		rad := func(v float64) gfx.Radii { return gfx.Uniform(float32(max(0, rr[0][0]+v))) }
+		expand := func(v float64) gfx.Rect { return rect(x-v, y-v, w+2*v, h+2*v) }
+		s.FillDRRect(expand(d+width), rad(d+width), expand(d), rad(d), gfx.Color(n.S.OutlineColor.Float32()), true)
+	}
 }

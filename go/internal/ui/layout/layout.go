@@ -25,6 +25,7 @@ func Layout(root *Node, w, h float64) {
 			n.IW, n.IH, base = c.Measure(&n.S)
 			n.baseline = D(base)
 		}
+		n.Slices = nil
 	})
 	vw, vh := LU(w*Zoom), LU(h*Zoom)
 	root.layout(vw, vh, vw, vh)
@@ -521,6 +522,10 @@ func (n *Node) layoutFlex(cw, ch, cbH float64) float64 {
 		lineCross = 0
 		for _, f := range fi {
 			lineCross = math.Max(lineCross, f.cross+f.cStart+f.cEnd)
+		}
+		if !column {
+			// Center children within the used content height, including the min-height constraint.
+			lineCross = clampLen(lineCross+n.padY(), n.S.MinHeight, n.S.MaxHeight, cbH) - n.padY()
 		}
 		// Stretched items in an auto-height row take the line's height.
 		if !column {
