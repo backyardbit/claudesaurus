@@ -238,6 +238,7 @@ func (t thumb) Paint(c paint.Canvas, n *node) {
 	z := layout.Zoom
 	x := n.X + 10*z + (n.W-20*z)*float64(t)
 	y := n.Y + n.H/2
+	x, y = math.Round(x), math.Round(y)
 	color := style.Color(n.Vars["--effort-color"])
 	if color.A == 0 {
 		color = n.S.Color

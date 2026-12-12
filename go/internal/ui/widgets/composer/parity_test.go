@@ -151,11 +151,12 @@ func TestComposerParity(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			var dump struct {
-				Root     *oracle
-				Dark     bool
-				Viewport struct{ Width, Height int }
-				Messages []json.RawMessage
-				Steps    []struct {
+				ScrollHeight int
+				Root         *oracle
+				Dark         bool
+				Viewport     struct{ Width, Height int }
+				Messages     []json.RawMessage
+				Steps        []struct {
 					Run                int64
 					Type, Press, Click string
 					Paste              *p.PromptImage
@@ -223,6 +224,11 @@ func TestComposerParity(t *testing.T) {
 			}
 			var wrap *node
 			s.Root.Walk(func(n *node) {
+				if n.Cls == "column" && dump.ScrollHeight > 0 {
+					// Stand in for the timeline, preserving its scroll range.
+					n.Kids = nil
+					n.Inline = attrs{"height": fmt.Sprint(dump.ScrollHeight) + "px"}
+				}
 				if n.Cls == "composer-wrap" {
 					wrap = n
 				}
