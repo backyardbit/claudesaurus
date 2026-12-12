@@ -5,6 +5,7 @@ package shell
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/backyardbit/claudesaurus/go/internal/page"
 	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
@@ -151,5 +152,48 @@ func TestBatchedSendAndStreamingReserve(t *testing.T) {
 	sc.BeforeScroll(sc)
 	if sc.ScrollY != 120*z {
 		t.Fatal("follow stole scroll")
+	}
+}
+
+func TestIdlePanelWake(t *testing.T) {
+	wake := make(chan func(), 2)
+	a := New(state.NewChat(nil), Slots{Schedule: func(f func()) { wake <- f }})
+	defer a.Close()
+	var v state.ChatView
+	v.Panel.SidePanelOpen = true
+	v.Panel.EffectiveTab = "activity"
+	v.Panel.LiveBackground = []p.BackgroundCommand{{ID: "job"}}
+	a.tick(v)
+	if a.timer != nil || a.panelTimer == nil {
+		t.Fatal("idle Activity needs only the one-second wake")
+	}
+	select {
+	case run := <-wake:
+		run()
+	case <-time.After(3 * time.Second):
+		t.Fatal("panel stalled without incoming messages")
+	}
+	if a.panelTimer != nil {
+		t.Fatal("wake did not clear timer")
+	}
+	a.tick(v)
+	if a.panelTimer == nil {
+		t.Fatal("redraw did not rearm timer")
+	}
+	v.Panel.EffectiveTab = "pr"
+	a.tick(v)
+	if a.panelTimer != nil {
+		t.Fatal("hidden Activity kept ticking")
+	}
+	v.Panel.EffectiveTab = "swarms"
+	v.Panel.LiveSwarmCount = 1
+	a.tick(v)
+	if a.panelTimer == nil {
+		t.Fatal("live swarm needs a wake")
+	}
+	v.Panel.SidePanelOpen = false
+	a.tick(v)
+	if a.panelTimer != nil {
+		t.Fatal("closed panel kept ticking")
 	}
 }
