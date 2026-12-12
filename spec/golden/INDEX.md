@@ -13,7 +13,7 @@ device scale 2 (1600×1200 pixels) unless a viewport is listed.
    over HTTP, so the chat's side panel can frame `../pr/index.html` as it does from `file://`
    in Electron;
 2. launches Playwright's full Chromium in its new headless mode (playwright-core 1.65.0,
-   Chromium 158.0.8127.18, the version the CEF renderer embeds) with
+   Chromium 158.0.8127.18, matching the CEF renderer’s major version) with
    `--force-device-scale-factor=2`, installing both into `.tmp/golden-tools-165` and the
    Playwright cache on first use. The launcher omits Playwright’s headless
    `--hide-scrollbars` switch. The chat uses a 10 CSS px WebKit scrollbar when it overflows,
@@ -42,8 +42,8 @@ and highlighter, which the clock does not drive); clicks scroll their target int
 click its centre. `manifest.json` records, from the last run, each step's resolved click
 coordinates and the scroller offset, so a renderer without a DOM can replay them.
 
-Repeated runs give byte-identical PNGs for every state but the four that show the conversation's
-HTML preview (`conversation`, `-dark`, `-jump-latest`, `-copied-toast`): its sandboxed frame
+Repeated runs give byte-identical PNGs for every state but the five that show the conversation's
+HTML preview (`conversation`, `-dark`, `-jump-latest`, `-jump-latest-dark`, `-copied-toast`): its sandboxed frame
 animates a canvas on a timer, and where the square is when the picture is taken varies from run
 to run (on every renderer).
 

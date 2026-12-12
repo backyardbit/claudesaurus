@@ -58,12 +58,10 @@ the same steps through the host's terminal input path, and writes the last frame
 `page-demo corpus` renders `bench/corpus` through the host: 0 pixels off headless Chrome's
 references on all four static pages.
 
-Of 68 states, 44 are identical. 19 differ by 1–29 pixels, almost all by a few levels on
-anti-aliased edges of icons, shadows and glyphs (CEF's Chromium is 158.0.8127.108, the goldens'
-158.0.8127.18), plus a caret blink phase. The five that show the conversation's HTML preview
-(`conversation`, `-dark`, `-copied-toast`, `-jump-latest`, `-jump-latest-dark`, 3–8 k pixels)
-differ only in where the preview's timer-driven canvas square is: that varies from run to run on
-either side. The per-state list is in the commit that regenerated the goldens.
+With production scrollbars, 47 of 68 states are identical. Another 16 differ by 1–29 pixels.
+The five conversation states with an animated HTML canvas differ by 1,760–7,600 pixels as
+the square moves between captures. Playwright’s full Chromium is 158.0.8127.18 and CEF embeds
+158.0.8127.108. See [the per-state table](../native/PARITY.md) for exact RGB counts.
 
 ## Measured in a Rex pane
 

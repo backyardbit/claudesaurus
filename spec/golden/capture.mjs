@@ -74,8 +74,6 @@ function loadPlaywright() {
 const LAUNCH = {
   headless: true,
   channel: "chromium",
-  // Playwright adds this switch in headless mode. Keep the app's CSS scrollbar
-  // and its layout gutter, as in the normal CEF and Pixel hosts.
   ignoreDefaultArgs: ["--hide-scrollbars"],
   args: [`--force-device-scale-factor=${SCALE}`],
 };
