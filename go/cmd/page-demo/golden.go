@@ -65,7 +65,7 @@ type goldenStep struct {
 func golden(args []string) {
 	fs := flag.NewFlagSet("golden", flag.ExitOnError)
 	repo := fs.String("repo", findRepo(), "the claudesaurus checkout")
-	dist := fs.String("dist", "", "the built pages to serve (default: the checkout's dist/); the goldens were made from app 0.12.1's")
+	dist := fs.String("dist", "", "the built pages to serve (default: the checkout's dist/)")
 	clockFile := fs.String("clock", "", "Playwright's clock source (golden-target.sh extracts it)")
 	gpu := fs.Bool("gpu", true, "GPU raster and compositing (false: Chromium's software paths)")
 	cpuRaster := fs.Bool("cpu-raster", false, "rasterize on the CPU (--disable-gpu-rasterization); compositing and IOSurface frames stay on the GPU")
@@ -247,6 +247,11 @@ func renderGolden(verifyPreview bool, logger *log.Logger, repo, dist string, st 
 		fmt.Sprintf("globalThis.__pwClock.controller.log('install', %d, %d)", now, st.Epoch),
 		fmt.Sprintf("globalThis.__pwClock.controller.log('pauseAt', %d, %d)", now, st.Epoch),
 	}
+	// A sandboxed preview can start running before its target attaches. Install
+	// the clock in CEF's context callback too, but only for srcdoc. If both
+	// hooks reach the same document the second must not reset its clock.
+	clockInit := "if (!globalThis.__pwClock) {\n" + strings.Join(inits[1:], "\n") + "\n}"
+	inits = []string{inits[0], clockInit}
 	width, height := int(float64(st.Viewport.Width)*scale), int(float64(st.Viewport.Height)*scale)
 	if screen1x {
 		scale = 1 // a view of width×height DIPs on a 1x screen, the viewport emulated inside it
@@ -257,6 +262,7 @@ func renderGolden(verifyPreview bool, logger *log.Logger, repo, dist string, st 
 		Terminal:    goldenTerm{width: width, height: height},
 		URL:         "about:blank",
 		NoBridge:    true,
+		InitScripts: []string{`if (location.href === "about:srcdoc") ` + clockInit},
 		Software:    software,
 		Surface:     discard{},
 		Scale:       scale,
@@ -281,10 +287,8 @@ func renderGolden(verifyPreview bool, logger *log.Logger, repo, dist string, st 
 	defer host.Close()
 	g.host = host
 	b := host.Browser()
-	// The harness's scripts go in as Playwright's page.addInitScript does:
-	// Page.addScriptToEvaluateOnNewDocument on the page's own target and on every frame target
-	// (sandboxed srcdoc previews run in their own renderer), which waits, paused, until they are
-	// in. The helper's init scripts don't reach subframes, so they are not used here.
+	// Install on the page and attached frames without pausing them. The PR
+	// frame needs the page scripts, and isolated previews need their own ticks.
 	g.iframes = make(map[string]bool)
 	g.inits = inits
 	b.OnCDPEvent("Target.attachedToTarget", func(p json.RawMessage) {
@@ -298,8 +302,6 @@ func renderGolden(verifyPreview bool, logger *log.Logger, repo, dist string, st 
 			return
 		}
 		if e.TargetInfo.Type != "iframe" {
-			// Workers and the like are paused on attach too: let them run at once.
-			go b.CDPSession(e.SessionID, "Runtime.runIfWaitingForDebugger", nil, 5*time.Second)
 			return
 		}
 		g.mu.Lock()
@@ -310,7 +312,6 @@ func renderGolden(verifyPreview bool, logger *log.Logger, repo, dist string, st 
 			for _, js := range scripts {
 				b.CDPSession(e.SessionID, "Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": js}, 5*time.Second)
 			}
-			b.CDPSession(e.SessionID, "Runtime.runIfWaitingForDebugger", nil, 5*time.Second)
 		}()
 	})
 	b.OnCDPEvent("Target.detachedFromTarget", func(p json.RawMessage) {

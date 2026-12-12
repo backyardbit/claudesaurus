@@ -25,8 +25,9 @@ Chromium finds the helpers by name next to the framework, so the layout is fixed
 
 `build.sh NAME PACKAGE` lays exactly this out (with the framework symlinked rather than copied,
 to keep one copy on disk while developing). The helper is `native/helper.mm`: C++ only, it carries
-the renderer end of the page bridge. The launcher wrapper sets `CLAUDESAURUS_PAGES` to the
-absolute path of `Contents/Resources/pages` (or the checkout's `dist/` for development).
+the renderer end of the page bridge. The release wrapper sets `CLAUDESAURUS_PAGES` to the
+absolute path of `Contents/Resources/pages`. The development bundle finds the checkout's
+`dist/` relative to its executable.
 
 The program must be started as the binary inside the bundle (`…/Contents/MacOS/claudesaurus`):
 `CefScopedLibraryLoader` finds the framework relative to the executable, and Chromium launches the

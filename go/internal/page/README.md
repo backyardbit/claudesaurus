@@ -22,23 +22,23 @@ and starts when the first page opens. Build the tagged bundle from the repositor
     pnpm build
     go/internal/page/cef/build.sh claudesaurus ./cmd/claudesaurus
 
-Set `CLAUDESAURUS_PAGES="$PWD/dist"` when launching the binary in the bundle.
+Run `go/cmd/claudesaurus/dev-run.sh` in Rex. The bundle finds the checkout’s `dist` folder automatically.
 A build without the tag (every check on Linux, `go vet ./...`) does not need the package to
 exist. Nothing else has to know: `internal/app` opens every page with `page.Open`, which calls
 `page.Renderer` unless `CLAUDESAURUS_PAGE=jsonl` asks for the debug transport.
 
 ## What it is given: `page.Options`
 
-| Field      | What the renderer does with it                                                                                                                                                                                                                                                            |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Name`     | The pane's first title: `Claudesaurus`, `Claude Projects`, or a pull request as `owner/repo#N`.                                                                                                                                                                                           |
-| `HTML`     | The page to load, relative to `PagesDir`: `ui/index.html` (the chat), `pr/index.html` (the pull request viewer) or `projects/index.html` (the Projects viewer).                                                                                                                           |
-| `PagesDir` | The folder the built pages are in, always set: what `pnpm build` leaves in `dist/`. It is `$CLAUDESAURUS_PAGES`, or else `dist` beside the program's `bin` folder (`page.Pages`). The pages load their scripts and styles by relative address (`base: "./"`), so a `file:` address works. |
-| `Terminal` | The terminal to draw in, when the launcher already opened it to learn whether it draws images (`*term.Terminal`, raw mode, alternate screen, probed). Nil means: open it with `term.Open(term.Options{KeyEventTypes: true})`. Either way the page owns it and closes it in `Stop`.        |
-| `Cells`    | The terminal answered no graphics probe. PixelGUI then drew the page in character cells; the Go terminal engine has no such mode (`internal/term/NOTES.md`). A renderer may refuse with an error that says the terminal must draw images.                                                 |
-| `Render`   | `$CLAUDESAURUS_RENDER`: extra drawing options as JSON, for experiments. It may be ignored.                                                                                                                                                                                                |
-| `DebugDir` | Where a debug capture is being recorded, if set. The main process writes `messages.jsonl` and `notes.jsonl` there; a renderer may add `page.png` (PixelGUI saved one every two seconds) and hand surface statistics to `Handler.Note`.                                                    |
-| `Rex`      | The pane's Rex client, for `page.NewThemes`. Pass it through.                                                                                                                                                                                                                             |
+| Field      | What the renderer does with it                                                                                                                                                                                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Name`     | The pane's first title: `Claudesaurus`, `Claude Projects`, or a pull request as `owner/repo#N`.                                                                                                                                                                                            |
+| `HTML`     | The page to load, relative to `PagesDir`: `ui/index.html` (the chat), `pr/index.html` (the pull request viewer) or `projects/index.html` (the Projects viewer).                                                                                                                            |
+| `PagesDir` | The folder the built pages are in, always set: what `pnpm build` leaves in `dist/`. It is `$CLAUDESAURUS_PAGES`, or else `dist` under the checkout or installation (`page.Pages`). The pages load their scripts and styles by relative address (`base: "./"`), so a `file:` address works. |
+| `Terminal` | The terminal to draw in, when the launcher already opened it to learn whether it draws images (`*term.Terminal`, raw mode, alternate screen, probed). Nil means: open it with `term.Open(term.Options{KeyEventTypes: true})`. Either way the page owns it and closes it in `Stop`.         |
+| `Cells`    | The terminal answered no graphics probe. PixelGUI then drew the page in character cells; the Go terminal engine has no such mode (`internal/term/NOTES.md`). A renderer may refuse with an error that says the terminal must draw images.                                                  |
+| `Render`   | `$CLAUDESAURUS_RENDER`: extra drawing options as JSON, for experiments. It may be ignored.                                                                                                                                                                                                 |
+| `DebugDir` | Where a debug capture is being recorded, if set. The main process writes `messages.jsonl` and `notes.jsonl` there; a renderer may add `page.png` (PixelGUI saved one every two seconds) and hand surface statistics to `Handler.Note`.                                                     |
+| `Rex`      | The pane's Rex client, for `page.NewThemes`. Pass it through.                                                                                                                                                                                                                              |
 
 An error from the renderer is printed after `claudesaurus: ` (or `claudesaurus pr: `,
 `claudesaurus projects: `) and the program exits with 1. When it

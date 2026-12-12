@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/backyardbit/claudesaurus/go/internal/install"
+	"github.com/backyardbit/claudesaurus/go/internal/paths"
 )
 
 // Usage is what --help prints, byte for byte what bin/claudesaurus.mjs prints.
@@ -106,8 +107,7 @@ func Run(options Options) int {
 	}
 	stdout, stderr := options.Stdout, options.Stderr
 
-	// The app's root is the folder above bin/, as it is for bin/claudesaurus.mjs.
-	appRoot := filepath.Dir(filepath.Dir(options.Executable))
+	appRoot := paths.AppRoot(options.Executable)
 	ownerPid := os.Getenv("CLAUDESAURUS_OWNER_PID")
 	if ownerPid == "" {
 		ownerPid = strconv.Itoa(options.Pid)
@@ -156,8 +156,12 @@ func Run(options Options) int {
 	}
 
 	command := []string{options.Executable}
-	if launcher := os.Getenv("CLAUDESAURUS_LAUNCHER"); launcher != "" {
-		command = []string{launcher}
+	if launcher, err := exec.LookPath(os.Getenv("CLAUDESAURUS_LAUNCHER")); err == nil {
+		// New panes may start in a different directory. A stale wrapper
+		// must not prevent them from starting this executable directly.
+		if absolute, err := filepath.Abs(launcher); err == nil {
+			command = []string{absolute}
+		}
 	}
 	updateRexActions := func(sourceRoot string) {
 		if err := install.InstallRexActions(install.PluginFor(sourceRoot), command, reload); err != nil {

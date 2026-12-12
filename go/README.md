@@ -4,10 +4,25 @@ A rewrite of Claudesaurus in Go, held to the same behaviour as the TypeScript ap
 what that is, and `src/` is the reference). `cmd/claudesaurus` is the whole main process: the
 launcher, the chat, the pull request viewer and the chat's MCP server in one program.
 
-What it does not have is what draws the page. The renderer is CEF, built apart in
-`internal/page/cef` and linked in with `-tags cef`; the seam between it and everything here is
-the `Page` interface of `internal/page`, and `internal/page/README.md` is the contract. Without
-a renderer the main process is driven through a debug transport, see below.
+The CEF renderer in `internal/page/cef` draws the same React pages as the TypeScript app.
+It is linked with `-tags cef`. Without the renderer the main process can run over a debug
+transport, described below.
+
+## Run the development bundle in Rex (Apple Silicon)
+
+From the repository root, with the CEF distribution in `go/internal/page/cef/third_party`:
+
+    pnpm install --frozen-lockfile
+    pnpm build
+    nice -n 19 go/internal/page/cef/build.sh claudesaurus ./cmd/claudesaurus
+    go/cmd/claudesaurus/dev-run.sh --mode default --agent claude
+
+The wrapper keeps the current working directory. Use its absolute path to work in another
+project. It points new panes back at itself and sets `REX_CONFIG` inside the build directory
+so the launcher leaves your Rex palette alone. The bundle finds this checkout's `dist` and
+`node_modules` relative to the executable. Set `CLAUDESAURUS_PAGES` to try another build.
+
+## Packages
 
 One module, `github.com/backyardbit/claudesaurus/go`. It builds with Go 1.24.
 
@@ -63,12 +78,10 @@ goroutines waits its turn in a queue.
 
 ### Starting Claude
 
-Claude's ACP adapter is a Node program that the TypeScript app has in its `node_modules`. A Go
-build has none, so, in order: the entry file named by `CLAUDESAURUS_CLAUDE_ADAPTER`; the adapter
-in a `node_modules` beside the program; otherwise
-`npx --yes @agentclientprotocol/claude-agent-acp@<version>`, the version `package.json` depends on
-(a test keeps `app.ClaudeAdapterVersion` in step). `CLAUDESAURUS_NODE` names the Node to run it
-with.
+Claude's ACP adapter runs under Node. The Go client tries `CLAUDESAURUS_CLAUDE_ADAPTER` first,
+then the adapter in the checkout's or installation's `node_modules`. If neither exists, it runs
+`npx --yes @agentclientprotocol/claude-agent-acp@<version>`. A test keeps
+`app.ClaudeAdapterVersion` in step with `package.json`. Set `CLAUDESAURUS_NODE` to choose Node.
 
 Whichever it is, that version is the bundled release of Claude's connector, as the adapter in
 `node_modules` is the TypeScript app's (`agent.Connectors`, the port of `connectors.ts`): a later
@@ -126,12 +139,9 @@ Comparing the MCP server with the TypeScript one, after `pnpm build` has made `d
 server with byte for byte; regenerate them with the `-- node ../dist/mcp.cjs` side when
 `src/main/mcpServer.ts` changes.
 
-## Not checked yet
+On macOS, after building the CEF bundle, also run:
 
-- Nothing was run against a real Rex or a real terminal from this tree: every `rex` call is
-  checked against the TypeScript's arguments through a fake runner, and the terminal engine
-  against a simulated terminal.
-- The module is built and tested with a newer Go than the `go 1.24.5` of `go.mod`; `go vet`
-  refuses newer APIs, but the tests have not run under 1.24.
-- macOS releases are built with cgo on (`internal/updater/PACKAGING.md`); what is cross-compiled
-  from Linux as a check is the build without it.
+    go vet -tags cef ./... && go test -tags cef ./...
+
+See `internal/page/cef/README.md` for the golden comparison and `internal/updater/PACKAGING.md`
+for release builds.

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"strings"
 )
 
 // Home is the user's home folder, as Node's os.homedir() finds it: $HOME, or the account's.
@@ -45,4 +46,16 @@ func Cache() string {
 		base = filepath.Join(Home(), ".cache")
 	}
 	return filepath.Join(base, "claudesaurus")
+}
+
+// AppRoot locates dist, node_modules and rex relative to the resolved executable.
+// The development bundle lives in the CEF build directory. Installed binaries
+// live in bin, and packaged bundles keep their files under Contents.
+func AppRoot(program string) string {
+	root := filepath.Dir(filepath.Dir(program))
+	const suffix = "/go/internal/page/cef/out/claudesaurus.app/Contents"
+	if checkout, ok := strings.CutSuffix(root, suffix); ok {
+		return checkout
+	}
+	return root
 }
