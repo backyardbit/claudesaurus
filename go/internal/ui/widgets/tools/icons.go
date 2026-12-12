@@ -3,13 +3,15 @@
 package tools
 
 import (
+	"strings"
+
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 )
 
 func Icon(name string, size float64, class string) *ui.Node {
 	data := icons[name]
-	n := ui.El("svg", "lucide lucide-"+data.name+" "+class)
+	n := ui.El("svg", strings.TrimSpace("lucide lucide-"+data.name+" "+class))
 	if name == "Info" || name == "TriangleAlert" || name == "CircleAlert" {
 		n.Inline = map[string]string{"align-self": "flex-start"}
 	}
@@ -81,13 +83,13 @@ var icons = map[string]struct {
 	"Shield": {"shield", []paint.Shape{
 		{Kind: "path", D: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"},
 	}},
-	"Sparkles": {"sparkles", []paint.Shape{
+	"Sparkles": {"sparkles lucide-stars", []paint.Shape{
 		{Kind: "path", D: "M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"},
 		{Kind: "path", D: "M20 2v4"},
 		{Kind: "path", D: "M22 4h-4"},
 		{Kind: "circle", Cx: 4, Cy: 20, R: 2},
 	}},
-	"SquareTerminal": {"square-terminal", []paint.Shape{
+	"SquareTerminal": {"square-terminal lucide-terminal-square", []paint.Shape{
 		{Kind: "path", D: "m7 11 2-2-2-2"},
 		{Kind: "path", D: "M11 13h4"},
 		{Kind: "rect", X: 3, Y: 3, W: 18, H: 18, Rx: 2, Ry: 2},
@@ -102,7 +104,7 @@ var icons = map[string]struct {
 	"Check": {"check", []paint.Shape{
 		{Kind: "path", D: "M20 6 9 17l-5-5"},
 	}},
-	"ShieldQuestion": {"shield-question-mark", []paint.Shape{
+	"ShieldQuestion": {"shield-question-mark lucide-shield-question", []paint.Shape{
 		{Kind: "path", D: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 01-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 011-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 011.52 0C14.51 3.81 17 5 19 5a1 1 0 011 1z"},
 		{Kind: "path", D: "M9 9.5a3 2.5 0 016 0c0 2-2 2-3 3.5"},
 		{Kind: "path", D: "M12 17h.01"},
@@ -119,7 +121,7 @@ var icons = map[string]struct {
 		{Kind: "path", D: "M10 14 21 3"},
 		{Kind: "path", D: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"},
 	}},
-	"MessageCircleQuestionMark": {"message-circle-question-mark", []paint.Shape{
+	"MessageCircleQuestionMark": {"message-circle-question-mark lucide-message-circle-question", []paint.Shape{
 		{Kind: "path", D: "M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"},
 		{Kind: "path", D: "M9 9.5a3 2.5 0 016 0c0 2-2 2-3 3.5"},
 		{Kind: "path", D: "M12 17h.01"},
@@ -131,7 +133,7 @@ var icons = map[string]struct {
 		{Kind: "rect", X: 3, Y: 3, W: 18, H: 18, Rx: 2, Ry: 2},
 		{Kind: "path", D: "m16 9-5.5 5.5L8 12"},
 	}},
-	"CircleCheck": {"circle-check", []paint.Shape{
+	"CircleCheck": {"circle-check lucide-check-circle-2", []paint.Shape{
 		{Kind: "circle", Cx: 12, Cy: 12, R: 10},
 		{Kind: "path", D: "m16 9-5.5 5.5L8 12"},
 	}},
@@ -145,10 +147,10 @@ var icons = map[string]struct {
 		{Kind: "path", D: "M3.721 6.391a10 10 0 0 1 2.7-2.69"},
 		{Kind: "path", D: "M6.391 20.279a10 10 0 0 1-2.69-2.7"},
 	}},
-	"CircleAlert": {"circle-exclamation-point", []paint.Shape{
+	"CircleAlert": {"circle-exclamation-point lucide-alert-circle lucide-circle-alert", []paint.Shape{
 		{Kind: "circle", Cx: 12, Cy: 12, R: 10},
 		{Kind: "path", D: "M12 8v4"}, {Kind: "path", D: "M12 16h.01"}}},
-	"TriangleAlert": {"triangle-exclamation-point", []paint.Shape{{Kind: "path", D: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"}, {Kind: "path", D: "M12 9v4"}, {Kind: "path", D: "M12 17h.01"}}},
+	"TriangleAlert": {"triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert", []paint.Shape{{Kind: "path", D: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"}, {Kind: "path", D: "M12 9v4"}, {Kind: "path", D: "M12 17h.01"}}},
 	"Info":          {"info", []paint.Shape{{Kind: "circle", Cx: 12, Cy: 12, R: 10}, {Kind: "path", D: "M12 16v-4"}, {Kind: "path", D: "M12 8h.01"}}},
 	"RefreshCw":     {"refresh-cw", []paint.Shape{{Kind: "path", D: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"}, {Kind: "path", D: "M21 3v5h-5"}, {Kind: "path", D: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"}, {Kind: "path", D: "M8 16H3v5"}}},
 	"X":             {"x", []paint.Shape{{Kind: "path", D: "M18 6 6 18"}, {Kind: "path", D: "m6 6 12 12"}}},
