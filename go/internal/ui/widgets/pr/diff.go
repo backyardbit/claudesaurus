@@ -468,7 +468,7 @@ func (p *Viewer) cell(x *fileView, index int, side string, v state.PRView) *ui.N
 		}
 	}
 	gutter := func(i int, which string) *ui.Node {
-		b := style(button(number(i), nil), "width:"+x.gutter()+";height:20px;border-radius:0;padding:0 7.796875px 0 0;border-right:2px solid var(--bg);justify-content:flex-end;color:color-mix(in srgb, var(--fg) 75%, var(--bg));font-family:var(--mono);font-weight:400;font-size:13px;line-height:20px")
+		b := style(button(number(i), nil), "width:"+fmt.Sprint(x.gutterWidth()-2)+"px;height:20px;border-radius:0;padding:0 7.796875px 0 0;justify-content:flex-end;color:color-mix(in srgb, var(--fg) 75%, var(--bg));font-family:var(--mono);font-weight:400;font-size:13px;line-height:20px")
 		if sign != " " {
 			style(b, "color:"+marker+";background:"+gutterBG+";border-left:4px solid "+marker)
 			if sign == "-" {
@@ -511,7 +511,7 @@ func (p *Viewer) cell(x *fileView, index int, side string, v state.PRView) *ui.N
 	if !x.split && r.Kind != "remove" || x.split && side == "right" {
 		k.Add(gutter(r.NewLine, "right"))
 	}
-	k.Add(box("width:7.796875px;flex:none"))
+	k.Add(box("width:2px;flex:none;background:var(--bg);height:100%"), box("width:7.796875px;flex:none"))
 	code := box("white-space:pre;overflow:visible;font-size:13px;line-height:20px")
 	if v.Wrap {
 		style(code, "white-space:pre-wrap;overflow-wrap:anywhere;flex:1;min-width:0;padding-right:7.796875px")
