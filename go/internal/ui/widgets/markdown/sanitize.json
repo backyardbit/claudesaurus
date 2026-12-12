@@ -1,0 +1,373 @@
+[
+  { "input": "<img src=\"https://example.org\">", "output": "<img src=\"https://example.org\">" },
+  {
+    "input": "<img longdesc=\"https://example.org\">",
+    "output": "<img longdesc=\"https://example.org\">"
+  },
+  {
+    "input": "<a href=\"https://example.org\">x</a>",
+    "output": "<a href=\"https://example.org\">x</a>"
+  },
+  {
+    "input": "<q cite=\"https://example.org\">x</q>",
+    "output": "<q cite=\"https://example.org\">x</q>"
+  },
+  { "input": "<img src=\"http:x\">", "output": "<img src=\"http:x\">" },
+  { "input": "<img longdesc=\"http:x\">", "output": "<img longdesc=\"http:x\">" },
+  { "input": "<a href=\"http:x\">x</a>", "output": "<a href=\"http:x\">x</a>" },
+  { "input": "<q cite=\"http:x\">x</q>", "output": "<q cite=\"http:x\">x</q>" },
+  { "input": "<img src=\"HTTP://example.org\">", "output": "<img>" },
+  { "input": "<img longdesc=\"HTTP://example.org\">", "output": "<img>" },
+  { "input": "<a href=\"HTTP://example.org\">x</a>", "output": "<a>x</a>" },
+  { "input": "<q cite=\"HTTP://example.org\">x</q>", "output": "<q>x</q>" },
+  { "input": "<img src=\"file:///tmp/test\">", "output": "<img src=\"file:///tmp/test\">" },
+  { "input": "<img longdesc=\"file:///tmp/test\">", "output": "<img>" },
+  { "input": "<a href=\"file:///tmp/test\">x</a>", "output": "<a>x</a>" },
+  { "input": "<q cite=\"file:///tmp/test\">x</q>", "output": "<q>x</q>" },
+  { "input": "<img src=\"file:x\">", "output": "<img src=\"\">" },
+  { "input": "<img longdesc=\"file:x\">", "output": "<img>" },
+  { "input": "<a href=\"file:x\">x</a>", "output": "<a>x</a>" },
+  { "input": "<q cite=\"file:x\">x</q>", "output": "<q>x</q>" },
+  { "input": "<img src=\"/assets/a:b\">", "output": "<img src=\"/assets/a:b\">" },
+  { "input": "<img longdesc=\"/assets/a:b\">", "output": "<img longdesc=\"/assets/a:b\">" },
+  { "input": "<a href=\"/assets/a:b\">x</a>", "output": "<a href=\"/assets/a:b\">x</a>" },
+  { "input": "<q cite=\"/assets/a:b\">x</q>", "output": "<q cite=\"/assets/a:b\">x</q>" },
+  { "input": "<img src=\"//example.org\">", "output": "<img src=\"//example.org\">" },
+  { "input": "<img longdesc=\"//example.org\">", "output": "<img longdesc=\"//example.org\">" },
+  { "input": "<a href=\"//example.org\">x</a>", "output": "<a href=\"//example.org\">x</a>" },
+  { "input": "<q cite=\"//example.org\">x</q>", "output": "<q cite=\"//example.org\">x</q>" },
+  { "input": "<img src=\"javascript:x\">", "output": "<img>" },
+  { "input": "<img longdesc=\"javascript:x\">", "output": "<img>" },
+  { "input": "<a href=\"javascript:x\">x</a>", "output": "<a>x</a>" },
+  { "input": "<q cite=\"javascript:x\">x</q>", "output": "<q>x</q>" },
+  { "input": "<img src=\"jav&#x61;script:x\">", "output": "<img>" },
+  { "input": "<img longdesc=\"jav&#x61;script:x\">", "output": "<img>" },
+  { "input": "<a href=\"jav&#x61;script:x\">x</a>", "output": "<a>x</a>" },
+  { "input": "<q cite=\"jav&#x61;script:x\">x</q>", "output": "<q>x</q>" },
+  { "input": "<img src=\"mailto:a\">", "output": "<img>" },
+  { "input": "<img longdesc=\"mailto:a\">", "output": "<img>" },
+  { "input": "<a href=\"mailto:a\">x</a>", "output": "<a href=\"mailto:a\">x</a>" },
+  { "input": "<q cite=\"mailto:a\">x</q>", "output": "<q>x</q>" },
+  { "input": "<img src=\"irc:x\">", "output": "<img>" },
+  { "input": "<img longdesc=\"irc:x\">", "output": "<img>" },
+  { "input": "<a href=\"irc:x\">x</a>", "output": "<a href=\"irc:x\">x</a>" },
+  { "input": "<q cite=\"irc:x\">x</q>", "output": "<q>x</q>" },
+  { "input": "<img src=\"xmpp:x\">", "output": "<img>" },
+  { "input": "<img longdesc=\"xmpp:x\">", "output": "<img>" },
+  { "input": "<a href=\"xmpp:x\">x</a>", "output": "<a href=\"xmpp:x\">x</a>" },
+  { "input": "<q cite=\"xmpp:x\">x</q>", "output": "<q>x</q>" },
+  { "input": "<img src=\"data:image/png;base64,AA\">", "output": "<img>" },
+  { "input": "<img longdesc=\"data:image/png;base64,AA\">", "output": "<img>" },
+  { "input": "<a href=\"data:image/png;base64,AA\">x</a>", "output": "<a>x</a>" },
+  { "input": "<q cite=\"data:image/png;base64,AA\">x</q>", "output": "<q>x</q>" },
+  { "input": "<img src=\"?a:b\">", "output": "<img src=\"?a:b\">" },
+  { "input": "<img longdesc=\"?a:b\">", "output": "<img longdesc=\"?a:b\">" },
+  { "input": "<a href=\"?a:b\">x</a>", "output": "<a href=\"?a:b\">x</a>" },
+  { "input": "<q cite=\"?a:b\">x</q>", "output": "<q cite=\"?a:b\">x</q>" },
+  { "input": "<img src=\"#a:b\">", "output": "<img src=\"#a:b\">" },
+  { "input": "<img longdesc=\"#a:b\">", "output": "<img longdesc=\"#a:b\">" },
+  { "input": "<a href=\"#a:b\">x</a>", "output": "<a href=\"#a:b\">x</a>" },
+  { "input": "<q cite=\"#a:b\">x</q>", "output": "<q cite=\"#a:b\">x</q>" },
+  { "input": "<img src=\"a/b:c\">", "output": "<img src=\"a/b:c\">" },
+  { "input": "<img longdesc=\"a/b:c\">", "output": "<img longdesc=\"a/b:c\">" },
+  { "input": "<a href=\"a/b:c\">x</a>", "output": "<a href=\"a/b:c\">x</a>" },
+  { "input": "<q cite=\"a/b:c\">x</q>", "output": "<q cite=\"a/b:c\">x</q>" },
+  { "input": "<img src=\" javascript:a\">", "output": "<img>" },
+  { "input": "<img longdesc=\" javascript:a\">", "output": "<img>" },
+  { "input": "<a href=\" javascript:a\">x</a>", "output": "<a>x</a>" },
+  { "input": "<q cite=\" javascript:a\">x</q>", "output": "<q>x</q>" },
+  { "input": "<img src=\"https&colon;//x\">", "output": "<img src=\"https://x\">" },
+  { "input": "<img longdesc=\"https&colon;//x\">", "output": "<img longdesc=\"https://x\">" },
+  { "input": "<a href=\"https&colon;//x\">x</a>", "output": "<a href=\"https://x\">x</a>" },
+  { "input": "<q cite=\"https&colon;//x\">x</q>", "output": "<q cite=\"https://x\">x</q>" },
+  { "input": "<img src=\"tel:1\">", "output": "<img>" },
+  { "input": "<img longdesc=\"tel:1\">", "output": "<img>" },
+  { "input": "<a href=\"tel:1\">x</a>", "output": "<a>x</a>" },
+  { "input": "<q cite=\"tel:1\">x</q>", "output": "<q>x</q>" },
+  { "input": "<img src=\"blob:https://x\">", "output": "<img>" },
+  { "input": "<img longdesc=\"blob:https://x\">", "output": "<img>" },
+  { "input": "<a href=\"blob:https://x\">x</a>", "output": "<a>x</a>" },
+  { "input": "<q cite=\"blob:https://x\">x</q>", "output": "<q>x</q>" },
+  {
+    "input": "<a id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</a>",
+    "output": "<a id=\"user-content-title\" name=\"user-content-n\" class=\"\" aria-label=\"label\" aria-describedby=\"user-content-x user-content-y\" title=\"title\">text</a>"
+  },
+  {
+    "input": "<b id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</b>",
+    "output": "<b id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</b>"
+  },
+  {
+    "input": "<blockquote id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</blockquote>",
+    "output": "<blockquote id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</blockquote>"
+  },
+  {
+    "input": "<br id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">",
+    "output": "<br id=\"user-content-title\" name=\"user-content-n\" title=\"title\">"
+  },
+  {
+    "input": "<code id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</code>",
+    "output": "<code id=\"user-content-title\" name=\"user-content-n\" class=\"\" title=\"title\">text</code>"
+  },
+  {
+    "input": "<dd id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</dd>",
+    "output": "<dd id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</dd>"
+  },
+  {
+    "input": "<del id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</del>",
+    "output": "<del id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</del>"
+  },
+  {
+    "input": "<details id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</details>",
+    "output": "<details id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</details>"
+  },
+  {
+    "input": "<div id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</div>",
+    "output": "<div id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</div>"
+  },
+  {
+    "input": "<dl id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</dl>",
+    "output": "<dl id=\"user-content-title\" name=\"user-content-n\" aria-label=\"label\" aria-describedby=\"user-content-x user-content-y\" title=\"title\">text</dl>"
+  },
+  {
+    "input": "<dt id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</dt>",
+    "output": "<dt id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</dt>"
+  },
+  {
+    "input": "<em id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</em>",
+    "output": "<em id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</em>"
+  },
+  {
+    "input": "<h1 id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</h1>",
+    "output": "<h1 id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</h1>"
+  },
+  {
+    "input": "<h2 id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</h2>",
+    "output": "<h2 id=\"user-content-title\" name=\"user-content-n\" class=\"\" title=\"title\">text</h2>"
+  },
+  {
+    "input": "<h3 id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</h3>",
+    "output": "<h3 id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</h3>"
+  },
+  {
+    "input": "<h4 id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</h4>",
+    "output": "<h4 id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</h4>"
+  },
+  {
+    "input": "<h5 id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</h5>",
+    "output": "<h5 id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</h5>"
+  },
+  {
+    "input": "<h6 id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</h6>",
+    "output": "<h6 id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</h6>"
+  },
+  {
+    "input": "<hr id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">",
+    "output": "<hr id=\"user-content-title\" name=\"user-content-n\" title=\"title\">"
+  },
+  {
+    "input": "<i id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</i>",
+    "output": "<i id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</i>"
+  },
+  {
+    "input": "<img id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">",
+    "output": "<img id=\"user-content-title\" name=\"user-content-n\" aria-label=\"label\" aria-describedby=\"user-content-x user-content-y\" title=\"title\">"
+  },
+  {
+    "input": "<input id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">",
+    "output": "<input id=\"user-content-title\" name=\"user-content-n\" title=\"title\" disabled type=\"checkbox\">"
+  },
+  {
+    "input": "<ins id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</ins>",
+    "output": "<ins id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</ins>"
+  },
+  {
+    "input": "<kbd id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</kbd>",
+    "output": "<kbd id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</kbd>"
+  },
+  {
+    "input": "<li id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</li>",
+    "output": "<li id=\"user-content-title\" name=\"user-content-n\" class=\"\" title=\"title\">text</li>"
+  },
+  {
+    "input": "<ol id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</ol>",
+    "output": "<ol id=\"user-content-title\" name=\"user-content-n\" class=\"\" aria-label=\"label\" aria-describedby=\"user-content-x user-content-y\" title=\"title\">text</ol>"
+  },
+  {
+    "input": "<p id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</p>",
+    "output": "<p id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</p>"
+  },
+  {
+    "input": "<picture id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</picture>",
+    "output": "<picture id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</picture>"
+  },
+  {
+    "input": "<pre id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</pre>",
+    "output": "<pre id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</pre>"
+  },
+  {
+    "input": "<q id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</q>",
+    "output": "<q id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</q>"
+  },
+  {
+    "input": "<rp id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</rp>",
+    "output": "<rp id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</rp>"
+  },
+  {
+    "input": "<rt id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</rt>",
+    "output": "<rt id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</rt>"
+  },
+  {
+    "input": "<ruby id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</ruby>",
+    "output": "<ruby id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</ruby>"
+  },
+  {
+    "input": "<s id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</s>",
+    "output": "<s id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</s>"
+  },
+  {
+    "input": "<samp id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</samp>",
+    "output": "<samp id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</samp>"
+  },
+  {
+    "input": "<section id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</section>",
+    "output": "<section id=\"user-content-title\" name=\"user-content-n\" class=\"\" title=\"title\">text</section>"
+  },
+  {
+    "input": "<source id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">",
+    "output": "<source id=\"user-content-title\" name=\"user-content-n\" title=\"title\">"
+  },
+  {
+    "input": "<span id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</span>",
+    "output": "<span id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</span>"
+  },
+  {
+    "input": "<strike id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</strike>",
+    "output": "<strike id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</strike>"
+  },
+  {
+    "input": "<strong id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</strong>",
+    "output": "<strong id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</strong>"
+  },
+  {
+    "input": "<sub id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</sub>",
+    "output": "<sub id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</sub>"
+  },
+  {
+    "input": "<summary id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</summary>",
+    "output": "<summary id=\"user-content-title\" name=\"user-content-n\" aria-label=\"label\" aria-describedby=\"user-content-x user-content-y\" title=\"title\">text</summary>"
+  },
+  {
+    "input": "<sup id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</sup>",
+    "output": "<sup id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</sup>"
+  },
+  {
+    "input": "<table id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</table>",
+    "output": "text<table id=\"user-content-title\" name=\"user-content-n\" aria-label=\"label\" aria-describedby=\"user-content-x user-content-y\" title=\"title\"></table>"
+  },
+  {
+    "input": "<tbody id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</tbody>",
+    "output": "text"
+  },
+  {
+    "input": "<td id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</td>",
+    "output": "text"
+  },
+  {
+    "input": "<tfoot id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</tfoot>",
+    "output": "text"
+  },
+  {
+    "input": "<th id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</th>",
+    "output": "text"
+  },
+  {
+    "input": "<thead id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</thead>",
+    "output": "text"
+  },
+  {
+    "input": "<tr id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</tr>",
+    "output": "text"
+  },
+  {
+    "input": "<tt id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</tt>",
+    "output": "<tt id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</tt>"
+  },
+  {
+    "input": "<ul id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</ul>",
+    "output": "<ul id=\"user-content-title\" name=\"user-content-n\" class=\"\" aria-label=\"label\" aria-describedby=\"user-content-x user-content-y\" title=\"title\">text</ul>"
+  },
+  {
+    "input": "<var id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</var>",
+    "output": "<var id=\"user-content-title\" name=\"user-content-n\" title=\"title\">text</var>"
+  },
+  {
+    "input": "<script id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</script>",
+    "output": ""
+  },
+  {
+    "input": "<style id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</style>",
+    "output": "text"
+  },
+  {
+    "input": "<iframe id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</iframe>",
+    "output": "text"
+  },
+  {
+    "input": "<button id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</button>",
+    "output": "text"
+  },
+  {
+    "input": "<form id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</form>",
+    "output": "text"
+  },
+  {
+    "input": "<textarea id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</textarea>",
+    "output": "text"
+  },
+  {
+    "input": "<object id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</object>",
+    "output": "text"
+  },
+  {
+    "input": "<unknown id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</unknown>",
+    "output": "text"
+  },
+  {
+    "input": "<video id=\"title\" name=\"n\" class=\"bad\" aria-label=\"label\" aria-describedby=\"x y\" onclick=\"a\" style=\"color:red\" title=\"title\">text</video>",
+    "output": "text"
+  },
+  {
+    "input": "<code class=\"bad language-go math-display language- math-inline\"></code>",
+    "output": "<code class=\"language-go math-display math-inline\"></code>"
+  },
+  { "input": "<pre data-fence=\"open\"></pre>", "output": "<pre data-fence=\"open\"></pre>" },
+  { "input": "<pre data-fence=\"closed\"></pre>", "output": "<pre></pre>" },
+  {
+    "input": "<li class=\"task-list-item\"><input checked type=\"radio\"></li>",
+    "output": "<li class=\"task-list-item\"><input checked disabled type=\"checkbox\"></li>"
+  },
+  {
+    "input": "<ul class=\"contains-task-list bad\"></ul>",
+    "output": "<ul class=\"contains-task-list\"></ul>"
+  },
+  {
+    "input": "<input type=\"text\" value=\"foo\" disabled>",
+    "output": "<input value=\"foo\" disabled type=\"checkbox\">"
+  },
+  {
+    "input": "<table><tr><td align=\"right\" colspan=\"2\">a</td></tr></table>",
+    "output": "<table><tbody><tr><td align=\"right\" colspan=\"2\">a</td></tr></tbody></table>"
+  },
+  {
+    "input": "<a data-footnote-ref href=\"#a\" aria-labelledby=\"x y\">z</a>",
+    "output": "<a data-footnote-ref=\"\" href=\"#a\" aria-labelledby=\"user-content-x user-content-y\">z</a>"
+  },
+  {
+    "input": "<div itemscope itemtype=\"x\" itemprop=\"foo\"></div>",
+    "output": "<div itemscope itemtype=\"x\" itemprop=\"foo\"></div>"
+  },
+  {
+    "input": "<picture><source srcset=\"a, b\"><img src=\"x\"></picture>",
+    "output": "<picture><source srcset=\"a, b\"><img src=\"x\"></picture>"
+  }
+]

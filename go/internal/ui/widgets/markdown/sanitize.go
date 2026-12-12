@@ -54,7 +54,7 @@ func attrs(n *html.Node) map[string]string {
 					allowed = append(allowed, name)
 				}
 			}
-			if len(allowed) > 0 {
+			if classes[n.Data] != "" || n.Data == "code" {
 				out[k] = strings.Join(allowed, " ")
 			}
 			continue
@@ -118,7 +118,12 @@ func parse(source string) *element {
 	if err := markdownParser.Convert([]byte(source), &buf); err != nil {
 		return root
 	}
-	nodes, err := html.ParseFragment(&buf, &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div})
+	return fragment(buf.String())
+}
+
+func fragment(input string) *element {
+	root := &element{tag: "div"}
+	nodes, err := html.ParseFragment(strings.NewReader(input), &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div})
 	if err != nil {
 		return root
 	}
