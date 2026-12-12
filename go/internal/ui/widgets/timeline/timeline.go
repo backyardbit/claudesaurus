@@ -74,7 +74,7 @@ func (r Renderer) row(row state.Row) *ui.Node {
 			bubble.Add(r.Picture(src, "Attachment", ""))
 		}
 		if len(row.Images) > 0 {
-			return div("user", bubble.Add(div("", text(row.Text))))
+			return div("user", bubble.Add(el("anon", "", text(row.Text))))
 		}
 		return div("user", bubble.Add(text(row.Text)))
 	case "assistant":
@@ -132,20 +132,25 @@ func (r Renderer) row(row state.Row) *ui.Node {
 		b.Add(label)
 		if row.Kind == "thought" {
 			b.Cls = "thought-row"
-			b.Add(text(" "))
+
 		}
 		b.Add(icons.New("chevron-right", 13, cls))
 		if row.Kind == "fold" {
 			b.Attr = map[string]string{"aria-expanded": strconv.FormatBool(row.Expanded)}
 			return div("turn-fold", b)
 		}
-		n := div("thought", b)
+		n := div("thought", el("anon", "", b))
 		if row.Expanded {
 			n.Add(div("thought-body", body()))
 		}
 		return n
 	case "edits":
-		return div("turn-edits", icons.New("file-diff", 13, ""), label, el("span", "added", text("+"), text(strconv.Itoa(row.Edits.Added))), el("span", "removed", text("−"), text(strconv.Itoa(row.Edits.Removed))))
+		noun := "files"
+		if row.Edits.Files == 1 {
+			noun = "file"
+		}
+		summary := el("anon", "", text(strconv.Itoa(row.Edits.Files)), text(" "), text(noun), text(" changed"))
+		return div("turn-edits", icons.New("file-diff", 13, ""), summary, el("span", "added", text("+"), text(strconv.Itoa(row.Edits.Added))), el("span", "removed", text("−"), text(strconv.Itoa(row.Edits.Removed))))
 	case "notice", "error":
 		if r.Notice != nil {
 			return r.Notice(row)
