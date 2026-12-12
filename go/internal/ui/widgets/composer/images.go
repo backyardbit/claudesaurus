@@ -98,8 +98,8 @@ var paths = map[string]string{
 	"sliders-horizontal": "M10 5H3|M12 19H3|M14 3v4|M16 17v4|M21 12h-9|M21 19h-5|M21 5h-7|M8 10v4|M8 12H3",
 	"corner-down-left":   "M20 4v7a4 4 0 0 1-4 4H4m5-5-5 5 5 5",
 	"refresh-cw":         "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8m0-5v5h-5m5 4a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16m5 0H3v5",
-	"download":           "M12 15V3m-5 7 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4",
-	"folder-kanban":      "M4 4h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM7 10v5m5-5v3m5-3v6",
+	"download":           "M12 15V3|M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4|m7 10 5 5 5-5",
+	"folder-kanban":      "M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z|M8 10v4|M12 10v2|M16 10v6",
 }
 
 type glyph string
