@@ -47,6 +47,7 @@ type Frag struct {
 	LineTop              float64 // the line box's top; text paints at the snapped line top plus its baseline offset
 	Text                 string
 	SelectedX, SelectedW float64
+	UnclippedW, PrefixW  float64 // Range rects for an ellipsized run, excluding the ellipsis
 }
 
 func (n *Node) Add(kids ...*Node) *Node {
