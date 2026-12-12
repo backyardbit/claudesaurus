@@ -85,6 +85,7 @@ export type SubagentInfo = {
   startedAt: number;
   endedAt: number | null;
   branch: string | null;
+  host: string | null;
 };
 
 export type WorkflowState = "working" | "done" | "failed" | "stopped";

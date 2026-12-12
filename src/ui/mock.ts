@@ -292,6 +292,7 @@ function mockSwarm(): Step[] {
     startedAt: at(2),
     endedAt: ended === null ? null : at(ended),
     branch: agentId === "codex-acp" ? "claudesaurus/port-pr-tab" : null,
+    host: null,
   });
   const subagents = (codex: string, grok: SubagentInfo["status"], gemini: number | null): Step => [
     0,

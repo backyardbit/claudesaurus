@@ -8,10 +8,12 @@ import { z } from "zod";
 import type { SubagentInfo, SubagentStatus } from "../shared/protocol";
 import { isLive, parentMessage, UPDATE_TAG } from "../shared/subagents";
 import { sendToChat, socketOf } from "./chatSocket";
+import { type Link, openLink, remoteSockets } from "./links";
 import { agentName, isSupported, resolveAgentId, unsupportedAgent } from "./registry";
 import {
   claudesaurusCommand,
   focusPane,
+  onHost,
   rex,
   rexBlock,
   rexJson,
@@ -50,6 +52,8 @@ const StoredSubagentSchema = z.object({
   question: z.string().nullable().default(null),
   pane: z.string().nullable().default(null),
   cwd: z.string().nullable().default(null),
+  host: z.string().nullable().default(null),
+  link: z.string().nullable().default(null),
 });
 
 export type Subagent = z.infer<typeof StoredSubagentSchema>;
@@ -59,6 +63,7 @@ type SpawnRequest = {
   task: string;
   model: string | null;
   isolation: "shared" | "worktree";
+  host: string | null;
 };
 
 const ended = (subagent: Subagent, status: SubagentStatus, now: number): Subagent => ({
@@ -114,6 +119,7 @@ export function info(s: Subagent): SubagentInfo {
     startedAt: s.startedAt,
     endedAt: s.endedAt,
     branch: s.worktree?.branch ?? null,
+    host: s.host,
   };
 }
 
@@ -413,6 +419,13 @@ export async function reclaimWorktree(
 
 const WatchedCommandSchema = z.object({ kind: z.literal("command") });
 
+export function folderOnHost(cwd: string, home = os.homedir()) {
+  const relative = path.relative(home, cwd);
+  return relative.startsWith("..") || path.isAbsolute(relative) ? cwd : relative || ".";
+}
+
+const shownFolder = (folder: string) => (path.isAbsolute(folder) ? folder : `~/${folder}`);
+
 export const sessionName = (chatTitle: string | null, cwd: string) =>
   `Subagents · ${clip(chatTitle?.replace(/\s+/g, " ").trim() || path.basename(cwd), 40)}`;
 
@@ -447,13 +460,15 @@ export function createSubagents(options: {
   currentModel(): string | null;
   modeCeiling(): number | null;
   chatTitle(): string | null;
+  chatSocket(): string;
   theme?: () => TerminalTheme | null;
   onChange(subagents: Subagent[]): void;
   onFinished(message: string): void;
 }) {
   let subagents: Subagent[] = [];
-  let watcher: ReturnType<typeof spawn> | null = null;
-  let rexSession: string | null = null;
+  const watchers = new Map<string, ReturnType<typeof spawn>>();
+  const sessions = new Map<string, string>();
+  const links = new Map<string, Link>();
   let opening = 0;
   let disposed = false;
   const gone = new Set<string>();
@@ -531,8 +546,9 @@ export function createSubagents(options: {
     if (event.type === "block_closed") gone.add(event.payload.block_id);
     if (!subagent) return;
     if (event.type === "block_closed") {
+      closeLink(subagent.link);
       update(subagent.id, (c) => applyPaneClosed(c, now));
-      setTimeout(() => void tidy(), TIDY_DELAY_MS).unref();
+      setTimeout(() => void tidy(subagent.host), TIDY_DELAY_MS).unref();
       return;
     }
     const { record } = event.payload.payload;
@@ -544,21 +560,34 @@ export function createSubagents(options: {
     update(subagent.id, (c) => applyPaneStatus(c, record.state, record.msg ?? null, now));
   }
 
-  function watch(reconnecting = false) {
-    if (watcher || disposed) return;
-    const events = spawn("rex", ["events", "--all", "--json"], {
+  function watch(host: string | null, reconnecting = false) {
+    const key = host ?? "";
+    if (watchers.has(key) || disposed) return;
+    if (host && !subagents.some((s) => s.host === host && isLive(s)) && reconnecting) return;
+    const events = spawn("rex", [...onHost(host), "events", "--all", "--json"], {
       stdio: ["ignore", "pipe", "ignore"],
     });
-    watcher = events;
+    watchers.set(key, events);
     readline.createInterface({ input: events.stdout }).on("line", onEvent);
     events.on("error", () => {});
     events.on("exit", () => {
-      watcher = null;
-      setTimeout(() => watch(true), RESTART_DELAY_MS).unref();
+      watchers.delete(key);
+      setTimeout(() => watch(host, true), RESTART_DELAY_MS).unref();
     });
     if (reconnecting) {
-      for (const s of subagents.filter(isLive)) void check(s, true);
+      for (const s of subagents.filter((s) => isLive(s) && s.host === host)) void check(s, true);
     }
+  }
+
+  function closeLink(key: string | null) {
+    if (!key) return;
+    links.get(key)?.close();
+    links.delete(key);
+  }
+
+  function closeAllLinks() {
+    for (const link of links.values()) link.close();
+    links.clear();
   }
 
   async function check(subagent: Subagent, notify = false) {
@@ -567,7 +596,7 @@ export function createSubagents(options: {
     const pane = paneOf(subagent);
     try {
       const { records } = await rexJson(
-        ["block", "call", "-s", pane, "-b", pane, "program_status"],
+        [...onHost(subagent.host), "block", "call", "-s", pane, "-b", pane, "program_status"],
         ProgramStatusSchema,
       );
       const record = pickStatusRecord(records, subagent.agentId);
@@ -579,37 +608,57 @@ export function createSubagents(options: {
         );
       }
     } catch {
+      closeLink(subagent.link);
       update(subagent.id, (c) => applyPaneClosed(c, now), notify);
     }
   }
 
-  async function paneExists(id: string) {
+  async function paneExists(id: string, host: string | null = null) {
     if (gone.has(id)) return false;
-    const exists = await blockExists(id);
+    const exists = await blockExists(id, (args) => rex([...onHost(host), ...args]));
     if (!exists) gone.add(id);
     return exists;
   }
 
-  async function sessionWindows(session: string) {
+  async function sessionWindows(session: string, host: string | null) {
     try {
-      return (await rexJson(["session", "inspect", session, "--json"], SessionSchema)).windows
-        .length;
+      return (
+        await rexJson([...onHost(host), "session", "inspect", session, "--json"], SessionSchema)
+      ).windows.length;
     } catch {
       return null;
     }
   }
 
-  async function openPane(title: string, cwd: string, args: string[]) {
+  async function openPane(
+    host: string | null,
+    title: string,
+    cwd: string | null,
+    args: string[],
+    prepare?: (session: string) => Promise<void>,
+  ) {
     if (!rexBlock) throw new Error("Subagents need Claudesaurus running in Rex.");
     opening += 1;
     try {
       const theme = options.theme?.() ?? null;
       const envArgs = themeEnvArgs(theme);
-      const session = rexSession && (await sessionWindows(rexSession)) !== null ? rexSession : null;
+      const cwdArgs = cwd ? ["--cwd", cwd] : [];
+      const known = sessions.get(host ?? "");
+      let session = known && (await sessionWindows(known, host)) !== null ? known : null;
+      if (!session && prepare) {
+        const created = await rexJson(
+          [...onHost(host), "session", "new", label(), "--json", "--", "true"],
+          NewSessionSchema,
+        );
+        session = created.session_id;
+        sessions.set(host ?? "", session);
+      }
+      if (session) await prepare?.(session);
       let block: string | undefined;
       if (session) {
         const result = await rexJson(
           [
+            ...onHost(host),
             "run",
             "-s",
             session,
@@ -617,8 +666,7 @@ export function createSubagents(options: {
             "--json",
             "--label",
             title,
-            "--cwd",
-            cwd,
+            ...cwdArgs,
             ...envArgs,
             "--",
             ...args,
@@ -626,19 +674,27 @@ export function createSubagents(options: {
           RunResultSchema,
         );
         if (result.window_id) {
-          await rex(["window", "rename", "-s", session, result.window_id, title]).catch(() => {});
+          await rex([
+            ...onHost(host),
+            "window",
+            "rename",
+            "-s",
+            session,
+            result.window_id,
+            title,
+          ]).catch(() => {});
         }
         block = result.block_ids[0];
       } else {
         const created = await rexJson(
           [
+            ...onHost(host),
             "session",
             "new",
             label(),
             "--window",
             title,
-            "--cwd",
-            cwd,
+            ...cwdArgs,
             ...envArgs,
             "--json",
             "--",
@@ -646,46 +702,93 @@ export function createSubagents(options: {
           ],
           NewSessionSchema,
         );
-        rexSession = created.session_id;
+        sessions.set(host ?? "", created.session_id);
         block = created.initial_windows[0]?.block_ids[0];
       }
       if (!block) throw new Error("Rex opened no pane for the subagent.");
-      void setBlockTheme(block, theme);
+      void setBlockTheme(block, theme, host);
       return block;
     } finally {
       opening -= 1;
     }
   }
 
-  async function tidy() {
-    const session = rexSession;
-    if (!session || subagents.some(isLive) || opening > 0) return;
-    const windows = await sessionWindows(session);
-    if ((windows !== null && windows > 0) || session !== rexSession) return;
-    rexSession = null;
-    if (windows === 0) await rex(["session", "kill", session]).catch(() => {});
+  async function tidy(host: string | null) {
+    const session = sessions.get(host ?? "");
+    if (!session || subagents.some((s) => isLive(s) && s.host === host) || opening > 0) return;
+    const windows = await sessionWindows(session, host);
+    if ((windows !== null && windows > 0) || session !== sessions.get(host ?? "")) return;
+    sessions.delete(host ?? "");
+    if (windows === 0) await rex([...onHost(host), "session", "kill", session]).catch(() => {});
   }
 
-  async function sessionOf(block: string) {
+  async function sessionOf(block: string, host: string | null = null) {
     try {
-      return (await rexJson(["block", "inspect", "-s", block, block, "--json"], BlockSessionSchema))
-        .session_id;
+      return (
+        await rexJson(
+          [...onHost(host), "block", "inspect", "-s", block, block, "--json"],
+          BlockSessionSchema,
+        )
+      ).session_id;
     } catch {
       return null;
     }
   }
 
-  function subagentCommand(agentId: string, resultFile: string) {
+  type Placement = Pick<Subagent, "agentId" | "resultFile" | "host" | "link" | "cwd">;
+
+  function subagentCommand(subagent: Placement) {
     const ceiling = options.modeCeiling();
+    const sockets = subagent.link ? remoteSockets(subagent.link) : null;
+    const where = sockets
+      ? [
+          "--parent-socket",
+          sockets.parent,
+          "--chat-socket",
+          sockets.chat,
+          "--folder",
+          subagent.cwd ?? ".",
+        ]
+      : ["--result-file", subagent.resultFile];
     return [
-      ...claudesaurusCommand(),
+      ...(subagent.host ? ["claudesaurus"] : claudesaurusCommand()),
       "--agent",
-      agentId,
-      "--result-file",
-      resultFile,
+      subagent.agentId,
+      ...where,
       ...(rexBlock ? ["--parent-block", rexBlock] : []),
       ...(ceiling !== null ? ["--mode-ceiling", String(ceiling)] : []),
     ];
+  }
+
+  async function promptArgs(subagent: Placement, text: string) {
+    const file = writePrompt(path.dirname(subagent.resultFile), text);
+    if (!subagent.host) return ["--prompt-file", file];
+    const local = path.dirname(file);
+    const remote = `/tmp/claudesaurus-${subagent.link}-${path.basename(local)}`;
+    try {
+      await rex(["-S", subagent.host, "cp", "-r", local, `:${remote}`]);
+    } finally {
+      fs.rmSync(local, { recursive: true, force: true });
+    }
+    return ["--prompt-file", `${remote}/prompt.md`];
+  }
+
+  function linkUp(subagent: Placement) {
+    const { host, link } = subagent;
+    if (!host || !link) return undefined;
+    return async (session: string) => {
+      closeLink(link);
+      links.set(
+        link,
+        await openLink({
+          host,
+          session,
+          key: link,
+          parentSocket: options.chatSocket(),
+          localChat: path.join(path.dirname(subagent.resultFile), "link.sock"),
+        }),
+      );
+    };
   }
 
   async function reopen(subagent: Subagent, prompt: string | null) {
@@ -699,17 +802,21 @@ export function createSubagents(options: {
     reopening.add(subagent.id);
     try {
       const args = [
-        ...subagentCommand(subagent.agentId, subagent.resultFile),
+        ...subagentCommand(subagent),
         "--resume",
         session,
-        ...(prompt !== null
-          ? ["--prompt-file", writePrompt(path.dirname(subagent.resultFile), prompt)]
-          : []),
+        ...(prompt !== null ? await promptArgs(subagent, prompt) : []),
       ];
-      watch();
+      watch(subagent.host);
       const { worktree } = subagent;
       if (worktree) await reclaimWorktree(options.cwd, { ...subagent, worktree }, paneExists);
-      const pane = await openPane(subagent.title, subagent.cwd ?? options.cwd, args);
+      const pane = await openPane(
+        subagent.host,
+        subagent.title,
+        subagent.host ? null : (subagent.cwd ?? options.cwd),
+        args,
+        linkUp(subagent),
+      );
       if (worktree) occupy(worktree.path, pane);
       update(subagent.id, (c) => ({ ...c, pane }), false);
       return pane;
@@ -728,61 +835,94 @@ export function createSubagents(options: {
       update(id, (c) => ended(c, "cancelled", now), false);
       stopping.add(id);
       const pane = paneOf(subagent);
-      void rex(["send-key", "-s", pane, "-b", pane, "escape"]).catch(() => {});
+      void rex([...onHost(subagent.host), "send-key", "-s", pane, "-b", pane, "escape"]).catch(
+        () => {},
+      );
     }
     return stopped;
+  }
+
+  async function send(subagent: Subagent, text: string) {
+    if (!subagent.host) {
+      const socket = socketOf(paneOf(subagent));
+      if (socket) await sendToChat(socket, { type: "parentMessage", text });
+      return socket !== null;
+    }
+    const link = subagent.link ? links.get(subagent.link) : undefined;
+    if (!link) return false;
+    return sendToChat(link.localChat, { type: "parentMessage", text }).then(
+      () => true,
+      () => false,
+    );
+  }
+
+  function fromPane(block: string) {
+    const subagent = inPane(block);
+    if (!subagent)
+      throw new Error("The agent that started you no longer lists you as its subagent.");
+    return subagent;
   }
 
   return {
     async spawn(request: SpawnRequest) {
       const agentId = request.agent ? resolveAgentId(request.agent) : options.defaultAgent();
       if (!isSupported(agentId)) throw new Error(unsupportedAgent(agentId));
+      const { host } = request;
+      if (host && request.isolation === "worktree") {
+        throw new Error(
+          `isolation: worktree works only on this machine for now, not on ${host}. Use shared there, or run the subagent here.`,
+        );
+      }
       const folder = fs.mkdtempSync(path.join(os.tmpdir(), "claudesaurus-subagent-"));
-      const resultFile = path.join(folder, "reply.md");
+      const placement: Placement = {
+        agentId,
+        resultFile: path.join(folder, "reply.md"),
+        host,
+        link: host ? Math.random().toString(36).slice(2, 10) : null,
+        cwd: host ? folderOnHost(options.cwd) : null,
+      };
       const model = request.model ?? (request.agent ? null : options.currentModel());
       const args = [
-        ...subagentCommand(agentId, resultFile),
-        "--prompt-file",
-        writePrompt(folder, request.task),
+        ...subagentCommand(placement),
+        ...(await promptArgs(placement, request.task)),
         ...(model ? ["--model", model] : []),
       ];
       const isolated =
         request.isolation === "worktree"
           ? await takeWorktree(options.cwd, request.title, paneExists)
           : null;
-      watch();
+      watch(host);
       const cwd = isolated?.cwd ?? options.cwd;
-      const id = await openPane(request.title, cwd, args);
+      const id = await openPane(host, request.title, host ? null : cwd, args, linkUp(placement));
       if (isolated) occupy(isolated.worktree.path, id);
       thisTurn.add(id);
       const name = agentName(agentId, null);
       const created: Subagent = {
+        ...placement,
         id,
-        agentId,
         agentName: name,
         title: request.title,
         status: "starting",
         activity: null,
         startedAt: Date.now(),
         endedAt: null,
-        resultFile,
         seenWork: false,
         worktree: isolated?.worktree ?? null,
         question: null,
         pane: id,
-        cwd,
+        cwd: placement.cwd ?? cwd,
       };
       change([...subagents, created]);
       void check(created, true);
       const where = isolated
         ? ` It works in the git worktree ${isolated.worktree.path} on branch ${isolated.worktree.branch}, made from HEAD, so uncommitted changes are not there.`
-        : "";
+        : host
+          ? ` It runs on ${host}, in ${shownFolder(placement.cwd ?? ".")} there, so it sees that machine's copy of the files, not your uncommitted or unpushed changes.`
+          : "";
       return `Started subagent ${id}: ${name} is working on "${request.title}" in its own Rex pane.${where} When it finishes, the chat sends you its reply in a ${UPDATE_TAG} message. Do not wait for it, sleep or poll list_subagents: carry on with other work, and end your turn when none is left.`;
     },
     receiveQuestion(from: string, question: string) {
-      const subagent = inPane(from);
-      if (!subagent)
-        throw new Error("The agent that started you no longer lists you as its subagent.");
+      const subagent = fromPane(from);
       update(
         subagent.id,
         (c) => ({
@@ -796,22 +936,34 @@ export function createSubagents(options: {
       tellAgent(subagent.id);
       return `Your question went to the agent that started you. Its answer will come as a message wrapped in <parent-message>. Carry on with work that does not depend on the answer, then end your turn; do not sleep or poll.`;
     },
+    receiveReply(from: string, reply: string, sessionId: string | null) {
+      const subagent = fromPane(from);
+      fs.writeFileSync(subagent.resultFile, reply);
+      if (sessionId) fs.writeFileSync(sessionFile(subagent.resultFile), sessionId);
+      const [line] = reply.trim().split("\n");
+      if (subagent.status === "done" && line) {
+        update(subagent.id, (c) => ({ ...c, activity: line.slice(0, SUMMARY_LENGTH) }), false);
+      }
+    },
+    receiveFailure(from: string, reason: string) {
+      const subagent = fromPane(from);
+      update(subagent.id, (c) => ({ ...ended(c, "failed", Date.now()), activity: reason }));
+    },
     async message(id: string, text: string) {
       const subagent = byId(id);
       if (!subagent) throw new Error(`This chat started no subagent ${id}.`);
-      const socket = socketOf(paneOf(subagent));
       if (subagent.status === "closed") {
         throw new Error(`"${subagent.title}" is no longer running, so it cannot get messages.`);
       }
-      if (socket) await sendToChat(socket, { type: "parentMessage", text });
-      else await reopen(subagent, parentMessage(text));
+      const sent = await send(subagent, text);
+      if (!sent) await reopen(subagent, parentMessage(text));
       update(
         id,
         (c) => ({
           ...c,
           question: null,
-          status: c.status === "blocked" ? "blocked" : socket ? "working" : "starting",
-          seenWork: socket !== null,
+          status: c.status === "blocked" ? "blocked" : sent ? "working" : "starting",
+          seenWork: sent,
           endedAt: null,
         }),
         false,
@@ -836,46 +988,49 @@ export function createSubagents(options: {
       return subagents
         .map((s) => {
           const asks = s.question === null ? "" : `\n  Asks you: ${s.question}`;
-          const head = `- ${s.title} (${s.agentName}, ${s.status}) ${s.id}${asks}`;
+          const on = s.host ? `, on ${s.host}` : "";
+          const head = `- ${s.title} (${s.agentName}${on}, ${s.status}) ${s.id}${asks}`;
           const reply = s.seenWork && !isLive(s) ? lastReply(s.resultFile) : "";
           return reply ? `${head}\n  Last reply:\n${reply.replace(/^/gm, "    ")}` : head;
         })
         .join("\n");
     },
     retitle() {
-      if (rexSession) void rex(["session", "rename", rexSession, label()]).catch(() => {});
+      for (const [host, session] of sessions) {
+        void rex([...onHost(host || null), "session", "rename", session, label()]).catch(() => {});
+      }
     },
     retheme(theme: TerminalTheme) {
       for (const s of subagents) {
-        if (isLive(s)) void setBlockTheme(paneOf(s), theme);
+        if (isLive(s)) void setBlockTheme(paneOf(s), theme, s.host);
       }
     },
     focus(id: string) {
       const subagent = byId(id);
       if (!subagent) return;
       const pane = paneOf(subagent);
-      void paneExists(pane)
+      void paneExists(pane, subagent.host)
         .then((ok) => (ok ? pane : reopen(subagent, null)))
-        .then(focusPane)
+        .then((block) => focusPane(block, subagent.host))
         .catch(() => {});
     },
     restore(stored: Subagent[]) {
-      rexSession = null;
+      sessions.clear();
+      closeAllLinks();
       noticed = [];
       thisTurn = new Set();
       change(stored);
       for (const s of stored.filter(isLive)) void check(s);
       if (stored.length === 0) return;
-      watch();
+      for (const host of new Set(stored.map((s) => s.host))) watch(host);
       void (async () => {
         const own = rexBlock ? await sessionOf(rexBlock) : null;
         for (const s of stored) {
-          if (s.status === "closed" || !(await paneExists(paneOf(s)))) continue;
-          const session = await sessionOf(paneOf(s));
-          if (session && session !== own) {
-            rexSession = session;
-            return;
-          }
+          if (s.status === "closed" || !(await paneExists(paneOf(s), s.host))) continue;
+          const session = await sessionOf(paneOf(s), s.host);
+          if (!session || session === own) continue;
+          if (!sessions.has(s.host ?? "")) sessions.set(s.host ?? "", session);
+          await linkUp(s)?.(session).catch(() => {});
         }
       })();
     },
@@ -883,7 +1038,8 @@ export function createSubagents(options: {
       disposed = true;
       if (wakeTimer) clearTimeout(wakeTimer);
       if (reconcileTimer) clearInterval(reconcileTimer);
-      watcher?.kill();
+      for (const events of watchers.values()) events.kill();
+      closeAllLinks();
     },
   };
 }

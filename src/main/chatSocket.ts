@@ -15,6 +15,7 @@ const ChatMessageSchema = z.discriminatedUnion("type", [
     task: z.string(),
     model: z.string().nullable(),
     isolation: z.enum(["shared", "worktree"]),
+    host: z.string().nullable(),
   }),
   z.object({ type: z.literal("listSubagents") }),
   z.object({
@@ -25,6 +26,13 @@ const ChatMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("cancelSubagent"), id: z.string() }),
   z.object({ type: z.literal("askParent"), question: z.string() }),
   z.object({ type: z.literal("subagentQuestion"), from: z.string(), question: z.string() }),
+  z.object({
+    type: z.literal("subagentReply"),
+    from: z.string(),
+    reply: z.string(),
+    sessionId: z.string().nullable(),
+  }),
+  z.object({ type: z.literal("subagentFailed"), from: z.string(), reason: z.string() }),
   z.object({ type: z.literal("messageSubagent"), id: z.string(), text: z.string() }),
   z.object({ type: z.literal("parentMessage"), text: z.string() }),
 ]);
@@ -32,17 +40,29 @@ const ChatMessageSchema = z.discriminatedUnion("type", [
 export type ChatMessage = z.infer<typeof ChatMessageSchema>;
 type Answer = string | undefined;
 
-export function createChatSocket(onMessage: (message: ChatMessage) => Answer | Promise<Answer>) {
+export const expandHome = (file: string) =>
+  file === "~" || file.startsWith("~/") ? path.join(os.homedir(), file.slice(1)) : file;
+
+export function createChatSocket(
+  onMessage: (message: ChatMessage) => Answer | Promise<Answer>,
+  fixedPath: string | null = null,
+) {
   let socketPath: string | null = null;
   let server: net.Server | null = null;
 
   return {
     path() {
       if (socketPath) return socketPath;
-      socketPath = path.join(
-        fs.mkdtempSync(path.join(os.tmpdir(), "claudesaurus-chat-")),
-        "chat.sock",
-      );
+      if (fixedPath) {
+        fs.mkdirSync(path.dirname(fixedPath), { recursive: true, mode: 0o700 });
+        fs.rmSync(fixedPath, { force: true });
+        socketPath = fixedPath;
+      } else {
+        socketPath = path.join(
+          fs.mkdtempSync(path.join(os.tmpdir(), "claudesaurus-chat-")),
+          "chat.sock",
+        );
+      }
       server = net.createServer((connection) => {
         let buffer = "";
         connection.setEncoding("utf8");
@@ -72,7 +92,11 @@ export function createChatSocket(onMessage: (message: ChatMessage) => Answer | P
     },
     close() {
       server?.close();
-      if (socketPath) fs.rmSync(path.dirname(socketPath), { recursive: true, force: true });
+      if (!socketPath) return;
+      fs.rmSync(fixedPath ? socketPath : path.dirname(socketPath), {
+        recursive: true,
+        force: true,
+      });
     },
   };
 }

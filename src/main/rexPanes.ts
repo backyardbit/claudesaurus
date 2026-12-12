@@ -12,6 +12,8 @@ export const rexBlock = process.env.REX_BLOCK ?? null;
 
 export const rex = (args: string[]) => run("rex", args);
 
+export const onHost = (host: string | null) => (host ? ["-S", host] : []);
+
 export async function rexJson<S extends z.ZodType>(args: string[], schema: S): Promise<z.infer<S>> {
   const { stdout } = await rex(args);
   return schema.parse(JSON.parse(stdout));
@@ -21,9 +23,14 @@ export function themeEnvArgs(theme: TerminalTheme | null): string[] {
   return theme ? ["--env", `${THEME_ENV}=${JSON.stringify(theme)}`] : [];
 }
 
-export async function setBlockTheme(block: string, theme: TerminalTheme | null) {
+export async function setBlockTheme(
+  block: string,
+  theme: TerminalTheme | null,
+  host: string | null = null,
+) {
   if (!theme) return;
   await rex([
+    ...onHost(host),
     "block",
     "call",
     "-s",
@@ -81,14 +88,15 @@ const BlockPlaceSchema = z.object({
   block: z.object({ window_id: z.string() }),
 });
 
-export async function focusPane(block: string) {
-  await rex(["focus", "-s", block, block]).catch(() => {});
+export async function focusPane(block: string, host: string | null = null) {
+  await rex([...onHost(host), "focus", "-s", block, block]).catch(() => {});
   try {
     const place = await rexJson(
-      ["block", "inspect", "-s", block, block, "--json"],
+      [...onHost(host), "block", "inspect", "-s", block, block, "--json"],
       BlockPlaceSchema,
     );
     await rex([
+      ...onHost(host),
       "do",
       "session.select",
       `session_id=${place.session_id}`,

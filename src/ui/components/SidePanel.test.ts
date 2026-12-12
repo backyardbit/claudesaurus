@@ -21,6 +21,7 @@ function subagent(id: string, status: SubagentInfo["status"]): SubagentInfo {
     startedAt: 1000,
     endedAt: status === "done" ? 6000 : null,
     branch: null,
+    host: null,
   };
 }
 
