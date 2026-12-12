@@ -1,3 +1,4 @@
+import { guardianReview } from "../shared/guardian";
 import type { MainMessage } from "../shared/protocol";
 import { clip } from "./util";
 
@@ -135,7 +136,8 @@ export function createStatusReporter(write: (sequence: string) => void, now = Da
           ) {
             break;
           }
-          activity = update.title;
+          const review = guardianReview(update);
+          activity = review ? `${review.label} ${review.detail}` : update.title;
           activityReportedAt = now();
           reportProgress();
           break;

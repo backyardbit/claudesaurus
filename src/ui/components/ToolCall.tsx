@@ -10,11 +10,13 @@ import {
   type LucideIcon,
   Pencil,
   Search,
+  Shield,
   Sparkles,
   SquareTerminal,
   Wrench,
 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { guardianReview } from "../../shared/guardian";
 import type { ToolResponse } from "../../shared/meta";
 import type { BackgroundCommand } from "../../shared/protocol";
 import { basename, formatDuration } from "../format";
@@ -156,6 +158,8 @@ const isEditCall = (tool: ToolState) =>
   tool.kind === "edit" || tool.content.some((e) => e.type === "diff");
 
 function summarize(tool: ToolState): Summary {
+  const review = guardianReview(tool);
+  if (review) return { icon: Shield, ...review, mono: true };
   const { input, kind, title } = tool;
   const directFile = input.file_path ?? input.notebook_path;
   switch (tool.toolName) {
