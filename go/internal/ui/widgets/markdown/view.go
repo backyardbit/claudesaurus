@@ -31,6 +31,7 @@ func lang(e *element) string {
 	}
 	return ""
 }
+
 func (r Renderer) Render(key, text string, streaming bool) *ui.Node {
 	return r.Normalized(key, state.NormalizeMath(text), streaming)
 }
@@ -67,11 +68,7 @@ func (r Renderer) Normalized(key, text string, streaming bool) *ui.Node {
 			if state.IsVideo(src) && r.Video != nil {
 				return r.Video(src, cmp.Or(title, alt))
 			}
-			if r.Image != nil {
-				return r.Image(src, alt, title)
-			}
-			n.Attr = map[string]string{"src": src, "title": title, "alt": alt}
-			n.Add(ui.Text(alt))
+			return r.Picture(src, alt, title)
 		case "input":
 			n.Replaced, n.IW, n.IH = true, 13, 13
 			n.Inline = map[string]string{"margin-left": "4px", "margin-top": "3px", "margin-bottom": "3px", "border": "1px solid var(--muted)", "border-radius": "2px"}
@@ -86,6 +83,8 @@ func (r Renderer) Normalized(key, text string, streaming bool) *ui.Node {
 			n.Inline = map[string]string{"display": "inline", "text-decoration": "line-through"}
 		case "sup", "sub", "q", "var", "samp", "tt", "ins", "br", "picture":
 			n.Inline = map[string]string{"display": "inline"}
+		case "table":
+			n.Inline = map[string]string{"width": "auto"}
 		case "td":
 			if align := a["align"]; align == "right" || align == "center" {
 				n.Inline = map[string]string{"text-align": align}
@@ -123,12 +122,37 @@ func (r Renderer) Normalized(key, text string, streaming bool) *ui.Node {
 			n.Add(child)
 		}
 		switch e.tag {
+		case "blockquote":
+			for i, k := range n.Kids {
+				if k.Tag == "p" {
+					k.Inline = map[string]string{}
+					if i == 0 {
+						k.Inline["margin-top"] = "0"
+					}
+					if i == len(n.Kids)-1 {
+						k.Inline["margin-bottom"] = "0"
+					}
+				}
+			}
+		case "li":
+			for i, k := range n.Kids {
+				if i > 0 && (k.Tag == "ol" || k.Tag == "ul") {
+					// The last nested list margin collapses through its parent.
+					if i == len(n.Kids)-1 {
+						k.Inline = map[string]string{"margin-bottom": "0"}
+					}
+					left := ui.El("div", "", n.Kids[:i]...)
+					n.Kids = append([]*ui.Node{left}, n.Kids[i:]...)
+					left.Parent = n
+					break
+				}
+			}
 		case "ul", "ol":
 			start, err := strconv.Atoi(a["start"])
 			if err != nil {
 				start = 1
 			}
-			for _, li := range n.Kids {
+			for i, li := range n.Kids {
 				if li.Tag != "li" {
 					continue
 				}
@@ -141,6 +165,18 @@ func (r Renderer) Normalized(key, text string, streaming bool) *ui.Node {
 					start++
 				}
 				li.Inline = map[string]string{"position": "relative"}
+				if len(li.Kids) > 0 {
+					last := li.Kids[len(li.Kids)-1]
+					if last.Tag == "ul" || last.Tag == "ol" {
+						li.Inline["margin-bottom"] = "0.75rem"
+					}
+				}
+				if i == 0 {
+					li.Inline["margin-top"] = "0"
+				}
+				if i == len(n.Kids)-1 {
+					li.Inline["margin-bottom"] = "0"
+				}
 				mark := ui.El("span", "", ui.Text(marker))
 				mark.Inline = map[string]string{"position": "absolute", "right": "100%", "top": "0", "padding-right": "0.35em", "white-space": "nowrap"}
 				li.Add(mark)
@@ -158,7 +194,7 @@ func (r Renderer) Normalized(key, text string, streaming bool) *ui.Node {
 			if index < len(blocks) {
 				writing = writing || blocks[index].Writing
 			}
-			id := fmt.Sprintf("%s:code:%d", key, index)
+			id := fmt.Sprintf("%s:%d", key, index)
 			index++
 			return r.Block(id, language, source, writing, n)
 		}
