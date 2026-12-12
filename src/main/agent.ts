@@ -249,14 +249,7 @@ export function createAgent(options: {
           });
       });
 
-    connection = app.connect(
-      ndJsonStream(
-        Writable.toWeb(spawned.stdin),
-        // SAFETY: stdout has no encoding set, so the stream it becomes yields Buffers, which are
-        // Uint8Arrays; Node types the web stream's chunks as `any`.
-        Readable.toWeb(spawned.stdout) as ReadableStream<Uint8Array>,
-      ),
-    );
+    connection = app.connect(agentStream(spawned));
     return connection;
   }
 
@@ -472,11 +465,7 @@ export function createAgent(options: {
         launch = prepared.launch;
         emit({ type: "connecting", agent, detail: `Starting ${agent.name}…` });
         const active = connect(launch);
-        const initialized = await active.agent.request(methods.agent.initialize, {
-          protocolVersion: 1,
-          clientInfo: { name: "claudesaurus", title: "Claudesaurus", version: "0.1.0" },
-          clientCapabilities: CLIENT_CAPABILITIES,
-        });
+        const initialized = await initialize(active);
         agentVersion = initialized.agentInfo?.version ?? "";
         features = agentFeatures(initialized);
         authMethods = initialized.authMethods ?? [];
@@ -601,6 +590,43 @@ export function createAgent(options: {
 }
 
 export type Agent = ReturnType<typeof createAgent>;
+
+function agentStream(child: ChildProcessWithoutNullStreams) {
+  return ndJsonStream(
+    Writable.toWeb(child.stdin),
+    // SAFETY: stdout has no encoding set, so the stream it becomes yields Buffers, which are
+    // Uint8Arrays; Node types the web stream's chunks as `any`.
+    Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
+  );
+}
+
+function initialize(connection: ClientConnection) {
+  return connection.agent.request(methods.agent.initialize, {
+    protocolVersion: 1,
+    clientInfo: { name: "claudesaurus", title: "Claudesaurus", version: "0.1.0" },
+    clientCapabilities: CLIENT_CAPABILITIES,
+  });
+}
+
+export async function verifyLaunch(command: LaunchCommand, env: NodeJS.ProcessEnv) {
+  const child = spawn(command.command, command.args, {
+    env: { ...env, ...Object.fromEntries(command.env) },
+  });
+  child.stderr.resume();
+  const connection = client({ name: "claudesaurus" }).connect(agentStream(child));
+  const timeout = setTimeout(() => child.kill(), 120_000);
+  try {
+    const stopped = new Promise<never>((_, reject) => {
+      child.once("error", reject);
+      child.once("exit", () => reject(new Error("Connector stopped during initialization.")));
+    });
+    await Promise.race([initialize(connection), stopped]);
+  } finally {
+    clearTimeout(timeout);
+    connection.close();
+    child.kill();
+  }
+}
 
 const ClaudeToolMetaSchema = z.object({ claudeCode: z.object({ toolName: z.string() }) });
 const McpToolMetaSchema = z.object({ mcp: z.object({ server: z.string(), tool: z.string() }) });

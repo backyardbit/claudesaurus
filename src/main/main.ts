@@ -12,7 +12,7 @@ import {
   type UiMessage,
 } from "../shared/protocol";
 import { isLive, parentMessage } from "../shared/subagents";
-import { type Agent, createAgent, type ResumeTarget } from "./agent";
+import { type Agent, createAgent, type ResumeTarget, verifyLaunch } from "./agent";
 import { createAutoClose } from "./autoClose";
 import { backgroundInfo, createBackgroundWork } from "./background";
 import {
@@ -24,9 +24,10 @@ import {
   socketOf,
   unpublishSocket,
 } from "./chatSocket";
+import { createConnectors } from "./connectors";
 import { startDebugCapture } from "./debug";
 import { createHostPreparer } from "./hosts";
-import { agentChoices, openRexPane, prepareLaunch } from "./launch";
+import { agentChoices, openRexPane, prepareLaunch, type Release } from "./launch";
 import { approvesEverything, modeOption, modeRank } from "./modes";
 import { openPage } from "./page";
 import { attachPrIpc } from "./prIpc";
@@ -195,6 +196,7 @@ if (folderMissing && rexBlock) {
 
 let subagentList: Subagent[] = [];
 let currentModel: string | null = null;
+let currentEffort: string | null = null;
 let currentMode: string | null = null;
 let updates: string[] = [];
 let turnRunning = false;
@@ -272,6 +274,8 @@ const subagents = createSubagents({
 });
 
 function rememberModel(options: SessionConfigOption[]) {
+  const effort = options.find((o) => o.category === "thought_level");
+  if (effort?.type === "select") currentEffort = effort.currentValue;
   const model = options.find((o) => o.id === "model" || o.category === "model");
   if (model?.type === "select") currentModel = model.currentValue;
   currentMode = modeOption(options)?.currentValue ?? currentMode;
@@ -411,6 +415,9 @@ function emit(original: MainMessage) {
   status.observe(message);
 
   if (message.type === "connecting") {
+    currentModel = null;
+    currentMode = null;
+    currentEffort = null;
     history = [];
     currentAgentId = message.agent.id;
     sessionId = null;
@@ -502,6 +509,7 @@ function emit(original: MainMessage) {
 
 const adapterPackage = require.resolve("@agentclientprotocol/claude-agent-acp/package.json");
 const claude = {
+  version: String(JSON.parse(fs.readFileSync(adapterPackage, "utf8")).version),
   nodePath: process.env.CLAUDESAURUS_NODE ?? "node",
   adapterEntry: path.join(path.dirname(adapterPackage), "dist", "index.js"),
 };
@@ -513,12 +521,7 @@ const firstAgentId = resolveAgentId(
 );
 let currentAgentId = firstAgentId;
 
-function startAgent(
-  agentId: string,
-  target: ResumeTarget | null,
-  config = new Map<string, string>(),
-  prompt: string | null = null,
-): Agent {
+function agentEnv() {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (
@@ -529,11 +532,35 @@ function startAgent(
       env[key] = value;
     }
   }
+  return env;
+}
+
+const connectors = createConnectors({
+  bundledVersion: claude.version,
+  notify(state) {
+    if (pageReady) send({ type: "connectors", state });
+  },
+  async verify(release) {
+    const { launch } = await prepareLaunch(release, claude, () => {});
+    await verifyLaunch(launch, agentEnv());
+  },
+});
+
+function startAgent(
+  agentId: string,
+  target: ResumeTarget | null,
+  config = new Map<string, string>(),
+  prompt: string | null = null,
+): Agent {
+  let release: Release | undefined;
   const started = createAgent({
     cwd,
-    env,
+    env: agentEnv(),
     agent: { id: agentId, name: agentName(agentId, null) },
-    prepare: (report) => prepareLaunch(agentId, claude, report),
+    async prepare(report) {
+      release = await connectors.resolve(agentId);
+      return prepareLaunch(release, claude, report);
+    },
     startupConfig: config,
     defaultMode: settings.mode,
     resume: target,
@@ -556,7 +583,13 @@ function startAgent(
     approvesEverything: () => approvesEverything(agentId, currentMode),
     openTerminal: (command, label) => openRexPane(command, cwd, label),
     openInBrowser: (url) => void openInBrowser(url),
-    emit,
+    emit(message) {
+      if (release && (message.type === "session" || message.type === "auth")) {
+        void connectors.connected(release);
+        release = undefined;
+      }
+      emit(message);
+    },
   });
   void started.start();
   return started;
@@ -599,7 +632,47 @@ const updater =
       })
     : null;
 
+async function updateConnector(id: string) {
+  const previous = agent;
+  const session = sessionId;
+  if (!(await connectors.update(id))) return;
+  if (id !== currentAgentId || previous !== agent || session !== sessionId) {
+    send({ type: "toast", text: `${agentName(id, null)} updated` });
+    return;
+  }
+  if (
+    turnRunning ||
+    background.held() ||
+    background.list().some((item) => item.endedAt === null) ||
+    subagentList.some(isLive) ||
+    updates.length
+  ) {
+    send({ type: "toast", text: "Update installed. Reconnect when the chat is idle." });
+    return;
+  }
+  if (hasConversation && !canResumeSession) {
+    send({ type: "toast", text: "Update installed for the next chat." });
+    return;
+  }
+  reconnect(hasConversation ? session : null);
+}
+
+function reconnect(resumeId: string | null) {
+  const config = new Map<string, string>();
+  if (currentModel) config.set("model", currentModel);
+  if (currentEffort) config.set("effort", currentEffort);
+  if (currentMode) config.set("mode", currentMode);
+  pendingResumeId = resumeId;
+  agent.dispose();
+  agent = startAgent(
+    currentAgentId,
+    pendingResumeId ? { kind: "session", sessionId: pendingResumeId } : null,
+    config,
+  );
+}
+
 function quit(clearResume = true) {
+  connectors.stop();
   updater?.stop();
   debug?.stop();
   if (rexBlock) unpublishSocket(rexBlock, chatSocket.path());
@@ -669,6 +742,7 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
   switch (message.type) {
     case "ready":
       pageReady = true;
+      send({ type: "connectors", state: connectors.state() });
       if (readyUpdate) send({ type: "updateReady", version: readyUpdate.version });
       if (draft !== null) {
         send({ type: "draft", text: draft });
@@ -704,17 +778,24 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       void agent.setConfig(message.configId, message.value);
       break;
     case "newSession":
-      void agent.newSession();
+      if (connectors.needsReconnect(currentAgentId)) reconnect(null);
+      else void agent.newSession();
       break;
     case "listSessions":
       void agent.listSessions();
       break;
     case "resume":
-      void agent.resume(message.sessionId);
+      if (connectors.needsReconnect(currentAgentId)) reconnect(message.sessionId);
+      else void agent.resume(message.sessionId);
+      break;
+    case "checkConnectors":
+      void connectors.check();
+      break;
+    case "updateConnector":
+      void updateConnector(message.agentId);
       break;
     case "listAgents": {
-      const version = JSON.parse(fs.readFileSync(adapterPackage, "utf8")).version ?? "";
-      void agentChoices(String(version)).then((agents) => emit({ type: "agents", agents }));
+      void agentChoices(claude.version).then((agents) => emit({ type: "agents", agents }));
       break;
     }
     case "listProjects":

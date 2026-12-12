@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { cacheHome, ErrorMessageSchema } from "./util";
+import { cacheHome, ErrorMessageSchema, writeAtomic } from "./util";
 
 const REGISTRY_URL = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
 const FETCH_TIMEOUT_MS = 8000;
@@ -20,7 +20,7 @@ const SUPPORTED = [
   ["pi-acp", "pi", "Pi"],
 ] as const;
 
-const SUPPORTED_IDS: readonly string[] = SUPPORTED.map(([id]) => id);
+export const SUPPORTED_IDS: readonly string[] = SUPPORTED.map(([id]) => id);
 const KNOWN_IDS = new Map(
   SUPPORTED.flatMap(([id, alias]): [string, string][] => [
     [alias, id],
@@ -47,7 +47,7 @@ export type BinaryTarget = z.infer<typeof BinaryTargetSchema>;
 
 const PackageSchema = z.object({ package: z.string(), args: z.array(z.string()).optional() });
 const PathSegmentSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/);
-const RegistryAgentSchema = z.object({
+export const RegistryAgentSchema = z.object({
   id: PathSegmentSchema,
   name: z.string(),
   version: PathSegmentSchema,
@@ -129,7 +129,7 @@ export function pickerOrder(agents: RegistryAgent[], target: string | null) {
   });
 }
 
-export async function loadRegistry(home = cacheHome()) {
+export async function loadRegistry(home = cacheHome(), allowCached = true) {
   const file = path.join(home, "registry.json");
   try {
     const response = await fetch(REGISTRY_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
@@ -137,10 +137,10 @@ export async function loadRegistry(home = cacheHome()) {
     const text = await response.text();
     const agents = parseRegistry(text);
     if (agents.length === 0) throw new Error("the index lists no agents");
-    fs.mkdirSync(home, { recursive: true });
-    fs.writeFileSync(file, text);
+    writeAtomic(file, text);
     return agents;
   } catch (error) {
+    if (!allowCached) throw error;
     try {
       const cached = parseRegistry(fs.readFileSync(file, "utf8"));
       if (cached.length > 0) return cached;
