@@ -293,6 +293,11 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 			sc.ScrollBy(0, *step.ScrollTop*2-sc.ScrollY)
 			sc.Handler(&ui.Event{Type: "scroll", Current: sc, Target: sc})
 		}
+		// page-demo settles once after scrolling a click target into view,
+		// before dispatching the click and settling again.
+		if f != nil && step.Click != "" {
+			now += 400
+		}
 		stepStart := now
 		if i > 0 && f != nil {
 			now += step.Run + 400
