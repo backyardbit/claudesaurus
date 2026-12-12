@@ -188,6 +188,7 @@ func (n *Node) shrinkToFit(avail float64) float64 {
 // layout sizes n to border-box width w (and height h, or -1 for auto) and places its content.
 // cbW and cbH are its containing block's content size, for percentages (-1 = indefinite).
 func (n *Node) layout(w, h, cbW, cbH float64) {
+	n.collapsedTop, n.collapsedBottom = 0, 0
 	n.laid = true
 	if n.Replaced {
 		n.W = w
@@ -268,8 +269,17 @@ func (n *Node) layoutBlockFlow(cw, ch float64) float64 {
 			child := k.Kids[0]
 			if child.S.Display == Block && child.inFlow() && !child.IsText && child.relTo == k {
 				top, _, bottom, _ := child.margins(w - k.padX())
+				// The child may itself wrap an unbordered block. Use the
+				// margins that actually positioned it, not just its CSS.
+				if child.collapsedTop > 0 {
+					top = child.collapsedTop
+				}
+				if child.collapsedBottom > 0 {
+					bottom = child.collapsedBottom
+				}
 				if top >= 0 && bottom >= 0 && child.ry == top && k.H == top+child.H+bottom {
 					mt, mb = math.Max(mt, top), math.Max(mb, bottom)
+					k.collapsedTop, k.collapsedBottom = mt, mb
 					child.ry = 0
 					k.H = child.H
 					if k.baseline >= 0 {

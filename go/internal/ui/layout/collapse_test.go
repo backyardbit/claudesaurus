@@ -26,3 +26,17 @@ func TestParagraphMarginThroughBlock(t *testing.T) {
 		}
 	}
 }
+
+func TestNestedParagraphMargin(t *testing.T) {
+	p := El("p", "")
+	p.S.Height = P(20)
+	p.S.Margin[0], p.S.Margin[2] = P(11), P(11)
+	markdown := El("div", "", p)
+	body := El("div", "", markdown)
+	body.S.Margin[0] = P(6)
+	root := El("div", "", body)
+	root.layout(D(200), -1, D(200), -1)
+	if body.ry != D(11) || body.H != D(20) || root.H != D(42) {
+		t.Fatalf("body at %g height %g parent %g", body.ry, body.H, root.H)
+	}
+}
