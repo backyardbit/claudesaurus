@@ -7,7 +7,6 @@ package tools
 import (
 	"cmp"
 	"fmt"
-	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -21,7 +20,6 @@ import (
 type Cards struct {
 	Chat              *state.Chat
 	Markdown, Preview func(string) *ui.Node
-	Highlight         func(file string, rows []state.DiffRow) [][]*ui.Node
 	Controls          *code.Controls
 }
 
@@ -30,56 +28,6 @@ func (c *Cards) controls() *code.Controls {
 		c.Controls = &code.Controls{Chat: c.Chat}
 	}
 	return c.Controls
-}
-
-// Syntax highlights each side independently so deleted lines cannot change
-// how the inserted lines are tokenized. Plain leaves retain their whitespace.
-func Syntax(file string, rows []state.DiffRow) [][]*ui.Node {
-	lang := strings.TrimPrefix(path.Ext(file), ".")
-	result := make([][]*ui.Node, len(rows))
-	for _, old := range []bool{true, false} {
-		var lines []string
-		var indices []int
-		for i, r := range rows {
-			if old && r.Kind == "add" || !old && r.Kind == "remove" {
-				continue
-			}
-			lines = append(lines, r.Text)
-			indices = append(indices, i)
-		}
-		line := 0
-		var split func(*ui.Node, []string)
-		split = func(n *ui.Node, classes []string) {
-			if !n.IsText {
-				if n.Tag == "span" {
-					classes = append(classes, n.Cls)
-				}
-				for _, k := range n.Kids {
-					split(k, classes)
-				}
-				return
-			}
-			for j, part := range strings.Split(n.Text, "\n") {
-				if j > 0 {
-					line++
-				}
-				if part == "" || line >= len(indices) {
-					continue
-				}
-				i := indices[line]
-				if old && rows[i].Kind != "remove" {
-					continue
-				}
-				leaf := ui.Text(part)
-				for j := len(classes) - 1; j >= 0; j-- {
-					leaf = ui.El("span", classes[j], leaf)
-				}
-				result[i] = append(result[i], leaf)
-			}
-		}
-		split(code.Source(lang, strings.Join(lines, "\n")), nil)
-	}
-	return result
 }
 
 func span(class, s string) *ui.Node { return ui.El("span", class, ui.Text(s)) }
@@ -116,14 +64,9 @@ func (c *Cards) more(parent *ui.Node, key string, count int, icon bool) {
 	parent.Add(b)
 }
 
-func (c *Cards) Diff(id, file string, rows []state.DiffRow, hidden int) *ui.Node {
+func (c *Cards) Diff(id string, rows []state.DiffRow, hidden int) *ui.Node {
 	list := ui.El("div", "diff-rows")
-	highlight := c.Highlight
-	if highlight == nil {
-		highlight = Syntax
-	}
-	tokens := highlight(file, rows)
-	for i, r := range rows {
+	for _, r := range rows {
 		marker := " "
 		switch r.Kind {
 		case "add":
@@ -131,12 +74,7 @@ func (c *Cards) Diff(id, file string, rows []state.DiffRow, hidden int) *ui.Node
 		case "remove":
 			marker = "−"
 		}
-		text := ui.El("span", "diff-text")
-		if i < len(tokens) && len(tokens[i]) > 0 && r.Text != "" {
-			text.Add(tokens[i]...)
-		} else {
-			text.Add(ui.Text(cmp.Or(r.Text, " ")))
-		}
+		text := span("diff-text", cmp.Or(r.Text, " "))
 		list.Add(ui.El("div", "diff-row "+r.Kind, span("diff-line", strconv.Itoa(cmp.Or(r.OldLine, r.NewLine))), span("diff-marker", marker), text))
 	}
 	card := ui.El("div", "card diff", list)
@@ -225,7 +163,7 @@ func (c *Cards) ToolCall(r state.Row, children func([]state.Row) []*ui.Node) *ui
 	case v.Preview && v.Page != nil:
 		card.Add(ui.El("div", "card page-preview", c.page(id, *v.Page)))
 	case len(v.Diff) > 0:
-		card.Add(c.Diff(id, v.Detail, v.Diff, v.Hidden))
+		card.Add(c.Diff(id, v.Diff, v.Hidden))
 	case v.Proposal != "":
 		var content *ui.Node
 		if c.Markdown != nil {

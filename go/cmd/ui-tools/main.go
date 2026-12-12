@@ -143,7 +143,6 @@ func document(content *ui.Node) *ui.Node {
 }
 func main() {
 	live := flag.Bool("trace", false, "exercise controls in a real terminal")
-	plain := flag.Bool("plain-diff", false, "match ToolCall.tsx without syntax highlighting")
 	flag.Parse()
 	env, err := style.Load("../dist/ui/assets")
 	check(err)
@@ -164,9 +163,6 @@ func main() {
 	}
 	for _, name := range names {
 		f := load(name, nil)
-		if *plain {
-			f.cards.Highlight = func(string, []state.DiffRow) [][]*ui.Node { return nil }
-		}
 		f.interact()
 		result := f.measure(env)
 		fmt.Printf("%-23s %d/%d boxes %d/%d fragments %d text %d other\n", name, result.exact, result.total, result.lines, result.fragments, result.ink, result.other)
