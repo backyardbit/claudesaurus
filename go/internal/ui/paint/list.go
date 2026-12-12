@@ -194,3 +194,9 @@ func (l *list) Oval(x, y, rx, ry float32, f *gfx.Color, s *gfx.Stroke) {
 	l.shape(shapeOp{oval: true, rect: gfx.Rect{x, y, rx, ry}}, f, s)
 }
 func (l *list) Path(path string, f *gfx.Color, s *gfx.Stroke) { l.shape(shapeOp{path: path}, f, s) }
+
+// Keep SVG clips in order with the surrounding save/restore on tile replay.
+type pathClip string
+
+func (o pathClip) draw(c Canvas)  { c.ClipPath(string(o)) }
+func (l *list) ClipPath(d string) { l.add(pathClip(d)) }
