@@ -3,6 +3,12 @@
 package composer
 
 import (
+	"math"
+	"sort"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
 	"github.com/backyardbit/claudesaurus/go/internal/page/pixel"
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
@@ -11,10 +17,6 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/spike/css"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
-	"math"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 )
 
 // Offsets are UTF-8 byte boundaries. Only the IME and browser oracle use UTF-16.
@@ -49,6 +51,7 @@ func (e *editor) sync() {
 		e.changed()
 	}
 }
+
 func (e *editor) changed() {
 	e.typing = false
 	e.goal = -1
@@ -58,9 +61,11 @@ func (e *editor) changed() {
 		e.wake()
 	}
 }
+
 func clean(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 }
+
 func (e *editor) insert(s string, typing bool) {
 	a, b := e.selection()
 	s = clean(s)
@@ -80,6 +85,7 @@ func (e *editor) insert(s string, typing bool) {
 	e.changed()
 	e.typing = typing
 }
+
 func (e *editor) history(from, to *[]snapshot) {
 	if n := len(*from); n > 0 {
 		*to = append(*to, e.snapshot)
@@ -101,41 +107,34 @@ func (w *Widget) Compose(text string, commit bool) {
 		e.composition = &before
 	}
 	e.snapshot = *e.composition
+	if text == "" {
+		e.composition = nil
+		e.chat.Composer.Edit(e.chat.State, e.value)
+		e.changed()
+		return
+	}
 	if commit {
 		e.composition = nil
 		e.insert(text, false)
 		return
 	}
 	a, b := e.selection()
-	if text == "" {
-		e.composition = nil
-	} else {
-		e.snapshot = snapshot{e.value[:a] + text + e.value[b:], a + len(text), a + len(text)}
-	}
+	e.snapshot = snapshot{e.value[:a] + text + e.value[b:], a + len(text), a + len(text)}
 	e.chat.Composer.Edit(e.chat.State, e.value)
 	e.changed()
 }
+
 func (e *editor) row(pos int) int {
-	return max(0, sortLine(e.lines, pos)-1)
+	return max(0, sort.Search(len(e.lines), func(i int) bool { return e.lines[i].start > pos })-1)
 }
-func sortLine(lines []line, pos int) int {
-	l, r := 0, len(lines)
-	for l < r {
-		m := (l + r) / 2
-		if lines[m].start > pos {
-			r = m
-		} else {
-			l = m + 1
-		}
-	}
-	return l
-}
+
 func (e *editor) current() line {
 	if len(e.lines) == 0 || e.measured != e.value {
 		return line{strings.LastIndex(e.value[:e.caret], "\n") + 1, e.caret + len(strings.SplitN(e.value[e.caret:], "\n", 2)[0])}
 	}
 	return e.lines[e.row(e.caret)]
 }
+
 func (e *editor) nearest(i int, x float64) int {
 	if len(e.lines) == 0 || e.value != e.measured {
 		return len(e.value)
@@ -153,6 +152,7 @@ func (e *editor) nearest(i int, x float64) int {
 	}
 	return at
 }
+
 func word(s string, i, dir int) int {
 	inWord := false
 	for i > 0 && dir < 0 || i < len(s) && dir > 0 {
@@ -172,6 +172,7 @@ func word(s string, i, dir int) int {
 	}
 	return i
 }
+
 func (e *editor) motion(cmd string, extend bool) {
 	a, b := e.selection()
 	p := e.caret
@@ -253,10 +254,16 @@ func (e *editor) key(k term.KeyEvent) bool {
 		return false
 	}
 	if e.composition != nil {
-		if k.Text != "" {
+		if k.Key != "enter" && k.Text != "" {
 			e.snapshot = *e.composition
 			e.composition = nil
 			e.insert(k.Text, false)
+		}
+		return true
+	}
+	if k.Key == "v" && k.Mods.Super && !k.Mods.Alt {
+		if k.Kind == term.KeyPress {
+			e.pasteClipboard()
 		}
 		return true
 	}
@@ -268,6 +275,9 @@ func (e *editor) key(k term.KeyEvent) bool {
 	}
 	if e.chat.Handle(state.Key{Key: key, Ctrl: m.Ctrl, Meta: m.Super, Alt: m.Alt, Shift: m.Shift, Selection: e.value[a:b]}) {
 		e.sync()
+		if e.node != nil && (key == "ArrowUp" || key == "ArrowDown" || key == "ArrowLeft" || key == "ArrowRight") {
+			e.scrollMenu()
+		}
 		return true
 	}
 	cmd := moves[k.Key]
@@ -305,6 +315,25 @@ func (e *editor) key(k term.KeyEvent) bool {
 	}
 	return true
 }
+
+func (e *editor) scrollMenu() {
+	v := e.chat.Composer.View(e.chat.State)
+	if !v.Open || v.Active < 0 {
+		return
+	}
+	for n := e.node; n != nil; n = n.Parent {
+		if n.Cls != "composer-wrap" {
+			continue
+		}
+		n.Walk(func(k *node) {
+			if k.Tag == "button" && k.Key == v.Entries[v.Active].Key {
+				k.ScrollIntoView()
+			}
+		})
+		return
+	}
+}
+
 func (e *editor) Handle(ev *ui.Event) {
 	if e.disabled {
 		return
@@ -318,6 +347,10 @@ func (e *editor) Handle(ev *ui.Event) {
 	}
 	switch k := ev.Input.(type) {
 	case term.PasteEvent:
+		if e.composition != nil {
+			e.snapshot = *e.composition
+			e.composition = nil
+		}
 		e.insert(k.Text, false)
 		ev.PreventDefault = true
 	case term.KeyEvent:
@@ -348,6 +381,7 @@ func (e *editor) Handle(ev *ui.Event) {
 		}
 	}
 }
+
 func (e *editor) maxScroll(n *ui.Node) float64 {
 	return max(0, float64(len(e.lines))*e.lh+(n.S.Padding[0]+n.S.Padding[2])*layout.Zoom-n.H)
 }
@@ -357,6 +391,7 @@ func (e *editor) AutoHeight(n *ui.Node, width float64) float64 {
 	e.node = n
 	lh := layout.LU(layout.LURound(n.S.FontSize*layout.Zoom) * n.S.LineHeight)
 	if e.measured != e.value || e.width != width || e.lh != lh || e.lines == nil {
+		e.reveal = true
 		e.width = width
 		e.measured = e.value
 		e.lh = lh
@@ -389,6 +424,7 @@ func (e *editor) AutoHeight(n *ui.Node, width float64) float64 {
 	}
 	return math.Round(float64(len(e.lines))*lh/layout.Zoom+n.S.Padding[0]+n.S.Padding[2]) * layout.Zoom
 }
+
 func (e *editor) PaintText(c paint.Canvas, n *ui.Node, draw func(string, float64, float64, css.Color)) {
 	z := layout.Zoom
 	x := n.X + n.S.Padding[3]*z
@@ -418,8 +454,12 @@ func (e *editor) PaintText(c paint.Canvas, n *ui.Node, draw func(string, float64
 		rect := func(left, right, y, h float64, color css.Color) {
 			c.FillRRect(gfx.Rect{float32(math.Round(left)), float32(y), float32(math.Round(right) - math.Round(left)), float32(h)}, gfx.Radii{}, gfx.Color(color.Float32()), false)
 		}
-		if lo < l.end && hi > l.start {
-			rect(px(lo), px(hi), y, e.lh, n.S.Selection)
+		if lo <= l.end && hi > l.start {
+			end := px(hi)
+			if hi > l.end && l.end < len(e.value) && e.value[l.end] == '\n' {
+				end += n.S.TextWidth(" ")
+			}
+			rect(px(lo), end, y, e.lh, n.S.Selection)
 		}
 		if e.composition != nil {
 			start, _ := e.composition.selection()

@@ -4,12 +4,13 @@
 package composer
 
 import (
+	"strings"
+	"time"
+
 	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
-	"strings"
-	"time"
 )
 
 type node = ui.Node
@@ -30,6 +31,7 @@ func button(cls, title string, click func(), kids ...*node) *node {
 	}
 	return n
 }
+
 func flag(on bool, cls string) string {
 	if on {
 		return " " + cls
@@ -53,6 +55,7 @@ func New(chat *state.Chat, schedule func(func())) *Widget {
 	w.ed = editor{chat: chat, wake: w.restartBlink}
 	return w
 }
+
 func (w *Widget) Close() {
 	w.closed = true
 	if w.blink != nil {
@@ -62,6 +65,7 @@ func (w *Widget) Close() {
 		w.commit.Stop()
 	}
 }
+
 func (w *Widget) restartBlink() {
 	if w.schedule == nil || w.closed {
 		return
@@ -78,11 +82,13 @@ func (w *Widget) restartBlink() {
 		})
 	})
 }
+
 func (w *Widget) Focus()                    { w.focus = true }
 func (w *Widget) SetDisabled(disabled bool) { w.ed.disabled = disabled }
 func (w *Widget) PasteImages(files []p.PromptImage) bool {
 	return !w.ed.disabled && w.chat.Composer.Paste(files)
 }
+
 func (w *Widget) Capture(e *ui.Event) {
 	c := w.chat
 	switch e.Type {
@@ -110,16 +116,29 @@ func (w *Widget) Capture(e *ui.Event) {
 			w.Focus()
 			return
 		}
-		if e.Target.Editor != nil || e.Target.Tag == "input" || e.Target.Tag == "textarea" {
+		otherInput := e.Target.Tag == "input" && e.Target.Attr["type"] != "range"
+		if e.Target.Editor != nil || otherInput || e.Target.Tag == "textarea" || e.PreventDefault {
 			return
 		}
-		if k.Text != "" && !(e.Target.Tag == "button" && k.Key == " ") && !k.Mods.Ctrl && !k.Mods.Super && !k.Mods.Alt && len([]rune(k.Text)) == 1 && !strings.ContainsAny(k.Text, "\r\n\t") && !w.ed.disabled {
+		key := k.Key
+		if key == "escape" {
+			key = "Escape"
+		}
+		if k.Text != "" && !strings.ContainsAny(k.Text, "\r\n\t") && !k.Mods.Ctrl && !k.Mods.Super {
+			key = k.Text
+		}
+		handled, focus := c.WindowKey(state.Key{Key: key, Meta: k.Mods.Super, Shift: k.Mods.Shift, Alt: k.Mods.Alt, Ctrl: k.Mods.Ctrl})
+		if focus && !w.ed.disabled && k.Text != "" && !(e.Target.Tag == "button" && k.Key == " ") {
 			w.Focus()
-			e.PreventDefault = w.ed.key(k)
-			e.Stopped = e.PreventDefault
+			handled = w.ed.key(k)
+		}
+		if handled {
+			e.PreventDefault = true
+			e.Stopped = true
 		}
 	}
 }
+
 func (w *Widget) Tree() *node {
 	c := w.chat
 	c.Composer.Sync(c.State)

@@ -5,6 +5,10 @@ package composer
 import (
 	"cmp"
 	"fmt"
+	"math"
+	"strconv"
+	"time"
+
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
@@ -12,9 +16,6 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/style"
-	"math"
-	"strconv"
-	"time"
 )
 
 func (w *Widget) status(v state.ConfigView) *node {
@@ -55,7 +56,10 @@ func (w *Widget) status(v state.ConfigView) *node {
 			pop.Add(settings)
 			for _, chip := range v.Rest {
 				seg := div("segmented" + flag(len(chip.Options) == 0 || !chip.Options[0].Value.IsBool, "wrap"))
-				settings.Add(div("setting", div("setting-name", text(chip.Name)), el("anon", "", seg)))
+				// The block title is followed by an inline formatting context.
+				options := el("anon", "", seg)
+				options.Key = "options"
+				settings.Add(div("setting", div("setting-name", text(chip.Name)), options))
 				for _, o := range chip.Options {
 					cls := ""
 					if o.Selected {
@@ -75,6 +79,7 @@ func (w *Widget) status(v state.ConfigView) *node {
 	w.context(row, v.Context)
 	return row
 }
+
 func (w *Widget) popover(row *node, id, cls, title string, vars attrs, build func(*node), kids ...*node) {
 	c := w.chat
 	b := button(cls, title, func() {
@@ -99,6 +104,7 @@ func (w *Widget) popover(row *node, id, cls, title string, vars attrs, build fun
 		build(pop)
 	}
 }
+
 func (w *Widget) context(row *node, v state.Context) {
 	vars := attrs{"--context-color": "var(--" + v.Tone + ")", "--context-fraction": fmt.Sprint(v.Fraction)}
 	svg := el("svg", "context-ring")
@@ -134,6 +140,7 @@ func (w *Widget) context(row *node, v state.Context) {
 		pop.Add(panel)
 	}, kids...)
 }
+
 func (w *Widget) effort(row *node, v state.Chip) {
 	if v.Index < 0 || v.Index >= len(v.Options) {
 		return
@@ -195,21 +202,34 @@ func (w *Widget) effort(row *node, v state.Chip) {
 			next = min(last, max(0, next))
 			if next != v.Index {
 				w.chat.Effort.Move(w.chat.State, v.ID, next)
-				if w.schedule != nil {
-					if w.commit != nil {
-						w.commit.Stop()
-					}
-					w.commit = time.AfterFunc(250*time.Millisecond, func() {
-						w.schedule(func() {
-							if !w.closed {
-								w.chat.Effort.Tick(w.chat.State)
-							}
-						})
-					})
-				}
+				w.scheduleEffort(250 * time.Millisecond)
 			}
 		}
 	}, text(v.Label))
+}
+
+// Tick even when a stationary UI would otherwise have no frames. State
+// owns the debounce and the deadline for an unacknowledged change.
+func (w *Widget) scheduleEffort(delay time.Duration) {
+	if w.schedule == nil || w.closed {
+		return
+	}
+	if w.commit != nil {
+		w.commit.Stop()
+	}
+	var timer *time.Timer
+	timer = time.AfterFunc(delay, func() {
+		w.schedule(func() {
+			if w.closed || timer != w.commit {
+				return
+			}
+			w.chat.Effort.Tick(w.chat.State)
+			if w.chat.Effort.ID != "" {
+				w.scheduleEffort(3 * time.Second)
+			}
+		})
+	})
+	w.commit = timer
 }
 
 type thumb float64

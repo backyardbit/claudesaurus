@@ -58,6 +58,7 @@ func (w *Widget) menu(v state.ComposerView) *node {
 	}
 	return m
 }
+
 func (w *Widget) connectors(parent *node, menu bool) {
 	c := w.chat
 	v := c.ConnectorUpdates(menu, c.DismissedConnectors)
