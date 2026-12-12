@@ -21,6 +21,7 @@ import {
   modelOptions,
   SelectChip,
 } from "./ConfigChips";
+import { ConnectorUpdates } from "./ConnectorUpdates";
 import { ProjectLogo } from "./ProjectLogo";
 import { AgentMark } from "./Subagents";
 
@@ -529,6 +530,7 @@ export function Composer() {
 
   return (
     <div className="composer-wrap">
+      <ConnectorUpdates menu={false} hidden={menuOpen} />
       {queue.length > 0 && (
         <div className="queue">
           {queue.map((item, index) => (
@@ -562,28 +564,33 @@ export function Composer() {
         >
           {menuTitle !== null && <div className="menu-title">{menuTitle}</div>}
           {choosingAgent ? (
-            <div
-              className="agent-tiles"
-              style={{ gridTemplateColumns: `repeat(${AGENT_COLUMNS}, minmax(0, 1fr))` }}
-            >
-              {agentMatches.map((choice, index) => (
-                <button
-                  type="button"
-                  key={choice.id}
-                  className={`agent-tile ${entries[index] === active ? "selected" : ""}`}
-                  onClick={() => {
-                    pickWith(() => actions.switchAgent(choice.id));
-                    input.current?.focus();
-                  }}
-                >
-                  <AgentMark agentId={choice.id} name={choice.name} />
-                  <span className="agent-tile-name">
-                    {choice.name}
-                    {choice.id === agent?.id && <span className="agent-tile-current">Current</span>}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <>
+              <div
+                className="agent-tiles"
+                style={{ gridTemplateColumns: `repeat(${AGENT_COLUMNS}, minmax(0, 1fr))` }}
+              >
+                {agentMatches.map((choice, index) => (
+                  <button
+                    type="button"
+                    key={choice.id}
+                    className={`agent-tile ${entries[index] === active ? "selected" : ""}`}
+                    onClick={() => {
+                      pickWith(() => actions.switchAgent(choice.id));
+                      input.current?.focus();
+                    }}
+                  >
+                    <AgentMark agentId={choice.id} name={choice.name} />
+                    <span className="agent-tile-name">
+                      {choice.name}
+                      {choice.id === agent?.id && (
+                        <span className="agent-tile-current">Current</span>
+                      )}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <ConnectorUpdates menu />
+            </>
           ) : (
             entries.map((entry) => (
               <button
