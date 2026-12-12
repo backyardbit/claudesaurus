@@ -295,7 +295,7 @@ func (in *Input) Key(e term.KeyEvent) {
 		in.enter(e)
 		return
 	}
-	if commands := editingCommands(e); commands != nil {
+	if commands := EditingCommands(e); commands != nil {
 		in.editing(e, commands)
 		return
 	}
@@ -426,8 +426,8 @@ func (in *Input) ReleaseKeys() {
 	clear(in.sentKeys)
 }
 
-// editingCommands is web/input.js editingCommands (macOS text editing shortcuts).
-func editingCommands(e term.KeyEvent) []string {
+// EditingCommands is web/input.js editingCommands (macOS text editing shortcuts).
+func EditingCommands(e term.KeyEvent) []string {
 	key, m := e.Key, e.Mods
 	if m.Ctrl {
 		if m.Super || m.Alt {
