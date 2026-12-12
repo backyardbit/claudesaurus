@@ -23,7 +23,7 @@ animation-timing-function appearance background background-clip border border-bo
 border-bottom-color border-bottom-width border-collapse border-color border-left border-radius
 border-right border-top bottom box-shadow box-sizing color color-scheme column-gap container
 container-type content cursor display fill flex flex-basis flex-direction flex-shrink flex-wrap
-font font-family font-size font-style font-variant-numeric font-weight gap grid-column
+font font-family font-size font-style font-variant-numeric font-weight gap grid-row grid-column
 grid-template-columns height inset justify-content left letter-spacing line-height list-style
 margin margin-bottom margin-left margin-right margin-top mask max-height max-width min-height
 min-width opacity outline outline-offset overflow overflow-wrap overflow-x overflow-y padding
@@ -78,7 +78,8 @@ function selectors(s) {
   return result;
 }
 const keywords = {
-  display: "block inline inline-block flex inline-flex grid inline-grid none -webkit-box",
+  "grid-row": "2 3",
+  display: "contents block inline inline-block flex inline-flex grid inline-grid none -webkit-box",
   position: "static relative absolute fixed",
   overflow: "visible hidden auto",
   "overflow-x": "visible hidden auto",
@@ -124,7 +125,7 @@ function walk(node, parent = "", conditions = []) {
       if (!allowed.has(n.prop) || n.important) throw n.error(n.prop);
       for (const m of n.value.matchAll(/([\w-]+)\(/g))
         if (
-          !/^(var|color-mix|calc|min|max|minmax|rotate|translate[XY]?|skew|linear-gradient|steps|oklch|url)$/.test(
+          !/^(var|color-mix|calc|min|max|minmax|fit-content|rotate|translate[XY]?|skew|linear-gradient|steps|oklch|url)$/.test(
             m[1],
           )
         )
@@ -135,6 +136,8 @@ function walk(node, parent = "", conditions = []) {
         if (!/^(px|rem|em|vw|vh|cqh|deg|s|ms|fr)$/.test(m[1])) throw n.error(m[0]);
       if (
         n.prop === "grid-template-columns" &&
+        n.value !== "auto minmax(0, 1fr) auto" &&
+        n.value !== "auto minmax(0, 1fr) fit-content(40%) auto" &&
         !/^(0\.8rem minmax\(0, 1fr\) auto auto|1\.15rem minmax\(0, 1fr\) auto)$/.test(n.value)
       )
         throw n.error(n.value);
