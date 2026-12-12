@@ -44,9 +44,9 @@ const HostCheckSchema: z.ZodType<HostCheck> = z.union([
   z.object({ ok: z.literal(false), reason: z.string() }),
 ]);
 
-function rex(args: string[], timeout = 30_000) {
+function run(command: string, args: string[], timeout = 30_000) {
   return new Promise<{ stdout: string }>((resolve, reject) => {
-    const child = spawn("rex", args, { detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(command, args, { detached: true, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
@@ -57,21 +57,36 @@ function rex(args: string[], timeout = 30_000) {
     });
     const timer = setTimeout(() => {
       if (child.pid) process.kill(-child.pid, "SIGTERM");
-      stderr ||= `rex ${args.slice(0, 4).join(" ")} took too long`;
+      stderr ||= `${command} ${args.slice(0, 4).join(" ")} took too long`;
     }, timeout);
     child.on("error", reject);
     child.on("close", (code) => {
       clearTimeout(timer);
       if (code === 0) resolve({ stdout });
-      else reject({ stderr: stderr || `rex exited with status ${code}` });
+      else reject({ stderr: stderr || `${command} exited with status ${code}` });
     });
   });
 }
 
+const rex = (args: string[], timeout?: number) => run("rex", args, timeout);
+
+const RESTART_SCRIPT = `sh -c 'PATH="$HOME/.local/bin:$PATH"; rex server stop; rex ls >/dev/null 2>&1; true'`;
+
+export function sshArgs(target: string) {
+  const { username, hostname, port } = new URL(target);
+  return [
+    "-o",
+    "BatchMode=yes",
+    ...(port ? ["-p", port] : []),
+    username ? `${username}@${hostname}` : hostname,
+  ];
+}
+
 const FailureSchema = z.union([
-  z
-    .object({ stderr: z.string().min(1) })
-    .transform(({ stderr }) => stderr.replace(/^Error: /, "").trim()),
+  z.object({ stderr: z.string().min(1) }).transform(({ stderr }) => {
+    const errors = stderr.match(/^Error: .*$/gm);
+    return (errors?.at(-1) ?? stderr).replace(/^Error: /, "").trim();
+  }),
   ErrorMessageSchema,
 ]);
 
@@ -95,15 +110,32 @@ async function updateRex(host: string, api: number) {
   const tooOld = `Rex on ${host} is too old for subagents (API revision ${api}; they need ${REX_API_FOR_SUBAGENTS})`;
   if (!target) throw new Error(`${tooOld}, and Claudesaurus has no ssh address to update it.`);
   const local = (await rex(["version"])).stdout.split("\n")[0] ?? "";
-  try {
-    await rex(
-      ["server", "install", target, "--channel", releaseChannel(local), "--yes"],
+  const install = (extra: string[]) =>
+    rex(
+      ["server", "install", target, "--channel", releaseChannel(local), "--yes", ...extra],
       INSTALL_TIMEOUT_MS,
     );
+  try {
+    try {
+      await install([]);
+    } catch (error) {
+      if (!FailureSchema.parse(error).includes("already has the Rex package")) throw error;
+      await install(["--package"]);
+    }
   } catch (error) {
     throw new Error(
       `${tooOld}, and updating it over ${target} failed: ${FailureSchema.parse(error)}`,
     );
+  }
+  const installed = await apiRevision(host).catch(() => null);
+  if (installed === null || installed < REX_API_FOR_SUBAGENTS) {
+    try {
+      await run("ssh", [...sshArgs(target), RESTART_SCRIPT], INSTALL_TIMEOUT_MS);
+    } catch (error) {
+      throw new Error(
+        `${tooOld}. Claudesaurus updated it over ${target}, but restarting it there failed: ${FailureSchema.parse(error)}`,
+      );
+    }
   }
   const giveUp = Date.now() + RESTART_WAIT_MS;
   for (;;) {
