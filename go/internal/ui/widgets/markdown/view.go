@@ -40,6 +40,7 @@ func (r Renderer) Render(key, text string, streaming bool) *ui.Node {
 func (r Renderer) Normalized(key, text string, streaming bool) *ui.Node {
 	blocks := state.CodeBlocks(text, streaming)
 	index := 0
+	listDepth := 0
 	var build func(*element, string) *ui.Node
 	build = func(e *element, parent string) *ui.Node {
 		if e.tag == "" {
@@ -71,10 +72,9 @@ func (r Renderer) Normalized(key, text string, streaming bool) *ui.Node {
 			return r.Picture(src, alt, title)
 		case "input":
 			n.Replaced, n.IW, n.IH = true, 13, 13
-			n.Inline = map[string]string{"margin-left": "4px", "margin-top": "3px", "margin-bottom": "3px", "border": "1px solid var(--muted)", "border-radius": "2px"}
-			if _, checked := a["checked"]; checked {
-				n.Inline["background"] = "var(--muted)"
-			}
+			n.Inline = map[string]string{"margin-left": "4px", "margin-top": "3px", "margin-bottom": "3px"}
+			_, checked := a["checked"]
+			n.Content = checkbox(checked)
 		case "strong", "b":
 			n.Inline = map[string]string{"font-weight": "700"}
 		case "em", "i":
@@ -85,7 +85,7 @@ func (r Renderer) Normalized(key, text string, streaming bool) *ui.Node {
 			n.Inline = map[string]string{"display": "inline"}
 		case "table":
 			n.Inline = map[string]string{"width": "auto"}
-		case "td":
+		case "td", "th":
 			if align := a["align"]; align == "right" || align == "center" {
 				n.Inline = map[string]string{"text-align": align}
 			}
@@ -104,6 +104,10 @@ func (r Renderer) Normalized(key, text string, streaming bool) *ui.Node {
 			if len(e.children) == 1 && strings.Contains(e.children[0].attr["class"], "math-display") && r.Math != nil {
 				return build(e.children[0], "p")
 			}
+		}
+		if e.tag == "ol" || e.tag == "ul" {
+			listDepth++
+			defer func() { listDepth-- }()
 		}
 		for _, c := range e.children {
 			if c.tag == "" && strings.TrimSpace(c.text) == "" && strings.Contains(c.text, "\n") && e.tag != "code" && e.tag != "pre" && e.tag != "p" {
@@ -141,7 +145,7 @@ func (r Renderer) Normalized(key, text string, streaming bool) *ui.Node {
 					if i == len(n.Kids)-1 {
 						k.Inline = map[string]string{"margin-bottom": "0"}
 					}
-					left := ui.El("div", "", n.Kids[:i]...)
+					left := ui.El("anon", "", n.Kids[:i]...)
 					n.Kids = append([]*ui.Node{left}, n.Kids[i:]...)
 					left.Parent = n
 					break
@@ -157,7 +161,9 @@ func (r Renderer) Normalized(key, text string, streaming bool) *ui.Node {
 					continue
 				}
 				marker := "•"
-				if parent == "li" {
+				if listDepth > 2 {
+					marker = "▪"
+				} else if listDepth == 2 {
 					marker = "◦"
 				}
 				if e.tag == "ol" {
@@ -177,9 +183,7 @@ func (r Renderer) Normalized(key, text string, streaming bool) *ui.Node {
 				if i == len(n.Kids)-1 {
 					li.Inline["margin-bottom"] = "0"
 				}
-				mark := ui.El("span", "", ui.Text(marker))
-				mark.Inline = map[string]string{"position": "absolute", "right": "100%", "top": "0", "padding-right": "0.35em", "white-space": "nowrap"}
-				li.Add(mark)
+				li.Content = listMarker(marker)
 			}
 		case "pre":
 			language := ""

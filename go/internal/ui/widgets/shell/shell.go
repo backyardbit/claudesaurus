@@ -40,11 +40,13 @@ type Slots struct {
 	Preview                                                  func(key, language, source string) *ui.Node
 }
 type App struct {
-	Chat     *state.Chat
-	Slots    Slots
-	controls code.Controls
-	timer    *time.Timer
-	closed   bool
+	Chat                           *state.Chat
+	Slots                          Slots
+	controls                       code.Controls
+	timer                          *time.Timer
+	closed                         bool
+	lastEnd, lastHeight, lastCount int
+	jump                           bool
 }
 
 func New(c *state.Chat, slots Slots) *App {
@@ -218,7 +220,7 @@ func (a *App) Tree() *ui.Node {
 	a.follow(scroller)
 	dock := div("dock")
 	if v.Latest {
-		dock.Add(button("chip jump", func() { a.Chat.Scroll.Away = false }, icons.New("arrow-down", 13, ""), t(" Latest")))
+		dock.Add(button("chip jump", func() { a.Chat.Scroll.Away = false; a.jump = true }, icons.New("arrow-down", 13, ""), t(" Latest")))
 	}
 	if len(v.Plan) > 0 {
 		if a.Slots.Plan != nil {
@@ -292,6 +294,14 @@ func (a *App) follow(scroller *ui.Node) {
 		col := n.Kids[0]
 		end = css(col.Kids[len(col.Kids)-1].Y - n.Y)
 		height = css(n.H)
+		// A scroll event can leave the user near the bottom without being
+		// exactly at it. Follow on content or viewport changes, not on every
+		// paint (which would undo small wheel movements).
+		if !a.jump && a.lastEnd == end && a.lastHeight == height && a.lastCount == len(a.Chat.Items) {
+			return
+		}
+		a.lastEnd, a.lastHeight, a.jump = end, height, false
+		a.lastCount = len(a.Chat.Items)
 		user := -1
 		for _, k := range col.Kids {
 			if k.Cls == "user" {

@@ -22,6 +22,7 @@ import (
 )
 
 type oracle struct {
+	stub           bool
 	Tag, Cls, Text string
 	Box            [4]float64
 	Lines          [][4]float64
@@ -42,6 +43,8 @@ func (c *counts) check(n *ui.Node, o *oracle) {
 			for i, f := range n.Frags {
 				if [4]float64{f.X / 2, f.Y / 2, f.W / 2, f.H / 2} == o.Lines[i] {
 					c.runs++
+				} else if os.Getenv("UI_DIFF") != "" {
+					fmt.Println("badline", strconv.Quote(n.Text), f, o.Lines[i])
 				}
 			}
 		}
@@ -62,14 +65,15 @@ func (c *counts) check(n *ui.Node, o *oracle) {
 			fmt.Println(n.Tag, n.Cls, rect, o.Box)
 		}
 	}
-	if o.Tag == "svg" {
+	if o.Tag == "svg" || o.stub {
 		return
 	}
 	var kids []*ui.Node
 	if n != nil {
 		for _, k := range n.Children() {
 			if k.Tag == "anon" {
-				k = k.Kids[0]
+				kids = append(kids, k.Kids...)
+				continue
 			}
 			if !k.IsText || strings.TrimSpace(k.Text) != "" {
 				kids = append(kids, k)
@@ -114,7 +118,18 @@ func compareOne(file string, env style.Env) {
 		a = shell.New(c, slots)
 	}
 	defer a.Close()
-	root := a.Tree()
+	tree := func() *ui.Node {
+		root := a.Tree()
+		// Headless Chromium captures suppress overlay scrollbars.
+		if s := find(root, "scroller"); s != nil && os.Getenv("UI_HIDE_SCROLLBARS") != "" {
+			if s.Inline == nil {
+				s.Inline = map[string]string{}
+			}
+			s.Inline["scrollbar-width"] = "none"
+		}
+		return root
+	}
+	root := tree()
 	scene := ui.Scene{Root: root, Env: env, Zoom: 2}
 	defer scene.Close()
 	frame := func() *image.NRGBA {
@@ -131,7 +146,7 @@ func compareOne(file string, env style.Env) {
 		if b := find(root, "icon-button"); b != nil && b.Handler != nil {
 			b.Handler(&ui.Event{Type: "click", Current: b})
 		}
-		scene.Update(a.Tree())
+		scene.Update(tree())
 		got = frame()
 	}
 	if strings.HasPrefix(name, "markdown-") || name == "conversation-unfolded" || name == "conversation-jump-latest" {
@@ -141,7 +156,7 @@ func compareOne(file string, env style.Env) {
 			top = 400
 		}
 		if name == "markdown-table-math" {
-			top = firstTable(root).Y + s.ScrollY
+			top = firstTable(root).Y + math.Round(s.ScrollY)
 		}
 		if name == "markdown-blocks" || name == "markdown-html-source" {
 			var blocks []*ui.Node
@@ -151,12 +166,12 @@ func compareOne(file string, env style.Env) {
 				}
 			})
 			if len(blocks) > 1 {
-				top = blocks[1].Kids[1].Y + s.ScrollY
+				top = blocks[1].Kids[1].Y + math.Round(s.ScrollY)
 			}
 		}
 		s.ScrollBy(0, top-s.ScrollY)
 		s.Handler(&ui.Event{Type: "scroll", Current: s, Target: s})
-		scene.Update(a.Tree())
+		scene.Update(tree())
 		got = frame()
 	}
 	if os.Getenv("UI_DIFF") != "" {
@@ -172,6 +187,12 @@ func measure(file, name string, root *ui.Node, expected *oracle, got *image.NRGB
 	w, h := got.Bounds().Dx(), got.Bounds().Dy()
 	var cts counts
 	cts.check(root.Kids[0], expected)
+	if dir := os.Getenv("UI_PNG"); dir != "" {
+		f, err := os.Create(filepath.Join(dir, name+"-got.png"))
+		must(err)
+		must(png.Encode(f, got))
+		must(f.Close())
+	}
 	surface, err := paint.Metal(w, paint.TileHeight(h))
 	must(err)
 	defer surface.Close()
