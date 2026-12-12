@@ -48,3 +48,18 @@ func TestInlineChanges(t *testing.T) {
 		}
 	}
 }
+
+func TestContiguousEmphasis(t *testing.T) {
+	a, b := `  const source = readFileSync(path, "utf8");`, `  return parseNative(path);`
+	for _, test := range []struct{ line, other, want string }{{a, b, `const source = readFileSync, "utf8"`}, {b, a, "return parseNative"}} {
+		var got []byte
+		for i, changed := range changes(test.line, test.other) {
+			if changed {
+				got = append(got, test.line[i])
+			}
+		}
+		if string(got) != test.want {
+			t.Errorf("marked %q want %q", got, test.want)
+		}
+	}
+}

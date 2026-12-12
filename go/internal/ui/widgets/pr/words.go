@@ -2,6 +2,7 @@ package pr
 
 import "regexp"
 
+var spaces = regexp.MustCompile(`\s+`)
 var word = regexp.MustCompile(`[\pL\pN_]+|\s+|.`)
 
 // changes marks bytes outside a longest common subsequence of words.
@@ -44,6 +45,14 @@ func changes(s, other string) []bool {
 		}
 		pos += len(a[i])
 		i++
+	}
+	// Pierre includes interior whitespace in each contiguous changed range.
+	for _, space := range spaces.FindAllStringIndex(s, -1) {
+		if space[0] > 0 && space[1] < len(s) && changed[space[0]-1] && changed[space[1]] {
+			for j := space[0]; j < space[1]; j++ {
+				changed[j] = true
+			}
+		}
 	}
 	return changed
 }

@@ -236,7 +236,11 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 	base.Kids = nil
 	base.Add(ui.Text(v.BaseBranch))
 	style(base, "max-width:180px;display:block")
-	files := asSpan(style(row(a.Icon("FileDiff", 13.125, "size-3.5"), ui.El("span", "", ui.Text(fmt.Sprint(v.ChangedFiles)), ui.Text(" files"))), "gap:5.625px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums"))
+	fileLabel := "files"
+	if v.ChangedFiles == 1 {
+		fileLabel = "file"
+	}
+	files := asSpan(style(row(a.Icon("FileDiff", 13.125, "size-3.5"), ui.El("span", "", ui.Text(fmt.Sprint(v.ChangedFiles)), ui.Text(" "), ui.Text(fileLabel))), "gap:5.625px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums"))
 	counts := asSpan(style(row(files, stats(v.Additions, v.Deletions)), "flex:none;margin-left:auto"))
 	branches := style(row(base), "margin-top:15px")
 	files.Cls = "inline-flex items-center gap-1.5 tabular-nums"

@@ -534,6 +534,7 @@ func (p *Viewer) cell(x *fileView, index int, side string, v state.PRView) *ui.N
 			tint = "color-mix(in oklab, var(--red) 24%, var(--bg))"
 		}
 	}
+	var emphasis *ui.Node
 	offset := 0
 	for _, t := range spans {
 		for start := 0; start < len(t.Text); {
@@ -541,14 +542,23 @@ func (p *Viewer) cell(x *fileView, index int, side string, v state.PRView) *ui.N
 			css := "color:" + t.Color
 			if changed != nil {
 				if changed[offset+start] {
-					css += ";border-radius:3px;background:" + tint
+					if emphasis == nil {
+						emphasis = style(ui.El("span", ""), "border-radius:3px;background:"+tint)
+						code.Add(emphasis)
+					}
+				} else {
+					emphasis = nil
 				}
 				end = start + 1
 				for end < len(t.Text) && changed[offset+end] == changed[offset+start] {
 					end++
 				}
 			}
-			code.Add(style(label(t.Text[start:end]), css))
+			parent := code
+			if emphasis != nil {
+				parent = emphasis
+			}
+			parent.Add(style(label(t.Text[start:end]), css))
 			start = end
 		}
 		offset += len(t.Text)
