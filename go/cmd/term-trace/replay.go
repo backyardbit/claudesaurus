@@ -103,7 +103,9 @@ func replay(path, compare, pngPath string) error {
 			shm[string(data[2:2+n])] = data[2+n:]
 		case '>':
 			if screen != nil {
-				if bytes.Contains(data, []byte("a=d,d=A")) {
+				// Keep the pane as it was before the last delete that found images on show
+				// (a surface deletes its own image before the terminal deletes everything).
+				if bytes.Contains(data, []byte("a=d")) && len(screen.Placements) > 0 {
 					shown = screen.Render()
 				}
 				screen.Write(data)
