@@ -70,17 +70,16 @@ func TestPageBoundary(t *testing.T) {
 		t.Fatal("preview copied unsupported content")
 	}
 }
-func TestSyntax(t *testing.T) {
-	rows := []state.DiffRow{{Kind: "context", Text: "package main"}, {Kind: "remove", Text: "var n = 1"}, {Kind: "add", Text: "var n = 2"}}
-	got := Syntax("main.go", rows)
-	for i, row := range got {
-		var b strings.Builder
-		color := false
-		for _, node := range row {
-			node.Walk(func(n *ui.Node) { b.WriteString(n.Text); color = color || strings.HasPrefix(n.Cls, "hljs-") })
+func TestDiffText(t *testing.T) {
+	c := Cards{Chat: state.NewChat(nil)}
+	for _, s := range []string{"", "  var n = 1", "package main"} {
+		card := c.Diff("id", []state.DiffRow{{Kind: "add", Text: s}}, 0)
+		kids := find(t, card, "diff-text").Kids
+		if s == "" {
+			s = " "
 		}
-		if b.String() != rows[i].Text || !color {
-			t.Fatal(i, b.String(), color)
+		if len(kids) != 1 || !kids[0].IsText || kids[0].Text != s {
+			t.Fatalf("want single text node %q", s)
 		}
 	}
 }

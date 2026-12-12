@@ -34,9 +34,7 @@ editor handles single-line editing and Enter. The page capture hook handles
 plan dismissal. Composer permission shortcuts use the chat key handler.
 
 `ToolCall` takes a state row and the timeline's nested row renderer. The
-chat owns expansion, feedback and answers. Diff text uses `tools.Syntax`
-on each side. Set `Cards.Highlight` to a callback returning nil to reproduce
-the plain React diff. Pass the sandbox preview host through `slots.Preview`.
+chat owns expansion, feedback and answers. Diff rows preserve the plain text and whitespace of ToolCall.tsx. Pass the sandbox preview host through `slots.Preview`.
 Without it the fallback displays basic HTML text, tables and typography
 without running scripts. Both views accept a custom Markdown renderer.
 
@@ -49,7 +47,6 @@ macOS with the core Graphite build and the golden Chromium tools installed.
 nice node go/cmd/ui-tools/capture.mjs
 cd go
 nice go run -tags skia,native ./cmd/ui-tools
-nice go run -tags skia,native ./cmd/ui-tools -plain-diff tool-diff
 ```
 
 The capture script reuses the golden clock and steps and records the bridge
