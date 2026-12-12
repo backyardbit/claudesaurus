@@ -9,8 +9,8 @@ on two spikes:
 - **The text spike** (`go/internal/ui/text`, `go/internal/skia`, `go/cmd/text-spike/README.md`):
   Go text identical to Chromium's, 0 differing pixels in 36 cases.
 
-Read [Results](#1-results) for what is proven and [Verdict](#10-verdict) for the risk. The rest is
-the plan.
+Start with [the Graphite follow-up](#9-graphite-experiment-on-apple-silicon) for the current measurements.
+[Results](#1-results) records the original baseline and [Verdict](#10-verdict) covers the risk.
 
 ---
 
@@ -20,10 +20,10 @@ Goldens: `node spec/golden/capture.mjs --only welcome-light,chip-model --out .tm
 --no-build`, with Playwright's full Chromium 160.0.8195.19, `--force-device-scale-factor=2`,
 800×600 CSS px, so 1600×1200 device px (1,920,000 pixels).
 
-| State           | Layout (boxes / text fragments)       | Differing pixels  | Text | Non-text | Non-text by max channel Δ: 1 / 2 / 3–4 / 5–16 / >16 |
-| --------------- | ------------------------------------- | ----------------- | ---- | -------- | --------------------------------------------------- |
-| `welcome-light` | 42/42 and 21/21 exact to 1/64 px      | 2,954 (0.154 %)   | 4    | 2,950    | 1,453 / 273 / 431 / 518 / 275                       |
-| `chip-model`    | 66/66 and 32/32 exact to 1/64 px      | 35,232 (1.835 %)  | 699  | 34,533   | 33,017 / 303 / 401 / 441 / 371                      |
+| State           | Layout (boxes / text fragments)  | Differing pixels | Text | Non-text | Non-text by max channel Δ: 1 / 2 / 3–4 / 5–16 / >16 |
+| --------------- | -------------------------------- | ---------------- | ---- | -------- | --------------------------------------------------- |
+| `welcome-light` | 42/42 and 21/21 exact to 1/64 px | 2,954 (0.154 %)  | 4    | 2,950    | 1,453 / 273 / 431 / 518 / 275                       |
+| `chip-model`    | 66/66 and 32/32 exact to 1/64 px | 35,232 (1.835 %) | 699  | 34,533   | 33,017 / 303 / 401 / 441 / 371                      |
 
 All 703 text pixels are off by exactly 1 (8-bit channel). Text runs: 21 of 22 pixel-identical in
 `welcome-light`, 30 of 33 in `chip-model`. Every differing text pixel sits where the background is
@@ -38,37 +38,19 @@ layout of every box and text fragment, to the LayoutUnit (1/64 device px).
 
 **Not identical**, by owner (`chip-model` adds the popover):
 
-| Element                              | Pixels        | Cause                                                                                                         |
-| ------------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------- |
-| popover box shadow                   | 32,016 (none Δ>16; `chip-model` has 33,017 Δ1 pixels in all) | Blurred rrect: Ganesh's analytic blur vs Graphite's. Same sigma and geometry; the blur profile rounds differently. |
-| kbd borders (7 kbds)                 | 1,424 / 987   | Inner edge of the border DRRect is 1 light (Ganesh's analytic coverage at 0.5 px from the edge) plus corner AA. |
-| standing dinosaur                    | 904           | Path, oval and stroke antialiasing (178 pixels Δ>16 on thin features: the arm stroke, the eye). Blush interior Δ1: blend rounding, below. |
-| context ring, lucide icons, logo     | 190+110+112   | Stroke/path antialiasing; the Claude logo's many small subpaths.                                               |
-| composer pill ends, send circle      | 135+71        | Curved rrect/oval edge coverage.                                                                               |
+| Element                          | Pixels                                                       | Cause                                                                                                                                     |
+| -------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| popover box shadow               | 32,016 (none Δ>16; `chip-model` has 33,017 Δ1 pixels in all) | Blurred rrect: Ganesh's analytic blur vs Graphite's. Same sigma and geometry; the blur profile rounds differently.                        |
+| kbd borders (7 kbds)             | 1,424 / 987                                                  | Inner edge of the border DRRect is 1 light (Ganesh's analytic coverage at 0.5 px from the edge) plus corner AA.                           |
+| standing dinosaur                | 904                                                          | Path, oval and stroke antialiasing (178 pixels Δ>16 on thin features: the arm stroke, the eye). Blush interior Δ1: blend rounding, below. |
+| context ring, lucide icons, logo | 190+110+112                                                  | Stroke/path antialiasing; the Claude logo's many small subpaths.                                                                          |
+| composer pill ends, send circle  | 135+71                                                       | Curved rrect/oval edge coverage.                                                                                                          |
 
-**Causes, generalised.** Each one comes from rasterizing with Ganesh m144 instead of Chromium's
-Graphite (Dawn on Metal), Skia m160:
-
-1. **Box-shadow blur.** Chromium paints `box-shadow` as a blurred rrect (sigma = blur/2, clipped
-   out of the border box). This is reproduced exactly (`paint.shadow`), and only the blur
-   implementation differs: most shadow pixels match and the rest are off by about 1. CPU raster
-   (a triple box-blur approximation) is much worse: 53,754 pixels off against Ganesh's 32,016.
-2. **Antialiasing of curves, strokes and paths.** Graphite renders rrects and ovals with its
-   analytic render steps and small paths through a CPU-rasterized coverage atlas. Ganesh uses
-   different analytic ops and tessellation. Straight, pixel-snapped edges agree; curved coverage
-   differs by 1–30 levels on edge pixels.
-3. **Translucent colour blending.** Ganesh hands a paint colour to the GPU as an **8-bit
-   premultiplied vertex colour**; Graphite keeps it float. Example: the blush at opacity 0.5 over
-   the skin gives 123.5, which Chromium rounds to 124 and Ganesh to 123. Passing colours as a
-   colour shader fixes the rounding but switches off Ganesh's analytic blur and oval ops, and
-   costs more than it gains (`gfx.SetFloatColors`, off by default).
-4. **OKLab maths: no pixel cost.** Blink converts through skcms' D50 sRGB gamut and gets OKLab
-   values about 4e-5 off the CSS reference matrices (`css/color_test.go` documents it). Every
-   mixed colour in both states still rounds to the same byte, verified against the golden. Keep
-   the D50 path in mind if a colour ever lands on x.5.
-
-**Verdict on these numbers:** layout and text are solved. Every remaining non-text difference
-traces to Ganesh m144 versus Graphite m160. The next step is to rasterize with Graphite (§9).
+**Original hypothesis.** The spike attributed the entire gap to the backend.
+The controlled comparison in [§9](#9-graphite-experiment-on-apple-silicon) also found
+paint geometry and colour-conversion differences. The table above records the
+original interpretation. Its measurements refer to the original spike commit
+`bae7988`. The current default m144 run includes the paint fixes from §9.
 
 Reproduce:
 
@@ -93,7 +75,7 @@ counts split into text and non-text, then the non-text pixels by owning box.
  terminal (Rex pane, Kitty graphics)                     CEF (only for live html blocks, §5.5)
           ▲  damage rects → internal/term                           │ offscreen BGRA frames
           │                                                         ▼
- ┌──────────────── compositor: tiles + layers, Skia Graphite/Metal (§9) ─────────────────┐
+ ┌──────────────── compositor: tiles + layers, Graphite/Dawn/Metal (§9) ─────────────────┐
  │  paint: display list per layer (boxes, text, SVG, images, external surfaces)          │
  ├───────────────────────────────────────────────────────────────────────────────────────┤
  │  layout: block / inline / flex / grid / table / positioned, LayoutUnits (§3)           │
@@ -228,15 +210,15 @@ as reproduced in `paint/`:
 
 ## 3. What the spike's code is, file by file
 
-| Path                         | What                                                                                       |
-| ---------------------------- | ------------------------------------------------------------------------------------------ |
+| Path                                    | What                                                                                                                                   |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `gfx/shim.{h,cpp}`, `metal.m`, `gfx.go` | Skia C API: CPU or Ganesh-Metal offscreen surface, rrect/DRRect/blur/path/oval/SVG, HarfBuzz shaping (SkShaper), per-glyph text blend. |
-| `css/color.go`               | sRGB↔OKLab, `color-mix(in oklab)` premultiplied, `oklch()`.                                |
-| `layout/`                    | Style model, block flow, flex, inline formatting with baselines, absolute positioning.     |
-| `paint/`                     | Box decorations, shadows, inline/background SVG, placeholder, text layers.                 |
-| `screens/`                   | The two states as trees; each style rule is commented with the selector it transcribes.   |
-| `oracle/dump.mjs`            | Replays a golden state in the capture Chromium and dumps every box, computed style and text line rect. |
-| `cmd/ui-spike`               | Layout check against the oracle, pixel diff, text/non-text split, crops.                   |
+| `css/color.go`                          | sRGB↔OKLab, `color-mix(in oklab)` premultiplied, `oklch()`.                                                                            |
+| `layout/`                               | Style model, block flow, flex, inline formatting with baselines, absolute positioning.                                                 |
+| `paint/`                                | Box decorations, shadows, inline/background SVG, placeholder, text layers.                                                             |
+| `screens/`                              | The two states as trees; each style rule is commented with the selector it transcribes.                                                |
+| `oracle/dump.mjs`                       | Replays a golden state in the capture Chromium and dumps every box, computed style and text line rect.                                 |
+| `cmd/ui-spike`                          | Layout check against the oracle, pixel diff, text/non-text split, crops.                                                               |
 
 ---
 
@@ -367,7 +349,7 @@ Two parts.
   `pr-code-diff` and `pr-code-split` are the acceptance tests. This is the largest single piece of
   UI.
 
-### 5.5 Live ```` ```html ```` blocks: CEF as a separate surface
+### 5.5 Live ` ```html ` blocks: CEF as a separate surface
 
 Keep CEF for exactly these (and for anything that ever needs a web page): one offscreen CEF
 browser per visible html block, sized to the block's content box at the same DSF and fed the same
@@ -375,7 +357,7 @@ document the iframe gets today (sandboxed, `srcdoc` semantics, scripts allowed, 
 reporting the app already does). Composite its `OnPaint` BGRA buffer into the native layer tree
 as an **external surface layer** at the block's snapped rect, clipped by the scroller. Route
 input in the block's rect to CEF (`SendMouseEvent`/`SendKeyEvent` with translated coordinates)
-and focus with it. Pixel parity holds by construction: it *is* Chromium, at the same scale.
+and focus with it. Pixel parity holds by construction: it _is_ Chromium, at the same scale.
 Throttle offscreen blocks (`WasHidden`) to save CPU, and keep one CEF process for all of them.
 
 ### 5.6 Video
@@ -423,26 +405,26 @@ or are separate work. Native UI work is the **HTML** features: 93 of 222 (featur
 includes HTML), plus the shared engine. Sizes are in engineer-weeks for an agent team with
 the golden suite running; "Lines" are rough Go lines.
 
-| Area                                                        | HTML features                                   | Work                                                                                                        | Weeks | Lines   |
-| ----------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----- | ------- |
-| Engine: style compiler, cascade, invalidation               | all                                             | §2.2, §4                                                                                                    | 3     | 6k      |
-| Engine: layout (block, inline, flex, grid, table, positioned, scroll, line-clamp, bidi) | all                       | Extend `layout/`; oracle-checked                                                                            | 5     | 9k      |
-| Engine: paint, layers, damage, compositor, Graphite         | all                                             | §2.4, §9                                                                                                    | 3     | 5k      |
-| Engine: input, focus, selection, scrolling, animation       | all                                             | §2.5, §2.6                                                                                                  | 3     | 5k      |
-| Text (itemization, fallback, line breaking, bidi, caching)  | all                                             | Productionise the text spike                                                                                | 2     | 3k      |
-| §4 Chat timeline                                            | 33 (C1, C3–C7, C9–C23, C25, C26, C28, C29, C31–C38) | Bubbles, tool cards, folds, thoughts, notices, subagent cards, jump-to-latest, toasts                        | 5     | 10k     |
-| — Markdown (part of C)                                      |                                                 | §5.1                                                                                                        | 2     | 3k      |
-| — highlight.js + KaTeX (C9, C10)                            |                                                 | §5.2, §5.3: embedded JS + KaTeX layout                                                                       | 4     | 4k      |
-| — html blocks + video in CEF (C12, C16)                     |                                                 | §5.5, §5.6                                                                                                  | 2     | 2k      |
-| §5 Composer, menus, chips                                   | 16 (K1, K10, K11, K13–K16, K18–K25)             | The editor (§5.8), slash and agent menus, popovers, chips, effort slider, context ring                       | 4     | 6k      |
-| §7 Sign-in, connecting (G7, G9, G15)                        | 3                                               | Screens                                                                                                     | 0.5   | 0.8k    |
-| §8 Subagent cards and rows (M7–M9, M13, M19, M21)           | 6                                               | Cards, update rows, activity                                                                                | 1     | 1.5k    |
-| §10 PR viewer                                               | 17 (V3–V6, V9–V16, V21, V22, V24, V26)          | Summary, timeline, actions menu, the diff viewer (§5.4) with Shiki                                           | 6     | 10k     |
-| §11 Side panel                                              | 7 (D1, D3–D7, D11)                              | Panel, activity, PR summary, narrow modes                                                                    | 1.5   | 2.5k    |
-| §12 Dinosaur and celebration (X1–X3, X5)                    | 4                                               | §5.7                                                                                                        | 1     | 1.5k    |
-| §13 (3 HTML, incl. O5, O6), §1 (1), §3 (3)                  | 7                                               | Theme following, dark scheme, font bundling                                                                 | 0.5   | 0.8k    |
-| Golden suite growth and parity fixes                        | —                                               | §8: more states, then chasing the last pixels                                                                | 4     | 2k      |
-| **Total**                                                   | **93**                                          |                                                                                                             | **~47** | **~73k** |
+| Area                                                                                    | HTML features                                       | Work                                                                                   | Weeks   | Lines    |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------- | ------- | -------- |
+| Engine: style compiler, cascade, invalidation                                           | all                                                 | §2.2, §4                                                                               | 3       | 6k       |
+| Engine: layout (block, inline, flex, grid, table, positioned, scroll, line-clamp, bidi) | all                                                 | Extend `layout/`; oracle-checked                                                       | 5       | 9k       |
+| Engine: paint, layers, damage, compositor, Graphite                                     | all                                                 | §2.4, §9                                                                               | 3       | 5k       |
+| Engine: input, focus, selection, scrolling, animation                                   | all                                                 | §2.5, §2.6                                                                             | 3       | 5k       |
+| Text (itemization, fallback, line breaking, bidi, caching)                              | all                                                 | Productionise the text spike                                                           | 2       | 3k       |
+| §4 Chat timeline                                                                        | 33 (C1, C3–C7, C9–C23, C25, C26, C28, C29, C31–C38) | Bubbles, tool cards, folds, thoughts, notices, subagent cards, jump-to-latest, toasts  | 5       | 10k      |
+| — Markdown (part of C)                                                                  |                                                     | §5.1                                                                                   | 2       | 3k       |
+| — highlight.js + KaTeX (C9, C10)                                                        |                                                     | §5.2, §5.3: embedded JS + KaTeX layout                                                 | 4       | 4k       |
+| — html blocks + video in CEF (C12, C16)                                                 |                                                     | §5.5, §5.6                                                                             | 2       | 2k       |
+| §5 Composer, menus, chips                                                               | 16 (K1, K10, K11, K13–K16, K18–K25)                 | The editor (§5.8), slash and agent menus, popovers, chips, effort slider, context ring | 4       | 6k       |
+| §7 Sign-in, connecting (G7, G9, G15)                                                    | 3                                                   | Screens                                                                                | 0.5     | 0.8k     |
+| §8 Subagent cards and rows (M7–M9, M13, M19, M21)                                       | 6                                                   | Cards, update rows, activity                                                           | 1       | 1.5k     |
+| §10 PR viewer                                                                           | 17 (V3–V6, V9–V16, V21, V22, V24, V26)              | Summary, timeline, actions menu, the diff viewer (§5.4) with Shiki                     | 6       | 10k      |
+| §11 Side panel                                                                          | 7 (D1, D3–D7, D11)                                  | Panel, activity, PR summary, narrow modes                                              | 1.5     | 2.5k     |
+| §12 Dinosaur and celebration (X1–X3, X5)                                                | 4                                                   | §5.7                                                                                   | 1       | 1.5k     |
+| §13 (3 HTML, incl. O5, O6), §1 (1), §3 (3)                                              | 7                                                   | Theme following, dark scheme, font bundling                                            | 0.5     | 0.8k     |
+| Golden suite growth and parity fixes                                                    | —                                                   | §8: more states, then chasing the last pixels                                          | 4       | 2k       |
+| **Total**                                                                               | **93**                                              |                                                                                        | **~47** | **~73k** |
 
 Roughly 70–75k lines of Go plus about 3k of C++/Objective-C shim. A large team of agents can run
 the area rows in parallel once the engine rows (about 16 weeks, partly parallel) exist. The
@@ -452,9 +434,7 @@ critical path is style → layout → the timeline and composer.
 
 ## 7. Order of work
 
-1. **Graphite.** Build Skia with Graphite Metal (§9) and rerun this spike. Expect the shadow and
-   AA differences to vanish. If they do not, that is the verdict's risk made concrete, and
-   everything else waits on it.
+1. **Graphite.** Keep the pinned build and trace the remaining coverage differences (§9).
 2. Style compiler over the real stylesheets; delete `screens/`' hand cascade; the two spike states
    must stay exact.
 3. Layout coverage driven by the goldens in this order: `welcome-*`, `chip-*`, `slash-menu*`,
@@ -499,25 +479,136 @@ Rules:
 
 ---
 
-## 9. The raster backend: why Graphite, and how
+## 9. Graphite experiment on Apple Silicon
 
-Chromium 160 rasterizes this page with **Skia Graphite on Dawn/Metal**
-(`chrome://gpu`: Skia Backend `GraphiteDawnMetal`, ANGLE Metal). The prebuilt m144 at
-`~/.cache/claudesaurus-skia/m144` has Ganesh (GL/Metal) and CPU only. Measured here:
-Ganesh-Metal leaves 2,950 / 34,533 non-text pixels (`welcome-light` / `chip-model`) and CPU
-leaves 3,635 / 57,083. Both differ from
-Graphite in the same places: blur profiles, curved and path coverage, and translucent colour
-precision.
+Chromium [160.0.8195.19 DEPS](https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/DEPS)
+pins Skia `bfb86041879c5552e8a138f7d703bde059e2f3a3` and Dawn
+`180f72c21685e3f33bf2e7448b028d5f7a3254c2`. Skia's standalone DEPS would select
+Dawn `afdeef94`. The build script substitutes Chromium's pin before running Skia's
+`tools/git-sync-deps`. Other build dependencies come from Skia's DEPS.
 
-Build Skia at **Chromium 160's Skia revision** (`Skia/160 bfb86041879c5552e8a138f7d703bde059e2f3a3`
-from `chrome://gpu`) with `skia_enable_graphite=true skia_use_metal=true` (native Graphite
-Metal), and also try `skia_use_dawn=true` (Graphite on Dawn → Metal, exactly Chromium's stack, at
-the cost of building Dawn). Use the same GN flags Chromium uses where they affect raster
-(`SK_GANESH` off, Chromium's `SkUserConfig` defines). Then rerun `cmd/ui-spike -backend graphite`
-(add it to the shim: `skgpu::graphite::ContextFactory::MakeMetal`, a Recorder, `snap()`/
-`insertRecording()`/`submit()`, `asyncRescaleAndReadPixels` or a readback). Text keeps the CPU
-per-glyph blend (§2.4), which already matches. Pinning Skia to Chromium's revision is also the
-policy afterwards: bump both together, re-baseline the goldens and run the suite.
+### Reproduce
+
+Use the Chromium captures and layout dumps from §1 in `.tmp/spike`. The checked-in
+`spec/golden` pair differs from these captures by 22,381 and 89,798 pixels respectively.
+The SHA-256 digests of the two inputs in state order are
+`cc751abc61eedc712a10307db4e4a9661aac8f05d0b5c1bb1ae2eb8390ae503c` and
+`ae0bafabe0c8782780201960ea3c61523938a8a7cc303bfcf29c92a02007c569`.
+
+```sh
+# From the repository root with Xcode, Python 3, CMake, rsync and Go installed
+pnpm install --frozen-lockfile && pnpm build
+go/internal/skia/build-skia.sh
+cd go
+go run -tags 'skia graphite' ./cmd/ui-spike -backend graphite -out ../.tmp/spike/out-graphite
+go test -tags 'skia graphite' ./internal/ui/spike/...
+```
+
+The script contains the full GN args and exports them as `out/Release/args.gn` under
+`~/.cache/claudesaurus-skia/<Skia revision>`, linked at `.tmp/skia160`.
+Dawn took 3m21s and Skia plus modules 2m55s with four low-priority jobs, excluding
+setup, retries and packaging. The 12 archives occupy 81 MiB, 103 MiB with headers.
+This is a minimal standalone build. It omits Ganesh, native Metal, codecs the spike
+doesn't need, PartitionAlloc and Perfetto. Chromium's `skia/BUILD.gn` and
+`skia/config/SkUserConfig.h` supply the relevant colour, gamma, blur, clip and
+interpolation flags. In particular, `SK_SUPPORT_LEGACY_GRAPHITE_RRECT_BLUR`
+selects the analytic mask branch in Skia's `src/gpu/graphite/Device.cpp`.
+The build also drops standalone Skia's unconditional A8 gamma adjustment.
+
+### Raster path at the pinned tag
+
+- Under `gpu/command_buffer/service/`, `dawn_instance.cc` and
+  `dawn_context_provider.cc` select Dawn's Metal adapter and call
+  `ContextFactory::MakeDawn`. This agrees with the capture setup's
+  `chrome://gpu` report of GraphiteDawnMetal. See `gfx/graphite.h` for the
+  feature and toggle lists used here. On this Mac the device exposes
+  transient attachments and DawnLoadResolveTexture. ShaderF16 is off by default.
+  Release defaults in `gpu/config/gpu_finch_features.h` skip Dawn validation,
+  enable auto mapping and disable backend debug labels. These settings assume
+  trusted Skia-generated shaders.
+- `skia_utils.cc`, `shared_context_state.cc`, `graphite_shared_context.cc` and
+  `gpu/config/skia_limits.cc` give ordered GPU-main recordings, backend labels,
+  96 MiB context, 256 MiB main recorder and 8 MiB glyph texture budgets on this
+  memory tier. The Viz compositor uses its own recorder. The spike uses one
+  main recorder and synchronously reads back each tile. It omits Chromium's
+  shared-image transport, scheduling, image provider and final Viz composition.
+- `cc/trees/layer_tree_host_impl.cc`, `cc/raster/gpu_raster_buffer_provider.cc`,
+  `gpu/command_buffer/service/{feature_info,raster_decoder}.cc` and
+  `components/viz/common/resources/platform_color.h` select BGRA8888 on ANGLE
+  with SK_B32_SHIFT=0. `ui/gfx/display_color_spaces.cc` chooses a blendable output
+  space by content and display. This test uses premultiplied sRGB for the SDR
+  captures and reads unpremultiplied RGBA8888. The non-LCD surface has unknown
+  pixel geometry. The decoder passes flags 0 for ordinary lists and dynamic MSAA
+  for lists requesting MSAA on Graphite. Both gave identical results here.
+- `gpu/config/gpu_finch_features.cc` disables the small-path atlas and DrawListLayer
+  by default. Skia's `include/gpu/graphite/ContextOptions.h` defaults to four internal
+  samples and a zero minimum path size. `src/gpu/graphite/RendererProvider.cpp`
+  therefore selects tessellation for general paths in this build. Analytic steps
+  handle eligible rrects, ovals and lines. The resolve target is single-sampled.
+- `cc/layers/tile_size_calculator.cc`, `cc/tiles/picture_layer_tiling.h` and
+  `cc/base/tiling_data.cc` imply 1600×320 for a full-width 1600×1200 layer.
+  One quarter of the height plus two border texels rounds up to 320. The four
+  tile origins are 0, 318, 636 and 954. This models a single viewport layer.
+  Actual capture-time layer bounds and render passes were not traced.
+
+### Measurements
+
+| State           | Matched layout (boxes / text fragments) | Differing pixels | Text | Non-text | Non-text by max channel Δ 1 / 2 / 3–4 / 5–16 / >16 |
+| --------------- | --------------------------------------- | ---------------- | ---- | -------- | -------------------------------------------------- |
+| `welcome-light` | 42/42 and 21/21 exact                   | 7 (0.00036%)     | 0    | 7        | 2 / 0 / 1 / 4 / 0                                  |
+| `chip-model`    | 66/66 and 32/32 exact                   | 11 (0.00057%)    | 3    | 8        | 4 / 4 / 0 / 0 / 0                                  |
+
+The original layout comparator skips unmatched Lucide SVG nodes (two and three)
+and one whitespace node in each state. Every matched coordinate has zero error.
+The RGB diff includes all 1,920,000 pixels per state. Repeated runs and reversing
+the state order gave the same counts.
+
+| Experiment                                                              | welcome-light | chip-model |
+| ----------------------------------------------------------------------- | ------------: | ---------: |
+| Original m144 image from §1                                             |         2,954 |     35,232 |
+| Pinned Graphite, original paint inputs and CPU glyph blend, one surface |         1,003 |      1,077 |
+| Corrected paint inputs on m144, original CPU glyph blend                |         2,721 |     34,954 |
+| Graphite, corrected inputs, GPU text, one surface (`-tile-height=0`)    |            42 |         26 |
+| Graphite, corrected inputs, tiled CPU glyph blend (`-skia-text=false`)  |            27 |         36 |
+| Graphite, corrected inputs, tiled GPU text                              |             7 |         11 |
+
+The original attribution to Ganesh alone was wrong. Blink's
+`core/paint/svg_root_painter.cc` snaps the origin while preserving the inline
+viewBox scale here. The rotated context ring needs a snapped pivot and the
+dashed circle needs SkPathMeasure length. Inline keys paint their full background.
+`core/paint/box_painter_base.cc` insets the shadow clip by one under an opaque
+background. Its single-tile source subset and `core/svg/graphics/svg_image.cc`'s
+unzoomed container rounding explain the logo scale and offset. The logo, ring,
+dinosaur and broad shadow now match. Using the D50 gamut from
+`ui/gfx/color_conversions.cc` removed four and three one-level effort-label
+differences. Applying letter spacing on GPU glyph runs avoids a CPU readback
+and re-upload between layers.
+
+### Residuals
+
+Coordinates are zero-based device pixels. Each row gives the physical feature
+at the pixel, independently of the comparator's text mask or stacking guess.
+
+| State         | Feature                                     | (x,y)                                                                                                     |
+| ------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| welcome-light | send circle, upper left diagonal            | (1494,1048) (1492,1050) (1490,1052) (1488,1054) (1486,1056)                                               |
+| welcome-light | sliders icon                                | (499,1147) (497,1153)                                                                                     |
+| chip-model    | key corners, including two under the shadow | (1120,590) (1181,590) (1118,592) (585,617) (849,617) (1183,617) (583,619) (847,619) (1120,619) (1181,619) |
+| chip-model    | sliders icon                                | (462,1142)                                                                                                |
+
+The comparator labels three key-edge pixels as text because removing glyph
+draws also changes edge coverage in a text line box. Its popover owner includes
+the shadow region. The maximum RGB channel errors are 6 and 2. Changing tile
+height, draw order or the readback boundary moves edge errors. Even the two
+Chromium captures disagree at ten unchanged key-corner pixels to the right of
+the popover and fifteen send-circle pixels. This points to draw batching and AA
+coverage sensitivity. The exact GPU-level cause remains unproven. Switching
+RGBA/BGRA, surface MSAA flags or shared versus fresh recorders did not close
+the gap. Enabling ShaderF16 raised totals to 1,663 and 51,503. Disabling
+transient attachments raised them to 559 and 541. Earlier single-sampling,
+small-path atlas, dithering and untagged-surface tests also failed to improve
+parity. The next discriminating test is replaying Chromium's captured paint
+operations with the actual per-layer clips, ordering and render-pass boundaries.
 
 ---
 
@@ -530,11 +621,9 @@ policy afterwards: bump both together, re-baseline the goldens and run the suite
   identical, including weight 650 with letter-spacing, mono, tabular numbers and the popover's
   menu.
 - **Colours: solved.** OKLab mixes round identically.
-- **Raster: not solved with Ganesh m144, very likely solved with Graphite at Chromium's revision.**
-  Every remaining difference is a rasterizer implementation detail, not a modelling error: 93 % of
-  `chip-model`'s non-text pixels are the popover's shadow, off by about 1. The spike cannot prove Graphite closes
-  the gap, because the prebuilt has no Graphite. That is the one experiment to run before
-  committing to the full build.
+- **Raster remains open.** Link the pinned Graphite/Dawn build for the next native
+  experiments. The two states still differ at 18 pixels in total. Keep the exact
+  comparison as the acceptance test before committing to the full rewrite.
 - **Cost:** about 47 engineer-weeks and 75k lines (§6) for full parity, of which KaTeX, the PR
   diff viewer and the text editor are the riskiest pieces. html blocks and video stay in CEF by
   design. Pixel-identical native rendering is achievable for the app's UI chrome and Markdown, at

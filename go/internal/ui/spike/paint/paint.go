@@ -26,7 +26,8 @@ type Placeholder struct {
 
 // Options switch between candidate behaviours, to measure which matches Chromium.
 type Options struct {
-	Text gfx.TextStyle
+	OffsetY int // device-space top of this tile, including its border texel
+	Text    gfx.TextStyle
 	// BleedShrink insets a background under an opaque border by half the border width, as
 	// Blink's kBackgroundBleedShrinkBackground does.
 	BleedShrink bool
@@ -62,8 +63,10 @@ func (p *painter) text(st *layout.Style, text string, x, baseline float64, c css
 		p.texts = append(p.texts, textRun{st.Face, fontSize(st), st.Weight, text, st.Features, x, baseline, c, st.LetterSpacing * layout.Zoom})
 		return
 	}
+	ts := p.opt.Text
+	ts.LetterSpacing = float32(st.LetterSpacing * layout.Zoom)
 	p.s.Text(st.Face.Font, float32(fontSize(st)), float32(st.Weight), text, st.Features,
-		float32(x), float32(baseline), gfx.Color(c.Float32()), p.opt.Text)
+		float32(x), float32(baseline), gfx.Color(c.Float32()), ts)
 }
 
 // flush blends the layer's text into the surface's pixels.
@@ -74,7 +77,7 @@ func (p *painter) flush() {
 	img := p.s.Image()
 	for _, t := range p.texts {
 		gfx.BlendText(img, t.face.Font, float32(t.size), float32(t.wght), t.text, t.feat,
-			float32(t.x), float32(t.baseline), gfx.Color(t.color.Float32()), float32(t.letter))
+			float32(t.x), float32(t.baseline-float64(p.opt.OffsetY)), gfx.Color(t.color.Float32()), float32(t.letter))
 	}
 	p.s.SetImage(img)
 	p.texts = nil
@@ -82,6 +85,7 @@ func (p *painter) flush() {
 
 // Paint draws the tree. Positioned boxes with a z-index paint after everything else, in z order.
 func Paint(s *gfx.Surface, root *layout.Node, opt Options) {
+	s.Concat([6]float32{1, 0, 0, 1, 0, -float32(opt.OffsetY)})
 	p := &painter{s: s, opt: opt}
 	var later []*layout.Node
 	p.node(root, &later)
@@ -163,7 +167,7 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		opened++
 	}
 	if n.S.RotateDeg != 0 {
-		cx, cy := n.X+n.W/2, n.Y+n.H/2
+		cx, cy := snap(n.X)+n.W/2, snap(n.Y)+n.H/2
 		r := n.S.RotateDeg * math.Pi / 180
 		c, si := math.Cos(r), math.Sin(r)
 		s.Save()
@@ -171,11 +175,6 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		opened++
 	}
 	x, y, w, h := SnapRect(n.X, n.Y, n.W, n.H)
-	if n.S.RotateDeg != 0 {
-		// A transformed box keeps its fractional offset in the transform, so its contents
-		// are not snapped.
-		x, y, w, h = n.X, n.Y, n.W, n.H
-	}
 	rr := radii(n, w, h)
 	bt, br, bb, bl := n.S.Border[0]*layout.Zoom, n.S.Border[1]*layout.Zoom, n.S.Border[2]*layout.Zoom, n.S.Border[3]*layout.Zoom
 	hasBorder := bt+br+bb+bl > 0 && n.S.BorderColor.A > 0
@@ -184,7 +183,8 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		p.shadow(n, sh, x, y, w, h, rr)
 	}
 	if n.S.Background.A > 0 {
-		if p.opt.BleedShrink && hasBorder && n.S.BorderColor.A == 1 {
+		// Inline box decorations paint the full background behind the border.
+		if p.opt.BleedShrink && n.S.Display != layout.Inline && hasBorder && n.S.BorderColor.A == 1 {
 			r, rad := inset(x, y, w, h, rr, bt/2, br/2, bb/2, bl/2)
 			s.FillRRect(r, rad, gfx.Color(n.S.Background.Float32()), true)
 		} else {
@@ -197,10 +197,26 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 	}
 	switch c := n.Content.(type) {
 	case *SVG:
-		// SVGRootPainter: the viewport is the pixel-snapped border box.
-		drawSVG(s, c, x, y, w, h)
+		// SVGRootPainter: snap the origin and preserve the inline viewBox scale.
+		drawSVG(s, c, x, y, n.W, n.H)
 	case *Background:
-		drawSVG(s, c.SVG, x, y, w, h)
+		// Blink uses the snapped contain tile but samples a centred subset the
+		// size of the unsnapped box. SVGImage::DrawForContainer compensates
+		// only the source size for rounding the unzoomed SVG viewport.
+		axis := func(tile, box float64) (float64, float64) {
+			if box <= 0 || tile <= 0 {
+				return 0, 0
+			}
+			viewport := tile / layout.Zoom
+			scale := tile / box
+			return (box - tile) / 2 * scale * viewport / max(1, snap(viewport)), tile * scale
+		}
+		dx, dw := axis(w, n.W)
+		dy, dh := axis(h, n.H)
+		s.Save()
+		s.ClipRect(rect(x, y, w, h), false)
+		drawSVG(s, c.SVG, x+dx, y+dy, dw, dh)
+		s.Restore()
 	case *Placeholder:
 		pt := n.S.Padding[0] * layout.Zoom
 		a, d := n.S.FontMetrics()
@@ -233,7 +249,13 @@ func (p *painter) shadow(n *layout.Node, sh layout.Shadow, x, y, w, h float64, r
 	s := p.s
 	z := layout.Zoom
 	s.Save()
-	s.ClipRRect(rect(x, y, w, h), toRadii(rr), true, true)
+	// ClipToBorderEdge insets the clip under opaque fills to avoid AA gaps.
+	if n.S.Background.A == 1 {
+		r, radii := inset(x, y, w, h, rr, 1, 1, 1, 1)
+		s.ClipRRect(r, radii, true, true)
+	} else {
+		s.ClipRRect(rect(x, y, w, h), toRadii(rr), true, true)
+	}
 	sp := sh.Spread * z
 	r := rr
 	for i := range r {

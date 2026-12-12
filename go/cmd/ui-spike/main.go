@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"log"
 	"math"
@@ -28,12 +29,20 @@ import (
 )
 
 func main() {
+	// cc/layers/tile_size_calculator.cc uses one quarter of the viewport
+	// plus two border texels, rounded up to 32 device pixels.
+	const graphite = gfx.GPUName == "graphite"
+	defaultHeight := 0
+	if graphite {
+		defaultHeight = (int(600*layout.Zoom)/4 + 2 + 31) &^ 31
+	}
+	tileHeight := flag.Int("tile-height", defaultHeight, "tile height including overlap, 0 for one surface")
 	golden := flag.String("golden", "../.tmp/spike/golden", "directory of golden PNGs")
 	oracle := flag.String("oracle", "../.tmp/spike", "directory of oracle dumps (<state>.json)")
 	out := flag.String("out", "../.tmp/spike/out", "output directory")
 	assets := flag.String("assets", "../dist/ui/assets", "the built UI's assets (fonts)")
-	backend := flag.String("backend", "metal", "cpu or metal")
-	skiaText := flag.Bool("skia-text", false, "draw text with Skia on the GPU instead of blending glyphs")
+	backend := flag.String("backend", gfx.GPUName, "cpu or "+gfx.GPUName)
+	skiaText := flag.Bool("skia-text", graphite, "draw text with Skia on the GPU instead of blending glyphs")
 	bleed := flag.Bool("bleed", true, "inset backgrounds under opaque borders (Blink bleed avoidance)")
 	only := flag.String("state", "welcome-light,chip-model", "states")
 	verbose := flag.Bool("v", false, "print every box")
@@ -70,6 +79,8 @@ func main() {
 	be := gfx.Metal
 	if *backend == "cpu" {
 		be = gfx.CPU
+	} else if *backend != gfx.GPUName {
+		log.Fatalf("this build supports cpu or %s", gfx.GPUName)
 	}
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		log.Fatal(err)
@@ -91,10 +102,10 @@ func main() {
 			checkLayout(name, root, oracleRoot, *verbose)
 		}
 		opts := paint.Options{Text: gfx.TextStyle{Edging: 1, Subpixel: true}, BleedShrink: *bleed, BlendText: !*skiaText}
-		img := render(root, be, opts)
+		img := render(root, be, opts, *tileHeight)
 		writePNG(filepath.Join(*out, name+".png"), img)
 		opts.NoText = true
-		bare := render(root, be, opts)
+		bare := render(root, be, opts, *tileHeight)
 		writePNG(filepath.Join(*out, name+".notext.png"), bare)
 		gold := readPNG(filepath.Join(*golden, name+".png"))
 		diff(name, gold, img, bare, root, oracleRoot, *out)
@@ -117,8 +128,27 @@ func loadFace(dir, glob, name string) *layout.Face {
 	return &layout.Face{Name: name, Font: f}
 }
 
-func render(root *layout.Node, be gfx.Backend, opts paint.Options) *image.NRGBA {
-	s, err := gfx.NewSurface(int(800*layout.Zoom), int(600*layout.Zoom), be)
+func render(root *layout.Node, be gfx.Backend, opts paint.Options, tileHeight int) *image.NRGBA {
+	w, h := int(800*layout.Zoom), int(600*layout.Zoom)
+	if tileHeight == 0 {
+		return renderTile(root, be, opts, w, h)
+	}
+	if tileHeight < 3 {
+		log.Fatal("tile must be at least 3 px tall")
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; {
+		opts.OffsetY = max(y-1, 0)
+		tile := renderTile(root, be, opts, w, tileHeight)
+		end := opts.OffsetY + tileHeight - 1
+		draw.Draw(img, image.Rect(0, y, w, end), tile, image.Pt(0, y-opts.OffsetY), draw.Src)
+		y = end
+	}
+	return img
+}
+
+func renderTile(root *layout.Node, be gfx.Backend, opts paint.Options, w, h int) *image.NRGBA {
+	s, err := gfx.NewSurface(w, h, be)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -385,7 +415,7 @@ func diff(name string, gold, got, bare image.Image, root *layout.Node, o *oNode,
 	}
 	fmt.Printf("%s text runs: %d of %d pixel-identical\n", name, same, len(runs))
 	total := w * h
-	fmt.Printf("%s pixels: %d of %d differ (%.3f%%): text %d, non-text %d (max channel Δ %d)\n",
+	fmt.Printf("%s pixels: %d of %d differ (%.5f%%): text %d, non-text %d (max channel Δ %d)\n",
 		name, text+nontext, total, 100*float64(text+nontext)/float64(total), text, nontext, maxDelta)
 	fmt.Printf("    text pixels off by only 1: %d\n", textOne)
 	fmt.Printf("    non-text by Δ: 1: %d, 2: %d, 3-4: %d, 5-16: %d, >16: %d\n", hist[0], hist[1], hist[2], hist[3], hist[4])
