@@ -124,7 +124,12 @@ try {
           children: n.localName === "svg" ? [] : [...n.childNodes].map(walk).filter(Boolean),
         };
       }
-      return { messages, root: walk(document.querySelector(".composer-wrap")) };
+      const scroller = document.querySelector(".scroller");
+      return {
+        messages,
+        root: walk(document.querySelector(".composer-wrap")),
+        scrollHeight: scroller?.scrollHeight,
+      };
     });
     fs.writeFileSync(
       `${out}/${name}.json`,

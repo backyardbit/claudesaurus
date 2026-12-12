@@ -10,6 +10,7 @@ import (
 	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 )
 
@@ -143,10 +144,32 @@ func (w *Widget) Tree() *node {
 	c := w.chat
 	c.Composer.Sync(c.State)
 	c.Effort.Tick(c.State)
+	return w.build(c.Composer.View(c.State), c.Config(&c.Effort))
+}
+
+// Slot mounts directly in shell.Slots.Composer using the shell's snapshot.
+func (w *Widget) Slot(v state.ChatView) *node {
+	return w.build(v.Composer, v.Config)
+}
+
+// Blink promotes the dock where it overlaps a composited scrolling timeline.
+func overScroller(n *node) bool {
+	if dock := n.Parent; dock != nil && dock.Parent != nil {
+		for _, sibling := range dock.Parent.Kids {
+			if sibling.Cls == "scroller" {
+				return sibling.MaxScrollY >= 1
+			}
+		}
+	}
+	return false
+}
+
+func (w *Widget) build(v state.ComposerView, config state.ConfigView) *node {
+	c := w.chat
 	w.ed.sync()
-	v := c.Composer.View(c.State)
 	root := div("composer-wrap")
 	root.Key = "composer-wrap"
+	root.Content = paint.Layer(overScroller)
 	if !v.Open {
 		w.connectors(root, false)
 	}
@@ -160,7 +183,10 @@ func (w *Widget) Tree() *node {
 		}
 	}
 	if v.Open {
-		root.Add(w.menu(v))
+		// The menu shadow overlaps the editor's independent caret layer.
+		menu := w.menu(v)
+		menu.Content = paint.Layer(func(n *node) bool { return n.Parent.FocusWithin })
+		root.Add(menu)
 	}
 	box := div("composer")
 	box.Key = "composer"
@@ -190,5 +216,5 @@ func (w *Widget) Tree() *node {
 		}
 		input.Add(send)
 	}
-	return root.Add(box, w.status(c.Config(&c.Effort)))
+	return root.Add(box, w.status(config))
 }
