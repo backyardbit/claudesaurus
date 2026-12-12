@@ -167,7 +167,7 @@ func (f *fixture) measure(env style.Env) (c counts) {
 			n = notices[0]
 			notices = notices[1:]
 		case o.Cls == "working":
-			now := f.dump.WorkingTick
+			now := int64(f.dump.WorkingTick)
 			if now == 0 {
 				now = f.Now()
 			}
