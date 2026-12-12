@@ -221,10 +221,16 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 	}
 	s := p.s
 	clip, alpha := p.clip, p.alpha
-	p.alpha *= n.S.Opacity
-	opened := 0
 	layer, _ := n.Content.(Layer)
 	promoted := layer != nil && (p.isolated == n || layer(n))
+	// A floating control can overlap a scroller without an explicit z-index.
+	// Preserve its paint order while blurring on its own layer tile grid.
+	if l, ok := s.(*list); ok && promoted && p.isolated == nil && n.S.Position == layout.Absolute && n.S.ZIndex == 0 && len(n.S.Shadows) > 0 && !p.opt.BlendText {
+		p.overlay(l, n, later)
+		return
+	}
+	p.alpha *= n.S.Opacity
+	opened := 0
 	if n.S.Opacity < 1 || promoted && p.isolated != n {
 		s.SaveLayerAlpha(float32(n.S.Opacity))
 		opened++
