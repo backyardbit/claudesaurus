@@ -39,6 +39,8 @@ import type {
   SubagentInfo,
   UiMessage,
 } from "../shared/protocol";
+import { hasSwarms } from "./swarms";
+import { advanceWorkflow, applyReport, isWorkflowCall, type WorkflowRun } from "./workflow";
 
 export type ToolState = {
   toolCallId: string;
@@ -86,7 +88,7 @@ export type PermissionRequest = {
 
 export type Draft = { text: string; images: PromptImage[] };
 export type Celebration = { id: number; pr: number | null };
-export type SidePanelTab = "activity" | "pr";
+export type SidePanelTab = "activity" | "swarms" | "pr";
 export const prKey = (ref: PullRequestRef) => `${ref.repository}#${ref.number}`;
 
 export type State = {
@@ -120,6 +122,8 @@ export type State = {
   celebration: Celebration | null;
   subagents: SubagentInfo[];
   background: BackgroundCommand[];
+  workflows: Record<string, WorkflowRun>;
+  swarm: string | null;
   openPrs: PullRequestRef[];
   openPr: PullRequestRef | null;
   prStates: Record<string, PrTabState>;
@@ -158,6 +162,8 @@ export const initialState: State = {
   celebration: null,
   subagents: [],
   background: [],
+  workflows: {},
+  swarm: null,
   openPrs: [],
   openPr: null,
   prStates: {},
@@ -398,10 +404,27 @@ function settleTools(items: Item[], now: number, background: ReadonlySet<string>
     if (item.kind !== "tool") return item;
     const { tool } = item;
     const children = settleTools(tool.children, now, background);
-    return isSettled(tool.status) || background.has(tool.toolCallId)
+    return isSettled(tool.status) || background.has(tool.toolCallId) || isWorkflowCall(tool)
       ? { ...item, tool: { ...tool, children } }
       : { ...item, tool: { ...tool, children, status: "failed", endedAt: now } };
   });
+}
+
+function findTool(items: Item[], toolCallId: string): ToolState | null {
+  for (const item of items) {
+    if (item.kind !== "tool") continue;
+    if (item.tool.toolCallId === toolCallId) return item.tool;
+    const nested = findTool(item.tool.children, toolCallId);
+    if (nested) return nested;
+  }
+  return null;
+}
+
+function trackWorkflow(state: State, toolCallId: string, now: number): State {
+  const tool = findTool(state.items, toolCallId);
+  if (!tool || !isWorkflowCall(tool)) return state;
+  const run = advanceWorkflow(state.workflows[toolCallId], tool, now);
+  return { ...state, workflows: { ...state.workflows, [toolCallId]: run } };
 }
 
 function applyUpdate(state: State, update: SessionUpdate, now: number): State {
@@ -433,10 +456,26 @@ function applyUpdate(state: State, update: SessionUpdate, now: number): State {
       return { ...state, usage: { used: update.used, size: update.size } };
     default: {
       const items = applyItems(state.items, update, { now, timed: !state.replaying });
-      return items === state.items ? state : { ...state, items };
+      if (items === state.items) return state;
+      const next = { ...state, items };
+      return update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update"
+        ? trackWorkflow(next, update.toolCallId, now)
+        : next;
     }
   }
 }
+
+const TAB_ORDER: SidePanelTab[] = ["activity", "swarms", "pr"];
+
+export function availableTabs(state: State) {
+  return {
+    activity: state.subagents.length > 0 || state.background.some((c) => c.endedAt === null),
+    swarms: hasSwarms(state.items, state.subagents, state.workflows),
+    pr: state.openPrs.length > 0,
+  } satisfies Record<SidePanelTab, boolean>;
+}
+
+const hasPanelContent = (state: State) => Object.values(availableTabs(state)).some(Boolean);
 
 function endTurn(state: State, now: number, stopped: boolean) {
   const prompt = state.items.findLast((item) => item.kind === "user");
@@ -491,26 +530,12 @@ export function reduce(state: State, message: MainMessage, now: number): State {
     case "celebrate":
       return { ...state, celebration: { id: now, pr: message.pr } };
     case "subagents": {
-      const hasContent =
-        message.subagents.length > 0 ||
-        state.background.some((c) => c.endedAt === null) ||
-        state.openPrs.length > 0;
-      return {
-        ...state,
-        subagents: message.subagents,
-        sidePanelOpen: hasContent ? state.sidePanelOpen : false,
-      };
+      const next = { ...state, subagents: message.subagents };
+      return { ...next, sidePanelOpen: hasPanelContent(next) && state.sidePanelOpen };
     }
     case "background": {
-      const hasContent =
-        state.subagents.length > 0 ||
-        message.commands.some((c) => c.endedAt === null) ||
-        state.openPrs.length > 0;
-      return {
-        ...state,
-        background: message.commands,
-        sidePanelOpen: hasContent ? state.sidePanelOpen : false,
-      };
+      const next = { ...state, background: message.commands };
+      return { ...next, sidePanelOpen: hasPanelContent(next) && state.sidePanelOpen };
     }
     case "sessions":
       return { ...state, pastSessions: message.sessions };
@@ -596,6 +621,14 @@ export function reduce(state: State, message: MainMessage, now: number): State {
               { kind: "error", id: localId("error"), message: message.message },
             ],
           };
+    case "workflowRun":
+      return {
+        ...state,
+        workflows: {
+          ...state.workflows,
+          [message.toolCallId]: applyReport(state.workflows[message.toolCallId], message.report),
+        },
+      };
     case "toast":
     case "backgroundTask":
     case "backgroundTaskEnded":
@@ -739,20 +772,14 @@ export function createStore(bridge: Bridge) {
       send({ type: "openLink", url });
     },
     openSidePanel(tab?: SidePanelTab) {
-      const hasActivity =
-        state.subagents.length > 0 || state.background.some((c) => c.endedAt === null);
-      const hasPr = state.openPrs.length > 0;
-      if (!hasActivity && !hasPr) return;
-      const nextTab: SidePanelTab =
-        tab === "pr" && hasPr
-          ? "pr"
-          : tab === "activity" && hasActivity
-            ? "activity"
-            : state.sidePanelTab === "pr" && hasPr
-              ? "pr"
-              : hasActivity
-                ? "activity"
-                : "pr";
+      const available = availableTabs(state);
+      const nextTab =
+        tab && available[tab]
+          ? tab
+          : available[state.sidePanelTab]
+            ? state.sidePanelTab
+            : TAB_ORDER.find((t) => available[t]);
+      if (!nextTab) return;
       patch({
         sidePanelOpen: true,
         sidePanelTab: nextTab,
@@ -765,19 +792,13 @@ export function createStore(bridge: Bridge) {
       else actions.openSidePanel();
     },
     setSidePanelTab(tab: SidePanelTab) {
-      if (tab === "pr" && state.openPrs.length === 0) return;
-      if (
-        tab === "activity" &&
-        state.subagents.length === 0 &&
-        !state.background.some((c) => c.endedAt === null)
-      ) {
-        return;
-      }
+      if (!availableTabs(state)[tab]) return;
       patch({
         sidePanelTab: tab,
         openPr: tab === "pr" ? (state.openPr ?? state.openPrs[0] ?? null) : state.openPr,
       });
     },
+    selectSwarm: (id: string) => patch({ swarm: id, sidePanelOpen: true, sidePanelTab: "swarms" }),
     selectPr(key: string) {
       const found = state.openPrs.find((ref) => prKey(ref) === key);
       if (!found) return;
@@ -797,14 +818,14 @@ export function createStore(bridge: Bridge) {
       const { [targetKey]: _removed, ...prStates } = state.prStates;
       const closedActive = state.openPr !== null && prKey(state.openPr) === targetKey;
       const nextPr = closedActive ? (openPrs[index] ?? openPrs[index - 1] ?? null) : state.openPr;
-      const hasActivity =
-        state.subagents.length > 0 || state.background.some((c) => c.endedAt === null);
+      const available = availableTabs({ ...state, openPrs });
+      const fallback = TAB_ORDER.find((t) => available[t]) ?? "activity";
       patch({
         openPrs,
         openPr: nextPr,
         prStates,
-        sidePanelTab: nextPr ? state.sidePanelTab : "activity",
-        sidePanelOpen: nextPr || hasActivity ? state.sidePanelOpen : false,
+        sidePanelTab: nextPr ? state.sidePanelTab : fallback,
+        sidePanelOpen: hasPanelContent({ ...state, openPrs }) && state.sidePanelOpen,
       });
     },
     takeDraft() {

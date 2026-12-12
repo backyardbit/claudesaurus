@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 import { formatDuration } from "../format";
+import { isMessageCall, isSpawnCall } from "../spawnCalls";
 import {
   type Item,
   type PermissionRequest,
@@ -16,20 +17,20 @@ import {
   useAppState,
 } from "../store";
 import { foldRuns, type Run } from "../toolRuns";
+import { isWorkflowCall } from "../workflow";
 import { Markdown } from "./Markdown";
 import { Permission } from "./Permission";
 import {
   BackgroundUpdate,
   isBackgroundUpdate,
-  isMessageCall,
   isParentMessage,
-  isSpawnCall,
   isSubagentUpdate,
   MessageCall,
   ParentMessage,
   SubagentCard,
   SubagentUpdate,
 } from "./Subagents";
+import { WorkflowCard } from "./Swarms";
 import { editStats, showsChildren, ToolCall, toolFile, writtenPage } from "./ToolCall";
 
 const COMPACTION_LABELS = new Map([
@@ -110,6 +111,8 @@ const ItemView = memo(function ItemView({
       const { tool } = item;
       const body = isSpawnCall(tool) ? (
         <SubagentCard tool={tool} />
+      ) : isWorkflowCall(tool) ? (
+        <WorkflowCard tool={tool} />
       ) : isMessageCall(tool) ? (
         <MessageCall tool={tool} />
       ) : (
@@ -255,6 +258,7 @@ function staysInView(
   if (item.kind !== "tool") return false;
   return (
     isSpawnCall(item.tool) ||
+    isWorkflowCall(item.tool) ||
     background.has(item.tool.toolCallId) ||
     writtenPage(item.tool) !== null ||
     holdsPrompt(item, permissions)

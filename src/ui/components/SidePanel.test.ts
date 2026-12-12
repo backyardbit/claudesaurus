@@ -68,7 +68,7 @@ test("parsePullRequestUrl parses GitHub pull request URLs and ignores other link
 });
 
 test("deriveSidePanel cannot open when empty and derives tiered toggle modes", () => {
-  const empty = deriveSidePanel([], [], [], "activity");
+  const empty = deriveSidePanel([], [], [], "activity", []);
   expect(empty.canOpen).toBe(false);
   expect(empty.hasActivity).toBe(false);
   expect(empty.toggleMode).toBe("idle");
@@ -78,6 +78,7 @@ test("deriveSidePanel cannot open when empty and derives tiered toggle modes", (
     [command("cmd1"), command("cmd2", 5000)],
     [{ repository: "org/repo", number: 7 }],
     "pr",
+    [],
   );
   expect(mixed.canOpen).toBe(true);
   expect(mixed.urgentSubagents.map((s) => s.id)).toEqual(["a"]);
@@ -90,12 +91,12 @@ test("deriveSidePanel cannot open when empty and derives tiered toggle modes", (
   expect(mixed.toggleMode).toBe("urgent");
   expect(mixed.toggleLabel).toBe("1 needs you");
 
-  const active = deriveSidePanel([subagent("b", "working")], [], [], "activity");
+  const active = deriveSidePanel([subagent("b", "working")], [], [], "activity", []);
   expect(active.toggleMode).toBe("active");
   expect(active.toggleLabel).toBe("");
   expect(active.toggleDetail).toBe("1 active");
 
-  const idleFinished = deriveSidePanel([subagent("c", "done")], [], [], "activity");
+  const idleFinished = deriveSidePanel([subagent("c", "done")], [], [], "activity", []);
   expect(idleFinished.toggleMode).toBe("idle");
   expect(idleFinished.toggleLabel).toBe("");
   expect(idleFinished.toggleDetail).toBe("1 subagent");

@@ -1,6 +1,6 @@
 import type { SessionConfigOption } from "@agentclientprotocol/sdk";
 import { expect, test } from "vitest";
-import { autoMode, modeRank, modeWithin } from "./modes";
+import { approvesEverything, autoMode, modeRank, modeWithin } from "./modes";
 
 function modes(currentValue: string, values: string[]): SessionConfigOption[] {
   return [
@@ -19,11 +19,13 @@ const claude = ["default", "acceptEdits", "plan", "auto", "bypassPermissions"];
 const codex = ["read-only", "workspace-write", "agent", "agent-full-access"];
 const antigravity = ["default", "auto_edit", "yolo"];
 const gemini = ["default", "autoEdit", "yolo", "plan"];
+const antigravity15 = ["default", "accept-edits", "auto", "plan"];
 
 test("keeps a mode at or under the parent's", () => {
   expect(modeWithin(modes("acceptEdits", claude), modeRank("auto"))).toBeNull();
   expect(modeWithin(modes("agent", codex), modeRank("auto"))).toBeNull();
   expect(modeWithin(modes("auto_edit", antigravity), modeRank("auto"))).toBeNull();
+  expect(modeWithin(modes("yolo", antigravity), modeRank("auto"))).toBeNull();
 });
 
 test("lowers a broader mode to the broadest one the parent allows", () => {
@@ -39,9 +41,13 @@ test("lowers a broader mode to the broadest one the parent allows", () => {
     configId: "mode",
     value: "agent",
   });
-  expect(modeWithin(modes("yolo", antigravity), modeRank("auto"))).toEqual({
+  expect(modeWithin(modes("yolo", antigravity), modeRank("acceptEdits"))).toEqual({
     configId: "mode",
     value: "auto_edit",
+  });
+  expect(modeWithin(modes("bypassPermissions", claude), modeRank("yolo"))).toEqual({
+    configId: "mode",
+    value: "auto",
   });
 });
 
@@ -69,6 +75,10 @@ test("respects a subagent mode ceiling when choosing an auto mode", () => {
   });
   expect(autoMode(modes("default", antigravity), modeRank("auto"))).toEqual({
     configId: "mode",
+    value: "yolo",
+  });
+  expect(autoMode(modes("default", antigravity), modeRank("acceptEdits"))).toEqual({
+    configId: "mode",
     value: "auto_edit",
   });
   expect(autoMode(modes("default", claude), modeRank("acceptEdits"))).toEqual({
@@ -79,4 +89,28 @@ test("respects a subagent mode ceiling when choosing an auto mode", () => {
     configId: "mode",
     value: "plan",
   });
+});
+
+test("picks Antigravity 1.5's auto mode and ranks its accept-edits with acceptEdits", () => {
+  expect(autoMode(modes("default", antigravity15), modeRank("auto"))).toEqual({
+    configId: "mode",
+    value: "auto",
+  });
+  expect(autoMode(modes("default", antigravity15), modeRank("acceptEdits"))).toEqual({
+    configId: "mode",
+    value: "accept-edits",
+  });
+  expect(modeWithin(modes("auto", antigravity15), modeRank("default"))).toEqual({
+    configId: "mode",
+    value: "default",
+  });
+});
+
+test("approves everything only for Antigravity in its auto mode", () => {
+  expect(approvesEverything("antigravity-acp", "auto")).toBe(true);
+  expect(approvesEverything("antigravity-acp", "default")).toBe(false);
+  expect(approvesEverything("antigravity-acp", "accept-edits")).toBe(false);
+  expect(approvesEverything("antigravity-acp", null)).toBe(false);
+  expect(approvesEverything("claude-acp", "auto")).toBe(false);
+  expect(approvesEverything("codex-acp", "auto")).toBe(false);
 });

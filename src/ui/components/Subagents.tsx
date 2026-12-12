@@ -8,70 +8,21 @@ import {
   SquareTerminal,
 } from "lucide-react";
 import type { CSSProperties } from "react";
-import { z } from "zod";
 import type { SubagentInfo, SubagentStatus } from "../../shared/protocol";
 import { BACKGROUND_TAG, PARENT_TAG, UPDATE_TAG } from "../../shared/subagents";
 import { formatDuration } from "../format";
+import { McpInputSchema, spawnedId, toolText } from "../spawnCalls";
 import { type ToolState, useActions, useAppState } from "../store";
 import { Markdown } from "./Markdown";
 
-const SPAWN_NAME = /claudesaurus(?:__|: |_|\.|\/)spawn_subagent$/;
-const MESSAGE_NAME = /claudesaurus(?:__|: |_|\.|\/)message_subagent$/;
-const SPAWNED_ID = /Started subagent (block:[\w-]+)/;
 const UPDATE_LINE =
   /^Subagent "(.*)" \((.+?), (block:[\w-]+)\) (finished|failed|was closed|is waiting|asks:)/gm;
 const BACKGROUND_LINE = /^Command "(.*)" \((.+?)\) (?:exited with code (-?\d+)|finished)\./gm;
 const QUESTION_END = "\n\nAnswer it with message_subagent";
 
-const McpArgs = z.object({
-  agent: z.string().optional(),
-  title: z.string().optional(),
-  id: z.string().optional(),
-  text: z.string().optional(),
-});
-const McpCallWrapperSchema = z
-  .object({
-    ServerName: z.string().optional(),
-    serverName: z.string().optional(),
-    ToolName: z.string().optional(),
-    toolName: z.string().optional(),
-    Arguments: McpArgs.optional(),
-    arguments: McpArgs.optional(),
-  })
-  .catch({});
-const McpInputSchema = z
-  .union([
-    z.object({ Arguments: McpArgs }).transform((i) => i.Arguments),
-    z.object({ arguments: McpArgs }).transform((i) => i.arguments),
-    McpArgs,
-  ])
-  .catch({});
-
-function isClaudesaurusCall(tool: ToolState, pattern: RegExp, toolName: string) {
-  if (pattern.test(tool.toolName ?? "") || pattern.test(tool.title)) return true;
-  const wrapped = McpCallWrapperSchema.parse(tool.rawInput);
-  return (
-    (wrapped.ServerName ?? wrapped.serverName) === "claudesaurus" &&
-    (wrapped.ToolName ?? wrapped.toolName) === toolName
-  );
-}
-
-export const isSpawnCall = (tool: ToolState) =>
-  isClaudesaurusCall(tool, SPAWN_NAME, "spawn_subagent");
-export const isMessageCall = (tool: ToolState) =>
-  isClaudesaurusCall(tool, MESSAGE_NAME, "message_subagent");
 export const isSubagentUpdate = (text: string) => text.startsWith(UPDATE_TAG);
 export const isBackgroundUpdate = (text: string) => text.startsWith(BACKGROUND_TAG);
 export const isParentMessage = (text: string) => text.startsWith(PARENT_TAG);
-
-function toolText(tool: ToolState) {
-  return [
-    tool.output ?? "",
-    ...tool.content.flatMap((e) =>
-      e.type === "content" && e.content.type === "text" ? [e.content.text] : [],
-    ),
-  ].join("\n");
-}
 
 const STATUS_LABELS = {
   starting: "Starting",
@@ -120,7 +71,7 @@ export function AgentMark({ agentId, name }: { agentId: string | null; name: str
 
 export function SubagentCard({ tool }: { tool: ToolState }) {
   const text = toolText(tool);
-  const id = SPAWNED_ID.exec(text)?.[1] ?? null;
+  const id = spawnedId(tool);
   const subagents = useAppState((s) => s.subagents);
   const actions = useActions();
   const subagent = id ? (subagents.find((c) => c.id === id) ?? null) : null;
@@ -159,11 +110,7 @@ export function SubagentCard({ tool }: { tool: ToolState }) {
         <span className="status-dot" />
         {statusLabel(status, subagent)}
       </span>
-      {reachable && (
-        <span className="subagent-open">
-          Open <ArrowUpRight size={12} />
-        </span>
-      )}
+      {reachable && <ArrowUpRight size={13} className="subagent-open" />}
     </button>
   );
 }

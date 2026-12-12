@@ -118,8 +118,8 @@ Its other tools run subagents (`src/main/subagents.ts`), much as T3 Code's orche
   two spares. A subagent that is reopened gets its worktree back on its own branch.
 - A subagent never gets a broader permission mode than its parent's: the parent passes
   `--mode-ceiling`, a rank on one ladder for every agent's modes (`src/main/modes.ts`: plan and
-  read-only, then Manual, accept edits and workspace write, Auto and Codex's auto review, then
-  bypass and full access), and the subagent lowers its mode to the broadest one at or under it
+  read-only, then Manual, accept edits and workspace write, Auto, Codex's auto review and the
+  yolo of agents that have no auto mode, such as Antigravity, then bypass and full access), and the subagent lowers its mode to the broadest one at or under it
   before its first prompt.
 - The agent need not wait or poll. When subagents finish, or stop on a permission prompt, the chat
   sends it one `<subagent-update>` message with their last replies (the last message of each
