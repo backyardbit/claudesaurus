@@ -120,6 +120,13 @@ func (c *Controls) Block(key, lang, source string, writing bool, pre *ui.Node) *
 		}
 		if c.Preview != nil {
 			if view := c.Preview(key, lang, source); view != nil {
+				// A rendered SVG is an image within the padded preview.
+				// Frame styling belongs only to embedded HTML documents.
+				if lang == "svg" && view.Cls == "svg-preview" && len(view.Kids) == 1 {
+					if img := view.Kids[0]; img.Tag == "img" && img.Cls == "html-frame" {
+						img.Cls = ""
+					}
+				}
 				return block.Add(view)
 			}
 		}
