@@ -6,9 +6,6 @@ import (
 )
 
 // The computed values Chromium reports for the theme's mixes (oracle dump of welcome-light).
-// Blink converts through skcms' D50 sRGB gamut and lands up to ~4.5e-5 away from the CSS
-// reference matrices used here; every mix still rounds to the same sRGB bytes, which is what
-// the pixels see (checked against the goldens). The tolerance pins that gap.
 func TestMixMatchesBlink(t *testing.T) {
 	fg, bg := Hex("#1f2328"), Hex("#fafafa")
 	cases := []struct {
@@ -24,7 +21,7 @@ func TestMixMatchesBlink(t *testing.T) {
 	}
 	for _, c := range cases {
 		o := c.got.OKLab()
-		if math.Abs(o.L-c.l) > 1e-5 || math.Abs(o.A-c.a) > 5e-5 || math.Abs(o.B-c.b) > 5e-5 {
+		if math.Abs(o.L-c.l) > 1e-6 || math.Abs(o.A-c.a) > 1e-6 || math.Abs(o.B-c.b) > 1e-6 {
 			t.Errorf("%s = %v, Blink says oklab(%g %g %g)", c.name, o, c.l, c.a, c.b)
 		}
 	}
