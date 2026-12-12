@@ -68,7 +68,7 @@ func golden(args []string) {
 	dist := fs.String("dist", "", "the built pages to serve (default: the checkout's dist/); the goldens were made from app 0.12.1's")
 	clockFile := fs.String("clock", "", "Playwright's clock source (golden-target.sh extracts it)")
 	gpu := fs.Bool("gpu", true, "GPU raster and compositing (false: Chromium's software paths)")
-	cpuRaster := fs.Bool("cpu-raster", true, "rasterize on the CPU (--disable-gpu-rasterization), as headless Chromium does, but keep GPU compositing and IOSurface frames")
+	cpuRaster := fs.Bool("cpu-raster", false, "rasterize on the CPU (--disable-gpu-rasterization), as headless Chromium does, but keep GPU compositing and IOSurface frames")
 	software := fs.Bool("software", false, "CPU frames (OnPaint) instead of IOSurfaces")
 	logFile := fs.String("log", "", "log file (default: GOLDEN_OUT with .log)")
 	emulate := fs.Bool("emulate", false, "set the viewport with Emulation.setDeviceMetricsOverride, as Playwright does")
@@ -336,6 +336,9 @@ func renderGolden(logger *log.Logger, repo, dist string, st goldenState, clock s
 	time.Sleep(300 * time.Millisecond)
 	g.settle(0)
 	for i, step := range st.Steps {
+		if v, err := g.eval(0, scrollState); err == nil {
+			logger.Printf("before step %d: scroller %s", i, v)
+		}
 		if err := g.step(step); err != nil {
 			if pix, w, h, cerr := g.capture(); cerr == nil {
 				cef.WritePNG(strings.TrimSuffix(out, ".png")+".failed.png", pix, w, h)
@@ -345,10 +348,21 @@ func renderGolden(logger *log.Logger, repo, dist string, st goldenState, clock s
 			return fmt.Errorf("step %d: %w", i, err)
 		}
 	}
+	if v, err := g.eval(0, scrollState); err == nil {
+		logger.Printf("after the steps: scroller %s", v)
+	}
 	g.eval(0, "document.fonts.ready")
 	time.Sleep(settle)
+	if v, err := g.eval(0, scrollState); err == nil {
+		logger.Printf("before the screenshot preparation: scroller %s", v)
+	}
+	anims, _ := g.eval(0, `document.getAnimations().map(a => (a.animationName || a.transitionProperty || a.constructor.name) + ":" + (a.effect?.target?.className || "") + ":" + a.playState + ":" + Math.round(a.currentTime ?? -1)).join(" | ")`)
+	logger.Printf("animations: %s", anims)
 	g.evalAll(prepareForScreenshot)
 	g.eval(0, "document.fonts.ready")
+	if v, err := g.eval(0, scrollState); err == nil {
+		logger.Printf("after the screenshot preparation: scroller %s", v)
+	}
 	pix, w, h, err := g.capture()
 	if err != nil {
 		return err
@@ -470,15 +484,40 @@ func (g *goldenRun) runFor(ms float64) {
 
 // settle is capture.mjs settle: run the clock, then let React and the compositor catch up.
 func (g *goldenRun) settle(ms float64) {
-	if ms > 0 {
-		g.runFor(ms)
+	// As capture.mjs runClock: 50 ms of fake clock, then a real frame, until ms have passed.
+	for done := 0.0; done < ms; {
+		step := min(50, ms-done)
+		g.runFor(step)
+		done += step
+		time.Sleep(30 * time.Millisecond)
 	}
 	for i := 0; i < 4; i++ {
 		time.Sleep(40 * time.Millisecond)
 		g.runFor(100)
 	}
 	time.Sleep(60 * time.Millisecond)
+	// As capture.mjs: wait in real time until the chat's scroll position stops moving (three
+	// equal samples 50 ms apart, at most 3 s).
+	last, same := "", 0
+	for i := 0; i < 60 && same < 3; i++ {
+		v, _ := g.eval(0, scrollState)
+		now := string(v)
+		if now == last {
+			same++
+		} else {
+			same = 0
+		}
+		last = now
+		if same < 3 {
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
 }
+
+const scrollState = `(() => {
+  const s = document.querySelector(".scroller");
+  return s ? [s.scrollTop, s.scrollHeight, s.clientHeight].join(",") : "";
+})()`
 
 // locateJS finds a step's element as Playwright's locator does (CSS, then hasText as a
 // case-insensitive substring of the normalised text, then nth), inside an iframe if asked, and

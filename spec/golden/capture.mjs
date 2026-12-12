@@ -71,9 +71,19 @@ function loadPlaywright() {
   }
 }
 
+// The goldens are drawn as the app draws its page: Playwright's full Chromium (new headless, GPU
+// raster) on a screen that really is 2x, as Electron's and CEF's off-screen rendering are. The
+// default headless shell instead emulates 2x on a 1x screen and rasterizes on the CPU, which puts
+// text 1 device pixel off and blurs shadows differently.
+const LAUNCH = {
+  headless: true,
+  channel: "chromium",
+  args: [`--force-device-scale-factor=${SCALE}`],
+};
+
 function ensureBrowser() {
   const cli = path.join(TOOLS, "node_modules", "playwright-core", "cli.js");
-  execFileSync(process.execPath, [cli, "install", "chromium-headless-shell"], { stdio: "inherit" });
+  execFileSync(process.execPath, [cli, "install", "chromium"], { stdio: "inherit" });
 }
 
 const TYPES = {
@@ -110,13 +120,43 @@ function serve(dist) {
 
 const realWait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// What the chat's scroller shows: its position and the size of what it scrolls.
+const SCROLL_STATE = `(() => {
+  const s = document.querySelector(".scroller");
+  return s ? [s.scrollTop, s.scrollHeight, s.clientHeight].join(",") : "";
+})()`;
+
+// Runs the fake clock in steps of 50 ms with a real frame (30 ms) after each, so the page renders
+// what each step delivered before the next arrives. Run in one go, a fixture's messages all land
+// before the page has rendered and scrolled for the first of them, and where the chat ends up
+// depends on how the browser's real frames fell between them.
+async function runClock(page, ms) {
+  for (let done = 0; done < ms; ) {
+    const step = Math.min(50, ms - done);
+    await page.clock.runFor(step);
+    done += step;
+    await realWait(30);
+  }
+}
+
 async function settle(page, ms = 0) {
-  if (ms > 0) await page.clock.runFor(ms);
+  if (ms > 0) await runClock(page, ms);
   for (let i = 0; i < 4; i++) {
     await realWait(40);
     await page.clock.runFor(100);
   }
   await realWait(60);
+  // Then wait, in real time only, until the chat's scroll position has stopped moving: content
+  // that resizes after a click (the side panel narrowing the chat, frames reporting their height)
+  // moves it on its own schedule. Three equal samples 50 ms apart, at most 3 s.
+  let last = null;
+  let same = 0;
+  for (let i = 0; i < 60 && same < 3; i++) {
+    const now = await page.evaluate(SCROLL_STATE);
+    same = now === last ? same + 1 : 0;
+    last = now;
+    if (same < 3) await realWait(50);
+  }
 }
 
 function locate(page, step) {
@@ -207,10 +247,10 @@ async function captureWeb(chosenStates, out) {
   const { server, port } = await serve(dist);
   let browser;
   try {
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch(LAUNCH);
   } catch {
     ensureBrowser();
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch(LAUNCH);
   }
   const bridge = fs.readFileSync(path.join(here, "fixtures", "bridge.js"), "utf8");
   const manifest = {};
