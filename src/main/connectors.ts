@@ -31,9 +31,13 @@ async function latestCli() {
   return z.object({ version: Version }).parse(await response.json()).version;
 }
 
+function comparableVersion(entry: RegistryAgent) {
+  return entry.id === "cursor" ? entry.version.replace(/\.0(?=\d)/g, ".") : entry.version;
+}
+
 function newer(current: Release, candidate?: RegistryAgent, cli?: string | null): Release {
   const entry =
-    candidate && compareVersions(candidate.version, current.entry.version) > 0
+    candidate && compareVersions(comparableVersion(candidate), comparableVersion(current.entry)) > 0
       ? candidate
       : current.entry;
   const upgradeCli =

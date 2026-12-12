@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { verifyLaunch } from "./agent";
 import { createConnectors } from "./connectors";
 import { prepareLaunch } from "./launch";
+import { currentTarget } from "./registry";
 
 const claude = { nodePath: "node", adapterEntry: "builtin.js", version: "0.110.0" };
 const codex = {
@@ -117,6 +118,20 @@ test("registry outages leave CLI checks working and never downgrade the adapter"
   const second = pane();
   await second.check();
   expect(second.state().connectors[0]).toMatchObject({ version: "2.16.0", status: "current" });
+});
+
+test("Cursor updates across zero-padded calendar dates", async () => {
+  const cursor = {
+    id: "cursor",
+    name: "Cursor",
+    version: "2026.12.10",
+    distribution: {
+      binary: { [currentTarget() ?? "other"]: { archive: "cursor.tar.gz", cmd: "cursor" } },
+    },
+  };
+  const app = pane({ registry: async () => [{ ...cursor, version: "2027.01.02" }] });
+  await app.connected({ entry: cursor, cli: null });
+  expect(app.state().connectors[0]?.changes).toEqual(["2026.12.10 → 2027.01.02"]);
 });
 
 test("a custom Codex executable stays outside managed CLI updates", async () => {
