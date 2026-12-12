@@ -20,7 +20,8 @@ import { besideNode, cacheHome, writeAtomic } from "./util";
 export { compareVersions, isSemver, latestInstalledVersion };
 
 const run = promisify(execFile);
-const LATEST_RELEASE_URL = "https://api.github.com/repos/backyardbit/claudesaurus/releases/latest";
+export const LATEST_RELEASE_URL =
+  "https://api.github.com/repos/backyardbit/claudesaurus/releases/latest";
 const INITIAL_DELAY_MS = 3000;
 const POLL_INTERVAL_MS = 60_000;
 const CHECK_INTERVAL_MS = 10 * 60 * 1000;
