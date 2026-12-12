@@ -45,19 +45,21 @@ func init() {
 			names = []string{"*"}
 		}
 		for _, key := range names {
+			key = r.Page + key
 			subjects[key] = append(subjects[key], i)
 		}
 	}
 }
 
 func candidates(n *Node) []int {
-	out := slices.Clone(subjects["*"])
-	out = append(out, subjects[n.Tag]...)
+	page := n.Vars["page"]
+	out := slices.Clone(subjects[page+"*"])
+	out = append(out, subjects[page+n.Tag]...)
 	if id := n.Attr["id"]; id != "" {
-		out = append(out, subjects["#"+id]...)
+		out = append(out, subjects[page+"#"+id]...)
 	}
 	for c := range strings.FieldsSeq(n.Cls) {
-		out = append(out, subjects["."+c]...)
+		out = append(out, subjects[page+"."+c]...)
 	}
 	slices.Sort(out)
 	return slices.Compact(out)

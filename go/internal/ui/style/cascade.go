@@ -17,9 +17,9 @@ import (
 
 type Node = l.Node
 type Env struct {
-	Sans, Mono                     *l.Face
-	Width, Height, containerHeight float64
-	Dark, Reduced, Starting        bool
+	Sans, Mono                          *l.Face
+	Width, Height, containerHeight, rem float64
+	Dark, Reduced, Starting             bool
 }
 
 var loaded = map[string]Env{}
@@ -122,7 +122,7 @@ func match(n *Node, ts []test, pseudo string) bool {
 			}
 			return false
 		case ":root":
-			ok = n.Parent == nil
+			ok = n.Parent == nil || n.Attr["data-native-page"] != ""
 		case ":hover":
 			ok = n.Hover
 		case ":active":
@@ -227,12 +227,20 @@ func (e Env) Apply(root *Node) {
 			return
 		}
 		n.Vars = map[string]string{}
-		if n.Parent != nil {
+		if page := n.Attr["data-native-page"]; page != "" {
+			n.Vars["page"] = page
+			n.Attr["data-scheme"] = root.Attr["data-scheme"]
+		} else if n.Parent != nil {
 			parent = n.Parent.S
 			maps.Copy(n.Vars, n.Parent.Vars)
 		} else if e.Dark {
 			n.Vars["--bg"] = program.Colors[0]
 			n.Vars["--fg"] = program.Colors[1]
+		}
+		local := e
+		local.rem = 15
+		if n.Vars["page"] == "projects" {
+			local.rem = 13
 		}
 		n.S = parent.Inherit()
 
@@ -273,7 +281,7 @@ func (e Env) Apply(root *Node) {
 				n.Vars[d[0]] = d[1]
 			}
 		}
-		if n.Parent == nil && e.Dark {
+		if (n.Parent == nil || n.Attr["data-native-page"] != "") && e.Dark {
 			n.Vars["--bg"] = program.Colors[0]
 			n.Vars["--fg"] = program.Colors[1]
 			maps.Copy(n.Vars, n.Inline)
@@ -288,10 +296,9 @@ func (e Env) Apply(root *Node) {
 			decl[i][1] = v
 			n.Computed[d[0]] = v
 			if d[0] == "font-size" {
-				n.S.FontSize = e.length(v, parent.FontSize).V
+				n.S.FontSize = local.length(v, parent.FontSize).V
 			}
 		}
-		local := e
 		for p := n.Parent; p != nil; p = p.Parent {
 			if p.Computed["container-type"] == "size" && p.H > 0 {
 				local.containerHeight = p.H / l.Zoom

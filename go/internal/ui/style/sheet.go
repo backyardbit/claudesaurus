@@ -11,6 +11,7 @@ type test struct {
 }
 
 type rule struct {
+	Page       string
 	Tests      []test
 	Conditions []string
 	Decl       [][2]string
@@ -29,5 +30,10 @@ func decode() stylesheet {
 	if err := json.Unmarshal([]byte(sheet), &program); err != nil {
 		panic(err)
 	}
+	var viewerRules []rule
+	if err := json.Unmarshal([]byte(pages), &viewerRules); err != nil {
+		panic(err)
+	}
+	program.Rules = append(program.Rules, viewerRules...)
 	return program
 }
