@@ -88,6 +88,15 @@ func Hit(root *Node, x, y int) *Node {
 			z = max(z, n.S.ZIndex)
 		}
 		inside := contains(x, y, n.X, n.Y, n.W, n.H)
+		if inside && len(n.Slices) > 1 {
+			inside = false
+			for _, f := range n.Slices {
+				if contains(x, y, n.X+f.X, n.Y+f.Y, f.W, f.H) {
+					inside = true
+					break
+				}
+			}
+		}
 		if !inside && n.S.Overflow {
 			return
 		}

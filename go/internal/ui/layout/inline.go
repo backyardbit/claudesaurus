@@ -200,7 +200,16 @@ func (n *Node) layoutInline(cw float64) float64 {
 			if it.text == "" {
 				continue
 			}
-			if it.n.S.NoWrap || x+LUCeil(it.n.S.TextWidth(strings.TrimRight(it.text, " "))) <= cw {
+			// The final word must leave room for the closing padding and
+			// borders of the inline boxes that end with it.
+			tail := 0.
+			for _, next := range items[idx+1:] {
+				if next.kind != itemClose {
+					break
+				}
+				tail += edgeEnd(next.n, cw)
+			}
+			if it.n.S.NoWrap || x+LUCeil(it.n.S.TextWidth(strings.TrimRight(it.text, " ")))+tail <= cw {
 				advance := it.n.S.TextWidth(it.text)
 				// Snap the accumulated advance of a preformatted run before rounding
 				// outwards: sub-millipixel shaping noise can cross a LayoutUnit.
@@ -226,12 +235,16 @@ func (n *Node) layoutInline(cw float64) float64 {
 				words = segments
 			}
 			seg := ""
-			for _, word := range words {
+			for j, word := range words {
 				if word == "" {
 					continue
 				}
 				try := seg + word
-				if x+LUCeil(it.n.S.TextWidth(strings.TrimRight(try, " "))) > cw && (seg != "" || len(cur) > 0) {
+				right := x + LUCeil(it.n.S.TextWidth(strings.TrimRight(try, " ")))
+				if j == len(words)-1 {
+					right += tail
+				}
+				if right > cw && (seg != "" || len(cur) > 0) {
 					if seg != "" {
 						w := LUCeil(it.n.S.TextWidth(seg))
 						cur = append(cur, lineItem{inlineItem{itemText, it.n, seg}, x, w})
