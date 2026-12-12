@@ -111,7 +111,9 @@ func (p *Viewer) content() *ui.Node {
 		return n
 	}
 	more := style(button("", func() { p.toggle("actions") }).Add(a.Icon("Ellipsis", 15, "")), "width:22.5px;padding:0")
-	checkout := button("", func() { p.toggle("checkout") }).Add(a.Icon("GitBranch", 11.25, ""), ui.Text("Check out"), a.Icon("ChevronDown", 11.25, ""))
+	checkout := button("", func() { p.toggle("checkout") })
+	checkout.Kids = nil
+	checkout.Add(a.Icon("GitBranch", 11.25, ""), ui.Text("Check out"), a.Icon("ChevronDown", 11.25, ""))
 	badge := style(button(fmt.Sprintf("#%d", v.Number), func() { s.Copy(v.URL) }), "color:var(--green);height:15px;padding:0")
 	if v.StateLabel == "merged" {
 		style(badge, "color:#8250df")
@@ -164,7 +166,7 @@ func (p *Viewer) content() *ui.Node {
 		if !p.mounted[tab] {
 			continue
 		}
-		page := box("height:100%;overflow:auto;font-size:13.125px;line-height:1.625")
+		page := box("height:100%;overflow:auto;scrollbar-width:none;font-size:13.125px;line-height:1.625")
 		layer := box("position:absolute;inset:0", page)
 		layer.Key = tab
 		if v.Tab != tab {
@@ -241,9 +243,27 @@ func stats(add, del int) *ui.Node {
 }
 func (p *Viewer) menu(v state.PRView) *ui.Node {
 	s := p.Page
-	m := box("position:absolute;top:36px;right:15px;width:335.68px;max-width:95%;max-height:80%;overflow:auto;background:var(--well);border:1px solid var(--line);padding:3.75px;border-radius:10px;box-shadow:0 10px 20px #0002;z-index:10")
+	m := box("position:absolute;top:36px;right:15px;width:335.68px;max-width:95%;max-height:80%;overflow:auto;background:var(--well);border:1px solid var(--line);padding:3.75px;border-radius:10px;box-shadow:0 10px 15px -3px color-mix(in srgb, black 10%, transparent), 0 4px 6px -4px color-mix(in srgb, black 10%, transparent);z-index:10")
 	add := func(text string, f func()) {
-		m.Add(style(button(text, func() { p.Menu = ""; f() }), "height:26.25px;width:100%;justify-content:flex-start;font-size:13.125px;font-weight:400;padding:0 7.5px"))
+		b := style(button("", func() { p.Menu = ""; f() }), "height:26.25px;width:100%;justify-content:flex-start;font-size:13.125px;font-weight:400;padding:0 7.5px;gap:7.5px;line-height:18.75px")
+		b.Tag = "div"
+		b.Attr = map[string]string{"role": "menuitem", "tabindex": "0"}
+		b.Kids = nil
+		if p.Menu == "actions" {
+			icon := cmp.Or(map[string]string{"Refresh": "RefreshCw", "Fix findings in a chat": "Hammer", "Convert to draft": "GitPullRequestDraft", "Copy link": "Link", "Close pull request": "GitPullRequestClosed"}[text], "GitMerge")
+			b.Add(a.Icon(icon, 13.125, ""))
+			if text == "Close pull request" {
+				style(b, "color:var(--destructive)")
+			}
+			if strings.HasPrefix(text, "✓ ") {
+				style(b, "background:var(--hover);border-radius:6px")
+				text = strings.TrimPrefix(text, "✓ ")
+			}
+			if slices.Contains(v.MergeMethods, text) {
+				text = strings.ToUpper(text[:1]) + text[1:]
+			}
+		}
+		m.Add(b.Add(label(text)))
 	}
 	if v.ConfirmTitle != "" {
 		m.Add(label(v.ConfirmTitle), box("padding:8px", ui.Text(v.ConfirmText)))
@@ -266,24 +286,26 @@ func (p *Viewer) menu(v state.PRView) *ui.Node {
 		add("Locally", func() { s.Handoff("checkout:local") })
 	default:
 		// Align to the end of the ellipsis, keeping a margin in narrow panes.
-		right := 120.555
+		right := 120.5546875
 		if v.Primary != "" {
-			right += 55.265
+			right += 55.265625
 		}
 		if p.Width > 0 {
 			right = min(right, max(float64(p.Width)*0.025, float64(p.Width)-345))
 		}
-		style(m, fmt.Sprintf("right:%.3fpx", right))
+		style(m, fmt.Sprintf("right:%.8fpx", right))
 		separator := func() { m.Add(box("height:1px;margin:3.75px 7.5px;background:var(--line)")) }
 		add("Refresh", s.Refresh)
 		handoff := func(kind, title, detail, icon string) {
 			b := button("", func() { p.Menu = ""; s.Handoff(kind) })
 			b.Kids = nil
-			b.Add(a.Icon(icon, 13.125, ""), box("display:flex;flex-direction:column;text-align:left;line-height:18.75px", label(title), style(dim(detail), "font-size:11.25px;line-height:15px;white-space:normal")))
+			b.Tag = "div"
+			b.Attr = map[string]string{"role": "menuitem", "tabindex": "0"}
+			b.Add(asSpan(style(row(a.Icon(icon, 13.125, "")), "align-self:flex-start;margin-top:1.875px")), asSpan(box("display:flex;flex-direction:column;text-align:left;line-height:18.75px", label(title), style(dim(detail), "font-size:11.25px;line-height:15px;white-space:normal"))))
 			m.Add(style(b, "min-height:41.25px;height:auto;width:100%;justify-content:flex-start;font-size:13.125px;font-weight:400;gap:7.5px;padding:3.75px 7.5px"))
 		}
-		handoff("ask", "Ask a question", "Opens a chat that knows which pull request you mean.", "CircleHelp")
-		handoff("explain", "Explain this PR", "A walk through the diff and what to read closely.", "GitPullRequest")
+		handoff("ask", "Ask a question", "Opens a chat that knows which pull request you mean.", "MessageCircleQuestion")
+		handoff("explain", "Explain this PR", "A walk through the diff and what to read closely.", "BookOpen")
 		add("Fix findings in a chat", func() { s.Handoff("findings") })
 		separator()
 		action := func(k, text string) {
@@ -472,7 +494,14 @@ func (p *Viewer) timeline(n *ui.Node, v state.PRView) {
 		list.Add(item)
 		glyph := avatar(actor(e.Actor), 26.25)
 		body := style(row(), "height:45px;width:100%;cursor:pointer")
-		item.Add(style(row(glyph), "position:absolute;left:0;top:7.5px;width:30px;height:30px;justify-content:center"), body)
+		mark := asSpan(style(row(glyph), "position:absolute;left:0;top:7.5px;width:30px;height:30px;justify-content:center"))
+		item.Add(mark)
+		if g.Kind == "comments" {
+			item.Add(box("", body))
+		} else {
+			item.Add(body)
+		}
+		style(body, "gap:9.375px")
 		title, meta := e.Title, p.age(e.At)
 		switch {
 		case g.Kind == "comments":
@@ -502,8 +531,9 @@ func (p *Viewer) timeline(n *ui.Node, v state.PRView) {
 		case e.Kind == "commit":
 			title = e.Body
 			meta = strings.TrimPrefix(e.Title, "Commit ") + "  " + meta
-			body.Tag = "button"
-			body.Handler = func(ev *ui.Event) {
+			item.Tag = "button"
+			style(item, "display:block;width:100%;text-align:left")
+			item.Handler = func(ev *ui.Event) {
 				if ev.Type == "click" {
 					p.Page.SelectCommit(e.ID)
 				}
@@ -511,11 +541,24 @@ func (p *Viewer) timeline(n *ui.Node, v state.PRView) {
 		case e.Kind == "opened":
 			title = actor(e.Actor) + "    Pull request opened"
 		}
-		body.Add(box("flex:1;text-align:left", box("font-weight:600", ui.Text(title)), box("font-size:10px;line-height:1.5;color:var(--muted)", ui.Text(meta))))
-		if e.Additions != nil && e.Deletions != nil {
-			body.Add(stats(*e.Additions, *e.Deletions))
-		} else if g.Kind == "comments" {
-			body.Add(a.Icon("ChevronDown", 13, ""))
+		switch {
+		case e.Kind == "opened":
+			mark.Kids = nil
+			mark.Add(asSpan(style(row(a.Icon("GitPullRequest", 13.125, "")), "width:26.25px;height:26.25px;justify-content:center;background:var(--well);border-radius:50%")))
+			style(mark, "top:6.39px")
+			style(body, "display:block;height:auto;padding:5.625px 0")
+			body.Add(style(row(label(actor(e.Actor)), dim("Pull request opened")), "gap:5.625px"), box("margin-top:1.875px;font-size:11px;color:var(--muted)", ui.Text(meta)))
+		case e.Kind == "commit":
+			detail := style(row(ui.El("code", "font-mono", ui.Text(strings.TrimPrefix(e.Title, "Commit "))), label(p.age(e.At))), "font-size:10px;line-height:15px;color:var(--muted);margin-top:3.75px")
+			body.Add(box("flex:1;min-width:0", box("font-weight:600;white-space:nowrap;overflow:hidden", ui.Text(title)), detail))
+			if e.Additions != nil && e.Deletions != nil {
+				body.Add(style(stats(*e.Additions, *e.Deletions), "font-size:10px;line-height:15px"))
+			}
+		default:
+			body.Add(asSpan(box("display:block;flex:1;text-align:left", style(label(title), "display:block;font-weight:600"), style(dim(meta), "display:block;font-size:10px;line-height:1.5"))))
+			if g.Kind == "comments" {
+				body.Add(a.Icon("ChevronDown", 15, ""))
+			}
 		}
 	}
 }
