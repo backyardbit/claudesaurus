@@ -11,6 +11,7 @@ import { openPage } from "./page";
 import { createProjectsClient, ProjectsRequestError } from "./projects/api";
 import { claudeIconFontUrl } from "./projects/iconFont";
 import { PROJECTS_INPUTS } from "./projects/inputs";
+import { openInTerminalBrowser, opensInTerminalBrowser } from "./projects/links";
 import { readClaudeSignIn } from "./projects/signIn";
 import { watchProject } from "./projects/stream";
 import { openInRexClient } from "./rexPanes";
@@ -110,7 +111,15 @@ function main() {
     }
     if (operation === "open") {
       const link = LinkSchema.safeParse(text);
-      if (link.success) void openInRexClient(link.data).catch(() => root.setClipboard(link.data));
+      if (!link.success) return;
+      const url = link.data;
+      const fallback = () =>
+        openInRexClient(url).catch(() => {
+          root.setClipboard(url);
+        });
+      void (opensInTerminalBrowser(url) ? openInTerminalBrowser(url) : Promise.reject()).catch(
+        fallback,
+      );
     }
     if (operation === "watch") {
       const projectId = WatchedSchema.safeParse(text);
