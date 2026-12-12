@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "include/core/SkCanvas.h"
+#include "include/core/SkImage.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkData.h"
 #include "include/core/SkFont.h"
@@ -175,6 +176,13 @@ extern "C" void nui_oval(nui_surface* s, float cx, float cy, float rx, float ry,
 static sk_sp<SkFontMgr> font_mgr() {
   static sk_sp<SkFontMgr> mgr = SkFontMgr_New_CoreText(nullptr);
   return mgr;
+}
+
+extern "C" void nui_bitmap(nui_surface* s, const void* rgba, int width, int height, int stride,
+                           const float r[4]) {
+  auto info = SkImageInfo::Make(width, height, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType);
+  auto image = SkImages::RasterFromPixmapCopy(SkPixmap(info, rgba, stride));
+  if (image) s->canvas->drawImageRect(image, rect(r), SkSamplingOptions(SkFilterMode::kLinear), nullptr);
 }
 
 extern "C" int nui_svg(nui_surface* s, const char* svg, size_t len, const float r[4]) {

@@ -114,7 +114,7 @@ func (n *Node) replacedWidth(cbW float64) float64 {
 		return n.S.Width.resolve(cbW, 0)
 	}
 	if !n.S.Height.Auto() && n.Aspect > 0 {
-		return LU(n.S.Height.resolve(-1, 0) * n.Aspect)
+		return LU(max(0, n.S.Height.resolve(-1, 0)-n.padY())*n.Aspect) + n.padX()
 	}
 	return D(n.IW)
 }

@@ -281,3 +281,10 @@ func BlendText(img *image.NRGBA, f Font, size, wght float32, text, features stri
 	C.nui_text_blend((*C.uchar)(&img.Pix[0]), C.int(b.Dx()), C.int(b.Dy()), C.int(f), C.float(size), C.float(wght),
 		ct, C.size_t(len(text)), cfeat, C.float(x), C.float(baseline), cf(&c), C.float(letterSpacing), C.int(clip.Min.X), C.int(clip.Min.Y), C.int(clip.Max.X), C.int(clip.Max.Y))
 }
+
+// Bitmap scales an RGBA image into the current layer, respecting clips.
+func (s *Surface) Bitmap(img *image.NRGBA, r Rect) {
+	if !img.Rect.Empty() {
+		C.nui_bitmap(s.p, unsafe.Pointer(&img.Pix[0]), C.int(img.Rect.Dx()), C.int(img.Rect.Dy()), C.int(img.Stride), cr(&r))
+	}
+}
