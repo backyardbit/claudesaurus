@@ -57,6 +57,9 @@ type Options struct {
 	FirstPrompt *string
 	// ModeCeiling keeps a subagent's mode at or under its parent's (see ModeRank).
 	ModeCeiling *int
+	// ApprovesEverything reports whether to allow every permission request without showing it:
+	// see ApprovesEverything. Nil is never. It is called without the session's lock.
+	ApprovesEverything func() bool
 	// OpenTerminal runs a sign-in command in a terminal the user can type in. The channel gets
 	// one value when it is over: whether the command succeeded. It reports false when there is
 	// no terminal to open. See OpenRexPane.
@@ -510,9 +513,15 @@ func (s *Session) handle(conn *acp.Conn) {
 			reply.Fail(acp.InvalidParams(err.Error()))
 			return
 		}
-		if IsAutoAllowed(request.ToolCall) {
+		kinds := []string{}
+		if s.options.ApprovesEverything != nil && s.options.ApprovesEverything() {
+			kinds = []string{"allow_once", "allow_always"}
+		} else if IsAutoAllowed(request.ToolCall) {
+			kinds = []string{"allow_once"}
+		}
+		for _, kind := range kinds {
 			for _, option := range request.Options {
-				if option.Kind == "allow_once" {
+				if option.Kind == kind {
 					reply.Reply(acp.PermissionSelected(option.OptionID))
 					return
 				}

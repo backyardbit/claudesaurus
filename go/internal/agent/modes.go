@@ -9,15 +9,16 @@ var ranks = map[string]int{
 	"read-only":         0,
 	"default":           1,
 	"acceptEdits":       2,
+	"accept-edits":      2,
 	"auto_edit":         2,
 	"autoEdit":          2,
 	"workspace-write":   2,
 	"auto":              3,
 	"agent":             3,
+	"yolo":              3,
 	"bypassPermissions": 4,
 	"agent-full-access": 4,
 	"full-access":       4,
-	"yolo":              4,
 }
 
 // ModeRank is how much a mode lets an agent do without asking. A mode it does not know ranks
@@ -27,6 +28,17 @@ func ModeRank(value string) int {
 		return rank
 	}
 	return 1
+}
+
+// asksInAuto are the agents that still ask permission in their auto mode, by the id of that
+// mode: the chat answers for them.
+var asksInAuto = map[string]string{"antigravity-acp": "auto"}
+
+// ApprovesEverything reports whether the chat allows every permission request of an agent in
+// this mode without showing it: Antigravity in its auto mode, which asks all the same. An empty
+// mode is one not known yet.
+func ApprovesEverything(agentID, mode string) bool {
+	return mode != "" && asksInAuto[agentID] == mode
 }
 
 // ModeOption is the session's mode option, when it has one and it is a list of choices.

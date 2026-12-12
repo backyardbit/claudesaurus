@@ -63,8 +63,8 @@ func TestMainMessagesRoundTripToTheBytesTheTypeScriptWrites(t *testing.T) {
 			t.Errorf("round trip changed the message\n got %s\nwant %s", encoded, line)
 		}
 	}
-	if len(seen) != 26 {
-		t.Errorf("covered %d of the 26 MainMessage variants", len(seen))
+	if len(seen) != 27 {
+		t.Errorf("covered %d of the 27 MainMessage variants", len(seen))
 	}
 }
 

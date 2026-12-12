@@ -278,6 +278,63 @@ type SubagentInfo struct {
 	Branch    *string        `json:"branch"`
 }
 
+// WorkflowState is where one agent of a Claude workflow stands.
+type WorkflowState string
+
+const (
+	WorkflowWorking     WorkflowState = "working"
+	WorkflowDone        WorkflowState = "done"
+	WorkflowFailed      WorkflowState = "failed"
+	WorkflowStoppedWork WorkflowState = "stopped"
+)
+
+// WorkflowStatus is where a whole workflow run stands.
+type WorkflowStatus string
+
+const (
+	WorkflowRunning   WorkflowStatus = "running"
+	WorkflowCompleted WorkflowStatus = "completed"
+	WorkflowRunFailed WorkflowStatus = "failed"
+	WorkflowStopped   WorkflowStatus = "stopped"
+)
+
+// WorkflowAgentReport is one agent of a workflow run. Times are in milliseconds since 1970.
+type WorkflowAgentReport struct {
+	Label     string        `json:"label"`
+	Phase     *string       `json:"phase"`
+	State     WorkflowState `json:"state"`
+	StartedAt *float64      `json:"startedAt"`
+	EndedAt   *float64      `json:"endedAt"`
+	Tokens    *float64      `json:"tokens"`
+	ToolCalls *float64      `json:"toolCalls"`
+	Activity  *string       `json:"activity"`
+	Attempt   float64       `json:"attempt"`
+}
+
+// WorkflowReport is a run of Claude's Workflow tool, as its files on disk tell it.
+type WorkflowReport struct {
+	Status      WorkflowStatus        `json:"status"`
+	Name        *string               `json:"name"`
+	Description *string               `json:"description"`
+	Phases      []string              `json:"phases"`
+	StartedAt   *float64              `json:"startedAt"`
+	EndedAt     *float64              `json:"endedAt"`
+	Agents      []WorkflowAgentReport `json:"agents"`
+}
+
+// MarshalJSON writes the lists as lists when they are empty.
+func (r WorkflowReport) MarshalJSON() ([]byte, error) {
+	type plain WorkflowReport
+	fields := plain(r)
+	if fields.Phases == nil {
+		fields.Phases = []string{}
+	}
+	if fields.Agents == nil {
+		fields.Agents = []WorkflowAgentReport{}
+	}
+	return Marshal(fields)
+}
+
 type BackgroundCommand struct {
 	ID          string  `json:"id"`
 	Command     *string `json:"command"`

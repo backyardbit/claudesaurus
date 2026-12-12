@@ -81,34 +81,35 @@ Source: `src/shared/protocol.ts`.
 
 **Main → page (`MainMessage`)**
 
-| `type`                | Fields                                                                                                                                                                       | Recorded?                            |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `connecting`          | `agent: {id, name}`, `detail: string \| null`                                                                                                                                | yes (clears the record first)        |
-| `auth`                | `auth: {methods: {id, name, description \| null, kind: "agent" \| "terminal"}[], status: string \| null, command: string \| null}`                                           | yes                                  |
-| `agents`              | `agents: {id, name, version, description \| null}[]`                                                                                                                         | no                                   |
-| `session`             | `session: {sessionId, cwd, agent: {id, name}, agentVersion, features: {resume, steer, systemPrompt, embeddedContext}, configOptions: SessionConfigOption[], loadingHistory}` | yes (keeps only `account` before it) |
-| `account`             | `account: {label, email \| null}`                                                                                                                                            | yes                                  |
-| `historyLoaded`       |                                                                                                                                                                              | yes                                  |
-| `updateReady`         | `version`                                                                                                                                                                    | sent on `ready` and when installed   |
-| `draft`               | `text`                                                                                                                                                                       | consumed once                        |
-| `toast`               | `text`                                                                                                                                                                       | yes                                  |
-| `celebrate`           | `pr: number \| null`                                                                                                                                                         | no                                   |
-| `subagents`           | `subagents: {id, agentId, agentName, title, status, activity, startedAt, endedAt, branch}[]`                                                                                 | no (sent on `ready`)                 |
-| `background`          | `commands: {id, command, description, startedAt, endedAt, exitCode, awaited}[]`                                                                                              | no (sent on `ready`)                 |
-| `backgroundTask`      | `toolCallId`, `taskId`, `command`                                                                                                                                            | no (internal; page ignores)          |
-| `backgroundTaskEnded` | `taskId`, `exitCode`, `output`                                                                                                                                               | no (internal)                        |
-| `selfTurnEnded`       |                                                                                                                                                                              | no (internal)                        |
-| `sessions`            | `sessions: {sessionId, title, updatedAt}[]`                                                                                                                                  | no                                   |
-| `configOptions`       | `configOptions`                                                                                                                                                              | yes                                  |
-| `userMessage`         | `text`, `images`                                                                                                                                                             | yes                                  |
-| `update`              | `update: SessionUpdate` (verbatim from the agent)                                                                                                                            | yes                                  |
-| `permissionRequest`   | `requestId` (uuid), `toolCall: ToolCallUpdate`, `options: PermissionOption[]`                                                                                                | yes                                  |
-| `permissionClosed`    | `requestId`                                                                                                                                                                  | yes                                  |
-| `question`            | `question: {requestId, toolCallId \| null, message} & ({kind:"form", form: requestedSchema} \| {kind:"link", url, elicitationId})`                                           | yes                                  |
-| `questionClosed`      | `requestId`                                                                                                                                                                  | yes                                  |
-| `turnStarted`         | `sessionId`                                                                                                                                                                  | yes                                  |
-| `turnEnded`           | `sessionId`, `stopReason: StopReason \| "error"`                                                                                                                             | yes                                  |
-| `error`               | `message`, `fatal: boolean`                                                                                                                                                  | yes                                  |
+| `type`                | Fields                                                                                                                                                                                                   | Recorded?                            |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `connecting`          | `agent: {id, name}`, `detail: string \| null`                                                                                                                                                            | yes (clears the record first)        |
+| `auth`                | `auth: {methods: {id, name, description \| null, kind: "agent" \| "terminal"}[], status: string \| null, command: string \| null}`                                                                       | yes                                  |
+| `agents`              | `agents: {id, name, version, description \| null}[]`                                                                                                                                                     | no                                   |
+| `session`             | `session: {sessionId, cwd, agent: {id, name}, agentVersion, features: {resume, steer, systemPrompt, embeddedContext}, configOptions: SessionConfigOption[], loadingHistory}`                             | yes (keeps only `account` before it) |
+| `account`             | `account: {label, email \| null}`                                                                                                                                                                        | yes                                  |
+| `historyLoaded`       |                                                                                                                                                                                                          | yes                                  |
+| `updateReady`         | `version`                                                                                                                                                                                                | sent on `ready` and when installed   |
+| `draft`               | `text`                                                                                                                                                                                                   | consumed once                        |
+| `toast`               | `text`                                                                                                                                                                                                   | yes                                  |
+| `celebrate`           | `pr: number \| null`                                                                                                                                                                                     | no                                   |
+| `subagents`           | `subagents: {id, agentId, agentName, title, status, activity, startedAt, endedAt, branch}[]`                                                                                                             | no (sent on `ready`)                 |
+| `background`          | `commands: {id, command, description, startedAt, endedAt, exitCode, awaited}[]`                                                                                                                          | no (sent on `ready`)                 |
+| `workflowRun`         | `toolCallId`, `report: {status, name, description, phases: string[], startedAt, endedAt, agents: {label, phase, state, startedAt, endedAt, tokens, toolCalls, activity, attempt}[]}` (0.13.0, see 2.2.2) | yes                                  |
+| `backgroundTask`      | `toolCallId`, `taskId`, `command`                                                                                                                                                                        | no (internal; page ignores)          |
+| `backgroundTaskEnded` | `taskId`, `exitCode`, `output`                                                                                                                                                                           | no (internal)                        |
+| `selfTurnEnded`       |                                                                                                                                                                                                          | no (internal)                        |
+| `sessions`            | `sessions: {sessionId, title, updatedAt}[]`                                                                                                                                                              | no                                   |
+| `configOptions`       | `configOptions`                                                                                                                                                                                          | yes                                  |
+| `userMessage`         | `text`, `images`                                                                                                                                                                                         | yes                                  |
+| `update`              | `update: SessionUpdate` (verbatim from the agent)                                                                                                                                                        | yes                                  |
+| `permissionRequest`   | `requestId` (uuid), `toolCall: ToolCallUpdate`, `options: PermissionOption[]`                                                                                                                            | yes                                  |
+| `permissionClosed`    | `requestId`                                                                                                                                                                                              | yes                                  |
+| `question`            | `question: {requestId, toolCallId \| null, message} & ({kind:"form", form: requestedSchema} \| {kind:"link", url, elicitationId})`                                                                       | yes                                  |
+| `questionClosed`      | `requestId`                                                                                                                                                                                              | yes                                  |
+| `turnStarted`         | `sessionId`                                                                                                                                                                                              | yes                                  |
+| `turnEnded`           | `sessionId`, `stopReason: StopReason \| "error"`                                                                                                                                                         | yes                                  |
+| `error`               | `message`, `fatal: boolean`                                                                                                                                                                              | yes                                  |
 
 `SubagentStatus` is one of `starting`, `working`, `blocked`, `asking`, `done`, `failed`,
 `cancelled`, `closed`; the first four are live. Times are epoch milliseconds.
@@ -117,6 +118,28 @@ Source: `src/shared/protocol.ts`.
 `subagents`, `background`, `backgroundTask`, `backgroundTaskEnded`, `selfTurnEnded`, starting over
 at each `connecting` and, at each `session`, keeping only `account` messages. A reloaded page is
 replayed this list. Source: `src/main/main.ts:59-68`, `:350-446`, `:611-624`.
+
+**2.2.2 Since 0.12.1 (release 0.13.0).** The rest of this document describes 0.12.1; these are
+the main-process changes of 0.13.0, which the Go port follows.
+
+- `workflowRun` (`src/main/workflowRuns.ts`). When a `tool_call` or `tool_call_update` whose
+  `_meta.claudeCode.toolName` is `Workflow` shows `Transcript dir: <session>/subagents/workflows/<run>`
+  in its text content or `rawOutput`, main follows the run from two files: `<dir>/journal.jsonl`
+  (lines `{type, agentId, label?, phase?}`; `started` is working, `result` done, a type with
+  `fail`/`error` failed, with `cancel`/`kill`/`stop` stopped) and
+  `<session>/workflows/<run>.json` (`{status, workflowName?, summary?, startTime?, durationMs?,
+phases?: {title}[], workflowProgress?: [...]}`, whose `workflow_agent` entries carry `label`,
+  `phaseTitle`, `state`, `startedAt`, `durationMs`, `tokens`, `toolCalls`, `attempt`,
+  `lastToolName`, `lastToolSummary`). It reads both at once and then every second, and sends
+  `workflowRun` when the report changed: the state file's when it can be read, else the
+  journal's. `status` is `running`, `completed`, `failed` or `stopped`; an agent's `state` is
+  `working`, `done`, `failed` or `stopped`. The watch ends when the state file's status is not
+  running, at `connecting` or `session`, or after six hours.
+- Mode ranks (`src/main/modes.ts`): `yolo` ranks 3 with `auto` and `agent` (it was 4), and
+  `accept-edits` (Antigravity 1.5) ranks 2 with `acceptEdits`.
+- Permission requests (`src/main/agent.ts`): while the agent is `antigravity-acp` and its
+  current mode is `auto`, every request is answered at once with its `allow_once` option, or
+  failing that its `allow_always` one, and never reaches the page.
 
 **2.2.2 Usage restore.** After `historyLoaded`, main emits a synthetic
 `update {sessionUpdate:"usage_update", used, size}` from `sessions.json` when it has one.
@@ -286,7 +309,7 @@ become one form: per question `question_<i>` (string with `oneOf`, or array with
 
 - Grok: cancel → `{outcome:"cancelled"}`; nothing answered → `{outcome:"skip_interview"}`; else
   `{outcome:"accepted", answers:{<question>: "<label>" | "a, b, typed"}, annotations:{<question>:
-  {notes}}}` (notes = typed text beside a single pick).
+{notes}}}` (notes = typed text beside a single pick).
 - Cursor: cancel → `{outcome:{outcome:"cancelled"}}`; nothing → `{outcome:{outcome:"skipped"}}`;
   else `{outcome:{outcome:"answered", answers:[{questionId, selectedOptionIds}]}}`.
 
@@ -451,7 +474,7 @@ All terminated by `ESC \`.
   whitespace collapsed, trimmed, ≤ 200 characters (`…` at 199). Source: `src/main/status.ts`.
 - **Notification** `ESC]777;notify;<title>;<body>` (one-line, ≤ 200, `;` → `,`).
 - **Program resume** `ESC]7577;pid=<owner pid>:time=<unix s, never decreasing>:argv=<b64>,<b64>…
-  :cwd=<b64>:mac=<hex sha256 of "<body>:<token>">` and `ESC]7577;pid=..:time=..:clear=1:mac=..`;
+:cwd=<b64>:mac=<hex sha256 of "<body>:<token>">` and `ESC]7577;pid=..:time=..:clear=1:mac=..`;
   ≤ 2048 bytes, ≤ 64 argv entries, argv[0] absolute or a bare name. Source:
   `src/main/resume.ts`; test vectors in `src/main/resume.test.ts`.
 - Kitty graphics, key/mouse/focus reporting, colour queries and clipboard are PixelGUI's.

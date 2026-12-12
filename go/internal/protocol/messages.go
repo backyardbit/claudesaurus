@@ -540,6 +540,19 @@ func (m MainBackground) MarshalJSON() ([]byte, error) {
 	return tagged("background", fields)
 }
 
+// MainWorkflowRun is the MainMessage of type "workflowRun".
+type MainWorkflowRun struct {
+	ToolCallID string         `json:"toolCallId"`
+	Report     WorkflowReport `json:"report"`
+}
+
+func (MainWorkflowRun) MessageType() string { return "workflowRun" }
+func (MainWorkflowRun) isMainMessage()      {}
+func (m MainWorkflowRun) MarshalJSON() ([]byte, error) {
+	type plain MainWorkflowRun
+	return tagged("workflowRun", plain(m))
+}
+
 // MainBackgroundTask is the MainMessage of type "backgroundTask".
 type MainBackgroundTask struct {
 	ToolCallID string  `json:"toolCallId"`
@@ -817,6 +830,13 @@ func DecodeMainMessage(data []byte) (MainMessage, error) {
 			return nil, err
 		}
 		return MainBackground(m), nil
+	case "workflowRun":
+		type plain MainWorkflowRun
+		var m plain
+		if err := json.Unmarshal(data, &m); err != nil {
+			return nil, err
+		}
+		return MainWorkflowRun(m), nil
 	case "backgroundTask":
 		type plain MainBackgroundTask
 		var m plain
