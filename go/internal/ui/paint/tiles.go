@@ -64,7 +64,7 @@ type layerOp struct {
 }
 
 func (p *painter) overlay(l *list, n *layout.Node, later *[]*layout.Node) {
-	// Enclose the visual overflow (three sigmas) in CSS pixels.
+	// Enclose the visual overflow (three sigmas) in device pixels.
 	top, bottom := n.Y, n.Y+n.H
 	z := layout.Zoom
 	for _, sh := range n.S.Shadows {
@@ -81,7 +81,7 @@ func (p *painter) overlay(l *list, n *layout.Node, later *[]*layout.Node) {
 	child.node(n, later)
 	if top < float64(l.bottom) && bottom > float64(l.top) {
 		l.add(layerOp{
-			top: max(0, int(math.Floor(top/z)*z)), bottom: int(math.Ceil(bottom)),
+			top: max(0, int(math.Floor(top))), bottom: int(math.Ceil(bottom)),
 			origin: int(l.top), height: int(l.bottom - l.top), width: p.clip.Max.X, ops: sub.ops,
 		})
 	}

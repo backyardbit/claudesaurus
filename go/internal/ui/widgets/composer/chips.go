@@ -249,10 +249,19 @@ func (t thumb) Paint(c paint.Canvas, n *node) {
 		ring.A *= 0.4
 		r = 13
 	}
-	dot := func(radius float64, fill gfx.Color) {
-		c.Oval(float32(x), float32(y), float32(radius*z), float32(radius*z), &fill, nil)
+	circle := func(radius float64) (gfx.Rect, gfx.Radii) {
+		d := float32(radius * z)
+		return gfx.Rect{float32(x) - d, float32(y) - d, 2 * d, 2 * d}, gfx.Uniform(d)
 	}
-	dot(r, gfx.Color(ring.Float32()))
-	dot(10, gfx.Color(style.Color(n.Vars["--well"]).Float32()))
-	dot(7, gfx.Color(color.Float32()))
+	outer, outerRadius := circle(10)
+	inner, innerRadius := circle(7)
+	shadow, shadowRadius := circle(r)
+	c.Save()
+	clip, clipRadius := circle(10 - 1/z)
+	c.ClipRRect(clip, clipRadius, true, true)
+	c.FillRRect(shadow, shadowRadius, gfx.Color(ring.Float32()), true)
+	c.Restore()
+	bg, bgRadius := circle(8.5)
+	c.FillRRect(bg, bgRadius, gfx.Color(color.Float32()), true)
+	c.FillDRRect(outer, outerRadius, inner, innerRadius, gfx.Color(style.Color(n.Vars["--well"]).Float32()), true)
 }

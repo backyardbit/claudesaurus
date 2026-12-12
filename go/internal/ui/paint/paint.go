@@ -396,7 +396,12 @@ func (p *painter) decorate(n *layout.Node, x, y, w, h float64, rr [4][2]float64,
 			pairs := max(1, math.Round(length/(5*bt)))
 			gap = max(0, float32(length/pairs)-dash)
 		}
-		s.Path(path, nil, &gfx.Stroke{Color: gfx.Color(n.S.BorderColor.Float32()), Width: width, Dash: []float32{dash, gap}})
+		s.Save()
+		s.ClipRRect(rect(x, y, w, h), toRadii(rr), true, false)
+		inner, radii := inset(x, y, w, h, rr, bt, br, bb, bl)
+		s.ClipRRect(inner, radii, true, true)
+		s.Path(path, nil, &gfx.Stroke{Color: gfx.Color(n.S.BorderColor.Float32()), Width: width * 2, Dash: []float32{dash, gap}})
+		s.Restore()
 	} else if hasBorder {
 		r, rad := inset(x, y, w, h, rr, bt, br, bb, bl)
 		s.FillDRRect(rect(x, y, w, h), toRadii(rr), r, rad, gfx.Color(n.S.BorderColor.Float32()), true)
