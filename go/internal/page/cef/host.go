@@ -46,6 +46,15 @@ type Options struct {
 	InitScripts []string
 	// Software asks CEF for CPU bitmaps instead of IOSurfaces.
 	Software bool
+	// Surface, if set, receives the frames instead of a surface made on Terminal.
+	Surface Presenter
+	// Scale overrides the display scale (PIXEL_DISPLAY_SCALE, else the screen's).
+	Scale float64
+	// Zoom overrides page.ts's zoom (basePx / scale / 13).
+	Zoom float64
+	// ColorScheme overrides prefers-color-scheme ("light" or "dark"); by default it follows the
+	// terminal's background, as PageHost.emulateColorScheme.
+	ColorScheme string
 	page.Handlers
 	// OnQuit is ctrl+q or window.pixel.quit().
 	OnQuit func()
@@ -59,6 +68,12 @@ type Options struct {
 	Log func(format string, args ...any)
 }
 
+// Presenter shows frames: *term.Surface, or anything else that wants them.
+type Presenter interface {
+	Present(f term.Frame, damage ...term.Rect)
+	Close()
+}
+
 // zoomKeys are page.ts's ctrl shortcuts.
 var zoomKeys = map[string]int{"=": 1, "+": 1, "-": -1, "0": 0}
 
@@ -70,7 +85,7 @@ const resizeInterval = 100 * time.Millisecond
 type Host struct {
 	opts    Options
 	t       Terminal
-	surface *term.Surface
+	surface Presenter
 	browser *Browser
 	input   *pixel.Input
 	kitty   bool
@@ -89,6 +104,8 @@ type Host struct {
 	resizeTimer    *time.Timer
 	resizePending  bool
 	menu           *menuState
+	canBack        bool
+	canForward     bool
 
 	queue   chan func()
 	done    chan struct{}
@@ -110,7 +127,10 @@ func Open(opts Options) (*Host, error) {
 	t := opts.Terminal
 	size := t.Size()
 	width, height := paneSize(size)
-	scale := DisplayScale()
+	scale := opts.Scale
+	if scale <= 0 {
+		scale = DisplayScale()
+	}
 	hz := DisplayHz()
 	h := &Host{
 		opts:   opts,
@@ -128,14 +148,14 @@ func Open(opts Options) (*Host, error) {
 		done:   make(chan struct{}),
 	}
 	h.follower.Ratio(height, size.CellHeight, h.basePx)
-	if h.theme == nil {
-		h.theme = pixel.ThemeOf(h.colors)
-	}
 	h.input = pixel.NewInput(hostTarget{h})
-	h.surface = t.NewSurface(term.SurfaceOptions{Z: 1, MaxFPS: hz})
+	h.surface = opts.Surface
+	if h.surface == nil {
+		h.surface = t.NewSurface(term.SurfaceOptions{Z: 1, MaxFPS: hz})
+	}
 
 	pageURL := opts.URL
-	background := uint32(0xff1e2026)
+	background := uint32(0xffffffff) // Electron's default window background
 	if h.theme != nil {
 		background = h.theme.ARGB()
 		if u, err := url.Parse(pageURL); err == nil {
@@ -168,6 +188,11 @@ func Open(opts Options) (*Host, error) {
 		OnFrame:        h.onFrame,
 		OnIPC:          h.onIPC,
 		OnCursor:       h.onCursor,
+		OnLoading: func(_, back, forward bool) {
+			h.mu.Lock()
+			h.canBack, h.canForward = back, forward
+			h.mu.Unlock()
+		},
 		OnLoadEnd:      h.onLoadEnd,
 		OnBeforeBrowse: h.onBeforeBrowse,
 		OnOpenWindow:   h.onOpenWindow,
@@ -201,8 +226,11 @@ func paneSize(size term.ResizeEvent) (int, int) {
 // Browser is the CEF browser showing the page.
 func (h *Host) Browser() *Browser { return h.browser }
 
-// Surface is the terminal surface the page is drawn on.
-func (h *Host) Surface() *term.Surface { return h.surface }
+// Surface is where the page's frames go.
+func (h *Host) Surface() Presenter { return h.surface }
+
+// Dispatch handles a terminal event as if the terminal had sent it.
+func (h *Host) Dispatch(ev term.Event) { h.handle(ev) }
 
 // Done is closed once the page is gone.
 func (h *Host) Done() <-chan struct{} { return h.done }
@@ -292,9 +320,6 @@ func (h *Host) onFrame(f Frame) {
 		h.stats.inputAt = time.Time{}
 	}
 	h.stats.mu.Unlock()
-	if h.menu != nil {
-		f = h.withMenu(f)
-	}
 	h.surface.Present(term.Frame{Pix: f.Pix, Width: f.Width, Height: f.Height, Premultiplied: true, Release: f.Release}, f.Damage...)
 }
 
@@ -403,6 +428,9 @@ func (h *Host) onLoadEnd(mainFrame bool, status int) {
 	// page.ts: on did-finish-load, zoom so the page's 13 px text is the terminal's font size.
 	h.mu.Lock()
 	h.zoom = pixel.PageZoom(h.basePx, h.scale)
+	if h.opts.Zoom > 0 {
+		h.zoom = h.opts.Zoom
+	}
 	zoom := h.zoom
 	h.mu.Unlock()
 	h.browser.SetZoomFactor(zoom)
@@ -477,7 +505,7 @@ func (h *Host) key(e term.KeyEvent) {
 			return
 		}
 	}
-	if h.menu != nil && e.Kind != term.KeyRelease {
+	if h.menuOpen() != nil && e.Kind != term.KeyRelease {
 		h.closeMenu()
 		if e.Key == "escape" {
 			return
@@ -514,10 +542,8 @@ func (h *Host) pageBox() (int, int) {
 }
 
 func (h *Host) pointer(e term.MouseEvent) {
-	if h.menu != nil {
-		if h.menuPointer(e) {
-			return
-		}
+	if h.menuPointer(e) {
+		return
 	}
 	h.markInput()
 	h.input.Pointer(e)
@@ -530,9 +556,6 @@ const pageEdge = 8
 func (h *Host) wheel(e term.WheelEvent) {
 	w, ht := h.pageBox()
 	if e.Precise && (e.X < pageEdge || e.Y < pageEdge || e.X >= w-pageEdge || e.Y >= ht-pageEdge) {
-		return
-	}
-	if h.menu != nil {
 		return
 	}
 	h.markInput()
@@ -646,6 +669,9 @@ func (h *Host) emulateColorScheme() {
 	scheme := "light"
 	if pixel.Dark(background) {
 		scheme = "dark"
+	}
+	if h.opts.ColorScheme != "" {
+		scheme = h.opts.ColorScheme
 	}
 	h.browser.CDPSend("Emulation.setEmulatedMedia", map[string]any{
 		"features": []map[string]string{{"name": "prefers-color-scheme", "value": scheme}},

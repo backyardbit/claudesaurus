@@ -59,3 +59,53 @@ func Dark(hex string) bool {
 func (t *Theme) ARGB() uint32 {
 	return 0xff000000 | uint32(t.Background[0])<<16 | uint32(t.Background[1])<<8 | uint32(t.Background[2])
 }
+
+// RGB is a colour channel triple.
+type RGB [3]int
+
+// CSS writes the colour as rgb(r g b).
+func (c RGB) CSS() string { return fmt.Sprintf("rgb(%d %d %d)", c[0], c[1], c[2]) }
+
+// EngineTheme is PixelGUI's makeTheme (theme.js): the colours its own widgets, such as the
+// context menu, are drawn in.
+type EngineTheme struct {
+	Bg, Fg, Accent, Muted, Disabled, Field, FieldBorder, Hover, HoverStrong, Hairline, Selection RGB
+}
+
+func mix(base, toward RGB, t float64) RGB {
+	ch := func(b, w int) int { return int(roundJS(float64(b) + float64(w-b)*t)) }
+	return RGB{ch(base[0], toward[0]), ch(base[1], toward[1]), ch(base[2], toward[2])}
+}
+
+func roundJS(v float64) float64 {
+	f := float64(int64(v))
+	if v-f >= 0.5 {
+		return f + 1
+	}
+	return f
+}
+
+// MakeTheme is theme.js makeTheme for the terminal's colours.
+func MakeTheme(c term.Colors) EngineTheme {
+	pick := func(col *term.RGBA, fallback RGB) RGB {
+		if col == nil {
+			return fallback
+		}
+		return RGB{int(col[0]), int(col[1]), int(col[2])}
+	}
+	bg := pick(c.Background, RGB{30, 32, 38})
+	fg := pick(c.Foreground, RGB{235, 237, 242})
+	accent := RGB{93, 156, 255}
+	if c.Palette[12] != nil {
+		accent = pick(c.Palette[12], accent)
+	} else if c.Palette[4] != nil {
+		accent = pick(c.Palette[4], accent)
+	}
+	return EngineTheme{
+		Bg: bg, Fg: fg, Accent: accent,
+		Muted: mix(fg, bg, 0.35), Disabled: mix(fg, bg, 0.7),
+		Field: mix(bg, fg, 0.06), FieldBorder: mix(bg, fg, 0.16),
+		Hover: mix(bg, fg, 0.12), HoverStrong: mix(bg, fg, 0.26),
+		Hairline: mix(bg, fg, 0.12), Selection: mix(bg, accent, 0.35),
+	}
+}

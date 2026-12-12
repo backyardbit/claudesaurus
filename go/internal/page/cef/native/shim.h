@@ -54,9 +54,9 @@ void cefp_deliver(int id, const char* channel, const char* json);
 // Answer to an ipcRenderer.invoke: ok=1 resolves with JSON.parse(payload), ok=0 rejects with
 // payload as the error message.
 void cefp_reply(int id, int request, int ok, const char* payload);
-// Adds a script that runs in every frame's main world as it is created (and runs it now in
-// frames that exist).
-void cefp_add_init_script(int id, const char* js);
+// Adds a script that runs in every frame's main world as it is created; run_now also runs it
+// at once in the frames that exist.
+void cefp_add_init_script(int id, const char* js, int run_now);
 // Runs a frame command on the focused frame: copy, cut, paste, selectAll, undo, redo, delete.
 void cefp_frame_command(int id, const char* command);
 

@@ -274,11 +274,12 @@ func (b *Browser) Reply(request int, result []byte, err error) {
 	C.cefp_reply(C.int(b.id), C.int(request), C.int(ok), c)
 }
 
-// AddInitScript runs js in every frame now and in every frame created from now on.
-func (b *Browser) AddInitScript(js string) {
+// AddInitScript runs js in every frame created from now on, and with runNow in every frame
+// that exists too.
+func (b *Browser) AddInitScript(js string, runNow bool) {
 	c := C.CString(js)
 	defer C.free(unsafe.Pointer(c))
-	C.cefp_add_init_script(C.int(b.id), c)
+	C.cefp_add_init_script(C.int(b.id), c, cbool(runNow))
 }
 
 // FrameCommand runs an editing command on the focused frame: copy, cut, paste, selectAll,

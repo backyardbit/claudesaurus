@@ -534,9 +534,10 @@ void DoReply(int id, int request, int ok, std::string payload) {
   SendToRenderer(id, m);
 }
 
-void DoInit(int id, std::string js) {
+void DoInit(int id, std::string js, int run_now) {
   CefRefPtr<CefProcessMessage> m = CefProcessMessage::Create("init");
   m->GetArgumentList()->SetString(0, js);
+  m->GetArgumentList()->SetBool(1, run_now != 0);
   SendToRenderer(id, m);
 }
 
@@ -706,8 +707,8 @@ void cefp_reply(int id, int request, int ok, const char* payload) {
                                      std::string(payload)));
 }
 
-void cefp_add_init_script(int id, const char* js) {
-  CefPostTask(TID_UI, base::BindOnce(&DoInit, id, std::string(js)));
+void cefp_add_init_script(int id, const char* js, int run_now) {
+  CefPostTask(TID_UI, base::BindOnce(&DoInit, id, std::string(js), run_now));
 }
 
 void cefp_frame_command(int id, const char* command) {

@@ -31,11 +31,9 @@ type frameStore struct {
 	latest        *frameBuf
 	whole         bool
 
+	overlays   []overlay
 	popupShown bool
 	popupRect  rect // CSS pixels in the view
-	popupPix   []byte
-	popupW     int
-	popupH     int
 
 	count atomic.Int64
 	last  atomic.Int64 // unix nanoseconds of the last paint
@@ -135,8 +133,10 @@ func (fs *frameStore) paint(src []byte, width, height, stride int, damage []rect
 		copied = append(b.stale, dmg...)
 	}
 	fs.roundCorners(b.pix, src, stride, copied)
-	if overlay, ok := fs.overlayPopup(b.pix); ok {
-		dmg = append(dmg, overlay)
+	if len(fs.overlays) > 0 {
+		// Overlays are redrawn over whatever the copy just refreshed, and count as damage so
+		// every buffer gets them back.
+		dmg = append(dmg, fs.drawOverlays(b.pix)...)
 	}
 	if whole {
 		dmg = nil
@@ -189,17 +189,73 @@ func (fs *frameStore) snapshot() ([]byte, int, int) {
 	return append([]byte(nil), fs.latest.pix...), fs.width, fs.height
 }
 
-// Popups (<select> pickers and the like when they aren't drawn in the page) arrive as their own
-// paints; they are drawn over the view at their place.
+// Overlays are drawn over the view: CEF's popup widgets (<select> pickers and the like when
+// they aren't drawn in the page) and the host's context menu. Each is a premultiplied BGRA image
+// at a place in device pixels, blended over the page.
+
+type overlay struct {
+	name          string
+	pix           []byte
+	x, y          int
+	width, height int
+}
+
+// setOverlay shows (or replaces) an overlay and presents the view again with it.
+func (fs *frameStore) setOverlay(o overlay) {
+	fs.mu.Lock()
+	replaced := false
+	for i, old := range fs.overlays {
+		if old.name == o.name {
+			fs.overlays[i] = o
+			replaced = true
+		}
+	}
+	if !replaced {
+		fs.overlays = append(fs.overlays, o)
+	}
+	if fs.latest == nil {
+		fs.mu.Unlock()
+		return
+	}
+	// Present again, starting from the latest frame (the IOSurface isn't available here).
+	b := fs.acquire()
+	if b != fs.latest {
+		copy(b.pix, fs.latest.pix)
+	}
+	dmg := fs.drawOverlays(b.pix)
+	for _, other := range fs.bufs {
+		if other != b && !other.whole {
+			other.stale = append(other.stale, dmg...)
+		}
+	}
+	b.stale, b.whole, b.busy = nil, false, true
+	fs.latest = b
+	frame := Frame{Pix: b.pix, Width: fs.width, Height: fs.height, Damage: dmg, Release: fs.releaser(b)}
+	fs.mu.Unlock()
+	fs.emit(frame)
+}
+
+// removeOverlay takes an overlay away; the next paint must be whole (the caller invalidates).
+func (fs *frameStore) removeOverlay(name string) {
+	fs.mu.Lock()
+	kept := fs.overlays[:0]
+	for _, o := range fs.overlays {
+		if o.name != name {
+			kept = append(kept, o)
+		}
+	}
+	fs.overlays = kept
+	fs.whole = true
+	fs.mu.Unlock()
+}
 
 func (fs *frameStore) showPopup(show bool) {
 	fs.mu.Lock()
 	fs.popupShown = show
-	if !show {
-		fs.popupPix = nil
-		fs.whole = true
-	}
 	fs.mu.Unlock()
+	if !show {
+		fs.removeOverlay("popup")
+	}
 }
 
 func (fs *frameStore) placePopup(r rect) {
@@ -210,48 +266,51 @@ func (fs *frameStore) placePopup(r rect) {
 
 func (fs *frameStore) paintPopup(src []byte, width, height, stride int) {
 	fs.mu.Lock()
-	fs.popupW, fs.popupH = width, height
-	fs.popupPix = make([]byte, width*height*4)
-	copyRect(fs.popupPix, width*4, src, stride, rect{W: width, H: height})
-	if fs.latest == nil || !fs.popupShown {
-		fs.mu.Unlock()
+	shown, r, scale := fs.popupShown, fs.popupRect, fs.scale
+	fs.mu.Unlock()
+	if !shown {
 		return
 	}
-	// Present the view again with the popup on it, starting from the latest frame.
-	b := fs.acquire()
-	if b != fs.latest {
-		copy(b.pix, fs.latest.pix)
-	}
-	overlay, _ := fs.overlayPopup(b.pix)
-	for _, other := range fs.bufs {
-		if other != b && !other.whole {
-			other.stale = append(other.stale, overlay)
-		}
-	}
-	b.stale, b.whole, b.busy = nil, false, true
-	fs.latest = b
-	frame := Frame{Pix: b.pix, Width: fs.width, Height: fs.height, Damage: []rect{overlay}, Release: fs.releaser(b)}
-	fs.mu.Unlock()
-	fs.emit(frame)
+	pix := make([]byte, width*height*4)
+	copyRect(pix, width*4, src, stride, rect{W: width, H: height})
+	fs.setOverlay(overlay{name: "popup", pix: pix, width: width, height: height,
+		x: int(math.Round(float64(r.X) * scale)), y: int(math.Round(float64(r.Y) * scale))})
 }
 
-// overlayPopup draws the popup over dst and returns the rect it covered, in device pixels.
-func (fs *frameStore) overlayPopup(dst []byte) (rect, bool) {
-	if !fs.popupShown || fs.popupPix == nil {
-		return rect{}, false
+// drawOverlays blends the overlays over dst and returns the rects they cover.
+func (fs *frameStore) drawOverlays(dst []byte) []rect {
+	var out []rect
+	bounds := rect{W: fs.width, H: fs.height}
+	for _, o := range fs.overlays {
+		r := rect{X: o.x, Y: o.y, W: o.width, H: o.height}.Intersect(bounds)
+		if r.Empty() {
+			continue
+		}
+		for row := 0; row < r.H; row++ {
+			s := (r.Y-o.y+row)*o.width*4 + (r.X-o.x)*4
+			d := (r.Y+row)*fs.width*4 + r.X*4
+			blendRow(dst[d:d+r.W*4], o.pix[s:s+r.W*4])
+		}
+		out = append(out, r)
 	}
-	x := int(math.Round(float64(fs.popupRect.X) * fs.scale))
-	y := int(math.Round(float64(fs.popupRect.Y) * fs.scale))
-	r := rect{X: x, Y: y, W: fs.popupW, H: fs.popupH}.Intersect(rect{W: fs.width, H: fs.height})
-	if r.Empty() {
-		return rect{}, false
+	return out
+}
+
+// blendRow draws premultiplied src over dst.
+func blendRow(dst, src []byte) {
+	for i := 0; i < len(src); i += 4 {
+		a := uint32(src[i+3])
+		switch a {
+		case 255:
+			copy(dst[i:i+4], src[i:i+4])
+		case 0:
+		default:
+			inv := 255 - a
+			for k := 0; k < 4; k++ {
+				dst[i+k] = uint8(uint32(src[i+k]) + (uint32(dst[i+k])*inv+127)/255)
+			}
+		}
 	}
-	for row := 0; row < r.H; row++ {
-		s := (r.Y-y+row)*fs.popupW*4 + (r.X-x)*4
-		d := (r.Y+row)*fs.width*4 + r.X*4
-		copy(dst[d:d+r.W*4], fs.popupPix[s:s+r.W*4])
-	}
-	return r, true
 }
 
 // Rounded corners: Rex shows PixelGUI's page box with rounded corners over a transparent clear

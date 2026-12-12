@@ -178,6 +178,9 @@ class RenderApp : public CefApp, public CefRenderProcessHandler {
     if (name == "init") {
       std::string js = args->GetString(0).ToString();
       state.init.push_back(js);
+      if (!args->GetBool(1)) {
+        return true;
+      }
       std::vector<CefString> ids;
       browser->GetFrameIdentifiers(ids);
       for (const CefString& id : ids) {

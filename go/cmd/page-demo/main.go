@@ -27,6 +27,7 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/page"
 	"github.com/backyardbit/claudesaurus/go/internal/page/cef"
 	"github.com/backyardbit/claudesaurus/go/internal/page/fixture"
+	"github.com/backyardbit/claudesaurus/go/internal/page/pixel"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 )
@@ -103,6 +104,7 @@ func run(t *term.Terminal, logger *log.Logger, root, which, name, mock string, s
 		Terminal: t,
 		URL:      pageURL.String(),
 		InRex:    os.Getenv("REX_BLOCK") != "",
+		Theme:    pixel.ThemeOf(t.Colors()),
 		NoBridge: mock != "",
 		Software: software,
 		OnQuit:   stop,
@@ -192,8 +194,9 @@ func run(t *term.Terminal, logger *log.Logger, root, which, name, mock string, s
 
 func report(logger *log.Logger, host *cef.Host) {
 	lat := host.InputLatencies()
-	stats := host.Surface().Stats()
-	logger.Printf("frames painted %d, surface %+v", host.Browser().FrameCount(), stats)
+	if surface, ok := host.Surface().(*term.Surface); ok {
+		logger.Printf("frames painted %d, surface %+v", host.Browser().FrameCount(), surface.Stats())
+	}
 	if len(lat) == 0 {
 		return
 	}

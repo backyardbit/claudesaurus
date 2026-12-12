@@ -222,7 +222,7 @@ func goOnPopupShow(id C.int, show C.int) {
 	if b := lookup(id); b != nil {
 		b.frames.showPopup(show != 0)
 		if show == 0 {
-			b.Invalidate()
+			C.cefp_invalidate(id)
 		}
 	}
 }
