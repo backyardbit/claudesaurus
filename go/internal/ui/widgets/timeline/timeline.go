@@ -14,9 +14,12 @@ import (
 )
 
 type Slots struct {
-	Tool       func(state.Row, func([]state.Row) []*ui.Node) *ui.Node
-	Agent      func(state.Row) *ui.Node
-	Permission func(state.PermissionView) *ui.Node
+	Notice         func(state.Row) *ui.Node
+	Background     func([]state.AgentRow) *ui.Node
+	SubagentUpdate func([]state.AgentRow) *ui.Node
+	Tool           func(state.Row, func([]state.Row) []*ui.Node) *ui.Node
+	Agent          func(state.Row) *ui.Node
+	Permission     func(state.PermissionView) *ui.Node
 }
 type Renderer struct {
 	markdown.Renderer
@@ -82,6 +85,12 @@ func (r Renderer) row(row state.Row) *ui.Node {
 		if len(row.Agents) == 0 {
 			return nil
 		}
+		if row.Kind == "background-update" && r.Background != nil {
+			return r.Background(row.Agents)
+		}
+		if row.Kind == "subagent-update" && r.SubagentUpdate != nil {
+			return r.SubagentUpdate(row.Agents)
+		}
 		updates := div("subagent-update")
 		for _, a := range row.Agents {
 			tag, icon := "button", cmp.Or(map[string]string{"blocked": "hand", "asking": "circle-question-mark"}[a.Status], "corner-down-left")
@@ -138,6 +147,9 @@ func (r Renderer) row(row state.Row) *ui.Node {
 	case "edits":
 		return div("turn-edits", icons.New("file-diff", 13, ""), label, el("span", "added", text("+"), text(strconv.Itoa(row.Edits.Added))), el("span", "removed", text("−"), text(strconv.Itoa(row.Edits.Removed))))
 	case "notice", "error":
+		if r.Notice != nil {
+			return r.Notice(row)
+		}
 		icon := cmp.Or(map[string]string{"warning": "triangle-exclamation-point", "error": "circle-exclamation-point"}[row.Severity], "info")
 		content := div("")
 		if row.Kind == "error" {

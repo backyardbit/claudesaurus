@@ -23,7 +23,14 @@ import (
 )
 
 type Child func(state.ChatView) *ui.Node
+type TimelineSlots = timeline.Slots
+type MediaSlots = markdown.Media
+
+// Slots receive the current view. Bind intents to the same Chat passed to New.
+// Supply native.Bridge.Schedule for timer wakes and capture handlers in order.
 type Slots struct {
+	Toast                                                    func(string) *ui.Node
+	UpdateToast                                              func(*state.Chat, string) *ui.Node
 	Composer, Panel, PanelToggle, Celebration, Working, Plan Child
 	Capture                                                  []func(*ui.Event)
 	Schedule                                                 func(func())
@@ -223,13 +230,21 @@ func (a *App) Tree() *ui.Node {
 	slot(dock, a.Slots.Composer)
 	chat := div("chat-main", scroller, dock)
 	if v.Toast != "" {
-		chat.Add(div("toast", t(v.Toast)))
+		if a.Slots.Toast != nil {
+			chat.Add(a.Slots.Toast(v.Toast))
+		} else {
+			chat.Add(div("toast", t(v.Toast)))
+		}
 	}
 	if v.TopCorner {
 		chat.Attr = map[string]string{"data-has-top-corner": ""}
 		corner := div("top-corner")
 		if v.Update != "" {
-			corner.Add(a.update(v))
+			if a.Slots.UpdateToast != nil {
+				corner.Add(a.Slots.UpdateToast(a.Chat, v.Update))
+			} else {
+				corner.Add(a.update(v))
+			}
 		}
 		slot(corner, a.Slots.PanelToggle)
 		chat.Add(corner)
