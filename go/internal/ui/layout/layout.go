@@ -197,11 +197,6 @@ func (n *Node) layoutBlockFlow(cw, ch float64) float64 {
 			continue
 		}
 		mt, mr, mb, ml := k.margins(cw)
-		if first {
-			y += mt
-		} else {
-			y += math.Max(prevMB, mt)
-		}
 		var w float64
 		switch {
 		case k.Replaced:
@@ -217,8 +212,30 @@ func (n *Node) layoutBlockFlow(cw, ch float64) float64 {
 			ml = cw - w - mr
 		}
 		k.relTo = n
-		k.rx, k.ry = pl+ml, pt+y
 		k.layout(w, -1, cw, ch)
+		// An unbordered, auto-height block around a single paragraph
+		// passes its vertical margins through to adjacent siblings.
+		if len(k.Kids) == 1 && k.S.Display == Block && !k.S.Overflow && k.padY() == 0 &&
+			k.S.Height.Auto() && k.S.MinHeight.Auto() && k.S.MaxHeight.Auto() && mt >= 0 && mb >= 0 {
+			child := k.Kids[0]
+			if child.S.Display == Block && child.inFlow() && !child.IsText && child.relTo == k {
+				top, _, bottom, _ := child.margins(w - k.padX())
+				if top >= 0 && bottom >= 0 && child.ry == top && k.H == top+child.H+bottom {
+					mt, mb = math.Max(mt, top), math.Max(mb, bottom)
+					child.ry = 0
+					k.H = child.H
+					if k.baseline >= 0 {
+						k.baseline -= top
+					}
+				}
+			}
+		}
+		if first {
+			y += mt
+		} else {
+			y += math.Max(prevMB, mt)
+		}
+		k.rx, k.ry = pl+ml, pt+y
 		if n.baseline < 0 && k.baseline >= 0 {
 			n.baseline = k.ry + k.baseline
 		}
