@@ -5,11 +5,15 @@ package prompts
 
 import (
 	"cmp"
+	"math"
 	"strconv"
 	"strings"
 
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/markdown"
@@ -34,6 +38,7 @@ func (v *View) markdown(id, text string) *ui.Node {
 		}
 		renderer := markdown.Renderer{Controls: v.Controls}
 		root = renderer.Render(id, text, false)
+		root.Walk(replaceDisc)
 	}
 	// The block engine collapses sibling margins only. Move the outer
 	// markdown margins through the wrapper to its padded parent.
@@ -62,6 +67,34 @@ func (v *View) markdown(id, text string) *ui.Node {
 	}
 	return root
 }
+
+// Blink paints unordered list discs as geometry outside the line box.
+// Replace only the Markdown renderer's generated solid bullet.
+type disc struct{}
+
+func replaceDisc(li *ui.Node) {
+	if li.Tag != "li" || li.Parent == nil || li.Parent.Tag != "ul" || len(li.Kids) == 0 {
+		return
+	}
+	i := len(li.Kids) - 1
+	mark := li.Kids[i]
+	if mark.Tag == "span" && mark.Inline["position"] == "absolute" && len(mark.Kids) == 1 && mark.Kids[0].Text == "•" {
+		li.Kids = li.Kids[:i]
+		li.Content = disc{}
+	}
+}
+
+func (disc) Paint(s paint.Canvas, li *ui.Node) {
+	ascent, _ := li.S.FontMetrics()
+	d := max(1, math.Round(ascent/3))
+	height := layout.LU(layout.LURound(li.S.FontSize*layout.Zoom) * li.S.LineHeight)
+	x := math.Round(li.X - 8*layout.Zoom - d)
+	y := math.Round(li.Y + (height-d)/2)
+	r := float32(d / 2)
+	color := gfx.Color(li.S.Color.Float32())
+	s.Oval(float32(x)+r, float32(y)+r, r, r, &color, nil)
+}
+
 func span(cls, s string) *ui.Node { return ui.El("span", cls, ui.Text(s)) }
 func button(class string, act func(), kids ...*ui.Node) *ui.Node {
 	n := ui.El("button", class, kids...)
@@ -250,10 +283,18 @@ func (v *View) Plan(chat state.ChatView) *ui.Node {
 			item.Key = e.Content
 			list.Add(item)
 		}
-		anchor.Add(ui.El("div", "popover right", ui.El("div", "menu-title", ui.Text("Todo")), list))
+		popover := ui.El("div", "popover right", ui.El("div", "menu-title", ui.Text("Todo")), list)
+		popover.Content = paint.Layer(planLayer)
+		anchor.Add(popover)
 	}
-	return ui.El("div", "plan-pill", anchor)
+	pill := ui.El("div", "plan-pill", anchor)
+	pill.Content = paint.Layer(planLayer)
+	return pill
 }
+
+// The chip sits over the scrolling timeline. Its popover casts a shadow
+// onto that chip, so both surfaces composite from transparent pixels.
+func planLayer(*ui.Node) bool { return true }
 
 // Capture belongs on the page root so outside clicks and Escape also close the plan.
 func (v *View) Capture(e *ui.Event) {
