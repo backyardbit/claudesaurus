@@ -8,10 +8,12 @@ import (
 	api "github.com/backyardbit/claudesaurus/go/internal/pr"
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/pr/view"
 	a "github.com/backyardbit/claudesaurus/go/internal/ui/widgets/subagents"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -114,19 +116,34 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 	checkout := button("", func() { p.toggle("checkout") })
 	checkout.Kids = nil
 	checkout.Add(a.Icon("GitBranch", 11.25, ""), ui.Text("Check out"), a.Icon("ChevronDown", 11.25, ""))
-	badge := style(button(fmt.Sprintf("#%d", v.Number), func() { s.Copy(v.URL) }), "color:var(--green);height:15px;padding:0")
-	if v.StateLabel == "merged" {
-		style(badge, "color:#8250df")
-	} else if v.StateLabel == "closed" {
-		style(badge, "color:var(--red)")
-	} else if v.StateLabel == "draft" {
-		style(badge, "color:var(--muted)")
+	prNumber := func() *ui.Node {
+		badge := style(button("#", func() { s.Copy(v.URL) }), "color:var(--green);height:15px;padding:0;gap:0")
+		badge.Add(ui.Text(fmt.Sprint(v.Number)))
+		if v.StateLabel == "merged" {
+			style(badge, "color:#8250df")
+		} else if v.StateLabel == "closed" {
+			style(badge, "color:var(--red)")
+		} else if v.StateLabel == "draft" {
+			style(badge, "color:var(--muted)")
+		}
+		badge.Attr = map[string]string{"title": v.StateLabel}
+		return badge
 	}
-	badge.Attr = map[string]string{"title": v.StateLabel}
 	repo := style(dim(v.Repository), "white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis")
-	identity := style(row(repo, badge), "flex:1;gap:3.75px")
+	identity := style(row(repo, prNumber()), "gap:3.75px")
+	short := style(row(prNumber(), style(label(v.Title), "font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0")), "position:absolute;left:0;right:0;gap:5.625px")
+	checkIcon := func() *ui.Node { return asSpan(row(style(a.Icon("CircleDot", 13.125, ""), "color:var(--yellow)"))) }
+	if v.ChecksSummary != "" {
+		short.Add(asSpan(style(row(checkIcon(), ui.Text(v.ChecksSummary)), "gap:3.75px;font-size:10px;flex:none;color:var(--muted)")))
+	}
+	if v.Condensed {
+		style(identity, "visibility:hidden;pointer-events:none")
+	} else {
+		style(short, "visibility:hidden;pointer-events:none")
+	}
+	titleArea := box("flex:1;min-width:0;position:relative;display:flex;flex-direction:column;justify-content:center;height:100%", identity, short)
 	actions := style(row(more, style(checkout, "background:var(--well);border:1px solid var(--line);gap:3.75px;padding:0 7.5px")), "flex:none;height:41.25px;gap:3.75px")
-	top := style(row(box("flex:1;min-width:0", identity), actions), "height:41.25px")
+	top := style(row(titleArea, actions), "height:41.25px")
 	if v.Primary != "" {
 		actions.Add(style(button(map[string]string{"merge": "Merge", "ready": "Ready", "resolve": "Resolve"}[v.Primary], func() {
 			if v.Primary == "resolve" {
@@ -140,15 +157,16 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 		style(top, "height:33.75px")
 		style(actions, "height:33.75px")
 	}
-	head := box("flex:none;padding:0 15px 15px;border-bottom:1px solid color-mix(in oklab, var(--line) 60%, transparent)", top)
+	style(top, "padding:0 15px")
+	head := box("flex:none;border-bottom:1px solid color-mix(in oklab, var(--line) 60%, transparent)", top)
 	title := ui.El("h1", "min-w-0 flex-1 text-base font-semibold leading-snug", ui.Text(v.Title))
 	style(title, "font-size:15px;font-weight:600;line-height:1.375;flex:1")
-	titleRow := style(row(title), "margin-top:11.25px;min-height:22.5px;align-items:flex-start;gap:3.75px")
+	titleRow := style(row(title), "min-height:22.5px;align-items:flex-start;gap:3.75px")
 	if v.CanEdit {
 		titleRow.Add(p.edit("title", v.Title, s.UpdateTitle))
 	}
 	author := asSpan(style(row(avatar(actor(v.Author), 15), label(actor(v.Author))), "gap:5.625px;font-weight:500"))
-	info := asSpan(style(row(author, dim("·"), label("updated "+p.age(v.UpdatedAt))), "margin-top:7.5px;height:15px;gap:5.625px;color:var(--muted)"))
+	info := asSpan(style(row(author, dim("·"), ui.El("span", "", ui.Text("updated "), ui.Text(p.age(v.UpdatedAt)))), "margin-top:7.5px;height:15px;gap:5.625px;color:var(--muted)"))
 	branch := func(name string) *ui.Node {
 		b := style(button("", func() { s.Copy(name) }), "font-family:var(--mono);background:var(--well);padding:0 7.5px;max-width:240px;min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis;font-weight:400")
 		b.Kids = nil
@@ -160,7 +178,7 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 	base.Kids = nil
 	base.Add(ui.Text(v.BaseBranch))
 	style(base, "max-width:180px")
-	files := asSpan(style(row(a.Icon("FileDiff", 13.125, ""), ui.Text(fmt.Sprintf("%d files", v.ChangedFiles))), "gap:5.625px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums"))
+	files := asSpan(style(row(a.Icon("FileDiff", 13.125, ""), ui.Text(fmt.Sprint(v.ChangedFiles)), ui.Text(" files")), "gap:5.625px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums"))
 	counts := asSpan(style(row(files, stats(v.Additions, v.Deletions)), "flex:none;margin-left:auto"))
 	branches := style(row(base), "margin-top:15px")
 	if v.Freshness != "" {
@@ -170,9 +188,37 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 		branches.Add(warning.Add(a.Icon("TriangleAlert", 13.125, "")))
 	}
 	branches.Add(a.Icon("ArrowLeft", 15, ""), branch(v.HeadBranch), counts)
-	head.Add(titleRow, info, branches)
+	compact := asSpan(style(row(label(v.BaseBranch)), "font-family:var(--font-mono);gap:3.75px;color:var(--muted);min-width:0"))
+	if v.Freshness != "" {
+		warning := style(button("", func() { p.toggle("freshness") }), "width:11.25px;height:11.25px;padding:0;color:var(--yellow)")
+		warning.Kids = nil
+		compact.Add(warning.Add(a.Icon("TriangleAlert", 11.25, "")))
+	}
+	compact.Add(a.Icon("ArrowLeft", 11.25, ""), style(label(v.HeadBranch), "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0"))
+	compactCounts := asSpan(style(row(asSpan(style(row(a.Icon("FileDiff", 11.25, ""), ui.Text(fmt.Sprint(v.ChangedFiles))), "gap:3.75px;font-variant-numeric:tabular-nums")), stats(v.Additions, v.Deletions)), "margin-left:auto;flex:none;color:var(--muted)"))
+	summaryLine := style(row(compact, compactCounts), "padding:0 15px 7.5px;font-size:11px;line-height:1.5;gap:3.75px")
+	full := box("display:flex;flex-direction:column", box("margin-top:11.25px;padding:0 15px 15px", titleRow, info, branches))
+	fold := func(content *ui.Node, open bool) *ui.Node {
+		wrapper := box("overflow:hidden", content)
+		if !open {
+			style(wrapper, "height:0;visibility:hidden;pointer-events:none")
+		}
+		return wrapper
+	}
+	head.Add(fold(summaryLine, v.Condensed), fold(full, !v.Condensed))
 	body := box("position:relative;flex:1;min-height:0;overflow:hidden")
 
+	body.Capture = func(e *ui.Event) {
+		if e.Type != "scroll" || e.Target == nil {
+			return
+		}
+		z := layout.Zoom
+		top := int(math.Round(e.Target.ScrollY / z))
+		adjusted := s.Scroll(top, int(math.Round(full.H/z)), int(math.Round(summaryLine.H/z)))
+		if adjusted != top {
+			e.Target.ScrollY = float64(adjusted) * z
+		}
+	}
 	for _, tab := range []string{"summary", "timeline", "code"} {
 		if !s.Mounted[tab] {
 			continue
@@ -221,7 +267,7 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 		orderButton.Add(a.Icon("ArrowDownUp", 11.25, ""), ui.Text(order))
 		nav.Add(fill(), row(info, orderButton))
 	} else if v.Tab != "code" {
-		nav.Add(fill(), asSpan(style(row(style(a.Icon("CircleDot", 13.125, ""), "color:var(--yellow)"), ui.Text(v.ChecksSummary)), "gap:5.625px;color:var(--muted)")))
+		nav.Add(fill(), asSpan(style(row(checkIcon(), ui.Text(v.ChecksSummary)), "gap:5.625px;color:var(--muted)")))
 	}
 	n.Add(head, body, nav)
 	if p.Menu != "" || v.ConfirmTitle != "" {
@@ -399,6 +445,7 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 		reviewers.Add(style(button("", func() { s.Reviewers(); p.toggle("reviewers") }).Add(a.Icon("UserPlus", 13.125, "")), "width:22.5px;padding:0"))
 	}
 	labels := field("Labels", "Tag")
+	style(labels, "gap:3.75px")
 	for _, l := range v.Labels {
 		color := "var(--blue)"
 		if l.Color != nil {
@@ -426,14 +473,14 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 			if name == "Comments" {
 				count = v.Activity.CommentCount
 			}
-			heading.Add(style(dim(fmt.Sprint(count)), "font-size:11.25px;line-height:15px;font-weight:400;font-variant-numeric:tabular-nums"))
+			heading.Add(style(dim(fmt.Sprint(count)), "font-size:11.25px;line-height:15px;font-weight:400"))
 		}
 		if name == "Comments" && len(v.Comments) > 0 {
 			order := "Newest first"
 			if s.OldestComments {
 				order = "Oldest first"
 			}
-			b := style(button("", func() { s.OldestComments = !s.OldestComments }), "height:26.25px;padding:0 7.5px;gap:3.75px;color:var(--muted);line-height:15px")
+			b := style(button("", func() { s.OldestComments = !s.OldestComments }), "height:26.25px;padding:0 7.5px;gap:3.75px;color:var(--muted);line-height:15px;font-size:11px;font-weight:400")
 			b.Kids = nil
 			bar.Add(b.Add(a.Icon("ArrowDownUp", 11.25, ""), ui.Text(order)))
 		}
