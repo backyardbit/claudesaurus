@@ -55,6 +55,22 @@ export type AuthRequest = {
   command: string | null;
 };
 
+export type Connector = {
+  id: string;
+  name: string;
+  version: string;
+  cli: string | null;
+  changes: string[];
+  status: "current" | "available" | "installing" | "reconnect" | "failed";
+  problem?: string;
+};
+
+export type ConnectorState = {
+  connectors: Connector[];
+  checking: boolean;
+  problem: string | null;
+};
+
 export type SessionInfo = {
   sessionId: string;
   cwd: string;
@@ -136,6 +152,8 @@ export type UiMessage =
   | { type: "listSessions" }
   | { type: "resume"; sessionId: string }
   | { type: "listAgents" }
+  | { type: "checkConnectors" }
+  | { type: "updateConnector"; agentId: string }
   | { type: "listProjects" }
   | { type: "openProject"; projectId: string }
   | { type: "switchAgent"; agentId: string }
@@ -153,6 +171,7 @@ export type MainMessage =
   | { type: "connecting"; agent: AgentIdentity; detail: string | null }
   | { type: "auth"; auth: AuthRequest }
   | { type: "agents"; agents: AgentChoice[] }
+  | { type: "connectors"; state: ConnectorState }
   | {
       type: "projects";
       projects: ProjectChoice[] | null;

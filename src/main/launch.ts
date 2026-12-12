@@ -6,36 +6,35 @@ import {
   agentName,
   CLAUDE_ID,
   currentTarget,
-  isSupported,
   loadRegistry,
   pickDistribution,
   pickerOrder,
   type RegistryAgent,
-  unsupportedAgent,
 } from "./registry";
 import { besideNode, cacheHome } from "./util";
 
+export type ClaudeInstall = { nodePath: string; adapterEntry: string; version: string };
+export type Release = { entry: RegistryAgent; cli: string | null };
+
 export async function prepareLaunch(
-  agentId: string,
-  claude: { nodePath: string; adapterEntry: string },
+  { entry, cli }: Release,
+  claude: ClaudeInstall,
   report: (detail: string) => void,
+  home = cacheHome(),
 ): Promise<{ name: string; launch: LaunchCommand }> {
-  if (agentId === CLAUDE_ID) {
+  const agentId = entry.id;
+  if (agentId === CLAUDE_ID && entry.version === claude.version) {
     return {
       name: agentName(agentId, null),
       launch: { command: claude.nodePath, args: [claude.adapterEntry], env: new Map() },
     };
   }
-  if (!isSupported(agentId)) throw new Error(unsupportedAgent(agentId));
-  report("Reading the ACP registry…");
-  const entry = (await loadRegistry()).find((c) => c.id === agentId);
-  if (!entry) throw new Error(`The ACP registry no longer lists ${agentName(agentId, null)}.`);
   const name = agentName(agentId, entry);
   const distribution = pickDistribution(entry, currentTarget());
   if (!distribution) throw new Error(`${name} publishes no build for this computer.`);
   if (distribution.kind === "binary") {
     const { target } = distribution;
-    const folder = await installBinary(cacheHome(), { ...entry, name }, target, report);
+    const folder = await installBinary(home, { ...entry, name }, target, report);
     return {
       name,
       launch: {
@@ -50,12 +49,36 @@ export async function prepareLaunch(
     name,
     launch:
       distribution.kind === "npx"
-        ? {
-            command: besideNode(claude.nodePath, "npx"),
-            args: ["--yes", distribution.package, ...distribution.args],
-            env: new Map(),
-          }
+        ? npmLaunch(agentId, claude.nodePath, distribution, cli)
         : { command: "uvx", args: [distribution.package, ...distribution.args], env: new Map() },
+  };
+}
+
+export function npmLaunch(
+  agentId: string,
+  nodePath: string,
+  distribution: { package: string; args: string[] },
+  cli: string | null = null,
+): LaunchCommand {
+  const codex = agentId === "codex-acp" && !process.env.CODEX_PATH;
+  return {
+    command: besideNode(nodePath, "npx"),
+    args: codex
+      ? [
+          "--yes",
+          "--package",
+          distribution.package,
+          "--package",
+          `@openai/codex@${cli ?? "latest"}`,
+          "--",
+          "codex-acp",
+          ...distribution.args,
+        ]
+      : ["--yes", distribution.package, ...distribution.args],
+    env:
+      agentId === "codex-acp"
+        ? new Map([["CODEX_PATH", process.env.CODEX_PATH || "codex"]])
+        : new Map(),
   };
 }
 

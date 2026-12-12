@@ -134,7 +134,7 @@ function isProcessAlive(pid: number) {
   }
 }
 
-function acquireLock(lockFile: string, now: number) {
+export function acquireLock(lockFile: string, now: number) {
   const tryCreate = () => {
     const fd = fs.openSync(lockFile, "wx");
     try {
