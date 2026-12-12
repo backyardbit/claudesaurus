@@ -9,6 +9,7 @@ import (
 	api "github.com/backyardbit/claudesaurus/go/internal/projects"
 	"github.com/backyardbit/claudesaurus/go/internal/term"
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/pr/view"
 	a "github.com/backyardbit/claudesaurus/go/internal/ui/widgets/subagents"
@@ -160,6 +161,7 @@ func (p *Viewer) Tree() *ui.Node {
 				panel.Add(box("white-space:pre-wrap;margin-top:10px", ui.Text(t)))
 			}
 		}
+		panel.Content = paint.Layer(func(*ui.Node) bool { return true })
 		main.Add(panel)
 	}
 	return view.Document("projects", app)
