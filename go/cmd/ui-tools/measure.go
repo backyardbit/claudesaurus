@@ -167,7 +167,11 @@ func (f *fixture) measure(env style.Env) (c counts) {
 			n = notices[0]
 			notices = notices[1:]
 		case o.Cls == "working":
-			n = celebration.Working(v, f.Now()-*f.TurnStartedAt, false)
+			now := f.dump.WorkingTick
+			if now == 0 {
+				now = f.Now()
+			}
+			n = celebration.Working(v, now-*f.TurnStartedAt, false)
 		case o.Cls == "plan-pill":
 			n = f.prompts.Plan(v)
 		case o.Cls == "celebration":

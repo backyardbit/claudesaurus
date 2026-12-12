@@ -227,19 +227,25 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 	}
 	if n.S.Scale > 0 && n.S.Scale != 1 {
 		scale, ox, oy := n.ScaleTransform()
+		// The paint origin snaps independently of the logical DOM rectangle.
+		ox += snap(n.X) - n.X
+		oy += snap(n.Y) - n.Y
 		s.Save()
 		s.Concat(f32m([6]float64{scale, 0, 0, scale, ox * (1 - scale), oy * (1 - scale)}))
 		opened++
 	}
-	if n.S.RotateDeg != 0 {
-		cx, cy := snap(n.X)+n.W/2, snap(n.Y)+n.H/2
+	x, y, w, h := SnapRect(n.X, n.Y, n.W, n.H)
+	if n.S.RotateDeg != 0 || n.S.SkewDeg != [2]float64{} {
+		cx, cy := x+n.W/2, y+n.H/2
 		r := n.S.RotateDeg * math.Pi / 180
 		c, si := math.Cos(r), math.Sin(r)
+		// Compose rotate() skew() about the same transform origin.
+		kx, ky := math.Tan(n.S.SkewDeg[0]*math.Pi/180), math.Tan(n.S.SkewDeg[1]*math.Pi/180)
+		a, b, d, e := c-si*ky, si+c*ky, c*kx-si, si*kx+c
 		s.Save()
-		s.Concat(f32m([6]float64{c, si, -si, c, cx - c*cx + si*cy, cy - si*cx - c*cy}))
+		s.Concat(f32m([6]float64{a, b, d, e, cx - a*cx - d*cy, cy - b*cx - e*cy}))
 		opened++
 	}
-	x, y, w, h := SnapRect(n.X, n.Y, n.W, n.H)
 	rr := radii(n, w, h)
 	bt, br, bb, bl := n.S.Border[0]*layout.Zoom, n.S.Border[1]*layout.Zoom, n.S.Border[2]*layout.Zoom, n.S.Border[3]*layout.Zoom
 	if len(n.Slices) < 2 {
@@ -402,6 +408,12 @@ func (p *painter) decorate(n *layout.Node, x, y, w, h float64, rr [4][2]float64,
 		s.ClipRRect(inner, radii, true, true)
 		s.Path(path, nil, &gfx.Stroke{Color: gfx.Color(n.S.BorderColor.Float32()), Width: width * 2, Dash: []float32{dash, gap}})
 		s.Restore()
+	} else if hasBorder && bt == 0 && bl == 0 && br > 0 && bb > 0 && rr == [4][2]float64{} {
+		// A double rounded rect antialiases even coincident edges. Trace
+		// only the two visible sides of this rectangular border.
+		path := fmt.Sprintf("M%g %g h%g v%g h-%g v-%g h%g Z", x+w-br, y, br, h, w, bb, w-br)
+		color := gfx.Color(n.S.BorderColor.Float32())
+		s.Path(path, &color, nil)
 	} else if hasBorder {
 		r, rad := inset(x, y, w, h, rr, bt, br, bb, bl)
 		s.FillDRRect(rect(x, y, w, h), toRadii(rr), r, rad, gfx.Color(n.S.BorderColor.Float32()), true)

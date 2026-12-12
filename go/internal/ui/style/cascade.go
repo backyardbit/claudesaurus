@@ -379,5 +379,16 @@ func (e Env) generated(parent, old *Node, tag string, decl [][2]string) *Node {
 			e.set(&old.S, key, d[1])
 		}
 	}
+	// The universal element rule for border-box does not select pseudo-elements.
+	// Convert explicit content sizes to the border boxes the layout engine uses.
+	if old.Computed["box-sizing"] != "border-box" {
+		st := &old.S
+		if st.Width.U == l.Px {
+			st.Width.V += st.Padding[1] + st.Padding[3] + st.Border[1] + st.Border[3]
+		}
+		if st.Height.U == l.Px {
+			st.Height.V += st.Padding[0] + st.Padding[2] + st.Border[0] + st.Border[2]
+		}
+	}
 	return old
 }

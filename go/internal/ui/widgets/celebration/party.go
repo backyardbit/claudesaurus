@@ -4,17 +4,20 @@ package celebration
 
 import (
 	"fmt"
+	"math"
+
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/style"
-	"math"
 )
 
 type confetti []bit
 
 func (bits confetti) Paint(s paint.Canvas, node *ui.Node) {
+	s.SaveLayerAlpha(1)
+	defer s.Restore()
 	var palette []gfx.Color
 	for _, name := range []string{"--accent", "--blue", "--green", "--yellow", "--red"} {
 		if v := node.Vars[name]; v != "" {
@@ -56,10 +59,25 @@ func (p *Party) Frame(seconds float64) (node *ui.Node, done bool) {
 	const unit = 170. / 64
 	top := p.Stage.Ground - 49.3*unit + 3
 	svg.Inline = map[string]string{"transform": "translate(" + fixed(a.x) + "px, " + fixed(top) + "px)", "opacity": fixed(a.opacity)}
+	// The CSS translation applies after the SVG viewport has been
+	// snapped. Retain the fractional remainder in viewBox coordinates.
+	svg.BeforeScroll = func(node *ui.Node) {
+		content := node.Content.(*paint.SVG)
+		scale := math.Min(node.W/content.ViewBox[2], node.H/content.ViewBox[3])
+		if scale <= 0 {
+			return
+		}
+		remainder := func(px float64) float64 {
+			return (px*layout.Zoom - math.Round(layout.D(px))) / scale
+		}
+		content.Root.Transform = paint.Mat(1, 0, 0, 1, remainder(node.S.TranslateX.V), remainder(node.S.TranslateY.V))
+	}
 	canvas := ui.El("canvas", "")
 	canvas.Inline = map[string]string{"width": fmt.Sprintf("%gpx", p.Stage.Width), "height": fmt.Sprintf("%gpx", p.Stage.Height)}
 	canvas.Content = confetti(p.bits)
 	node = ui.El("div", "celebration", canvas, svg)
+	// The fixed overlay is composited as a unit above the chat.
+	node.Content = paint.Layer(func(*ui.Node) bool { return true })
 	node.Attr = map[string]string{"aria-hidden": "true"}
 	if a.bubble > 0 {
 		text := "Merged!"

@@ -128,7 +128,10 @@ func (v *View) Permission(p state.PermissionView) *ui.Node {
 		if p.Primary[i] {
 			cls += " primary"
 		}
-		b := button(cls, func() { choose(o.OptionID) }, ui.El("kbd", "", ui.Text(strconv.Itoa(i+1))), ui.Text(" "+o.Name))
+		// As a flex item, the keycap paints its background as a block.
+		key := ui.El("kbd", "", ui.Text(strconv.Itoa(i+1)))
+		key.Inline = map[string]string{"display": "block"}
+		b := button(cls, func() { choose(o.OptionID) }, key, ui.Text(" "+o.Name))
 		b.Key = o.OptionID
 		opts.Add(b)
 	}

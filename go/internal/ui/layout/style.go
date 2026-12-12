@@ -168,6 +168,7 @@ type Style struct {
 	Dash         [2]float64
 	Scale        float64 // Zero means no scale transform.
 	Origin       [2]Len
+	SkewDeg      [2]float64
 	RotateDeg    float64 // transform: rotate(), about the box's centre
 
 	Tracks, Clamp               int

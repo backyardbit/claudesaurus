@@ -33,11 +33,12 @@ type oracle struct {
 	Children           []*oracle
 }
 type capture struct {
-	Timers   [][2]float64
-	Random   []float64
-	Messages [][2]json.RawMessage
-	Now      int64
-	Root     *oracle
+	WorkingTick int64
+	Timers      [][2]float64
+	Random      []float64
+	Messages    [][2]json.RawMessage
+	Now         int64
+	Root        *oracle
 }
 type fixture struct {
 	*state.Chat
