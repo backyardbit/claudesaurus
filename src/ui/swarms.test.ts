@@ -61,6 +61,7 @@ function subagent(id: string, status: SubagentInfo["status"], startedAt: number)
     startedAt,
     endedAt: status === "done" ? startedAt + 5 : null,
     branch: null,
+    host: null,
   };
 }
 

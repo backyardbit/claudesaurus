@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import type { SessionConfigOption } from "@agentclientprotocol/sdk";
@@ -15,7 +16,9 @@ import { type Agent, createAgent, type ResumeTarget } from "./agent";
 import { createAutoClose } from "./autoClose";
 import { backgroundInfo, createBackgroundWork } from "./background";
 import {
+  type ChatMessage,
   createChatSocket,
+  expandHome,
   publishSocket,
   sendToChat,
   socketOf,
@@ -57,7 +60,6 @@ import { type ReadyUpdate, startAutoUpdater } from "./updater";
 import { clip, writeToTerminal } from "./util";
 import { createWorkflowRuns } from "./workflowRuns";
 
-const cwd = process.cwd();
 const resumeToken = takeResumeToken();
 const RUNTIME_ENV_PREFIXES = ["ELECTRON_", "PIXEL_", "CHROME_"];
 const TRANSIENT = new Set([
@@ -83,6 +85,9 @@ const STRING_FLAGS = [
   "prompt-file",
   "result-file",
   "parent-block",
+  "parent-socket",
+  "chat-socket",
+  "folder",
   "mode-ceiling",
 ] as const;
 
@@ -97,6 +102,9 @@ const FlagsSchema = z.object({
   "prompt-file": optionalString,
   "result-file": optionalString,
   "parent-block": optionalString,
+  "parent-socket": optionalString,
+  "chat-socket": optionalString,
+  folder: optionalString,
   "mode-ceiling": z.coerce.number().int().optional().catch(undefined),
 });
 
@@ -111,43 +119,63 @@ const flags = FlagsSchema.parse(
   }).values,
 );
 
+const parentSocket = flags["parent-socket"] ? expandHome(flags["parent-socket"]) : null;
+const isSubagent = flags["result-file"] !== undefined || parentSocket !== null;
+const folder = flags.folder === undefined ? null : path.resolve(os.homedir(), flags.folder);
+const folderMissing =
+  folder !== null && !fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory();
+if (folder && !folderMissing) process.chdir(folder);
+const cwd = process.cwd();
+
 let draft = takeDraftFile(flags["draft-file"]);
 const firstPrompt = takeDraftFile(flags["prompt-file"]);
 
-const chatSocket = createChatSocket((message) => {
-  switch (message.type) {
-    case "celebrate":
-      emit(message);
-      return undefined;
-    case "spawnSubagent":
-      return subagents.spawn(message);
-    case "listSubagents":
-      return subagents.describe();
-    case "waitForBackground":
-      return background.waitFor(message.ids, message.waiting);
-    case "cancelSubagent":
-      return subagents.cancel(message.id);
-    case "askParent":
-      return askParent(message.question);
-    case "subagentQuestion":
-      return subagents.receiveQuestion(message.from, message.question);
-    case "messageSubagent":
-      return subagents.message(message.id, message.text);
-    case "parentMessage":
-      autoClose?.answered();
-      queueUpdate(parentMessage(message.text));
-      return "Delivered.";
-    case "draft":
-      if (pageReady) send(message);
-      else draft = message.text;
-      return undefined;
-  }
-});
+const chatSocket = createChatSocket(
+  (message) => {
+    switch (message.type) {
+      case "celebrate":
+        emit(message);
+        return undefined;
+      case "spawnSubagent":
+        return subagents.spawn(message);
+      case "listSubagents":
+        return subagents.describe();
+      case "waitForBackground":
+        return background.waitFor(message.ids, message.waiting);
+      case "cancelSubagent":
+        return subagents.cancel(message.id);
+      case "askParent":
+        return askParent(message.question);
+      case "subagentQuestion":
+        return subagents.receiveQuestion(message.from, message.question);
+      case "subagentReply":
+        subagents.receiveReply(message.from, message.reply, message.sessionId);
+        return undefined;
+      case "subagentFailed":
+        subagents.receiveFailure(message.from, message.reason);
+        return undefined;
+      case "messageSubagent":
+        return subagents.message(message.id, message.text);
+      case "parentMessage":
+        autoClose?.answered();
+        queueUpdate(parentMessage(message.text));
+        return "Delivered.";
+      case "draft":
+        if (pageReady) send(message);
+        else draft = message.text;
+        return undefined;
+    }
+  },
+  flags["chat-socket"] ? expandHome(flags["chat-socket"]) : null,
+);
+
+const tellParent = (message: ChatMessage) =>
+  parentSocket ? sendToChat(parentSocket, message) : Promise.resolve(null);
 
 async function askParent(question: string) {
   const parent = flags["parent-block"];
   if (!parent || !rexBlock) throw new Error("You were not started as a subagent.");
-  const socket = socketOf(parent);
+  const socket = parentSocket ?? socketOf(parent);
   if (!socket) throw new Error("The agent that started you is not running any more.");
   const answer = await sendToChat(socket, { type: "subagentQuestion", from: rexBlock, question });
   autoClose?.asked();
@@ -155,6 +183,14 @@ async function askParent(question: string) {
 }
 
 if (rexBlock) publishSocket(rexBlock, chatSocket.path());
+
+if (folderMissing && rexBlock) {
+  const reason = `${folder} does not exist on ${os.hostname()}`;
+  writeToTerminal(`${reason}.\r\n`);
+  void tellParent({ type: "subagentFailed", from: rexBlock, reason })
+    .catch(() => {})
+    .finally(() => process.exit(1));
+}
 
 let subagentList: Subagent[] = [];
 let currentModel: string | null = null;
@@ -202,7 +238,7 @@ const background = createBackgroundWork({
   },
 });
 
-const autoClose = flags["result-file"]
+const autoClose = isSubagent
   ? createAutoClose({
       busy: () =>
         !canResumeSession ||
@@ -219,6 +255,7 @@ const subagents = createSubagents({
   currentModel: () => currentModel,
   modeCeiling: () => (currentMode === null ? null : modeRank(currentMode)),
   chatTitle: () => (sessionId ? (sessionStore.get(sessionId)?.title ?? null) : null),
+  chatSocket: () => chatSocket.path(),
   theme: () => page.theme(),
   onChange(list) {
     subagentList = list;
@@ -236,8 +273,8 @@ function rememberModel(options: SessionConfigOption[]) {
 }
 
 function recordReply(message: MainMessage) {
+  if (!isSubagent) return;
   const file = flags["result-file"];
-  if (!file) return;
   if (message.type === "turnStarted") {
     reply = "";
     replyEnded = false;
@@ -254,9 +291,14 @@ function recordReply(message: MainMessage) {
     }
     reply += message.update.content.text;
   } else if (message.type === "turnEnded") {
+    const sessionId = canResumeSession ? message.sessionId : null;
+    if (rexBlock) {
+      void tellParent({ type: "subagentReply", from: rexBlock, reply, sessionId }).catch(() => {});
+    }
+    if (!file) return;
     try {
       fs.writeFileSync(file, reply);
-      if (canResumeSession) fs.writeFileSync(sessionFile(file), message.sessionId);
+      if (sessionId) fs.writeFileSync(sessionFile(file), sessionId);
     } catch {}
   }
 }
@@ -490,7 +532,7 @@ function startAgent(
     startupConfig: config,
     defaultMode: settings.mode,
     resume: target,
-    systemPromptAppend: flags["result-file"]
+    systemPromptAppend: isSubagent
       ? `${SYSTEM_PROMPT_APPEND}\n\n${SUBAGENT_PROMPT_APPEND}`
       : SYSTEM_PROMPT_APPEND,
     mcpServers: [
@@ -529,7 +571,7 @@ const initialResume: ResumeTarget | null =
 
 let agent: Agent = process.env.CLAUDESAURUS_REPLAY
   ? createReplayAgent(process.env.CLAUDESAURUS_REPLAY, emit)
-  : startAgent(firstAgentId, initialResume, startupConfig, firstPrompt);
+  : startAgent(firstAgentId, initialResume, startupConfig, folderMissing ? null : firstPrompt);
 if (process.env.CLAUDESAURUS_REPLAY) void agent.start();
 
 const updateUrl = process.env.CLAUDESAURUS_UPDATE_URL;
