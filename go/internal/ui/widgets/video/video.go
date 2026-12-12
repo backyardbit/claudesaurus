@@ -70,7 +70,21 @@ func (m *Manager) Video(src, title string) *ui.Node {
 		p.Error("PipelineStatus")
 	}
 	if p.Problem != "" {
-		return ui.El("span", "card video-problem", icons.New("circle-exclamation-point", 16, "video-problem-icon"), ui.El("span", "", ui.El("span", "video-problem-title", ui.Text(p.Heading)), ui.El("span", "", ui.Text(p.Problem))))
+		line := func(class string, children ...*ui.Node) *ui.Node {
+			n := ui.El("span", class, children...)
+			// Direct children of the column are blockified flex items.
+			n.Inline = map[string]string{"display": "block"}
+			return n
+		}
+		icon := icons.New("circle-exclamation-point", 16, "lucide-alert-circle lucide-circle-alert video-problem-icon")
+		icon.Inline = map[string]string{"height": "16px", "width": "16px", "flex-shrink": "0"}
+		return ui.El("span", "card video-problem", icon,
+			ui.El("span", "",
+				line("video-problem-title", ui.Text("Cannot play "), ui.Text(state.VideoName(p.Source))),
+				line("", ui.Text(p.Problem)),
+				line("mono dim", ui.Text(p.Source)),
+			),
+		)
 	}
 	n := ui.El("video", "video")
 	n.Key = key
