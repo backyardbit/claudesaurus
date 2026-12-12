@@ -446,6 +446,20 @@ func renderGolden(verifyPreview bool, logger *log.Logger, repo, dist string, st 
 	if v, err := g.eval(0, scrollState); err == nil {
 		logger.Printf("after the screenshot preparation: scroller %s", v)
 	}
+	if st.PreviewClock != "" {
+		// Discard partial raster tiles from streaming before capturing the
+		// settled page. Damage boundaries can otherwise bisect SVG edges
+		// differently between runs even with an identical DOM and clock.
+		if _, err := g.eval(0, `document.documentElement.style.visibility = "hidden"`); err != nil {
+			return err
+		}
+		if _, _, _, err := g.capture(); err != nil {
+			return err
+		}
+		if _, err := g.eval(0, `document.documentElement.style.removeProperty("visibility")`); err != nil {
+			return err
+		}
+	}
 	pix, w, h, err := g.capture()
 	if err != nil {
 		return err
