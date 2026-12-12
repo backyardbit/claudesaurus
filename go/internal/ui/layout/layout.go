@@ -161,6 +161,8 @@ func (n *Node) layout(w, h, cbW, cbH float64) {
 	}
 	var contentH float64
 	switch {
+	case n.Tag == "table":
+		contentH = n.layoutTable(cw)
 	case n.S.Display == Grid:
 		contentH = n.layoutGrid(cw)
 	case n.isFlex():
