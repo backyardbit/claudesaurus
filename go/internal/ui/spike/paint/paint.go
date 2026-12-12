@@ -1,3 +1,5 @@
+//go:build skia && darwin
+
 // Package paint draws a laid-out tree with Skia, following Blink's painters: box decorations on
 // pixel-snapped rects, box shadows as blurred rounded rects clipped out of the box, inline SVG
 // snapped to its border box, text at its fragment's baseline.
@@ -29,22 +31,66 @@ type Options struct {
 	// Blink's kBackgroundBleedShrinkBackground does.
 	BleedShrink bool
 	NoText      bool // skip text, to isolate non-text pixels
+	// BlendText draws text on the CPU after each layer's boxes, glyph by glyph, as Chromium's
+	// macOS raster does (see gfx.BlendText); otherwise Skia draws it with the boxes.
+	BlendText bool
+}
+
+type textRun struct {
+	face        *layout.Face
+	size, wght  float64
+	text, feat  string
+	x, baseline float64
+	color       css.Color
+	letter      float64
 }
 
 type painter struct {
-	s   *gfx.Surface
-	opt Options
+	s     *gfx.Surface
+	opt   Options
+	texts []textRun
+}
+
+// fontSize is the device font size after Blink's font cache precision: floored to hundredths.
+func fontSize(st *layout.Style) float64 { return math.Floor(st.FontSize*layout.Zoom*100+1e-6) / 100 }
+
+func (p *painter) text(st *layout.Style, text string, x, baseline float64, c css.Color) {
+	if p.opt.NoText {
+		return
+	}
+	if p.opt.BlendText {
+		p.texts = append(p.texts, textRun{st.Face, fontSize(st), st.Weight, text, st.Features, x, baseline, c, st.LetterSpacing * layout.Zoom})
+		return
+	}
+	p.s.Text(st.Face.Font, float32(fontSize(st)), float32(st.Weight), text, st.Features,
+		float32(x), float32(baseline), gfx.Color(c.Float32()), p.opt.Text)
+}
+
+// flush blends the layer's text into the surface's pixels.
+func (p *painter) flush() {
+	if len(p.texts) == 0 {
+		return
+	}
+	img := p.s.Image()
+	for _, t := range p.texts {
+		gfx.BlendText(img, t.face.Font, float32(t.size), float32(t.wght), t.text, t.feat,
+			float32(t.x), float32(t.baseline), gfx.Color(t.color.Float32()), float32(t.letter))
+	}
+	p.s.SetImage(img)
+	p.texts = nil
 }
 
 // Paint draws the tree. Positioned boxes with a z-index paint after everything else, in z order.
 func Paint(s *gfx.Surface, root *layout.Node, opt Options) {
-	p := &painter{s, opt}
+	p := &painter{s: s, opt: opt}
 	var later []*layout.Node
 	p.node(root, &later)
+	p.flush()
 	sort.SliceStable(later, func(i, j int) bool { return later[i].S.ZIndex < later[j].S.ZIndex })
 	for _, n := range later {
 		var none []*layout.Node
 		p.node(n, &none)
+		p.flush()
 	}
 }
 
@@ -101,12 +147,9 @@ func inset(x, y, w, h float64, r [4][2]float64, t, ri, b, l float64) (gfx.Rect, 
 
 func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 	if n.IsText {
-		if p.opt.NoText {
-			return
-		}
 		for _, f := range n.Frags {
-			p.s.Text(n.S.Face.Font, float32(n.S.FontSize*layout.Zoom), float32(n.S.Weight), f.Text, n.S.Features,
-				float32(f.X), float32(f.Baseline), gfx.Color(n.S.Color.Float32()), p.opt.Text)
+			// Blink snaps each line's top to a whole pixel; the baseline keeps its offset.
+			p.text(&n.S, f.Text, f.X, snap(f.LineTop)+f.Baseline-f.LineTop, n.S.Color)
 		}
 		return
 	}
@@ -159,14 +202,11 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 	case *Background:
 		drawSVG(s, c.SVG, x, y, w, h)
 	case *Placeholder:
-		if !p.opt.NoText {
-			pt := n.S.Padding[0] * layout.Zoom
-			a, d := n.S.FontMetrics()
-			lh := layout.LU(n.S.FontSize * n.S.LineHeight * layout.Zoom)
-			base := n.Y + pt + math.Floor((lh-(a+d))/2) + a
-			s.Text(n.S.Face.Font, float32(n.S.FontSize*layout.Zoom), float32(n.S.Weight), c.Text, n.S.Features,
-				float32(n.X+n.S.Padding[3]*layout.Zoom), float32(base), gfx.Color(c.Color.Float32()), p.opt.Text)
-		}
+		pt := n.S.Padding[0] * layout.Zoom
+		a, d := n.S.FontMetrics()
+		lh := layout.LU(layout.LURound(n.S.FontSize*layout.Zoom) * n.S.LineHeight)
+		base := snap(n.Y+pt) + math.Floor((lh-(a+d))/2) + a
+		p.text(&n.S, c.Text, n.X+n.S.Padding[3]*layout.Zoom, base, c.Color)
 	}
 	if n.S.Overflow {
 		s.Save()

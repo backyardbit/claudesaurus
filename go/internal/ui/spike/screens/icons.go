@@ -1,3 +1,5 @@
+//go:build skia && darwin
+
 package screens
 
 import (
@@ -29,8 +31,8 @@ func icon(parent *layout.Node, size float64, paths []string) *layout.Node {
 // standingDino is Dinosaur.tsx's <Rex pose={STANDING}/> with .dino's fills.
 func standingDino(th Theme) *paint.SVG {
 	accent := th.Accent
-	skinDark := css.Mix(accent, 0.72, css.Black)   // --skin-dark
-	skinLight := css.Mix(accent, 0.62, css.White)  // --skin-light
+	skinDark := css.Mix(accent, 0.72, css.Black)  // --skin-dark
+	skinLight := css.Mix(accent, 0.62, css.White) // --skin-light
 	white := css.White
 	eye := css.Hex("#2b1f1a")
 	blush := css.Hex("#ff8fa0")

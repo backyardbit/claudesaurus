@@ -1,3 +1,5 @@
+//go:build skia && darwin
+
 // Command ui-spike renders the native UI spike's golden states with Skia, checks the layout box by
 // box against Chromium's (the oracle dump), and diffs the pixels against the goldens, splitting
 // the differing pixels into text and non-text.
@@ -31,16 +33,25 @@ func main() {
 	out := flag.String("out", "../.tmp/spike/out", "output directory")
 	assets := flag.String("assets", "../dist/ui/assets", "the built UI's assets (fonts)")
 	backend := flag.String("backend", "metal", "cpu or metal")
-	bleed := flag.Bool("bleed", false, "inset backgrounds under opaque borders (Blink bleed avoidance)")
+	skiaText := flag.Bool("skia-text", false, "draw text with Skia on the GPU instead of blending glyphs")
+	bleed := flag.Bool("bleed", true, "inset backgrounds under opaque borders (Blink bleed avoidance)")
 	only := flag.String("state", "welcome-light,chip-model", "states")
 	verbose := flag.Bool("v", false, "print every box")
+	ttf := flag.String("ttf", "", "directory with inter.ttf and mono.ttf (woff2 decompressed, as Chromium's OTS gives them); default: the woff2 assets")
 	crop := flag.String("crop", "", "x,y,w,h: write a magnified golden|ours|diff crop of the first state and exit")
 	row := flag.String("row", "", "x,y,n: print n pixels of a row of the first state and exit")
+	col := flag.String("col", "", "x,y,n: print n pixels of a column of the first state and exit")
 	flag.Parse()
 	if *crop != "" {
 		var x, y, w, h int
 		fmt.Sscanf(*crop, "%d,%d,%d,%d", &x, &y, &w, &h)
 		cropCompare(strings.Split(*only, ",")[0], *golden, *out, x, y, w, h, 8)
+		return
+	}
+	if *col != "" {
+		var x, y, n int
+		fmt.Sscanf(*col, "%d,%d,%d", &x, &y, &n)
+		dumpColumn(strings.Split(*only, ",")[0], *golden, *out, x, y, n)
 		return
 	}
 	if *row != "" {
@@ -52,6 +63,9 @@ func main() {
 
 	fonts := screens.Fonts{Sans: loadFace(*assets, "inter-latin-wght-normal-*.woff2", "Inter"),
 		Mono: loadFace(*assets, "jetbrains-mono-latin-wght-normal-*.woff2", "JetBrains Mono")}
+	if *ttf != "" {
+		fonts = screens.Fonts{Sans: loadFace(*ttf, "inter.ttf", "Inter"), Mono: loadFace(*ttf, "mono.ttf", "JetBrains Mono")}
+	}
 	states := map[string]screens.State{"welcome-light": screens.WelcomeLight, "chip-model": screens.ChipModel}
 	be := gfx.Metal
 	if *backend == "cpu" {
@@ -76,13 +90,14 @@ func main() {
 			oracleRoot = d.Root
 			checkLayout(name, root, oracleRoot, *verbose)
 		}
-		opts := paint.Options{Text: gfx.TextStyle{Edging: 1, Subpixel: true}, BleedShrink: *bleed}
+		opts := paint.Options{Text: gfx.TextStyle{Edging: 1, Subpixel: true}, BleedShrink: *bleed, BlendText: !*skiaText}
 		img := render(root, be, opts)
 		writePNG(filepath.Join(*out, name+".png"), img)
 		opts.NoText = true
-		writePNG(filepath.Join(*out, name+".notext.png"), render(root, be, opts))
+		bare := render(root, be, opts)
+		writePNG(filepath.Join(*out, name+".notext.png"), bare)
 		gold := readPNG(filepath.Join(*golden, name+".png"))
-		diff(name, gold, img, root, oracleRoot, *out)
+		diff(name, gold, img, bare, root, oracleRoot, *out)
 	}
 }
 
@@ -246,9 +261,10 @@ func rgb(img image.Image, x, y int) [3]int {
 	return [3]int{int(r >> 8), int(g >> 8), int(b >> 8)}
 }
 
-// diff counts differing pixels, split by a text mask: the union of the text line boxes (the
-// oracle's and ours), grown by 2 device px for glyph overhang.
-func diff(name string, gold, got image.Image, root *layout.Node, o *oNode, out string) {
+// diff counts differing pixels, split into text and non-text. A pixel is text if it lies in a
+// text line box (the oracle's or ours, grown by 2 device px for overhang) and within 1 px of
+// ink our glyphs put down (our render with text differs from it without).
+func diff(name string, gold, got, bare image.Image, root *layout.Node, o *oNode, out string) {
 	b := gold.Bounds()
 	w, h := b.Dx(), b.Dy()
 	mask := make([]bool, w*h)
@@ -279,9 +295,27 @@ func diff(name string, gold, got image.Image, root *layout.Node, o *oNode, out s
 			mark(n.X, n.Y, n.W, n.H)
 		}
 	})
+	ink := make([]bool, w*h)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			if rgb(got, x, y) != rgb(bare, x, y) {
+				for dy := -1; dy <= 1; dy++ {
+					for dx := -1; dx <= 1; dx++ {
+						if xx, yy := x+dx, y+dy; xx >= 0 && yy >= 0 && xx < w && yy < h {
+							ink[yy*w+xx] = true
+						}
+					}
+				}
+			}
+		}
+	}
+	for i := range mask {
+		mask[i] = mask[i] && ink[i]
+	}
 	img := image.NewNRGBA(b)
 	var text, nontext, maxDelta int
 	var hist [5]int // non-text pixels by max channel Δ: 1, 2, 3-4, 5-16, >16
+	textOne := 0    // text pixels off by 1
 	owners := map[string]int{}
 	big := map[string]int{} // owners of non-text pixels off by more than 16
 	for y := 0; y < h; y++ {
@@ -296,6 +330,9 @@ func diff(name string, gold, got image.Image, root *layout.Node, o *oNode, out s
 				img.Set(x, y, color.NRGBA{uint8(p[0]/4 + 191), uint8(p[1]/4 + 191), uint8(p[2]/4 + 191), 255})
 			case mask[y*w+x]:
 				text++
+				if d == 1 {
+					textOne++
+				}
 				img.Set(x, y, color.NRGBA{40, 90, 255, 255})
 			default:
 				nontext++
@@ -319,9 +356,38 @@ func diff(name string, gold, got image.Image, root *layout.Node, o *oNode, out s
 		}
 	}
 	writePNG(filepath.Join(out, name+".diff.png"), img)
+	// Text pixels by run: differing pixels inside each fragment's rect (grown by 2).
+	type runDiff struct {
+		text string
+		n    int
+	}
+	var runs []runDiff
+	root.Walk(func(n *layout.Node) {
+		for _, f := range n.Frags {
+			c := 0
+			for yy := int(f.Y) - 2; yy < int(f.Y+f.H)+2; yy++ {
+				for xx := int(f.X) - 2; xx < int(f.X+f.W)+2; xx++ {
+					if xx >= 0 && yy >= 0 && xx < w && yy < h && mask[yy*w+xx] && rgb(gold, xx, yy) != rgb(got, xx, yy) {
+						c++
+					}
+				}
+			}
+			runs = append(runs, runDiff{fmt.Sprintf("%q %gpx w%g", f.Text, n.S.FontSize, n.S.Weight), c})
+		}
+	})
+	same := 0
+	for _, r := range runs {
+		if r.n == 0 {
+			same++
+		} else if os.Getenv("SPIKE_TEXT") != "" {
+			fmt.Printf("    text run %-50s %d\n", r.text, r.n)
+		}
+	}
+	fmt.Printf("%s text runs: %d of %d pixel-identical\n", name, same, len(runs))
 	total := w * h
 	fmt.Printf("%s pixels: %d of %d differ (%.3f%%): text %d, non-text %d (max channel Δ %d)\n",
 		name, text+nontext, total, 100*float64(text+nontext)/float64(total), text, nontext, maxDelta)
+	fmt.Printf("    text pixels off by only 1: %d\n", textOne)
 	fmt.Printf("    non-text by Δ: 1: %d, 2: %d, 3-4: %d, 5-16: %d, >16: %d\n", hist[0], hist[1], hist[2], hist[3], hist[4])
 	type kv struct {
 		k string

@@ -1,3 +1,5 @@
+//go:build skia && darwin
+
 package layout
 
 import (
@@ -27,6 +29,7 @@ func finish(n *Node, ox, oy float64) {
 		n.Frags[i].X += ox
 		n.Frags[i].Y += oy
 		n.Frags[i].Baseline += oy
+		n.Frags[i].LineTop += oy
 	}
 	for _, k := range n.Kids {
 		if k.S.Position == Absolute && !k.IsText {

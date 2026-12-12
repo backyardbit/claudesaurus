@@ -1,3 +1,5 @@
+//go:build skia && darwin
+
 // Package layout is the spike's layout engine: the subset of CSS the chat's welcome screen and
 // composer use (block flow with margin collapsing, single-line flexbox, inline formatting with
 // baselines, absolute positioning), computed as Blink computes it: at device scale, in
@@ -41,8 +43,8 @@ type Len struct {
 	V float64
 }
 
-func P(v float64) Len   { return Len{Px, v} }
-func Pc(v float64) Len  { return Len{Pct, v} }
+func P(v float64) Len    { return Len{Px, v} }
+func Pc(v float64) Len   { return Len{Pct, v} }
 func (l Len) Auto() bool { return l.U == Auto }
 
 // resolve gives the length in device px against a percentage base (device px), or def for auto
@@ -130,7 +132,7 @@ type Style struct {
 	Bottom   Len
 	// BottomPlus is added to Bottom, for bottom: calc(100% + x).
 	BottomPlus float64
-	Left     Len
+	Left       Len
 
 	Width, Height, MinWidth, MaxWidth, MinHeight, MaxHeight Len
 	Margin                                                  [4]Len // top right bottom left
@@ -199,10 +201,11 @@ func (s *Style) SetBorder(w float64, c css.Color) {
 }
 
 // Device-px font size and line height, as Blink computes them.
-func (s *Style) fontPx() float64   { return s.FontSize * Zoom }
+func (s *Style) fontPx() float64 { return s.FontSize * Zoom }
+
 // linePx is a unitless line-height's used value. Blink multiplies the font size, already a
 // rounded LayoutUnit, and truncates: 13.2px * 1.55 at 2x is 40.921875, not 40.90625.
-func (s *Style) linePx() float64 { return LU(LURound(s.FontSize*Zoom) * s.LineHeight) }
+func (s *Style) linePx() float64   { return LU(LURound(s.FontSize*Zoom) * s.LineHeight) }
 func (s *Style) letterPx() float64 { return s.LetterSpacing * Zoom }
 
 // FontMetrics are a font's ascent and descent at a device size, rounded to whole pixels as

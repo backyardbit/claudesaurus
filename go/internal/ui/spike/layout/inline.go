@@ -1,3 +1,5 @@
+//go:build skia && darwin
+
 package layout
 
 import (
@@ -149,6 +151,11 @@ func strut(s *Style) (above, below, ascent, descent float64) {
 func (n *Node) layoutInline(cw float64) float64 {
 	pt, _, _, pl := n.pad()
 	items := n.inlineItems()
+	for _, it := range items {
+		if it.kind == itemText {
+			it.n.Frags = nil // a flex item is laid out more than once
+		}
+	}
 	// Break into lines (greedy, at spaces), unless white-space: nowrap.
 	var lines [][]lineItem
 	var cur []lineItem
@@ -267,7 +274,7 @@ func (n *Node) layoutInline(cw float64) float64 {
 			case itemText:
 				_, _, a, d := strut(&it.n.S)
 				it.n.relTo = n
-				it.n.Frags = append(it.n.Frags, Frag{X: gx, Y: pt + baseline - a, W: it.w, H: a + d, Baseline: pt + baseline, Text: it.text})
+				it.n.Frags = append(it.n.Frags, Frag{X: gx, Y: pt + baseline - a, W: it.w, H: a + d, Baseline: pt + baseline, LineTop: pt + y, Text: it.text})
 			case itemOpen:
 				_, _, a, d := strut(&it.n.S)
 				_, _, _, ml := it.n.margins(cw)

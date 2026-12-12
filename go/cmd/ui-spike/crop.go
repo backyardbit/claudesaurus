@@ -1,3 +1,5 @@
+//go:build skia && darwin
+
 package main
 
 import (
@@ -45,5 +47,13 @@ func dumpPixels(name, golden, out string, x, y, n int) {
 	got := readPNG(filepath.Join(out, name+".png"))
 	for i := 0; i < n; i++ {
 		fmt.Printf("(%d,%d) golden %v ours %v\n", x+i, y, rgb(gold, x+i, y), rgb(got, x+i, y))
+	}
+}
+
+func dumpColumn(name, golden, out string, x, y, n int) {
+	gold := readPNG(filepath.Join(golden, name+".png"))
+	got := readPNG(filepath.Join(out, name+".png"))
+	for i := 0; i < n; i++ {
+		fmt.Printf("(%d,%d) golden %v ours %v\n", x, y+i, rgb(gold, x, y+i), rgb(got, x, y+i))
 	}
 }

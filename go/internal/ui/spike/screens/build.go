@@ -1,3 +1,5 @@
+//go:build skia && darwin
+
 package screens
 
 import (
@@ -126,7 +128,7 @@ func (b *builder) welcome(col *layout.Node) {
 		s.LetterSpacing = -0.01 * 1.5 * rem
 	})
 	text(h1, "Claudesaurus")
-	dim := func(s *layout.Style) { s.Color = th.Faint }               // .dim
+	dim := func(s *layout.Style) { s.Color = th.Faint }                                     // .dim
 	para := func(s *layout.Style) { s.SetMargin(px(0.15*rem), px(0), px(0.15*rem), px(0)) } // .welcome p
 	mono := func(s *layout.Style) { s.Face = b.f.Mono }
 	text(el(w, "p", "mono dim", para, mono, dim), "~/work/my-app")

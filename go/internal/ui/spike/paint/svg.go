@@ -1,3 +1,5 @@
+//go:build skia && darwin
+
 package paint
 
 import (
@@ -16,18 +18,18 @@ type SVG struct {
 
 // Shape is an SVG element: g, path, circle, ellipse or rect.
 type Shape struct {
-	Kind                         string
-	D                            string
+	Kind                          string
+	D                             string
 	Cx, Cy, R, Rx, Ry, X, Y, W, H float64
-	Fill                         *css.Color // nil: none
-	Stroke                       *css.Color // nil: none
-	StrokeWidth                  float64
-	Cap, Join                    int // gfx stroke cap and join
-	Dash                         []float64
-	PathLength                   float64 // pathLength attribute, 0 = none
-	Opacity                      float64 // 0 is treated as 1; use Hidden for none
-	Transform                    *[6]float64
-	Kids                         []*Shape
+	Fill                          *css.Color // nil: none
+	Stroke                        *css.Color // nil: none
+	StrokeWidth                   float64
+	Cap, Join                     int // gfx stroke cap and join
+	Dash                          []float64
+	PathLength                    float64 // pathLength attribute, 0 = none
+	Opacity                       float64 // 0 is treated as 1; use Hidden for none
+	Transform                     *[6]float64
+	Kids                          []*Shape
 }
 
 func Mat(a, b, c, d, e, f float64) *[6]float64 { return &[6]float64{a, b, c, d, e, f} }

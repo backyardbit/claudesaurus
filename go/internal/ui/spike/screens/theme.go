@@ -1,3 +1,5 @@
+//go:build skia && darwin
+
 // Package screens builds the spike's two golden states as retained trees: the DOM the React
 // components render, with styles.css transcribed rule by rule (each rule names its selector).
 package screens
@@ -9,9 +11,9 @@ import (
 
 // Theme is :root's custom properties (styles.css, surfaces.css), light scheme.
 type Theme struct {
-	Bg, Fg, Red, Green, Yellow, Blue, Claude  css.Color
-	Accent, Muted, Faint, Line, Hover, Well   css.Color
-	Mine, MineFg                              css.Color
+	Bg, Fg, Red, Green, Yellow, Blue, Claude css.Color
+	Accent, Muted, Faint, Line, Hover, Well  css.Color
+	Mine, MineFg                             css.Color
 }
 
 func Light() Theme {

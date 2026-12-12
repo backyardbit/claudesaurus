@@ -1,3 +1,5 @@
+//go:build skia && darwin
+
 // Package gfx is the spike's paint layer: a thin cgo binding to a prebuilt Skia m144
 // (~/.cache/claudesaurus-skia/m144), drawing into an offscreen CPU or Ganesh-Metal surface.
 // Every coordinate is in device pixels.
@@ -201,4 +203,19 @@ func (s *Surface) Text(f Font, size, wght float32, text, features string, x, bas
 	cfeat, freeF := cstr(features)
 	defer freeF()
 	C.spk_text(s.p, C.int(f), C.float(size), C.float(wght), ct, C.size_t(len(text)), cfeat, C.float(x), C.float(baseline), cf(&c), C.int(ts.Edging), b2i(ts.Subpixel), C.int(ts.Hinting))
+}
+
+// SetImage replaces the surface's pixels.
+func (s *Surface) SetImage(img *image.NRGBA) { C.spk_surface_write(s.p, unsafe.Pointer(&img.Pix[0])) }
+
+// BlendText draws text into opaque pixels as Chromium's macOS raster does: each glyph's
+// grayscale coverage blended on its own, in 8-bit sRGB, rounding once per glyph.
+func BlendText(img *image.NRGBA, f Font, size, wght float32, text, features string, x, baseline float32, c Color, letterSpacing float32) {
+	ct, freeT := cstr(text)
+	defer freeT()
+	cfeat, freeF := cstr(features)
+	defer freeF()
+	b := img.Bounds()
+	C.spk_text_blend((*C.uchar)(&img.Pix[0]), C.int(b.Dx()), C.int(b.Dy()), C.int(f), C.float(size), C.float(wght),
+		ct, C.size_t(len(text)), cfeat, C.float(x), C.float(baseline), cf(&c), C.float(letterSpacing))
 }

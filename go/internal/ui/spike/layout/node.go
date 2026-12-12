@@ -1,3 +1,5 @@
+//go:build skia && darwin
+
 package layout
 
 import (
@@ -36,6 +38,7 @@ type Node struct {
 type Frag struct {
 	X, Y, W, H float64 // the text's content area (ascent + descent), as Range.getClientRects
 	Baseline   float64
+	LineTop    float64 // the line box's top; text paints at the snapped line top plus its baseline offset
 	Text       string
 }
 
@@ -81,7 +84,9 @@ func (n *Node) hasInlineContent() bool {
 	return false
 }
 
-func (n *Node) isFlex() bool { return n.S.Display == Flex || n.S.Display == InlineFlex || n.S.Display == InlineGrid }
+func (n *Node) isFlex() bool {
+	return n.S.Display == Flex || n.S.Display == InlineFlex || n.S.Display == InlineGrid
+}
 
 func (n *Node) pad() (t, r, b, l float64) {
 	s := &n.S

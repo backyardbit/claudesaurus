@@ -323,3 +323,54 @@ extern "C" void spk_text(spk_surface* s, int font, float size, float wght, const
   p.setAntiAlias(true);
   s->canvas->drawTextBlob(builder.make(), x, baseline, p);
 }
+
+extern "C" int spk_surface_write(spk_surface* s, const void* rgba) {
+  auto info = SkImageInfo::Make(s->width, s->height, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType,
+                                SkColorSpace::MakeSRGB());
+  s->surface->writePixels(SkPixmap(info, rgba, s->width * 4), 0, 0);
+  return 1;
+}
+
+// Text as Chromium's macOS GPU raster gives it (the text spike's method, go/cmd/text-spike):
+// grayscale coverage masks with no hinting, subpixel positions, linear metrics and neutral
+// contrast/gamma, each glyph blended on its own into opaque 8-bit pixels, rounding once.
+extern "C" void spk_text_blend(unsigned char* pixels, int w, int h, int font, float size, float wght,
+                               const char* utf8, size_t len, const char* features, float x, float y,
+                               const float c[4], float letter_spacing) {
+  SkFont f = make_font(font, size, wght, 1, 1, 0);
+  f.setLinearMetrics(true);
+  f.setEmbeddedBitmaps(false);
+  Collect run = shape(f, utf8, len, features);
+  SkSurfaceProps props(0, kUnknown_SkPixelGeometry, 0, 1);
+  float col[3] = {c[0] * 255, c[1] * 255, c[2] * 255};
+  for (size_t k = 0; k < run.glyphs.size(); ++k) {
+    SkGlyphID id = run.glyphs[k];
+    SkPoint pt = run.positions[k];
+    pt.fX += letter_spacing * k;  // CSS letter-spacing follows every character (one glyph each here)
+    auto bounds = f.getBounds(id, nullptr);
+    if (bounds.isEmpty()) continue;
+    bounds.offset(x + pt.x(), y + pt.y());
+    bounds.outset(1, 1);
+    auto box = bounds.roundOut();
+    if (!box.intersect(SkIRect::MakeWH(w, h))) continue;
+    auto info = SkImageInfo::Make(box.width(), box.height(), kRGBA_8888_SkColorType, kPremul_SkAlphaType);
+    auto surface = SkSurfaces::Raster(info, &props);
+    auto canvas = surface->getCanvas();
+    canvas->clear(0);
+    SkPaint paint;
+    paint.setColor(SK_ColorWHITE);
+    canvas->drawGlyphs({&id, 1}, {&pt, 1}, {x - box.left(), y - box.top()}, f, paint);
+    SkPixmap mask;
+    if (!surface->peekPixels(&mask)) return;
+    for (int j = 0; j < box.height(); j++) {
+      auto dst = pixels + 4 * ((j + box.top()) * w + box.left());
+      auto src = (const unsigned char*)mask.addr(0, j);
+      for (int i = 0; i < box.width(); i++, src += 4, dst += 4) {
+        int a = src[3];
+        if (!a) continue;
+        for (int ch = 0; ch < 3; ch++)
+          dst[ch] = (unsigned char)((col[ch] * a + dst[ch] * (255 - a)) / 255 + 0.5f);
+      }
+    }
+  }
+}

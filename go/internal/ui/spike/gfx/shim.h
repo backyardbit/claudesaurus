@@ -57,6 +57,13 @@ float spk_text_width(int font, float size, float wght, const char* utf8, size_t 
 void spk_text(spk_surface*, int font, float size, float wght, const char* utf8, size_t len, const char* features,
               float x, float baseline, const float rgba[4], int edging, int subpixel_pos, int hinting);
 
+// Writes unpremultiplied RGBA8888 into the surface.
+int spk_surface_write(spk_surface*, const void* rgba);
+// Blends text into opaque RGBA8888 pixels glyph by glyph (see shim.cpp).
+void spk_text_blend(unsigned char* pixels, int w, int h, int font, float size, float wght, const char* utf8,
+                    size_t len, const char* features, float x, float baseline, const float rgba[4],
+                    float letter_spacing);
+
 #ifdef __cplusplus
 }
 #endif
