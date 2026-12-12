@@ -27,6 +27,7 @@ test("answers a request, and carries a refusal's reason back", async () => {
         title: "t",
         task: "do it",
         model: null,
+        effort: null,
         isolation: "shared",
         host: null,
       }),

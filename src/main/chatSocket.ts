@@ -14,6 +14,7 @@ const ChatMessageSchema = z.discriminatedUnion("type", [
     title: z.string(),
     task: z.string(),
     model: z.string().nullable(),
+    effort: z.string().nullable(),
     isolation: z.enum(["shared", "worktree"]),
     host: z.string().nullable(),
   }),
