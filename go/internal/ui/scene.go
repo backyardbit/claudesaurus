@@ -1,0 +1,144 @@
+//go:build darwin && skia
+
+package ui
+
+import (
+	"bytes"
+	"errors"
+	"math"
+	"sync"
+	"time"
+
+	"github.com/backyardbit/claudesaurus/go/internal/term"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/gfx"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/style"
+)
+
+// Scene owns one page. Zoom includes the display scale. All sizes passed to
+// Frame are pane pixels. The returned straight-alpha BGRA buffers are immutable.
+type Scene struct {
+	Root               *Node
+	Env                style.Env
+	Input              Input
+	Backend            paint.Backend
+	Zoom, CornerRadius float64
+	clock              style.Clock
+	canvas             paint.Canvas
+	previous           term.Frame
+}
+
+func (s *Scene) Close() {
+	if s.canvas != nil {
+		s.canvas.Close()
+		s.canvas = nil
+	}
+	s.previous = term.Frame{}
+}
+func (s *Scene) Update(n *Node) {
+	s.Root = Reconcile(s.Root, n)
+	if s.Input.Focused != nil {
+		found := false
+		s.Root.Walk(func(k *Node) {
+			if k == s.Input.Focused {
+				found = true
+			}
+		})
+		if !found {
+			s.Input.Focus(nil, false)
+		}
+	}
+}
+
+// LayoutUnits use the active page scale. Scope it to a frame, including input
+// measurements, so two pages can have different zoom levels.
+var frameMu sync.Mutex
+
+func (s *Scene) enter() func() {
+	frameMu.Lock()
+	prev := layout.Zoom
+	layout.Zoom = s.Zoom
+	if layout.Zoom <= 0 {
+		layout.Zoom = 1
+	}
+	return func() { layout.Zoom = prev; frameMu.Unlock() }
+}
+func (s *Scene) Handle(e term.Event) bool {
+	defer s.enter()()
+	return s.Input.Handle(s.Root, e)
+}
+func (s *Scene) Frame(w, h int, now time.Time) (term.Frame, []term.Rect, bool, error) {
+	defer s.enter()()
+	if w <= 0 || h <= 0 || s.Root == nil {
+		return term.Frame{}, nil, false, errors.New("ui: empty viewport or root")
+	}
+	if s.canvas == nil || w != s.previous.Width || h != s.previous.Height {
+		s.Close()
+		backend := s.Backend
+		if backend == nil {
+			backend = paint.Metal
+		}
+		c, err := backend(w, h)
+		if err != nil {
+			return term.Frame{}, nil, false, err
+		}
+		s.canvas = c
+	}
+	s.Env.Width, s.Env.Height = float64(w)/layout.Zoom, float64(h)/layout.Zoom
+	active := s.clock.Apply(s.Env, s.Root, now)
+	layout.Layout(s.Root, s.Env.Width, s.Env.Height)
+	s.Input.Selection(s.Root)
+	s.canvas.Clear(gfx.Color{1, 1, 1, 1})
+	paint.Paint(s.canvas, s.Root, paint.Options{BleedShrink: true, BlendText: true})
+	img := s.canvas.Image()
+	for j := 0; j < len(img.Pix); j += 4 {
+		img.Pix[j], img.Pix[j+2] = img.Pix[j+2], img.Pix[j]
+	}
+	if r := min(s.CornerRadius, float64(min(w, h))/2); r > 0 {
+		for y := 0; float64(y) < r; y++ {
+			for x := 0; float64(x) < r; x++ {
+				a := min(1, max(0, r+.5-math.Hypot(r-float64(x)-.5, r-float64(y)-.5)))
+				for _, xx := range []int{x, w - 1 - x} {
+					for _, yy := range []int{y, h - 1 - y} {
+						img.Pix[yy*img.Stride+xx*4+3] = byte(math.Round(255 * a))
+					}
+				}
+			}
+		}
+	}
+	f := term.Frame{Width: w, Height: h, Stride: img.Stride, Pix: img.Pix}
+	damage := changed(s.previous, f)
+	s.previous = f
+	return f, damage, active, nil
+}
+
+// Coalesce changed scanlines into bands. Surface trims the individual rows
+// and detects scroll moves against the last frame actually shown by Rex.
+func changed(old, f term.Frame) []term.Rect {
+	if old.Width != f.Width || old.Height != f.Height {
+		return []term.Rect{{W: f.Width, H: f.Height}}
+	}
+	var out []term.Rect
+	for y := range f.Height {
+		row := y * f.Stride
+		a, b := old.Pix[row:row+f.Stride], f.Pix[row:row+f.Stride]
+		if bytes.Equal(a, b) {
+			continue
+		}
+		left, right := 0, f.Width
+		for bytes.Equal(a[left*4:left*4+4], b[left*4:left*4+4]) {
+			left++
+		}
+		for bytes.Equal(a[right*4-4:right*4], b[right*4-4:right*4]) {
+			right--
+		}
+		r := term.Rect{X: left, Y: y, W: right - left, H: 1}
+		if i := len(out) - 1; i >= 0 && out[i].Y+out[i].H == y && out[i].H < 64 {
+			out[i] = out[i].Union(r)
+		} else {
+			out = append(out, r)
+		}
+	}
+	return out
+}
