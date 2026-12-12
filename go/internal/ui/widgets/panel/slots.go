@@ -4,6 +4,7 @@ package panel
 
 import (
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/shell"
@@ -22,20 +23,18 @@ func (p Panel) Bind(s *shell.Slots) {
 		case 1:
 			return nodes[0]
 		}
-		if !v.Panel.Overlay {
-			return nodes[1]
+		if !v.Panel.Overlay || v.Panel.EffectiveTab == "pr" {
+			return layout.Fragment(nodes...)
 		}
 		// Activity and Swarms share one composited surface with the scrim.
 		// Compositing the shadow separately rounds translucent colors twice.
 		n := el("div", "", nodes...)
-		n.Inline = map[string]string{"display": "flex", "flex-shrink": "0"}
-		if v.Panel.EffectiveTab != "pr" {
-			n.Inline = map[string]string{"position": "absolute", "inset": "0", "overflow": "hidden", "z-index": "28"}
-			n.Content = paint.Layer(func(*ui.Node) bool { return true })
-			for _, child := range nodes {
-				child.Content = nil
-				child.Inline["z-index"] = "0"
-			}
+
+		n.Inline = map[string]string{"position": "absolute", "inset": "0", "overflow": "hidden", "z-index": "28"}
+		n.Content = paint.Layer(func(*ui.Node) bool { return true })
+		for _, child := range nodes {
+			child.Content = nil
+			child.Inline["z-index"] = "0"
 		}
 		return n
 	}

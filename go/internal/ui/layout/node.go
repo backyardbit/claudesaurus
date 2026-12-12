@@ -59,8 +59,16 @@ type Frag struct {
 	UnclippedW, PrefixW  float64 // Range rects for an ellipsized run, excluding the ellipsis
 }
 
+// Fragment lets a single-node slot contribute sibling elements. Add
+// splices its children into the parent before style matching or layout.
+func Fragment(kids ...*Node) *Node { return &Node{Tag: "#fragment", Kids: kids} }
+
 func (n *Node) Add(kids ...*Node) *Node {
 	for _, k := range kids {
+		if k.Tag == "#fragment" {
+			n.Add(k.Kids...)
+			continue
+		}
 		k.Parent = n
 		n.Kids = append(n.Kids, k)
 	}
