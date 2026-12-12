@@ -111,11 +111,11 @@ func (c *Controls) Block(key, lang, source string, writing bool, pre *ui.Node) *
 			if source != "" {
 				lines = strings.Count(source, "\n") + 1
 			}
-			label := fmt.Sprintf("%d lines", lines)
+			label := "lines"
 			if lines == 1 {
-				label = "1 line"
+				label = "line"
 			}
-			return block.Add(ui.El("div", "preview-pending", icons.New("pencil-line", 15, ""), ui.El("span", "", ui.Text("Writing "+strings.ToUpper(lang)+"…")), ui.El("span", "preview-pending-lines", ui.Text(label))))
+			return block.Add(ui.El("div", "preview-pending", icons.New("pencil-line", 15, ""), ui.El("span", "", ui.Text("Writing "), ui.Text(strings.ToUpper(lang)), ui.Text("…")), ui.El("span", "preview-pending-lines", ui.Text(fmt.Sprint(lines)), ui.Text(" "), ui.Text(label))))
 		}
 		if c.Preview != nil {
 			if view := c.Preview(key, lang, source); view != nil {
