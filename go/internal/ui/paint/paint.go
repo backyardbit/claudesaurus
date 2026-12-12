@@ -33,6 +33,24 @@ type TextContent interface {
 // centred.
 type Background struct{ SVG *SVG }
 
+// BackgroundRect gives the source SVG destination. Blink uses the snapped contain tile but samples a centred subset the
+// size of the unsnapped box. SVGImage::DrawForContainer compensates
+// only the source size for rounding the unzoomed SVG viewport.
+func BackgroundRect(n *layout.Node) (float64, float64, float64, float64) {
+	x, y, w, h := SnapRect(n.X, n.Y, n.W, n.H)
+	axis := func(tile, box float64) (float64, float64) {
+		if box <= 0 || tile <= 0 {
+			return 0, 0
+		}
+		viewport := tile / layout.Zoom
+		scale := tile / box
+		return (box - tile) / 2 * scale * viewport / max(1, snap(viewport)), tile * scale
+	}
+	dx, dw := axis(w, n.W)
+	dy, dh := axis(h, n.H)
+	return x+dx, y+dy, dw, dh
+}
+
 // Placeholder is a textarea's placeholder text, painted in its content box.
 type Placeholder struct {
 	Text  string
@@ -286,22 +304,10 @@ func (p *painter) node(n *layout.Node, later *[]*layout.Node) {
 		// SVGRootPainter: snap the origin and preserve the inline viewBox scale.
 		drawSVG(s, c, n, x, y, n.W, n.H)
 	case *Background:
-		// Blink uses the snapped contain tile but samples a centred subset the
-		// size of the unsnapped box. SVGImage::DrawForContainer compensates
-		// only the source size for rounding the unzoomed SVG viewport.
-		axis := func(tile, box float64) (float64, float64) {
-			if box <= 0 || tile <= 0 {
-				return 0, 0
-			}
-			viewport := tile / layout.Zoom
-			scale := tile / box
-			return (box - tile) / 2 * scale * viewport / max(1, snap(viewport)), tile * scale
-		}
-		dx, dw := axis(w, n.W)
-		dy, dh := axis(h, n.H)
+		sx, sy, sw, sh := BackgroundRect(n)
 		s.Save()
 		s.ClipRRect(rect(x, y, w, h), gfx.Radii{}, false, false)
-		drawSVG(s, c.SVG, nil, x+dx, y+dy, dw, dh)
+		drawSVG(s, c.SVG, nil, sx, sy, sw, sh)
 		s.Restore()
 	case *Placeholder:
 		pt := n.S.Padding[0] * layout.Zoom
