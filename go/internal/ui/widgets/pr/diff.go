@@ -108,7 +108,8 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 	review := style(button("", func() { s.ReviewOpen = !s.ReviewOpen }), "position:absolute;bottom:11.25px;right:15px;background:var(--well);border:1px solid var(--line);height:26.25px;gap:3.75px;padding:0 7.5px;pointer-events:auto;line-height:15px;border-radius:999px;overflow:hidden;box-shadow:0 10px 15px -3px #0000001a, 0 4px 6px -4px #0000001a")
 
 	review.Kids = nil
-	review.Add(a.Icon("MessageSquare", 13.125, ""), ui.Text("Review"))
+	review.Cls = "inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap border font-medium " + controlFocus + "h-7 gap-1 px-2 text-xs [&_svg:not([class*='size-'])]:size-3.5 floating text-foreground [:hover,[data-pressed]]:bg-accent pointer-events-auto absolute right-4 bottom-3 rounded-full shadow-lg"
+	review.Add(a.Icon("MessageSquare", 13.125, "size-3.5"), ui.Text("Review"))
 	overlay := box("position:absolute;inset:0;overflow:hidden;z-index:5;pointer-events:none", review)
 	overlay.Content = paint.Layer(func(*ui.Node) bool { return !v.AllFolded })
 	overlay.Cls = "pointer-events-none absolute inset-x-0 bottom-0 z-10"
@@ -116,7 +117,8 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 	surface.Cls = "diff-render-surface [--code-background:var(--background)] outline-none h-full overflow-auto [scrollbar-gutter:stable]"
 	n.Add(class(box("height:calc(100% - 37.5px);position:relative", style(surface, "height:100%"), overlay), "relative min-h-0 flex-1"))
 	n = box("")
-	surface.Add(n)
+	// The scroll surface has a leading spacer and the mounted file hosts.
+	surface.Add(box("", box("height:0"), n))
 	if v.ReviewOpen {
 		n.Add(view.Field(s.ReviewSummary, "Review summary", func(t string) { s.ReviewSummary = t }, nil))
 		choices := row()
@@ -139,7 +141,7 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 	for _, f := range v.Files {
 		section := box("display:block;font-family:var(--font-sans);color:var(--fg)")
 		section.Tag = "diffs-container"
-		section.Cls = "pierre"
+		style(section, "position:relative")
 		section.Key = f.Key
 		n.Add(section)
 		arrow := "ChevronDown"
@@ -177,7 +179,24 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 				k.S.Decoration = ""
 			}
 		}
-		section.Add(h.Add(box("width:22.5px;height:18.875px", toggle), fileSymbol(f.Kind), title, style(row(counts), "height:12px;align-items:flex-end")))
+		// Keep the two light DOM slots separate from the painted header.
+		toggle.Cls = controlBase + "gap-1.5 whitespace-nowrap border font-medium text-sm " + controlFocus + "size-5 p-0 [&_svg:not([class*='size-'])]:size-3 border-transparent text-muted-foreground [:hover,[data-pressed]]:bg-accent [:hover,[data-pressed]]:text-foreground mr-1 rounded hover:bg-transparent"
+		section.Add(box("position:absolute;top:6.5625px;left:8px;width:22.5px;height:18.875px", toggle), style(row(counts), "position:absolute;top:10px;right:12px;height:12px;align-items:flex-end"))
+		counts.Cls = "inline-flex items-baseline gap-1 tabular-nums font-mono text-[11px]"
+		// Reserve the slotted count width (two signs and digits at 0.6em).
+		digits := 2 + len(strconv.Itoa(f.Added)) + len(strconv.Itoa(f.Removed))
+		style(h, fmt.Sprintf("background:transparent;padding:0 %gpx 0 38.5px", 23.75+6.6*float64(digits)))
+		h.Add(fileSymbol(f.Kind), title)
+		if f.Folded {
+			for _, th := range f.Threads {
+				slot := box("display:none")
+				p.thread(slot, th, v)
+				section.Add(slot)
+			}
+		}
+		shadow := class(box("display:block;background:transparent;font-family:var(--font-sans);color:var(--fg)", h), "pierre")
+		section.Add(shadow)
+		section = shadow
 		if f.Folded || len(f.Rows) == 0 {
 			if cached := p.files[f.Key]; cached != nil {
 				cached.scroll = 0
@@ -243,11 +262,11 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 			section.Add(row(label(d.Body), button("Remove", func() { s.RemoveComment(d.ID) })))
 		}
 		for _, th := range f.Threads {
-			p.thread(section, th)
+			p.thread(section, th, v)
 		}
 	}
 	for _, th := range v.Orphans {
-		p.thread(n, th)
+		p.thread(n, th, v)
 	}
 	for _, o := range v.Omitted {
 		n.Add(row(label(o.Path), stats(o.Additions, o.Deletions)))
@@ -257,28 +276,6 @@ func (p *Viewer) diff(n *ui.Node, v state.PRView) {
 	}
 	if v.MoreDiff {
 		n.Add(button("Load more", s.MoreDiff))
-	}
-}
-func (p *Viewer) thread(n *ui.Node, th api.ReviewThread) {
-	g := box("padding:10px;border:1px solid var(--line)")
-	n.Add(g)
-	location := th.Path
-	if th.Line != nil {
-		location += fmt.Sprintf(":%d", *th.Line)
-	}
-	g.Add(dim(location))
-	for _, c := range th.Comments {
-		g.Add(row(label(actor(c.Author)), dim(p.age(c.CreatedAt))), p.md(c.ID, c.Body))
-	}
-	if p.Page.Detail.ViewerPermissions.Resolve {
-		title := "Resolve"
-		if th.IsResolved {
-			title = "Unresolve"
-		}
-		g.Add(button(title, func() { p.Page.Resolve(th.ID, !th.IsResolved) }))
-	}
-	if p.Page.Detail.ViewerPermissions.Comment {
-		g.Add(p.editor(th.ID, "Reply", "Reply", func(s string) { p.Page.Reply(th.ID, s) }))
 	}
 }
 func (p *Viewer) expand(x *fileView, start int) {

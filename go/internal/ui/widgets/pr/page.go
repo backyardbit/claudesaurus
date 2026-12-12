@@ -727,7 +727,7 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 		p.edit(description, "body", v.Body, s.UpdateBody)
 	}
 	desc := ui.El("div", "group", description)
-	p.reactionBar(desc, v, "")
+	p.reactionBar(desc, v, "", false)
 	section("Description", desc)
 	checks := ui.El("div", "space-y-0.5")
 	for i, k := range v.Checks {
@@ -811,7 +811,7 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 			p.edit(body, c.ID, c.Body, func(text string) { s.EditComment(c.ID, c.Kind, text) })
 		}
 		article.Add(body)
-		p.reactionBar(article, v, c.ID)
+		p.reactionBar(article, v, c.ID, false)
 	}
 	if v.ViewerPermissions.Comment {
 		input := style(view.Field(p.drafts["comment"], "Leave a comment", func(text string) { p.drafts["comment"] = text }, nil), "width:100%;min-height:65.625px;border:0")
@@ -831,10 +831,14 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 	}
 	section("Comments", conversation)
 }
-func (p *Viewer) reactionBar(parent *ui.Node, v state.PRView, subject string) {
+func (p *Viewer) reactionBar(parent *ui.Node, v state.PRView, subject string, thread bool) {
 	key := "reactions:" + subject
 	bar := style(row(), "gap:3.75px;margin-top:7.5px")
 	bar.Cls = "flex flex-wrap items-center gap-1 mt-2"
+	if thread {
+		bar.Cls = "flex flex-wrap items-center gap-1 mt-1.5"
+		style(bar, "margin-top:5.625px")
+	}
 	const pill = "inline-flex h-6 shrink-0 items-center gap-1 rounded-full border "
 	reactions := v.Reactions[subject]
 	active := map[string]bool{}

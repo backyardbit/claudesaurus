@@ -3,6 +3,8 @@
 package pr
 
 import (
+	api "github.com/backyardbit/claudesaurus/go/internal/pr"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"testing"
 
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
@@ -50,5 +52,26 @@ func TestWrapCount(t *testing.T) {
 		if got := wrapCount(tc.text, tc.cols); got != tc.want {
 			t.Errorf("%q width %d got %d want %d", tc.text, tc.cols, got, tc.want)
 		}
+	}
+}
+
+func TestThreadExpansion(t *testing.T) {
+	p := Viewer{Page: &state.PRPage{}, folded: map[string]bool{}}
+	for _, resolved := range []bool{false, true} {
+		th := api.ReviewThread{ID: "t", IsResolved: resolved}
+		render := func() *ui.Node {
+			n := box("")
+			p.thread(n, th, state.PRView{})
+			return n.Kids[0].Kids[0]
+		}
+		card := render()
+		if (len(card.Kids) > 1) == resolved {
+			t.Fatal("only unresolved threads start expanded")
+		}
+		card.Kids[0].Kids[1].Handler(&ui.Event{Type: "click"})
+		if (len(render().Kids) > 1) != resolved {
+			t.Fatal("thread open/close did not persist")
+		}
+		clear(p.folded)
 	}
 }
