@@ -355,6 +355,52 @@ func (n *Node) flexItems() []*Node {
 	return items
 }
 
+// Flex shrinking distributes negative space from the unclamped bases
+// in proportion to inner sizes. A min/max violation freezes only items
+// on the side of the net violation (CSS Flexbox section 9.7).
+func shrinkItems(items []*flexItem, free float64, column bool) {
+	var active []*flexItem
+	for _, f := range items {
+		if f.n.S.Shrink > 0 && f.base > f.minMain {
+			free += f.hyp - f.base
+			pad := f.n.padX()
+			if column {
+				pad = f.n.padY()
+			}
+			f.scale = f.n.S.Shrink * max(0, f.base-pad)
+			active = append(active, f)
+		}
+	}
+	for len(active) > 0 {
+		scaled := 0.
+		for _, f := range active {
+			scaled += f.scale
+		}
+		if scaled == 0 {
+			return
+		}
+		net := 0.
+		for _, f := range active {
+			target := f.base + LURound(free*f.scale/scaled)
+			f.main = max(f.minMain, min(target, f.maxMain))
+			f.violation = f.main - target
+			net += f.violation
+		}
+		if net == 0 {
+			return
+		}
+		next := active[:0]
+		for _, f := range active {
+			if net*f.violation > 0 {
+				free += f.base - f.main
+			} else {
+				next = append(next, f)
+			}
+		}
+		active = next
+	}
+}
+
 func (n *Node) layoutFlex(cw, ch, cbH float64) float64 {
 	pt, _, _, pl := n.pad()
 	items := n.flexItems()
@@ -492,16 +538,7 @@ func (n *Node) layoutFlex(cw, ch, cbH float64) float64 {
 			free = left
 		}
 	} else if free < 0 {
-		scaled := 0.0
-		for _, f := range fi {
-			scaled += f.n.S.Shrink * f.base
-		}
-		if scaled > 0 {
-			for _, f := range fi {
-				share := LU(-free * f.n.S.Shrink * f.base / scaled)
-				f.main = math.Max(f.minMain, f.hyp-share)
-			}
-		}
+		shrinkItems(fi, free, column)
 		free = 0
 	}
 	// Auto margins on the main axis take the free space; then justify-content.
@@ -657,6 +694,7 @@ func itemBaseline(k *Node) float64 {
 type flexItem struct {
 	n                  *Node
 	base, hyp, main    float64
+	scale, violation   float64
 	minMain, maxMain   float64
 	mStart, mEnd       float64 // main-axis margins
 	autoStart, autoEnd bool

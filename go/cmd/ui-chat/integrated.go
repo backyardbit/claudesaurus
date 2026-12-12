@@ -340,6 +340,12 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 			continue
 		}
 		draw()
+		// Intent-based PR clicks bypass the mouse. Re-hit-test at the recorded
+		// pointer position after the new document has been laid out.
+		if step.Click != "" && (s.Page == "pr" || strings.HasPrefix(s.Name, "side-panel-pr")) && (step.At.X != 0 || step.At.Y != 0) {
+			scene.Handle(term.MouseEvent{Kind: term.MouseMove, X: step.At.X * 2, Y: step.At.Y * 2})
+			draw()
+		}
 	}
 	// Wait for offscreen browser frames and automatic height changes.
 	if target(scene.Root, ".html-frame", "", 0) != nil {

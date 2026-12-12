@@ -11,6 +11,7 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/ui/layout"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
+	css "github.com/backyardbit/claudesaurus/go/internal/ui/style"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/pr/view"
 	a "github.com/backyardbit/claudesaurus/go/internal/ui/widgets/subagents"
 	"math"
@@ -198,7 +199,15 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 		warning.Attr = map[string]string{"title": v.Freshness}
 		branches.Add(warning.Add(a.Icon("TriangleAlert", 13.125, "")))
 	}
-	branches.Add(style(a.Icon("ArrowLeft", 15, ""), "color:var(--muted)"), branch(v.HeadBranch), counts)
+	headBranch := branch(v.HeadBranch)
+	headBranch.BeforeScroll = func(n *ui.Node) {
+		if n.Hover {
+			n.S.Background = css.Color(n.Vars["--hover"])
+		} else {
+			n.S.Background = css.Color(n.Vars["--well"])
+		}
+	}
+	branches.Add(style(a.Icon("ArrowLeft", 15, ""), "color:var(--muted)"), headBranch, counts)
 	compact := asSpan(style(row(label(v.BaseBranch)), "font-family:var(--font-mono);gap:3.75px;color:var(--muted);min-width:0"))
 	if v.Freshness != "" {
 		warning := style(button("", func() { p.toggle("freshness") }), "width:11.25px;height:11.25px;padding:0;color:var(--pending)")
