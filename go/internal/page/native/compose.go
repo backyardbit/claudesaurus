@@ -104,7 +104,7 @@ func Compose(o page.Options, b Bridge) View {
 	case "ui/index.html":
 		d.Chat = c
 		d.Composer = composer.New(c, b.Schedule)
-		d.panel = panel.Panel{Chat: c, PR: func(key string) *ui.Node {
+		d.panel = panel.Panel{Chat: c, Jump: d.jump, PR: func(key string) *ui.Node {
 			if d.PR == nil || state.PRKey(d.PR.Page.Reference) != key {
 				p := state.NewPR(b.channel(page.ChannelPR), &pr.Context{Reference: *c.OpenPR, OpenedFromChat: true})
 				p.OnState = c.SetPRState
@@ -145,6 +145,24 @@ func Compose(o page.Options, b Bridge) View {
 		return nil
 	}
 	return d
+}
+
+func (d *Document) jump(id string) {
+	if d.scene == nil || d.scene.Root == nil || id == "" {
+		return
+	}
+	d.scene.Root.Walk(func(n *ui.Node) {
+		if n.Attr["data-tool"] != id {
+			return
+		}
+		for p := n.Parent; p != nil; p = p.Parent {
+			if p.Cls == "scroller" {
+				p.ScrollBy(0, n.Y-p.Y-16*d.scene.Zoom)
+				p.Handler(&ui.Event{Type: "scroll", Current: p, Target: p})
+				return
+			}
+		}
+	})
 }
 
 func (d *Document) Attach(scene *ui.Scene) {
