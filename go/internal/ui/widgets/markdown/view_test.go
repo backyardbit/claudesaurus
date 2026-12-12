@@ -86,3 +86,23 @@ func TestSVGAttachmentSlot(t *testing.T) {
 		t.Fatal(calls)
 	}
 }
+
+func TestForegroundAfterCodeReflow(t *testing.T) {
+	paragraph := ui.El("p", "")
+	header, source := ui.El("div", "code-header"), ui.El("pre", "")
+	block := ui.El("div", "code-block", header, source)
+	tail := ui.El("p", "")
+	root := ui.El("div", "markdown", paragraph, block, tail)
+	for _, overflow := range []float64{0, 10, 0} {
+		source.MaxScrollX = overflow
+		foregroundLayers(root)
+		if paragraph.Content != nil {
+			t.Fatal("preceding paragraph got a new layer")
+		}
+		for _, n := range []*ui.Node{header, source, tail} {
+			if layer, ok := n.Content.(paint.Layer); (ok && layer(n)) != (overflow > 0) {
+				t.Fatalf("layer on %s at overflow %g", n.Tag, overflow)
+			}
+		}
+	}
+}

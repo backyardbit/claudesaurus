@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/backyardbit/claudesaurus/go/internal/ui"
+	"github.com/backyardbit/claudesaurus/go/internal/ui/paint"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/state"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/code/icons"
 )
@@ -123,5 +124,6 @@ func (c *Controls) Block(key, lang, source string, writing bool, pre *ui.Node) *
 			}
 		}
 	}
+	pre.Content = paint.Layer(func(n *ui.Node) bool { return n.MaxScrollX > 0 })
 	return block.Add(pre)
 }
