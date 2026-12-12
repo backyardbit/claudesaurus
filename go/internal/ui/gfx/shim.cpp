@@ -29,6 +29,7 @@
 #include "include/effects/SkDashPathEffect.h"
 #ifdef SK_GRAPHITE
 #include "../../skia/graphite.h"
+#include "include/gpu/graphite/Image.h"
 #else
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
@@ -208,6 +209,9 @@ extern "C" void nui_bitmap(nui_surface* s, const void* rgba, int width, int heig
                            const float r[4]) {
   auto info = SkImageInfo::Make(width, height, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType);
   auto image = SkImages::RasterFromPixmapCopy(SkPixmap(info, rgba, stride));
+#ifdef SK_GRAPHITE
+  if (s->gpu && image) image = SkImages::TextureFromImage(s->recorder, image.get());
+#endif
   if (image) s->canvas->drawImageRect(image, rect(r), SkSamplingOptions(SkFilterMode::kLinear), nullptr);
 }
 
