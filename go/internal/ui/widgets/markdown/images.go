@@ -124,25 +124,24 @@ func (v vector) Paint(c paint.Canvas, n *ui.Node) {
 }
 
 func (r Renderer) Picture(src, alt, title string) *ui.Node {
-	if strings.HasPrefix(src, "data:image/") {
-		if header, payload, ok := strings.Cut(src, ","); ok && len(payload) <= 48<<20 {
-			var data []byte
+	if scheme, rest, ok := strings.Cut(src, ":"); ok && strings.EqualFold(scheme, "data") {
+		header, payload, ok := strings.Cut(rest, ",")
+		header = strings.ToLower(header)
+		if ok && strings.HasPrefix(header, "image/") && len(payload) <= 48<<20 {
 			raw, err := url.PathUnescape(payload)
 			if err == nil {
+				data := []byte(raw)
 				if strings.HasSuffix(header, ";base64") {
-					data, err = base64.StdEncoding.DecodeString(raw)
-				} else {
-					data = []byte(raw)
+					raw = strings.NewReplacer(" ", "", "\t", "", "\n", "", "\r", "", "\f", "").Replace(raw)
+					if strings.Contains(raw, "=") {
+						data, err = base64.StdEncoding.DecodeString(raw)
+					} else {
+						data, err = base64.RawStdEncoding.DecodeString(raw)
+					}
 				}
-			}
-			if err == nil {
-				n := Picture(data, alt, title)
-				if n.Replaced {
-					scale := min(1, 240/n.IW, 180/n.IH)
-					n.IW *= scale
-					n.IH *= scale
+				if err == nil {
+					return Picture(data, alt, title)
 				}
-				return n
 			}
 		}
 	} else if r.Image != nil {
