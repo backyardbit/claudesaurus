@@ -26,3 +26,12 @@ func TestMixMatchesBlink(t *testing.T) {
 		}
 	}
 }
+
+func TestTransparentMixPreservesTint(t *testing.T) {
+	yellow := Hex("#9a6700")
+	for _, got := range []Color{Mix(yellow, .08, Transparent), Mix(Transparent, .92, yellow)} {
+		if got.WithAlpha(1) != yellow || math.Abs(got.A-.08) > 1e-10 {
+			t.Errorf("unexpected swarm tint %v", got)
+		}
+	}
+}

@@ -98,10 +98,10 @@ func Mix(a Color, p float64, b Color) Color {
 	}
 	mix := func(u, v float64) float64 { return (u*x.Alpha*p + v*y.Alpha*q) / alpha }
 	if a.A == 0 {
-		x = y
+		return b.WithAlpha(alpha)
 	}
 	if b.A == 0 {
-		y = x
+		return a.WithAlpha(alpha)
 	}
 	return OKLab{mix(x.L, y.L), mix(x.A, y.A), mix(x.B, y.B), alpha}.Color()
 }
