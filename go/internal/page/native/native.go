@@ -42,6 +42,10 @@ type Bridge struct {
 
 func init() { page.Renderer = Open }
 
+// systemDark reports whether the system is in dark mode, for the theme to fall back on when the
+// terminal has not said its colours. On macOS it asks the system (dark_darwin.go).
+var systemDark = func() bool { return false }
+
 type rendered struct {
 	terminal   *term.Terminal
 	themes     *page.Themes
@@ -79,7 +83,11 @@ func Open(o page.Options) (_ page.Page, err error) {
 		}
 	}
 	r := &rendered{terminal: t, options: o, wake: make(chan struct{}, 1), stop: make(chan struct{})}
-	r.themes = page.NewThemes(o, page.EngineColors(t.Colors()), false)
+	r.themes = page.NewThemes(o, page.EngineColors(t.Colors()), systemDark())
+	if c := t.Colors(); c.Background == nil || c.Foreground == nil {
+		// The colours missed the start-up probe; ask again, and Run applies the answer.
+		t.RequestColors()
+	}
 	r.scene.Env = env
 	r.scene.Input.Copy = t.SetClipboard
 	r.scene.Input.Cursor = t.SetPointer
