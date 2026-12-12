@@ -400,9 +400,7 @@ func (p *painter) decorate(n *layout.Node, x, y, w, h float64, rr [4][2]float64,
 	if g := n.S.Gradient; g != nil {
 		s.Save()
 		s.ClipRRect(rect(x, y, w, h), toRadii(rr), true, false)
-		cut := w * max(0, min(1, g.Fraction))
-		s.FillRRect(rect(x, y, cut, h), gfx.Radii{}, gfx.Color(g.Start.Float32()), false)
-		s.FillRRect(rect(x+cut, y, w-cut, h), gfx.Radii{}, gfx.Color(g.End.Float32()), false)
+		s.StepGradient(rect(x, y, w, h), gfx.Color(g.Start.Float32()), gfx.Color(g.End.Float32()), float32(max(0, min(1, g.Fraction))))
 		s.Restore()
 	}
 	if n.S.Background.A > 0 {

@@ -18,6 +18,7 @@ type Canvas interface {
 	Concat([6]float32)
 	ClipPath(string)
 	ClipRRect(gfx.Rect, gfx.Radii, bool, bool)
+	StepGradient(gfx.Rect, gfx.Color, gfx.Color, float32)
 	FillRRect(gfx.Rect, gfx.Radii, gfx.Color, bool)
 	FillDRRect(gfx.Rect, gfx.Radii, gfx.Rect, gfx.Radii, gfx.Color, bool)
 	BlurRRect(gfx.Rect, gfx.Radii, gfx.Color, float32)

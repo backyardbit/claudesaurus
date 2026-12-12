@@ -32,6 +32,7 @@ void nui_clip_rrect(nui_surface*, const float rect[4], const float radii[8], int
 
 // rect = x, y, w, h; radii = (rx, ry) for top-left, top-right, bottom-right, bottom-left.
 void nui_fill_rrect(nui_surface*, const float rect[4], const float radii[8], const float rgba[4], int aa);
+void nui_step_gradient(nui_surface*, const float rect[4], const float a[4], const float b[4], float cut);
 void nui_fill_drrect(nui_surface*, const float outer[4], const float oradii[8], const float inner[4],
                      const float iradii[8], const float rgba[4], int aa);
 // Fills rrect with a normal blur of the given sigma (a CSS box shadow's paint).

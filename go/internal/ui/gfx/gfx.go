@@ -114,6 +114,9 @@ func (s *Surface) ClipRRect(r Rect, radii Radii, aa, difference bool) {
 	C.nui_clip_rrect(s.p, cr(&r), crr(&radii), b2i(aa), b2i(difference))
 }
 
+func (s *Surface) StepGradient(r Rect, a, b Color, cut float32) {
+	C.nui_step_gradient(s.p, cr(&r), cf(&a), cf(&b), C.float(cut))
+}
 func (s *Surface) FillRRect(r Rect, radii Radii, c Color, aa bool) {
 	C.nui_fill_rrect(s.p, cr(&r), crr(&radii), cf(&c), b2i(aa))
 }
