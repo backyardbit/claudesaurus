@@ -24,6 +24,7 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/page"
 	"github.com/backyardbit/claudesaurus/go/internal/paths"
 	"github.com/backyardbit/claudesaurus/go/internal/pr"
+	"github.com/backyardbit/claudesaurus/go/internal/projects"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"github.com/backyardbit/claudesaurus/go/internal/rex"
 	"github.com/backyardbit/claudesaurus/go/internal/subagents"
@@ -48,6 +49,7 @@ var runtimeEnvPrefixes = []string{"ELECTRON_", "PIXEL_", "CHROME_", page.Transpo
 var transient = map[string]bool{
 	"sessions":            true,
 	"agents":              true,
+	"projects":            true,
 	"celebrate":           true,
 	"subagents":           true,
 	"background":          true,
@@ -425,7 +427,7 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 					c.readyUpdate = &update
 					c.note("updateReady", update)
 					if c.pageReady {
-						c.page.Send(protocol.MainUpdateReady{Version: update.Version})
+						page.Send(c.page, protocol.MainUpdateReady{Version: update.Version})
 					}
 				})
 			})
@@ -445,11 +447,24 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 		Worktrees: pool{c.rex},
 	})
 	c.page.Run(ctx, page.Handler{
-		Message: func(message protocol.UiMessage) { c.do(func() { c.fromPage(message) }) },
-		Invoke: func(ctx context.Context, operation string, args ...json.RawMessage) (any, error) {
-			return ipc.Invoke(ctx, true, operation, args...)
+		Receive: func(channel string, args []json.RawMessage) {
+			switch channel {
+			case page.ChannelUI:
+				if message, err := page.UiMessage(args); err == nil {
+					c.do(func() { c.fromPage(message) })
+				}
+			case page.ChannelPR:
+				if len(args) > 0 {
+					ipc.Send(true, operation(args), args[1:]...)
+				}
+			}
 		},
-		Notify: func(operation string, args ...json.RawMessage) { ipc.Send(true, operation, args...) },
+		Invoke: func(ctx context.Context, channel string, args []json.RawMessage) (any, error) {
+			if channel != page.ChannelPR || len(args) == 0 {
+				return nil, errors.New("This window takes no such requests.")
+			}
+			return ipc.Invoke(ctx, true, operation(args), args[1:]...)
+		},
 		Quit:   func() { c.do(func() { c.quit(true) }) },
 		Resize: func(size page.Size) { c.do(func() { c.note("resize", size) }) },
 		Theme:  func(theme agent.TerminalTheme) { c.subagents.Retheme(theme) },
@@ -471,6 +486,12 @@ func RunChat(ctx context.Context, session launcher.ChatSession, terminal *termin
 	return 0
 }
 
+// operation is the first argument of a view's request: what it asks for.
+func operation(args []json.RawMessage) string {
+	name, _ := protocol.AsString(args[0])
+	return name
+}
+
 func infos(list []subagents.Subagent) []protocol.SubagentInfo {
 	shown := make([]protocol.SubagentInfo, len(list))
 	for i, subagent := range list {
@@ -488,7 +509,7 @@ func (c *chat) note(label string, value any) {
 // takeDraft puts text in the composer: now, or when the page is ready for it.
 func (c *chat) takeDraft(text string) {
 	if c.pageReady {
-		c.page.Send(protocol.MainDraft{Text: text})
+		page.Send(c.page, protocol.MainDraft{Text: text})
 	} else {
 		c.draft = &text
 	}
@@ -723,7 +744,7 @@ func (c *chat) emit(message protocol.MainMessage) {
 	c.background.Observe(message)
 	c.workflows.Observe(message)
 	if c.pageReady {
-		c.page.Send(message)
+		page.Send(c.page, message)
 	}
 
 	switch message := message.(type) {
@@ -930,7 +951,7 @@ func (c *chat) openInBrowser(url string) {
 		c.do(func() { c.note("openInRexClient", err.Error()) })
 	}
 	c.page.SetClipboard(url)
-	c.page.Send(protocol.MainToast{Text: "Link copied: open it in your browser"})
+	page.Send(c.page, protocol.MainToast{Text: "Link copied: open it in your browser"})
 }
 
 // fromPage takes a message from the page. The caller holds the lock.
@@ -942,21 +963,21 @@ func (c *chat) fromPage(message protocol.UiMessage) {
 	case protocol.UiReady:
 		c.pageReady = true
 		if c.readyUpdate != nil {
-			c.page.Send(protocol.MainUpdateReady{Version: c.readyUpdate.Version})
+			page.Send(c.page, protocol.MainUpdateReady{Version: c.readyUpdate.Version})
 		}
 		if c.draft != nil {
-			c.page.Send(protocol.MainDraft{Text: *c.draft})
+			page.Send(c.page, protocol.MainDraft{Text: *c.draft})
 			c.draft = nil
 		}
 		for _, earlier := range c.history {
-			c.page.Send(earlier)
+			page.Send(c.page, earlier)
 		}
-		c.page.Send(protocol.MainSubagents{Subagents: infos(c.subagentList)})
+		page.Send(c.page, protocol.MainSubagents{Subagents: infos(c.subagentList)})
 		commands := []protocol.BackgroundCommand{}
 		for _, command := range c.background.List() {
 			commands = append(commands, agent.BackgroundInfo(command))
 		}
-		c.page.Send(protocol.MainBackground{Commands: commands})
+		page.Send(c.page, protocol.MainBackground{Commands: commands})
 	case protocol.UiPrompt:
 		c.userWrote(message.Text, message.Images, true)
 	case protocol.UiSteer:
@@ -983,6 +1004,24 @@ func (c *chat) fromPage(message protocol.UiMessage) {
 			choices := agent.AgentChoices(version)
 			c.do(func() { c.emit(protocol.MainAgents{Agents: choices}) })
 		}()
+	case protocol.UiListProjects:
+		if c.currentAgentID != agent.ClaudeID {
+			break
+		}
+		go func() {
+			listed := listProjects(c.ctx, &projects.Client{}, projects.ClaudeIconFontURL)
+			c.do(func() { c.emit(listed) })
+		}()
+	case protocol.UiOpenProject:
+		if c.currentAgentID != agent.ClaudeID {
+			break
+		}
+		project, theme := message.ProjectID, agent.RexTheme(c.page.Theme())
+		go func() {
+			if _, err := c.rex.OpenProjectsPane(c.ctx, c.cwd, project, theme); err != nil {
+				page.Send(c.page, protocol.MainToast{Text: err.Error()})
+			}
+		}()
 	case protocol.UiSwitchAgent:
 		c.agent.Dispose()
 		c.pendingResumeID = nil
@@ -1002,7 +1041,7 @@ func (c *chat) fromPage(message protocol.UiMessage) {
 		c.page.SetClipboard(message.Text)
 	case protocol.UiOpenLink:
 		c.page.SetClipboard(message.URL)
-		c.page.Send(protocol.MainToast{Text: "Link copied"})
+		page.Send(c.page, protocol.MainToast{Text: "Link copied"})
 	case protocol.UiFocusSubagent:
 		go c.subagents.Focus(message.ID)
 	case protocol.UiLooked:

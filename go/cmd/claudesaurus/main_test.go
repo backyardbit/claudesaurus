@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -79,7 +80,7 @@ func environment(t *testing.T) (env []string, home, log string) {
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
 		if strings.HasPrefix(name, "CLAUDESAURUS_") || strings.HasPrefix(name, "REX_") || strings.HasPrefix(name, "XDG_") ||
-			name == "HOME" || name == "PATH" || name == "TMPDIR" || name == "OSC7577_TOKEN" {
+			name == "HOME" || name == "PATH" || name == "TMPDIR" || name == "OSC7577_TOKEN" || name == "CLAUDE_CONFIG_DIR" {
 			continue
 		}
 		env = append(env, entry)
@@ -98,6 +99,8 @@ func environment(t *testing.T) (env []string, home, log string) {
 		"XDG_DATA_HOME="+filepath.Join(home, "data"),
 		// The chat's socket goes here, and must fit in a socket's path.
 		"TMPDIR="+sockettest.ShortTempDir(t),
+		// Claude Code's sign-in is looked for here, where there is none.
+		"CLAUDE_CONFIG_DIR="+filepath.Join(home, "claude"),
 		"CLAUDESAURUS_PAGE=jsonl",
 		"CLAUDESAURUS_NODE="+self,
 		app.AdapterEnv+"="+adapter,
@@ -702,5 +705,67 @@ func TestASubagentOnAnotherMachineWorksInItsFolderAndTellsItsParent(t *testing.T
 	name, _ := os.Hostname()
 	if failed.Type != chatsocket.SubagentFailed || failed.From != "block:7" || failed.Reason != filepath.Join(home, "nowhere")+" does not exist on "+name {
 		t.Errorf("the parent was told %+v", failed)
+	}
+}
+
+// `claudesaurus projects` over the same seam: the viewer names the project it was opened on,
+// refuses to change anything in a pane opened read-only, refuses a request that is not in a
+// method's form before it asks anyone, and tells its page of the pane's focus.
+func TestTheProjectsViewerAnswersItsPage(t *testing.T) {
+	env, home, _ := environment(t)
+	viewer := open(t, append(env, "CLAUDESAURUS_PROJECTS_READ_ONLY=1"), home, "projects", "chan_01abc")
+	viewer.expect(
+		`{"type":"page:open","name":"Claude Projects","html":"projects/index.html","cells":false,"theme":null}`,
+		`{"type":"page:title","title":"Claude Projects"}`,
+	)
+	viewer.send(`{"type":"projects:invoke","id":1,"operation":"start"}`)
+	if started := viewer.next(); !strings.HasPrefix(started, `{"type":"projects:result","id":1,"result":{"projectId":"chan_01abc","iconFont":`) {
+		t.Errorf("start: %s", started)
+	}
+	viewer.send(`{"type":"projects:invoke","id":2,"operation":"call","args":["send",{"projectId":"chan_01abc","threadId":null,"body":"Hi","clientMessageId":"c-1"}]}`)
+	viewer.expect(`{"type":"projects:result","id":2,"error":"This pane was opened read-only, so nothing was sent."}`)
+	viewer.send(`{"type":"projects:invoke","id":3,"operation":"call","args":["timeline",{"projectId":"chan_01abc"}]}`)
+	viewer.expect(`{"type":"projects:result","id":3,"error":"That is not a request timeline takes."}`)
+	viewer.send(`{"type":"projects:invoke","id":4,"operation":"call","args":["thread",{"projectId":"chan_01abc","threadId":"../x"}]}`)
+	viewer.expect(`{"type":"projects:result","id":4,"error":"That is not a thread id."}`)
+	viewer.send(`{"type":"projects:invoke","id":5,"operation":"erase"}`)
+	viewer.expect(`{"type":"projects:result","id":5,"error":"No such request: erase"}`)
+	viewer.send(`{"type":"projects:send","operation":"copy","args":["chan_01abc"]}`)
+	viewer.expect(`{"type":"page:clipboard","text":"chan_01abc"}`)
+	viewer.send(`{"type":"page:focus","focused":false}`)
+	viewer.expect(`{"type":"projects:focus","focused":false}`)
+	viewer.send(`{"type":"projects:send","operation":"quit"}`)
+	if status := viewer.exit(); status != 0 {
+		t.Errorf("exit status %d", status)
+	}
+}
+
+// The chat's /project menu asks for the user's projects. Without a sign-in of Claude Code's to
+// borrow, it is told why there are none; and only a chat with Claude is told anything.
+func TestTheChatSaysWhyItCannotListProjects(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("on macOS Claude Code's sign-in is in the keychain, which a test cannot empty")
+	}
+	env, home, _ := environment(t)
+	p := open(t, env, home)
+	p.send(`{"type":"ready"}`)
+	p.until(`"type":"account"`)
+	p.send(`{"type":"listProjects"}`)
+	p.until("{\"type\":\"projects\",\"projects\":null,\"problem\":\"Claude Code is not signed in to claude.ai. Run `claude` and /login, then reopen this.\",\"iconFont\":null}")
+	// It is not kept for a page that starts over.
+	p.send(`{"type":"page:reload"}`)
+	p.send(`{"type":"ready"}`)
+	for {
+		line := p.next()
+		if strings.Contains(line, `"type":"projects"`) {
+			t.Errorf("a reloaded page was sent %s", line)
+		}
+		if strings.HasPrefix(line, `{"type":"background"`) {
+			break
+		}
+	}
+	p.send(`{"type":"quit"}`)
+	if status := p.exit(); status != 0 {
+		t.Errorf("exit status %d", status)
 	}
 }

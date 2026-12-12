@@ -4,18 +4,18 @@ A rewrite of Claudesaurus in Go, held to the same behaviour as the TypeScript ap
 what that is, and `src/` is the reference). `cmd/claudesaurus` is the whole main process: the
 launcher, the chat, the pull request viewer and the chat's MCP server in one program.
 
-What it does not have yet is the page. The renderer that turns the page's HTML into pixels in the
-terminal is not chosen (`bench/` is measuring HTML engines), so the page is the one seam left:
-the `Page` interface of `internal/page`. Until a renderer implements it, the main process is
-driven through a debug transport, see below.
+What it does not have is what draws the page. The renderer is CEF, built apart in
+`internal/page/cef` and linked in with `-tags cef`; the seam between it and everything here is
+the `Page` interface of `internal/page`, and `internal/page/README.md` is the contract. Without
+a renderer the main process is driven through a debug transport, see below.
 
 One module, `github.com/backyardbit/claudesaurus/go`. It builds with Go 1.24.
 
 | Package                                | Ports                                                                                                                                                                                                                               |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cmd/claudesaurus`                     | `bin/claudesaurus.mjs`: the program. It is `launcher.Main(app.Apps())`                                                                                                                                                              |
-| `internal/app`                         | `src/main/main.ts` and `src/main/prViewer.ts`: the chat and the viewer, which join everything below                                                                                                                                 |
-| `internal/page`                        | `src/main/page.ts`: the page seam, the terminal theme of a page, and the JSON lines debug transport                                                                                                                                 |
+| `internal/app`                         | `src/main/main.ts`, `prViewer.ts` and `projectsViewer.ts`: the chat and the two viewers, which join everything below                                                                                                                |
+| `internal/page`                        | `src/main/page.ts`: the page seam and its contract (`README.md`), the terminal theme of a page, and the JSON lines debug transport                                                                                                  |
 | `internal/launcher`                    | `bin/claudesaurus.mjs` and the flags of `src/main/main.ts`: flags, resume files, the restart loop, the entries the program runs as                                                                                                  |
 | `internal/protocol`                    | `src/shared/protocol.ts`, `src/shared/meta.ts`: messages between main process and page, byte for byte                                                                                                                               |
 | `internal/acp`                         | ACP JSON-RPC client over an agent's stdio                                                                                                                                                                                           |
@@ -27,6 +27,8 @@ One module, `github.com/backyardbit/claudesaurus/go`. It builds with Go 1.24.
 | `internal/chatsocket`                  | `src/main/chatSocket.ts`                                                                                                                                                                                                            |
 | `internal/mcp`                         | `src/main/mcpServer.ts`: the claudesaurus MCP server                                                                                                                                                                                |
 | `internal/pr`                          | `src/main/pr/*`, `src/main/prIpc.ts`: the pull request viewer's GitHub side and its page's requests                                                                                                                                 |
+| `internal/hosts`                       | `src/main/hosts.ts`, `links.ts`, `hostCheck.ts`: making another machine ready for a subagent, the sockets Rex forwards to it, and the check that runs there                                                                         |
+| `internal/projects`                    | `src/main/projects/*`: Claude Code Projects from Claude's servers: the client, the event stream, the sign-in (`testdata/README.md`)                                                                                                 |
 | `internal/install`, `internal/updater` | `src/main/install.ts`, `bin/runtime.mjs`, `bin/rex-actions.mjs`, `src/main/updater.ts`: agent binaries, Rex's palette actions, updates (`RUNTIME.md`, `PACKAGING.md`)                                                               |
 | `internal/term`                        | What PixelGUI's native engine does: Kitty graphics output, keyboard/mouse/focus/resize input, terminal colours (`NOTES.md`)                                                                                                         |
 | `internal/jsfmt`, `internal/paths`     | Text cut and written as JavaScript does; the folders the app keeps its files in                                                                                                                                                     |
@@ -38,9 +40,10 @@ Every TypeScript test file has a Go counterpart that checks the same cases.
 ## How the program is put together
 
 `launcher.Main` is the launcher. It starts the app as a child, this program again with
-`CLAUDESAURUS_ENTRY` set to `main` (the chat) or `pr` (the viewer), and starts it again after
-`/restart`. A chat names this program a third time, with `CLAUDESAURUS_ENTRY=mcp`, as the MCP
-server its agent is to run.
+`CLAUDESAURUS_ENTRY` set to `main` (the chat), `pr` (the pull request viewer) or `projects` (the
+Projects viewer), and starts it again after `/restart`. Two more entries need no terminal: `mcp`,
+the MCP server a chat names to its agent, and `host-check`, which a chat on another machine runs
+here before it starts a subagent on this one.
 
 `internal/app` is where the packages meet:
 
@@ -69,12 +72,12 @@ with.
 
 ## The page, and driving the main process without one
 
-`page.Page` is what a renderer has to provide: send a `MainMessage` to the page, hand each
-`UiMessage` and each request on the pull request channel to the main process, name the pane, set
-the clipboard, pick how frames are drawn, tell the terminal's theme, and report focus, size,
-theme changes, reloads and Ctrl+Q. A renderer sets `page.Renderer`; it is given the terminal the
-launcher already opened and probed (`page.Options.Terminal`), and `page.Themes` for the theme
-handling that does not depend on how the page is drawn.
+`page.Page` is what a renderer has to provide: post values to the page on its channels, hand over
+what the page sends and asks on them, name the pane, set the clipboard, pick how frames are
+drawn, tell the terminal's theme, and report focus, size, theme changes, reloads and Ctrl+Q. A
+renderer sets `page.Renderer`; it is given the terminal the launcher already opened and probed,
+the folder of the built pages, and `page.Themes` for the theme handling that does not depend on
+how the page is drawn. `internal/page/README.md` has all of it.
 
 With `CLAUDESAURUS_PAGE=jsonl` nothing is drawn and no terminal is needed. The page's messages
 travel as JSON lines, a `UiMessage` a line in and a `MainMessage` a line out, each byte for byte
@@ -82,7 +85,8 @@ what `src/shared/protocol.ts` and `JSON.stringify` make of it. The streams are a
 program connects to (`CLAUDESAURUS_PAGE_SOCKET=/path`), descriptors (`CLAUDESAURUS_PAGE_FD=3`, or
 `3,4` to read and write; only when the app is started directly, since the launcher passes on
 standard input and output alone), or standard input and output. What a page does besides its
-messages are lines whose `type` starts with `page:` or `pr:`; `internal/page/jsonl.go` lists them.
+messages are lines whose `type` starts with `page:`, `pr:` or `projects:`; `internal/page/jsonl.go`
+lists them.
 
     cd go && go build -o /tmp/claudesaurus ./cmd/claudesaurus
     CLAUDESAURUS_PAGE=jsonl /tmp/claudesaurus
@@ -91,8 +95,9 @@ messages are lines whose `type` starts with `page:` or `pr:`; `internal/page/jso
     {"type":"quit"}
 
 `cmd/claudesaurus/main_test.go` does this with a stand-in agent: the launcher, the chat, a
-prompt, a permission request, the MCP server and the chat socket, a reload, the viewer handing a
-task to a chat, and a subagent's pane.
+prompt, a permission request, the MCP server and the chat socket, a reload, the pull request viewer
+handing a task to a chat, the Projects viewer, and a subagent's pane on this machine and on
+another.
 
 ## Checks
 

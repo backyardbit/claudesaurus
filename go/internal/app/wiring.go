@@ -8,6 +8,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -42,6 +43,7 @@ func Apps() launcher.Apps {
 	return launcher.Apps{
 		Chat:        chatApp{terminal},
 		PullRequest: pullRequestApp{terminal},
+		Projects:    projectsApp{terminal},
 		Terminal:    terminal,
 		Servers: map[string]func() int{
 			mcpEntry: func() int {
@@ -292,11 +294,18 @@ func (v *viewerPage) Theme() any { return themeOrNil(v.Page.Theme()) }
 
 func (v *viewerPage) Serve(ctx context.Context, ipc *pr.IPC) error {
 	return v.Page.Run(ctx, page.Handler{
-		Invoke: func(ctx context.Context, operation string, args ...json.RawMessage) (any, error) {
-			return ipc.Invoke(ctx, true, operation, args...)
+		Receive: func(channel string, args []json.RawMessage) {
+			if channel == page.ChannelPR && len(args) > 0 {
+				ipc.Send(true, operation(args), args[1:]...)
+			}
 		},
-		Notify: func(operation string, args ...json.RawMessage) { ipc.Send(true, operation, args...) },
-		Quit:   v.quit,
+		Invoke: func(ctx context.Context, channel string, args []json.RawMessage) (any, error) {
+			if channel != page.ChannelPR || len(args) == 0 {
+				return nil, errors.New("This window takes no such requests.")
+			}
+			return ipc.Invoke(ctx, true, operation(args), args[1:]...)
+		},
+		Quit: v.quit,
 		Note: func(label string, value any) {
 			if v.debug != nil {
 				v.debug.Note(label, value)

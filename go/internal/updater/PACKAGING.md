@@ -15,19 +15,21 @@ unpacks it:
 
     claudesaurus-<version>-<os>-<arch>/
       bin/claudesaurus        the program
+      dist/ui, dist/pr, dist/projects
+                              the built pages (`pnpm build`), which the renderer loads
       rex/claudesaurus.lua    optional: lets an older launcher install this version's plugin
       README.md, LICENSE
 
 The program is built with the version and the release mark set:
 
-    CGO_ENABLED=<0 or 1> GOOS=<os> GOARCH=<arch> go build -trimpath \
+    CGO_ENABLED=<0 or 1> GOOS=<os> GOARCH=<arch> go build -trimpath [-tags cef] \
       -ldflags "-s -w \
         -X github.com/backyardbit/claudesaurus/go/internal/launcher.Version=<version> \
         -X github.com/backyardbit/claudesaurus/go/internal/launcher.Release=1" \
       -o bin/claudesaurus ./cmd/claudesaurus
 
-**macOS archives are built on a Mac with `CGO_ENABLED=1`.** The page's renderer is CEF
-(`internal/page/cef`), which is reached through cgo, and the terminal engine's shared memory
+**macOS archives are built on a Mac with `CGO_ENABLED=1` and `-tags cef`.** The page's renderer
+is CEF (`internal/page/cef`), which is linked in by that tag and reached through cgo, and the terminal engine's shared memory
 frames go through cgo there too (`internal/term/shm_darwin.go`). A `darwin` build without cgo
 still compiles, which is what lets `GOOS=darwin go vet` and `go build` run as a check on another
 machine, but it is not a release: it has no renderer, and it sends frames through temp files

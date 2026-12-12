@@ -16,6 +16,7 @@ import (
 	"github.com/backyardbit/claudesaurus/go/internal/agent"
 	"github.com/backyardbit/claudesaurus/go/internal/chatsocket/sockettest"
 	"github.com/backyardbit/claudesaurus/go/internal/protocol"
+	"github.com/backyardbit/claudesaurus/go/internal/term"
 )
 
 // driver is the other end of the debug transport: what a test, or a tool, plays the page with.
@@ -106,17 +107,25 @@ func TestThePagesMessagesTravelAsJSONLinesInBothDirections(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		done <- opened.Run(context.Background(), Handler{
-			Message: func(message protocol.UiMessage) {
+			Receive: func(channel string, args []json.RawMessage) {
+				if channel != ChannelUI {
+					seen.note("receive %s %s", channel, args)
+					return
+				}
+				message, err := UiMessage(args)
+				if err != nil {
+					seen.note("unreadable %v", err)
+					return
+				}
 				encoded, _ := protocol.EncodeUiMessage(message)
 				seen.note("message %s", encoded)
 			},
-			Invoke: func(_ context.Context, operation string, args ...json.RawMessage) (any, error) {
-				if operation == "target" {
+			Invoke: func(_ context.Context, channel string, args []json.RawMessage) (any, error) {
+				if string(args[0]) == `"target"` {
 					return nil, errors.New("No pull request target is bound to this window.")
 				}
-				return protocol.Object{{Key: "operation", Value: operation}, {Key: "args", Value: args}}, nil
+				return protocol.Object{{Key: "channel", Value: channel}, {Key: "args", Value: args}}, nil
 			},
-			Notify:   func(operation string, args ...json.RawMessage) { seen.note("notify %s %s", operation, args) },
 			Quit:     func() { seen.note("quit") },
 			Focus:    func(focused bool) { seen.note("focus %v", focused) },
 			Resize:   func(size Size) { seen.note("resize %+v", size) },
@@ -129,7 +138,7 @@ func TestThePagesMessagesTravelAsJSONLinesInBothDirections(t *testing.T) {
 
 	// To the page: a message as the TypeScript writes it, and what a renderer would do itself.
 	odd := "a <b>&</b> \"q\" é 😀\n "
-	opened.Send(protocol.MainToast{Text: odd})
+	Send(opened, protocol.MainToast{Text: odd})
 	opened.SetTitle("Claudesaurus · Fix the build")
 	opened.SetClipboard(odd)
 	opened.SetDrawing(protocol.DrawingPatches)
@@ -145,16 +154,20 @@ func TestThePagesMessagesTravelAsJSONLinesInBothDirections(t *testing.T) {
 	d.send(`{"type":"prompt","text":"hi","images":[{"data":"aGk=","mimeType":"image/png"}]}`)
 	d.send(`   `)
 	d.send(`{"type":"page:focus","focused":false}`)
-	d.send(`{"type":"page:resize","cols":120,"rows":40,"width":1920,"height":1280}`)
+	d.send(`{"type":"page:resize","cols":120,"rows":40,"width":1920,"height":1280,"cellWidth":16,"cellHeight":32}`)
 	d.send(`{"type":"page:reload"}`)
 	d.send(`{"type":"pr:send","operation":"copy","args":["text"]}`)
+	d.send(`{"type":"projects:send","operation":"watch","args":["chan_01abc"]}`)
+	d.send(`{"type":"projects:send","operation":"quit"}`)
 	want := []string{
 		`message {"type":"ready"}`,
 		`message {"type":"prompt","text":"hi","images":[{"data":"aGk=","mimeType":"image/png"}]}`,
 		`focus false`,
-		`resize {Cols:120 Rows:40 Width:1920 Height:1280}`,
+		`resize {Cols:120 Rows:40 Width:1920 Height:1280 CellWidth:16 CellHeight:32}`,
 		`reloaded`,
-		`notify copy ["text"]`,
+		`receive claudesaurus:pr ["copy" "text"]`,
+		`receive claudesaurus:projects ["watch" "chan_01abc"]`,
+		`receive claudesaurus:projects ["quit"]`,
 	}
 	if got := seen.wait(t, len(want)); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("handed over\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -173,9 +186,22 @@ func TestThePagesMessagesTravelAsJSONLinesInBothDirections(t *testing.T) {
 		t.Errorf("the page's theme is %+v", theme)
 	}
 
-	// Requests on the pull request channel get their answer, or their refusal, by id.
+	// What the main process posts on the Projects view's channels, and on any other.
+	opened.Post(ChannelProjectsEvent, protocol.Object{{Key: "projectId", Value: "chan_01abc"}, {Key: "type", Value: "live"}, {Key: "live", Value: true}})
+	opened.Post(ChannelProjectsFocus, false)
+	opened.Post("claudesaurus:else", []int{1, 2})
+	d.expect(
+		`{"type":"projects:event","event":{"projectId":"chan_01abc","type":"live","live":true}}`,
+		`{"type":"projects:focus","focused":false}`,
+		`{"type":"page:post","channel":"claudesaurus:else","value":[1,2]}`,
+	)
+
+	// Requests on the pull request channel and the Projects channel get their answer, or
+	// their refusal, by id.
 	d.send(`{"type":"pr:invoke","id":7,"operation":"call","args":["pullRequest",{"number":15}]}`)
-	d.expect(`{"type":"pr:result","id":7,"result":{"operation":"call","args":["pullRequest",{"number":15}]}}`)
+	d.expect(`{"type":"pr:result","id":7,"result":{"channel":"claudesaurus:pr","args":["call","pullRequest",{"number":15}]}}`)
+	d.send(`{"type":"projects:invoke","id":8,"operation":"start"}`)
+	d.expect(`{"type":"projects:result","id":8,"result":{"channel":"claudesaurus:projects","args":["start"]}}`)
 	d.send(`{"type":"pr:invoke","id":"t","operation":"target"}`)
 	d.expect(`{"type":"pr:result","id":"t","error":"No pull request target is bound to this window."}`)
 
@@ -183,10 +209,11 @@ func TestThePagesMessagesTravelAsJSONLinesInBothDirections(t *testing.T) {
 	d.send(`{"type":"prompt","text":5}`)
 	d.send(`not json`)
 	d.send(`{"type":"page:dance"}`)
+	d.send(`{"type":"other:invoke","id":1}`)
 	d.send(`{"type":"page:focus"}`)
 	d.send(`{"type":"page:theme","theme":{"background":"red"}}`)
 	d.conn.SetReadDeadline(time.Now().Add(10 * time.Second))
-	for range 5 {
+	for range 6 {
 		line, err := d.lines.ReadString('\n')
 		if err != nil || !strings.HasPrefix(line, `{"type":"page:error","message":"`) {
 			t.Fatalf("got %q, %v", line, err)
@@ -198,10 +225,10 @@ func TestThePagesMessagesTravelAsJSONLinesInBothDirections(t *testing.T) {
 	if got := seen.wait(t, 1); len(got) != 1 || got[0] != "quit" {
 		t.Errorf("quit: %q", got)
 	}
-	opened.Send(protocol.MainToast{Text: "last"})
+	Send(opened, protocol.MainToast{Text: "last"})
 	opened.Stop()
 	opened.Stop()
-	opened.Send(protocol.MainToast{Text: "too late"})
+	Send(opened, protocol.MainToast{Text: "too late"})
 	d.expect(`{"type":"toast","text":"last"}`)
 	if err := <-done; err != nil {
 		t.Errorf("Run: %v", err)
@@ -252,5 +279,34 @@ func TestAPageThatCannotBeReachedIsAnError(t *testing.T) {
 	}
 	if DrawsInTerminal() != true {
 		t.Error("a page with no transport named is drawn in the terminal")
+	}
+}
+
+func TestWhatARendererTakesFromTheTerminalIsReadForIt(t *testing.T) {
+	size := SizeOf(term.ResizeEvent{Cols: 120, Rows: 40, Width: 1920, Height: 1280, CellWidth: 16, CellHeight: 32})
+	if size != (Size{Cols: 120, Rows: 40, Width: 1920, Height: 1280, CellWidth: 16, CellHeight: 32}) {
+		t.Errorf("size %+v", size)
+	}
+	if Strategy(protocol.DrawingTiles) != term.StrategyAuto || Strategy(protocol.DrawingPatches) != term.StrategyFrameEdits {
+		t.Error("a drawing setting picks the wrong strategy")
+	}
+	background, foreground, red := term.RGBA{25, 23, 36, 255}, term.RGBA{224, 222, 244, 255}, term.RGBA{235, 111, 146, 255}
+	colors := term.Colors{Background: &background, Foreground: &foreground}
+	colors.Palette[1] = &red
+	theme := agent.ThemeFromEngineColors(EngineColors(colors))
+	if theme == nil || theme.JSON() != `{"background":[25,23,36],"foreground":[224,222,244],"ansi":[null,[235,111,146],null,null,null,null,null,null,null,null,null,null,null,null,null,null]}` {
+		t.Errorf("theme %+v", theme)
+	}
+	if EngineColors(term.Colors{Background: &background}) != nil {
+		t.Error("a terminal that did not say its foreground has a theme")
+	}
+
+	t.Setenv(PagesEnv, "/work/claudesaurus/dist")
+	if Pages() != "/work/claudesaurus/dist" {
+		t.Errorf("pages in %s", Pages())
+	}
+	t.Setenv(PagesEnv, "")
+	if folder := Pages(); filepath.Base(folder) != "dist" || !filepath.IsAbs(folder) {
+		t.Errorf("pages in %s", folder)
 	}
 }
