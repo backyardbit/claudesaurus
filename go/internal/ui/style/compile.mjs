@@ -222,7 +222,7 @@ if (process.argv.includes("--check")) {
 if (process.argv.includes("--pages")) {
   const pages = [];
   for (const page of ["pr", "projects"]) {
-    const assets = dir + "../../" + "dist/" + page + "/assets/";
+    const assets = `${dir}../../dist/${page}/assets/`;
     const files = readdirSync(assets)
       .filter((name) => name.endsWith(".css"))
       .sort();
@@ -232,7 +232,7 @@ if (process.argv.includes("--pages")) {
       const decl = [];
       for (const n of node.nodes ?? []) {
         if (n.type === "decl") {
-          let value = n.value.replace(/\s+/g, " ");
+          const value = n.value.replace(/\s+/g, " ");
           if (n.prop === "font-size" && value === "inherit") continue;
           if (n.prop.endsWith("-inline") && ["padding-inline", "margin-inline"].includes(n.prop)) {
             for (const side of ["left", "right"])

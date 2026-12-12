@@ -162,7 +162,14 @@ func (p *Viewer) content(embedded bool) *ui.Node {
 	style(base, "max-width:180px")
 	files := asSpan(style(row(a.Icon("FileDiff", 13.125, ""), ui.Text(fmt.Sprintf("%d files", v.ChangedFiles))), "gap:5.625px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums"))
 	counts := asSpan(style(row(files, stats(v.Additions, v.Deletions)), "flex:none;margin-left:auto"))
-	branches := style(row(base, style(a.Icon("TriangleAlert", 13.125, ""), "color:var(--yellow)"), a.Icon("ArrowLeft", 15, ""), branch(v.HeadBranch), counts), "margin-top:15px")
+	branches := style(row(base), "margin-top:15px")
+	if v.Freshness != "" {
+		warning := style(button("", func() { p.toggle("freshness") }), "padding:0;width:13.125px;height:13.125px;color:var(--yellow)")
+		warning.Kids = nil
+		warning.Attr = map[string]string{"title": v.Freshness}
+		branches.Add(warning.Add(a.Icon("TriangleAlert", 13.125, "")))
+	}
+	branches.Add(a.Icon("ArrowLeft", 15, ""), branch(v.HeadBranch), counts)
 	head.Add(titleRow, info, branches)
 	body := box("position:relative;flex:1;min-height:0;overflow:hidden")
 
@@ -288,6 +295,11 @@ func (p *Viewer) menu(v state.PRView) *ui.Node {
 		return m
 	}
 	switch p.Menu {
+	case "freshness":
+		m.Add(box("padding:8px", ui.Text(v.Freshness)))
+		for _, method := range v.UpdateMethods {
+			add(method, func() { s.Action("update-branch", method) })
+		}
 	case "commits":
 		add("All commits", func() { s.SelectCommit("") })
 		for _, c := range v.Commits {
@@ -408,10 +420,24 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 			arrow = "ChevronRight"
 		}
 		heading.Add(label(name), style(a.Icon(arrow, 13.125, ""), "color:var(--muted)"))
-		if name == "Checks" {
-			heading.Add(style(dim(fmt.Sprint(len(v.Checks))), "font-size:11.25px;line-height:15px;font-weight:400;font-variant-numeric:tabular-nums"))
+		bar := style(row(heading), "border-top:1px solid color-mix(in oklab, var(--line) 60%, transparent);padding-right:15px;gap:0")
+		if name == "Checks" || name == "Comments" {
+			count := len(v.Checks)
+			if name == "Comments" {
+				count = v.Activity.CommentCount
+			}
+			heading.Add(style(dim(fmt.Sprint(count)), "font-size:11.25px;line-height:15px;font-weight:400;font-variant-numeric:tabular-nums"))
 		}
-		group.Add(style(row(heading), "border-top:1px solid color-mix(in oklab, var(--line) 60%, transparent);padding-right:15px"))
+		if name == "Comments" && len(v.Comments) > 0 {
+			order := "Newest first"
+			if s.OldestComments {
+				order = "Oldest first"
+			}
+			b := style(button("", func() { s.OldestComments = !s.OldestComments }), "height:26.25px;padding:0 7.5px;gap:3.75px;color:var(--muted);line-height:15px")
+			b.Kids = nil
+			bar.Add(b.Add(a.Icon("ArrowDownUp", 11.25, ""), ui.Text(order)))
+		}
+		group.Add(bar)
 		if !p.folded[name] {
 			group.Add(box("", box("padding:0 15px 15px", content)))
 		}
@@ -422,25 +448,7 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 		description.Add(p.edit("body", v.Body, s.UpdateBody))
 	}
 	desc := box("", description)
-	reactions := style(row(), "gap:3.75px;margin-top:7.5px")
-	for _, r := range v.Activity.Reactions {
-		emoji := cmp.Or(map[string]string{"ROCKET": "🚀", "HEART": "❤️", "THUMBS_UP": "👍"}[strings.ToUpper(r.Content)], r.Content)
-		b := style(button("", func() { s.React("", r.Content, !r.ViewerHasReacted) }), "padding:0 7.5px;border:1px solid var(--line);gap:3.75px;font-weight:400;line-height:15px")
-		b.Kids = nil
-		b.Add(label(emoji), style(label(fmt.Sprint(r.Count)), "font-variant-numeric:tabular-nums"))
-		reactions.Add(b)
-	}
-	if v.ViewerPermissions.Comment {
-		reactions.Add(style(button("", func() { p.folded["reactions"] = !p.folded["reactions"] }).Add(a.Icon("SmilePlus", 13.125, "")), "width:26.375px;padding:0;border:1px solid var(--line);color:var(--muted)"))
-	}
-	desc.Add(reactions)
-	if p.folded["reactions"] {
-		picker := row()
-		for _, r := range state.ReactionRows(v.Activity.Reactions, nil) {
-			picker.Add(button(r.Emoji, func() { s.React("", r.Content, !r.ViewerHasReacted); p.folded["reactions"] = false }))
-		}
-		desc.Add(picker)
-	}
+	p.reactionBar(desc, v, "")
 	section("Description", desc)
 	checks := box("")
 	for i, k := range v.Checks {
@@ -467,24 +475,88 @@ func (p *Viewer) summary(n *ui.Node, v state.PRView) {
 		checks.Add(krow)
 	}
 	section("Checks", checks)
-	if v.Freshness != "" {
-		u := row(dim(v.Freshness))
-		for _, m := range v.UpdateMethods {
-			u.Add(button(m, func() { s.Action("update-branch", m) }))
-		}
-		n.Add(u)
-	}
-	conversation := box("", button("Reverse order", func() { s.OldestComments = !s.OldestComments }))
+	commentList := box("")
+	conversation := box("", commentList)
 	if v.HiddenComments > 0 {
-		conversation.Add(button("Show earlier", func() { s.ShownComments += 30 }))
+		commentList.Add(button("Show earlier", func() { s.ShownComments += 30 }))
 	}
-	for _, c := range v.Comments {
-		conversation.Add(box("padding:10px;border:1px solid var(--line);border-radius:12px;margin-top:8px", row(label(actor(c.Author)), dim(p.age(c.CreatedAt))), p.md(c.ID, c.Body)))
+	if len(v.Comments) == 0 {
+		commentList.Add(dim("No comments yet."))
+	}
+	for i, c := range v.Comments {
+		article := box("padding:11.25px;border:1px solid color-mix(in oklab, var(--line) 60%, transparent);border-radius:13.5px;background:var(--well);min-height:144.5px")
+		article.Tag = "article"
+		article.Key = c.ID
+		if i > 0 {
+			style(article, "margin-top:11.25px")
+		}
+		commentList.Add(article)
+		who := asSpan(style(row(asSpan(box("", avatar(actor(c.Author), 15))), label(p.age(c.CreatedAt))), "flex:1;font-size:11.25px;line-height:15px;color:var(--muted)"))
+		if c.ReviewState != nil {
+			status := strings.ToLower(strings.ReplaceAll(*c.ReviewState, "_", " "))
+			if status != "" {
+				who.Add(label(strings.ToUpper(status[:1]) + status[1:]))
+			}
+		}
+		top := row(who)
+		if c.Finding != "" {
+			top.Add(button("Fix", func() { s.Handoff(c.Finding) }))
+		}
+		article.Add(top)
+		if c.Path != nil {
+			article.Add(dim(*c.Path))
+		}
+		body := style(row(box("flex:1;min-width:0", p.md(c.ID, c.Body))), "margin-top:7.5px;align-items:flex-start;gap:3.75px")
+		if c.Editable {
+			body.Add(p.edit(c.ID, c.Body, func(text string) { s.EditComment(c.ID, c.Kind, text) }))
+		}
+		article.Add(body)
+		p.reactionBar(article, v, c.ID)
 	}
 	if v.ViewerPermissions.Comment {
-		conversation.Add(p.editor("comment", "Leave a comment", "Comment", s.PostComment))
+		input := style(view.Field(p.drafts["comment"], "Leave a comment", func(text string) { p.drafts["comment"] = text }, nil), "width:100%;min-height:65.625px;border:0")
+		input.Tag = "textarea"
+		send := style(button("", func() {
+			if text := strings.TrimSpace(p.drafts["comment"]); text != "" {
+				s.PostComment(text)
+				delete(p.drafts, "comment")
+			}
+		}), "background:var(--primary);color:white;padding:0 8.5px;gap:3.75px;line-height:15px")
+		send.Kids = nil
+		send.Add(a.Icon("Send", 13.125, ""), ui.Text("Comment"))
+		conversation.Add(box("margin-top:11.25px", asSpan(box("display:flex;width:100%;border-radius:13.5px;border:1px solid var(--line)", input)), style(row(fill(), send), "margin-top:7.5px")))
 	}
-	section("Conversation", conversation)
+	section("Comments", conversation)
+}
+func (p *Viewer) reactionBar(parent *ui.Node, v state.PRView, subject string) {
+	key := "reactions:" + subject
+	bar := style(row(), "gap:3.75px;margin-top:7.5px")
+	reactions := v.Reactions[subject]
+	active := map[string]bool{}
+	act := func(content string) { p.Page.React(subject, content, !active[content]); p.folded[key] = false }
+	for _, r := range reactions {
+		active[r.Content] = r.ViewerHasReacted
+		b := style(button("", func() { act(r.Content) }), "padding:0 7.5px;border:1px solid var(--line);gap:3.75px;font-weight:400;line-height:15px")
+		b.Attr = map[string]string{"title": r.Tooltip}
+		b.Kids = nil
+		b.Add(label(r.Emoji), style(label(fmt.Sprint(r.Count)), "font-variant-numeric:tabular-nums"))
+		bar.Add(b)
+	}
+	if v.ViewerPermissions.Comment {
+		b := style(button("", func() { p.folded[key] = !p.folded[key] }), "width:26.375px;padding:0;border:1px solid var(--line);color:var(--muted)")
+		b.Kids = nil
+		bar.Add(b.Add(a.Icon("SmilePlus", 13.125, "")))
+	}
+	if len(bar.Kids) > 0 {
+		parent.Add(bar)
+	}
+	if p.folded[key] {
+		picker := row()
+		for _, e := range [][2]string{{"thumbs-up", "👍"}, {"thumbs-down", "👎"}, {"laugh", "😄"}, {"hooray", "🎉"}, {"confused", "😕"}, {"heart", "❤️"}, {"rocket", "🚀"}, {"eyes", "👀"}} {
+			picker.Add(button(e[1], func() { act(e[0]) }))
+		}
+		parent.Add(picker)
+	}
 }
 func avatar(name string, size float64) *ui.Node {
 	initial := ""
