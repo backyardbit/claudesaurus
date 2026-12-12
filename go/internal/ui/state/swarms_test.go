@@ -1,8 +1,9 @@
 package state
 
 import (
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"testing"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 const progress = `Review the diff
@@ -24,10 +25,12 @@ Last activity: verify:a
 func wf(text string) *Tool {
 	return &Tool{Title: "Workflow", ID: "wf", Content: []ToolContent{{Type: "content", Content: Block{Type: "text", Text: text}}}}
 }
+
 func wfUpdate(text string) p.MainUpdate {
 	raw, _ := p.Marshal([]any{map[string]any{"type": "content", "content": map[string]string{"type": "text", "text": text}}})
 	return p.MainUpdate{Update: p.SessionUpdate{SessionUpdate: "tool_call", Title: p.Ptr("Workflow"), ToolCallID: "wf", Content: raw, RawInput: []byte(`{"script":"export const meta = {name:'probe', phases:[{title:'One'}]}"}`)}}
 }
+
 func TestSwarms(t *testing.T) {
 	t.Run("reads the phases and agents of Claude's workflow progress", func(t *testing.T) {
 		w := ParseWorkflowText(progress)

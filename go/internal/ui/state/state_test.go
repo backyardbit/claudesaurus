@@ -2,9 +2,10 @@ package state
 
 import (
 	"fmt"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"reflect"
 	"testing"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 func eq(t *testing.T, got, want any) {
@@ -13,6 +14,7 @@ func eq(t *testing.T, got, want any) {
 		t.Fatalf("got %#v, want %#v", got, want)
 	}
 }
+
 func play(messages ...p.MainMessage) *State {
 	s := New(nil)
 	var now int64 = 1000
@@ -23,10 +25,12 @@ func play(messages ...p.MainMessage) *State {
 	}
 	return s
 }
+
 func up(raw string) p.MainUpdate { return p.MainUpdate{Update: p.MustSessionUpdate(raw)} }
 func chunk(kind, text, id string) p.MainUpdate {
 	return up(fmt.Sprintf(`{"sessionUpdate":%q,"messageId":%q,"content":{"type":"text","text":%q}}`, kind, id, text))
 }
+
 func assistant(text, id string) p.MainUpdate { return chunk("agent_message_chunk", text, id) }
 func summary(text string) p.MainUpdate {
 	return up(fmt.Sprintf(`{"sessionUpdate":"compaction_summary_chunk","compactionId":"c","content":{"type":"text","text":%q}}`, text))

@@ -2,9 +2,10 @@ package state
 
 import (
 	"fmt"
-	"github.com/backyardbit/claudesaurus/go/internal/pr"
 	"slices"
 	"strings"
+
+	"github.com/backyardbit/claudesaurus/go/internal/pr"
 )
 
 var actionCopy = map[string][3]string{
@@ -22,6 +23,7 @@ type ReviewAction struct {
 	Verdict, Label string
 	Disabled       bool
 }
+
 type PRComment struct {
 	pr.Comment
 	Editable bool
@@ -56,6 +58,7 @@ func (s *PRPage) summary(v *PRView) {
 		}
 	}
 }
+
 func (s *PRPage) mutate(method string, args Input, done func(error)) {
 	if s.Pending[method] {
 		return
@@ -77,6 +80,7 @@ func (s *PRPage) mutate(method string, args Input, done func(error)) {
 		}
 	}, "call", method, s.input(args))
 }
+
 func (s *PRPage) Action(action, updateMethod string) {
 	if s.PendingAction != "" || !slices.Contains(s.Detail.ViewerPermissions.Actions, action) {
 		return
@@ -88,6 +92,7 @@ func (s *PRPage) Action(action, updateMethod string) {
 	}
 	s.perform(action, updateMethod)
 }
+
 func (s *PRPage) ConfirmAction(yes bool) {
 	a := s.Confirm
 	s.Confirm = ""
@@ -95,6 +100,7 @@ func (s *PRPage) ConfirmAction(yes bool) {
 		s.perform(a, "")
 	}
 }
+
 func (s *PRPage) perform(action, update string) {
 	s.PendingAction = action
 	args := Input{"action": action}
@@ -127,28 +133,34 @@ func (s *PRPage) perform(action, update string) {
 		}
 	})
 }
+
 func (s *PRPage) UpdateTitle(title string) {
 	if title = strings.TrimSpace(title); title != "" && title != s.Detail.Title {
 		s.mutate("update", Input{"title": title}, nil)
 	}
 }
+
 func (s *PRPage) UpdateBody(body string) { s.mutate("update", Input{"body": body}, nil) }
 func (s *PRPage) PostComment(body string) {
 	if body = strings.TrimSpace(body); body != "" {
 		s.mutate("comment", Input{"body": body}, nil)
 	}
 }
+
 func (s *PRPage) EditComment(id, kind, body string) {
 	s.mutate("updateComment", Input{"commentId": id, "kind": kind, "body": body}, nil)
 }
+
 func (s *PRPage) Reply(thread, body string) {
 	if body = strings.TrimSpace(body); body != "" {
 		s.mutate("replyToThread", Input{"threadId": thread, "body": body}, nil)
 	}
 }
+
 func (s *PRPage) Resolve(thread string, on bool) {
 	s.mutate("setThreadResolution", Input{"threadId": thread, "resolved": on}, nil)
 }
+
 func (s *PRPage) ToggleReviewer(c pr.ReviewerCandidate) {
 	s.mutate("requestReviewers", Input{"reviewers": []pr.ReviewerRef{{ID: c.ID, Kind: c.Kind}}, "requested": !c.IsRequested}, func(err error) {
 		if err == nil {
@@ -156,6 +168,7 @@ func (s *PRPage) ToggleReviewer(c pr.ReviewerCandidate) {
 		}
 	})
 }
+
 func (s *PRPage) AddComment(file DiffFile, sel LineRange, body string) bool {
 	if !s.Detail.ViewerPermissions.Comment || s.Commit != "" {
 		return false
@@ -168,9 +181,11 @@ func (s *PRPage) AddComment(file DiffFile, sel LineRange, body string) bool {
 	s.Comments = append(s.Comments, PendingReview{s.sequence, *d})
 	return true
 }
+
 func (s *PRPage) RemoveComment(id int) {
 	s.Comments = slices.DeleteFunc(s.Comments, func(c PendingReview) bool { return c.ID == id })
 }
+
 func (s *PRPage) SubmitReview(verdict string) {
 	if !slices.Contains(s.Detail.ViewerPermissions.Verdicts, verdict) || verdict != "approve" && strings.TrimSpace(s.ReviewSummary) == "" && len(s.Comments) == 0 {
 		return
@@ -245,6 +260,7 @@ func ReactionRows(a []pr.Reaction, pending map[string]bool) []ReactionView {
 	}
 	return out
 }
+
 func (s *PRPage) React(subject, content string, on bool) {
 	args := Input{"content": content, "reacted": on}
 	if subject != "" {
@@ -268,6 +284,7 @@ func (s *PRPage) React(subject, content string, on bool) {
 		s.Refresh()
 	}, "call", "setReaction", s.input(args))
 }
+
 func (s *PRPage) Scroll(top, foldHeight, condensedHeight int) int {
 	if foldHeight <= 0 {
 		return top
@@ -307,6 +324,7 @@ func (s *PRPage) ToggleFiles() {
 	s.ExpandAll = s.View().AllFolded
 	clear(s.Toggle)
 }
+
 func (s *PRPage) BeginComment(file DiffFile, sel LineRange) bool {
 	if !s.Detail.ViewerPermissions.Comment || s.Commit != "" {
 		return false
@@ -318,6 +336,7 @@ func (s *PRPage) BeginComment(file DiffFile, sel LineRange) bool {
 	s.Selection = &LineSelection{file.Key, sel, d}
 	return true
 }
+
 func (s *PRPage) FinishComment(body string, ask bool) bool {
 	if s.Selection == nil || s.Selection.Draft == nil || strings.TrimSpace(body) == "" {
 		return false

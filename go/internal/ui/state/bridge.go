@@ -19,11 +19,13 @@ func (b PageBridge) emit(args ...any) {
 		b.Send(args...)
 	}
 }
+
 func (b PageBridge) invoke(f func(any, error), args ...any) {
 	if b.Invoke != nil {
 		b.Invoke(f, args...)
 	}
 }
+
 func (b PageBridge) Copy(text string) { b.emit("copy", text) }
 func (b PageBridge) Quit()            { b.emit("quit") }
 
@@ -42,6 +44,7 @@ func reason(err error) string {
 	}
 	return remoteError.ReplaceAllString(err.Error(), "")
 }
+
 func (r *RequestState) load(b PageBridge, done func(any), args ...any) {
 	r.Loading = true
 	r.serial++
@@ -58,6 +61,7 @@ func (r *RequestState) load(b PageBridge, done func(any), args ...any) {
 		}
 	}, args...)
 }
+
 func result[T any](v any) T {
 	if x, ok := v.(T); ok {
 		return x
@@ -65,12 +69,14 @@ func result[T any](v any) T {
 	raw, _ := json.Marshal(v)
 	return decode[T](raw)
 }
+
 func nullable(s string) any {
 	if s == "" {
 		return nil
 	}
 	return s
 }
+
 func uuid4() string {
 	var b [16]byte
 	rand.Read(b[:])

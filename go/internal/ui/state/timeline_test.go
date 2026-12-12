@@ -1,8 +1,9 @@
 package state
 
 import (
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"testing"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 var turn = []p.MainMessage{user, thought, assistant("Let me look.", "a"), call, inner, assistant("Found it.", "b"), p.MainError{Message: "Could not change model"}, permission}

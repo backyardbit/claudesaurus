@@ -31,21 +31,26 @@ func (t *Tool) File() string {
 	}
 	return ""
 }
+
 func (t *Tool) WrittenPage() *string {
 	if t.ToolName == "Write" && pageFile.MatchString(value(t.Input.FilePath)) {
 		return t.Input.Content
 	}
 	return nil
 }
+
 func (t *Tool) isEdit() bool {
 	return t.Kind == "edit" || slices.ContainsFunc(t.Content, func(c ToolContent) bool { return c.Type == "diff" })
 }
+
 func (t *Tool) isCommand() bool {
 	return t.ToolName == "Bash" || t.Kind == "execute" && t.Input.Command != nil
 }
+
 func (t *Tool) ShowsChildren() bool {
 	return !t.isEdit() && t.ToolName != "Bash" && len(t.Children) > 0
 }
+
 func (t *Tool) Summary() Summary {
 	if strings.HasPrefix(t.ID, "guardian_assessment:") {
 		for _, text := range t.Texts() {
@@ -118,6 +123,7 @@ type DiffRow struct {
 	Kind, Text       string
 	OldLine, NewLine int
 }
+
 type Edits struct{ Added, Removed, Files int }
 
 type toolDiff struct {
@@ -176,6 +182,7 @@ func (t *Tool) Diff() ([]DiffRow, Edits) {
 	t.diff = &toolDiff{rows, e}
 	return rows, e
 }
+
 func splitLines(s string) []string {
 	a := strings.SplitAfter(s, "\n")
 	if a[len(a)-1] == "" {
@@ -205,6 +212,7 @@ func scores(a, b []string, reverse bool) []int {
 	}
 	return r
 }
+
 func linearDiff(a, b []string, push func(string, string)) {
 	emit := func(mark, s string) { push(mark, strings.TrimSuffix(s, "\n")) }
 	for len(a) > 0 && len(b) > 0 && a[0] == b[0] {

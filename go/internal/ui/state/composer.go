@@ -3,10 +3,11 @@ package state
 import (
 	"cmp"
 	"fmt"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"slices"
 	"strings"
 	"unicode"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 type Composer struct {
@@ -15,15 +16,18 @@ type Composer struct {
 	Dismissed bool
 	picker    string
 }
+
 type Key struct {
 	Key, Selection                    string
 	Ctrl, Shift, Meta, Alt, Composing bool
 }
+
 type MenuEntry struct {
 	Key, Name, Detail                        string
 	Logo                                     *p.ProjectChoice
 	Current, Typed, Mono, Complete, Selected bool
 }
+
 type ComposerView struct {
 	Draft
 	Menu, Title, Placeholder, Button, ConfigID string
@@ -55,6 +59,7 @@ func matches(s, q string) bool {
 	}
 	return true
 }
+
 func matchNamed[T any](a []T, q string, fields func(T) (string, string)) []T {
 	var named, described []T
 	for _, v := range a {
@@ -67,12 +72,15 @@ func matchNamed[T any](a []T, q string, fields func(T) (string, string)) []T {
 	}
 	return append(named, described...)
 }
+
 func MatchAgents(a []p.AgentChoice, q string) []p.AgentChoice {
 	return matchNamed(a, q, func(v p.AgentChoice) (string, string) { return v.Name + " " + v.ID, value(v.Description) })
 }
+
 func MatchModels(a []p.ConfigChoice, q string) []p.ConfigChoice {
 	return matchNamed(a, q, func(v p.ConfigChoice) (string, string) { return v.Name + " " + v.Value, value(v.Description) })
 }
+
 func MatchSessions(a []p.PastSession, q, current string) []p.PastSession {
 	var out []p.PastSession
 	for _, v := range a {
@@ -85,6 +93,7 @@ func MatchSessions(a []p.PastSession, q, current string) []p.PastSession {
 	}
 	return out
 }
+
 func (s *State) model() *p.SessionConfigOption {
 	for _, o := range s.ConfigOptions {
 		if o.CategoryText() == "model" && o.Type == "select" {
@@ -93,6 +102,7 @@ func (s *State) model() *p.SessionConfigOption {
 	}
 	return nil
 }
+
 func (s *State) allowed(name string) bool {
 	switch name {
 	case "model":
@@ -104,6 +114,7 @@ func (s *State) allowed(name string) bool {
 	}
 	return true
 }
+
 func (s *State) MatchCommands(text string) []Command {
 	if !strings.HasPrefix(text, "/") || strings.IndexFunc(text, unicode.IsSpace) >= 0 {
 		return nil
@@ -137,6 +148,7 @@ func (s *State) MatchCommands(text string) []Command {
 	a := append(prefix, rest...)
 	return a[:min(10, len(a))]
 }
+
 func MoveInGrid(i int, key string, n, cols int) int {
 	if n == 0 {
 		return i
@@ -191,12 +203,14 @@ func (c *Composer) Sync(s *State) {
 		s.ListProjects()
 	}
 }
+
 func (c *Composer) Edit(s *State, text string) {
 	c.Text = text
 	c.Selected = 0
 	c.Dismissed = false
 	c.Sync(s)
 }
+
 func (c Composer) View(s *State) ComposerView {
 	v := ComposerView{Draft: c.Draft, Active: -1, CanSend: s.Phase == "ready" && (strings.TrimSpace(c.Text) != "" || len(c.Images) > 0), Button: "Send"}
 	if s.Running {
@@ -306,6 +320,7 @@ func (c Composer) View(s *State) ComposerView {
 	}
 	return v
 }
+
 func (c *Composer) Pick(s *State, i int, fill bool) {
 	v := c.View(s)
 	if i < 0 || i >= len(v.Entries) {
@@ -331,6 +346,7 @@ func (c *Composer) Pick(s *State, i int, fill bool) {
 	}
 	c.Edit(s, "")
 }
+
 func (c *Composer) Submit(s *State, now bool) { c.submit(s, c.Text, now) }
 func (c *Composer) submit(s *State, text string, now bool) {
 	cmd := strings.TrimSpace(text)
@@ -454,6 +470,7 @@ func (c *Composer) Paste(files []p.PromptImage) bool {
 	}
 	return len(c.Images) > n
 }
+
 func (c *Composer) RemoveImage(i int) {
 	if i >= 0 && i < len(c.Images) {
 		c.Images = slices.Delete(c.Images, i, i+1)

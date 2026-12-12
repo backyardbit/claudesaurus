@@ -3,10 +3,11 @@ package state
 import (
 	"cmp"
 	"fmt"
-	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
-	"github.com/backyardbit/claudesaurus/go/internal/pr"
 	"slices"
 	"strings"
+
+	"github.com/backyardbit/claudesaurus/go/internal/jsfmt"
+	"github.com/backyardbit/claudesaurus/go/internal/pr"
 )
 
 type PREvent struct {
@@ -17,6 +18,7 @@ type PREvent struct {
 	Additions, Deletions                              *int
 	Reactions                                         []pr.Reaction
 }
+
 type PRRow struct {
 	Kind   string
 	Events []PREvent
@@ -46,6 +48,7 @@ func visibleBody(s string) string {
 	}
 	return strings.TrimSpace(s)
 }
+
 func PRTimeline(d pr.Detail, a pr.Activity, oldest bool) []PRRow {
 	events := []PREvent{{ID: "created", At: d.CreatedAt, Kind: "opened", Title: "opened this pull request", Actor: first(a.Author, d.Author)}}
 	for _, c := range a.Commits {
@@ -74,6 +77,7 @@ func PRTimeline(d pr.Detail, a pr.Activity, oldest bool) []PRRow {
 	}
 	return GroupTimeline(events)
 }
+
 func CheckSummary(checks []pr.Check) (string, string) {
 	n := len(checks)
 	if n == 0 {
@@ -105,9 +109,11 @@ func CheckSummary(checks []pr.Check) (string, string) {
 	}
 	return state, fmt.Sprintf("%d of %d passing", passed, n)
 }
+
 func sameLogin(viewer *string, actor *pr.Actor) bool {
 	return viewer != nil && actor != nil && strings.EqualFold(strings.TrimSpace(*viewer), strings.TrimSpace(actor.Login))
 }
+
 func CanEditComment(d pr.Detail, c pr.Comment) bool {
 	return (c.Kind == "issue-comment" || c.Kind == "review-comment") && sameLogin(d.Viewer, c.Author)
 }
@@ -147,10 +153,12 @@ type PRView struct {
 	Commits                                                                                                 []pr.Commit
 	Candidates                                                                                              []pr.ReviewerCandidate
 }
+
 type PendingReview struct {
 	ID int
 	pr.ReviewCommentDraft
 }
+
 type PRPage struct {
 	Selection *LineSelection
 	parsed    map[string][]DiffFile
@@ -184,6 +192,7 @@ func NewPR(b PageBridge, ctx *pr.Context) *PRPage {
 	}
 	return s
 }
+
 func (s *PRPage) Select(ctx pr.Context) {
 	if s.Reference == ctx.Reference && s.Mounted != nil {
 		return
@@ -191,9 +200,29 @@ func (s *PRPage) Select(ctx pr.Context) {
 	// Increment generations so responses for a previous target cannot win.
 	gen := max(s.DetailLoad.serial, s.ActivityLoad.serial, s.DiffLoad.serial, s.ReviewerLoad.serial) + 1
 	r := RequestState{serial: gen}
-	*s = PRPage{PageBridge: s.PageBridge, Context: ctx, Target: RequestState{Loaded: true}, OnState: s.OnState, DetailLoad: r, ActivityLoad: r, DiffLoad: r, ReviewerLoad: r, Tab: "summary", Mode: "stacked", MergeMethod: "merge", ShownComments: 30, Condensed: map[string]bool{}, Reactions: map[string]map[string]bool{}, VisibleCommits: 10, Toggle: map[string]bool{}, Mounted: map[string]bool{"summary": true}, Pending: map[string]bool{}}
+	*s = PRPage{
+		PageBridge:     s.PageBridge,
+		Context:        ctx,
+		Target:         RequestState{Loaded: true},
+		OnState:        s.OnState,
+		DetailLoad:     r,
+		ActivityLoad:   r,
+		DiffLoad:       r,
+		ReviewerLoad:   r,
+		Tab:            "summary",
+		Mode:           "stacked",
+		MergeMethod:    "merge",
+		ShownComments:  30,
+		Condensed:      map[string]bool{},
+		Reactions:      map[string]map[string]bool{},
+		VisibleCommits: 10,
+		Toggle:         map[string]bool{},
+		Mounted:        map[string]bool{"summary": true},
+		Pending:        map[string]bool{},
+	}
 	s.Refresh()
 }
+
 func (s *PRPage) input(in Input) Input {
 	if in == nil {
 		in = Input{}
@@ -202,6 +231,7 @@ func (s *PRPage) input(in Input) Input {
 	in["number"] = s.Reference.Number
 	return in
 }
+
 func (s *PRPage) Refresh() {
 	s.DetailLoad.load(s.PageBridge, func(v any) {
 		s.Detail = result[pr.Detail](v)
@@ -225,6 +255,7 @@ func (s *PRPage) Refresh() {
 		}
 	}, "call", "activity", s.input(nil))
 }
+
 func (s *PRPage) stateLabel() string {
 	d := s.Detail
 	if d.State == "open" && d.IsDraft {
@@ -232,6 +263,7 @@ func (s *PRPage) stateLabel() string {
 	}
 	return d.State
 }
+
 func (s *PRPage) ShowTab(tab string) {
 	if tab == "code" && !s.Mounted[tab] {
 		s.loadDiff("")
@@ -239,6 +271,7 @@ func (s *PRPage) ShowTab(tab string) {
 	s.Tab = tab
 	s.Mounted[tab] = true
 }
+
 func (s *PRPage) SelectCommit(id string) {
 	if s.Commit != id {
 		s.Commit = id
@@ -253,6 +286,7 @@ func (s *PRPage) SelectCommit(id string) {
 	}
 	s.ShowTab("code")
 }
+
 func (s *PRPage) loadDiff(cursor string) {
 	in := s.input(nil)
 	if cursor != "" {
@@ -269,6 +303,7 @@ func (s *PRPage) loadDiff(cursor string) {
 		s.Slices = append(s.Slices, result[pr.DiffResult](v))
 	}, "call", "diff", in)
 }
+
 func (s *PRPage) MoreDiff() {
 	if n := len(s.Slices); n > 0 && !s.DiffLoad.Loading {
 		if cur := s.Slices[n-1].NextCursor; cur != nil {
@@ -276,6 +311,7 @@ func (s *PRPage) MoreDiff() {
 		}
 	}
 }
+
 func (s *PRPage) FileContents(f DiffFile, done func(pr.FileContents, error)) {
 	in := s.input(Input{"changeType": f.Kind, "oldPath": f.OldPath, "newPath": f.Name})
 	if s.Commit != "" {
@@ -283,9 +319,11 @@ func (s *PRPage) FileContents(f DiffFile, done func(pr.FileContents, error)) {
 	}
 	s.invoke(func(v any, err error) { done(result[pr.FileContents](v), err) }, "call", "diffFileContents", in)
 }
+
 func (s *PRPage) Reviewers() {
 	s.ReviewerLoad.load(s.PageBridge, func(v any) { s.Candidates = result[pr.ReviewerCandidateList](v) }, "call", "reviewerCandidates", s.input(nil))
 }
+
 func (s *PRPage) View() PRView {
 	d := s.Detail
 	a := s.Activity

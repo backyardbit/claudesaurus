@@ -3,10 +3,12 @@ package state
 import (
 	"cmp"
 	"fmt"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
 
 // State belongs to one UI loop. Treat input messages and returned views as
@@ -50,16 +52,19 @@ type State struct {
 	Workflows                     map[string]Workflow
 	Panel
 }
+
 type Draft = p.UiPrompt
 type TurnTime struct {
 	StartedAt int64
 	EndedAt   *int64
 	Stopped   bool
 }
+
 type Celebration struct {
 	ID int64
 	PR *int
 }
+
 type Usage struct{ Used, Size float64 }
 type PlanEntry struct{ Content, Priority, Status string }
 type Command struct {
@@ -78,8 +83,24 @@ func New(send func(p.UiMessage)) *State {
 }
 
 func (s *State) reset() {
-	*s = State{send: s.send, Now: s.Now, seq: s.seq, nextLook: s.nextLook, Phase: "connecting", Turns: map[string]*TurnTime{}, Workflows: map[string]Workflow{}, Panel: Panel{SidePanelTab: "activity", PRStates: map[string]string{}}, Connectors: s.Connectors, Queue: s.Queue, UpdateVersion: s.UpdateVersion, UpdateDismissed: s.UpdateDismissed, IconFont: s.IconFont}
+	*s = State{
+		send:      s.send,
+		Now:       s.Now,
+		seq:       s.seq,
+		nextLook:  s.nextLook,
+		Phase:     "connecting",
+		Turns:     map[string]*TurnTime{},
+		Workflows: map[string]Workflow{},
+		Panel: Panel{SidePanelTab: "activity",
+			PRStates: map[string]string{}},
+		Connectors:      s.Connectors,
+		Queue:           s.Queue,
+		UpdateVersion:   s.UpdateVersion,
+		UpdateDismissed: s.UpdateDismissed,
+		IconFont:        s.IconFont,
+	}
 }
+
 func (s *State) id(kind string) string { s.seq++; return fmt.Sprintf("%s-%d", kind, s.seq) }
 func (s *State) end(now int64, stopped bool) {
 	for i := len(s.Items) - 1; i >= 0; i-- {
@@ -94,7 +115,26 @@ func (s *State) end(now int64, stopped bool) {
 		return
 	}
 }
+
+func messageValue(m p.MainMessage) p.MainMessage {
+	v := reflect.ValueOf(m)
+	if v.Kind() == reflect.Pointer {
+		if v.IsNil() {
+			return nil
+		}
+		return v.Elem().Interface().(p.MainMessage)
+	}
+	return m
+}
+
 func (s *State) Apply(message p.MainMessage) {
+	s.apply(messageValue(message))
+}
+
+func (s *State) apply(message p.MainMessage) {
+	if s.Now == nil {
+		*s = *New(nil)
+	}
 	now := s.Now()
 	switch m := message.(type) {
 	case p.MainConnecting:
@@ -225,12 +265,14 @@ func (s *State) Apply(message p.MainMessage) {
 	case p.MainBackgroundTask, p.MainBackgroundTaskEnded, p.MainSelfTurnEnded: // main-only events
 	}
 }
+
 func loaded[T any](a []T) []T {
 	if a == nil {
 		return []T{}
 	}
 	return a
 }
+
 func value[T any](a *T) T {
 	var zero T
 	if a == nil {
@@ -238,6 +280,7 @@ func value[T any](a *T) T {
 	}
 	return *a
 }
+
 func first[T any](a ...*T) *T {
 	for _, v := range a {
 		if v != nil {
@@ -246,11 +289,13 @@ func first[T any](a ...*T) *T {
 	}
 	return nil
 }
+
 func (s *State) Tick() {
 	if s.Now() >= s.toastUntil {
 		s.Toast = ""
 	}
 }
+
 func (s *State) toast(label string) { s.Toast = label; s.toastUntil = s.Now() + 1800 }
 func (s *State) Looked() {
 	if now := s.Now(); now >= s.nextLook {
@@ -258,6 +303,7 @@ func (s *State) Looked() {
 		s.send(p.UiLooked{})
 	}
 }
+
 func (s *State) Send(d Draft, now bool) {
 	if s.Phase != "ready" {
 		return
@@ -268,6 +314,7 @@ func (s *State) Send(d Draft, now bool) {
 	}
 	s.sendNow(d)
 }
+
 func (s *State) sendNow(d Draft) {
 	if !s.Running {
 		s.send(d)
@@ -280,11 +327,13 @@ func (s *State) sendNow(d Draft) {
 	s.Queue = append([]Draft{d}, s.Queue...)
 	s.toast(cmp.Or(value(s.Agent).Name, "The agent") + " takes it after this turn")
 }
+
 func (s *State) Unqueue(i int) {
 	if i >= 0 && i < len(s.Queue) {
 		s.Queue = slices.Delete(s.Queue, i, i+1)
 	}
 }
+
 func (s *State) SendQueuedNow(i int) {
 	if !s.Switching && i >= 0 && i < len(s.Queue) {
 		d := s.Queue[i]
@@ -292,20 +341,24 @@ func (s *State) SendQueuedNow(i int) {
 		s.sendNow(d)
 	}
 }
+
 func (s *State) Cancel() {
 	if s.Running {
 		s.send(p.UiCancel{})
 	}
 }
+
 func (s *State) AnswerPermission(id string, option *string, feedback string) {
 	if t := strings.TrimSpace(feedback); t != "" {
 		s.afterTurn = &Draft{Text: t}
 	}
 	s.send(p.UiPermission{RequestID: id, OptionID: option})
 }
+
 func (s *State) AnswerQuestion(id string, a p.QuestionAnswer) {
 	s.send(p.UiAnswer{RequestID: id, Answer: a})
 }
+
 func (s *State) SetConfig(id string, v p.ConfigValue) { s.send(p.UiSetConfig{ConfigID: id, Value: v}) }
 func (s *State) SetDrawing(d p.Drawing) {
 	s.send(p.UiSetDrawing{Drawing: d})
@@ -315,6 +368,7 @@ func (s *State) SetDrawing(d p.Drawing) {
 		s.toast("Drawing in tiles")
 	}
 }
+
 func (s *State) switchTo(m p.UiMessage)    { s.Cancel(); s.Switching = true; s.send(m) }
 func (s *State) NewSession()               { s.switchTo(p.UiNewSession{}) }
 func (s *State) Resume(id string)          { s.switchTo(p.UiResume{SessionID: id}) }
@@ -331,6 +385,7 @@ func (s *State) Copy(text, label string) {
 	s.send(p.UiCopy{Text: text})
 	s.toast(cmp.Or(label, "Copied"))
 }
+
 func (s *State) FocusSubagent(id string) { s.send(p.UiFocusSubagent{ID: id}) }
 func (s *State) TakeDraft() *string      { d := s.Draft; s.Draft = nil; return d }
 func (s *State) Restart()                { s.Cancel(); s.send(p.UiRestart{}) }

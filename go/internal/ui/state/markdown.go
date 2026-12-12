@@ -36,6 +36,7 @@ func prose(s string) string {
 	s = inline.ReplaceAllStringFunc(s, func(s string) string { return "$" + strings.TrimSpace(s[2:len(s)-2]) + "$" })
 	return oneLine.ReplaceAllStringFunc(s, func(s string) string { return block(capture(oneLine, s)) })
 }
+
 func NormalizeMath(s string) string {
 	var b strings.Builder
 	start := 0
@@ -133,6 +134,7 @@ func videoPath(s string) string {
 	}
 	return s
 }
+
 func IsVideo(s string) bool     { return videoExt.MatchString(videoPath(s)) }
 func VideoName(s string) string { return Basename(videoPath(s)) }
 func VideoURL(s, cwd string) string {
@@ -179,11 +181,13 @@ func (v *VideoView) fail(reason string) {
 	v.Problem = reason
 	v.URL = ""
 }
+
 func (v *VideoView) Loaded(width int) {
 	if width == 0 {
 		v.fail("It has sound but no video this player can decode, as with ProRes. " + convert)
 	}
 }
+
 func (v *VideoView) Error(message string) {
 	if strings.HasPrefix(message, "PipelineStatus") {
 		v.fail("It is not a video this player can decode. " + convert)
@@ -191,4 +195,5 @@ func (v *VideoView) Error(message string) {
 		v.fail("The file could not be opened. Check that it exists.")
 	}
 }
+
 func (v *VideoView) Visible(visible bool) { v.Pause = !visible }

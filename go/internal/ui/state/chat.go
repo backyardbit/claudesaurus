@@ -3,15 +3,16 @@ package state
 import (
 	"cmp"
 	"fmt"
-	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 	"math/rand/v2"
 	"strings"
+
+	p "github.com/backyardbit/claudesaurus/go/internal/protocol"
 )
+
+const NotifyIntervalMS = 80
 
 // Chat owns widget-local interaction state. Feed Apply in bridge order and
 // call View on paint. A renderer may coalesce paints at the React cadence.
-const NotifyIntervalMS = 80
-
 type Chat struct {
 	*State
 	Layout                       PanelLayout
@@ -36,7 +37,8 @@ var words = strings.Fields("Stomping Roaring Hatching Fossilizing Excavating For
 func (c *Chat) Apply(m p.MainMessage) {
 	running := c.Running
 	session := c.Session
-	c.State.Apply(m)
+	m = messageValue(m)
+	c.State.apply(m)
 	if !running && c.Running {
 		c.Word = rand.IntN(len(words))
 	}
@@ -59,6 +61,7 @@ func (c *Chat) Apply(m p.MainMessage) {
 	}
 	c.Composer.Sync(c.State)
 }
+
 func (c *Chat) Handle(e Key) bool {
 	if (e.Meta || e.Ctrl) && !e.Shift && !e.Alt && e.Key == "." && c.SidePanel().CanOpen {
 		c.ToggleSidePanel()
@@ -101,10 +104,27 @@ func (c *Chat) Tick() {
 		}
 	}
 }
+
 func (c *Chat) View() ChatView {
 	s := c.State
 	c.Tick()
-	v := ChatView{Phase: s.Phase, Agent: cmp.Or(value(s.Agent).Name, "The agent"), AgentID: value(s.Agent).ID, Folder: ShortPath(value(s.Session).Cwd), Account: value(s.Account).Label, Welcome: len(s.Items) == 0 && s.Phase != "failed", Toast: s.Toast, Celebration: s.Celebration, Reserve: s.Running && len(s.Items) > 0, Latest: c.Scroll.Away, Rows: s.Timeline(c.Open), Composer: c.Composer.View(s), Config: s.Config(&c.Effort), Panel: s.SidePanel(), Popover: c.Popover}
+	v := ChatView{
+		Phase:       s.Phase,
+		Agent:       cmp.Or(value(s.Agent).Name, "The agent"),
+		AgentID:     value(s.Agent).ID,
+		Folder:      ShortPath(value(s.Session).Cwd),
+		Account:     value(s.Account).Label,
+		Welcome:     len(s.Items) == 0 && s.Phase != "failed",
+		Toast:       s.Toast,
+		Celebration: s.Celebration,
+		Reserve:     s.Running && len(s.Items) > 0,
+		Latest:      c.Scroll.Away,
+		Rows:        s.Timeline(c.Open),
+		Composer:    c.Composer.View(s),
+		Config:      s.Config(&c.Effort),
+		Panel:       s.SidePanel(),
+		Popover:     c.Popover,
+	}
 	c.decorate(v.Rows)
 	v.Panel.Width, v.Panel.Overlay = c.Layout.measure(v.Panel.EffectiveTab)
 	v.Panel.Dragging = c.Layout.Dragging
@@ -215,6 +235,7 @@ func (c *Chat) CopyBlock(block CodeBlock) {
 	}
 	c.copied[block.Key] = c.Now() + 1500
 }
+
 func (c *Chat) FeedbackKey(v PermissionView, k Key) bool {
 	text := c.Feedback[v.RequestID]
 	if k.Key != "Enter" || k.Composing || v.FeedbackHint == "" || strings.TrimSpace(text) == "" {
@@ -223,6 +244,7 @@ func (c *Chat) FeedbackKey(v PermissionView, k Key) bool {
 	v.Choose(c.State, v.RejectID, text)
 	return true
 }
+
 func (c *Chat) TogglePopover(id string) {
 	if c.Popover == id {
 		id = ""
