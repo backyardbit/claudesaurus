@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,6 +159,10 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 				}
 			}
 			scene.Update(d.Tree())
+			// Match capture.mjs caret: "hide". Keep keyboard focus on the editor.
+			if n := scene.Input.Focused; n != nil && n.Tag == "textarea" {
+				n.Focus = false
+			}
 			frame, _, _, err := scene.Frame(w*2, h*2, time.UnixMilli(now))
 			must(err)
 			if len(pending) > 0 {
@@ -246,6 +251,12 @@ func (s scenario) run(env style.Env, check func(*ui.Node, *image.NRGBA)) {
 			continue
 		}
 		draw()
+	}
+	if dir := os.Getenv("UI_OUTPUT"); dir != "" {
+		f, err := os.Create(filepath.Join(dir, s.Name+".png"))
+		must(err)
+		must(png.Encode(f, got))
+		must(f.Close())
 	}
 	check(scene.Root, got)
 }

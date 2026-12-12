@@ -21,7 +21,6 @@ import (
 	projectview "github.com/backyardbit/claudesaurus/go/internal/ui/widgets/projects"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/prompts"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/shell"
-	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/subagents"
 	"github.com/backyardbit/claudesaurus/go/internal/ui/widgets/tools"
 )
 
@@ -83,6 +82,8 @@ func Compose(o page.Options, b Bridge) View {
 				d.PR = &prview.Viewer{Page: p, Markdown: md.Render}
 			}
 			d.PR.Dark = d.dark
+			d.PR.Width, _ = state.PanelWidth("pr", c.Layout.Widths["pr"], d.width)
+			d.PR.Now = c.Now
 			return d.PR.Content()
 		}}
 		d.anim = celebration.View{Chat: c, Schedule: b.Schedule, Stage: func() celebration.Stage {
@@ -94,16 +95,21 @@ func Compose(o page.Options, b Bridge) View {
 		}}
 		prompt := &prompts.View{Chat: c, Controls: controls}
 		cards := &tools.Cards{Chat: c, Controls: controls}
-		d.app = shell.New(c, shell.Slots{
-			Schedule: b.Schedule, Capture: []func(*ui.Event){d.panel.Capture, prompt.Capture, d.Composer.Capture},
-			Composer:    func(state.ChatView) *ui.Node { return d.Composer.Tree() },
-			PanelToggle: func(v state.ChatView) *ui.Node { return d.panel.Toggle(v.Panel) },
-			Toast:       tools.Toast, UpdateToast: tools.UpdateToast, Plan: prompt.Plan, Question: prompt.Question,
-			Working: d.anim.Working, Celebration: d.anim.Celebration,
-			Timeline: shell.TimelineSlots{Notice: tools.Notice, Background: tools.Background, SubagentUpdate: func(rows []state.AgentRow) *ui.Node {
-				return subagents.Row(c, state.Row{Kind: "subagent-update", Agents: rows})
-			}, Tool: cards.ToolCall, Permission: prompt.Permission, Agent: func(r state.Row) *ui.Node { return subagents.Row(c, r) }},
-		})
+		slots := shell.Slots{
+			Schedule:    b.Schedule,
+			Capture:     []func(*ui.Event){prompt.Capture, d.Composer.Capture},
+			Composer:    d.Composer.Slot,
+			Toast:       tools.Toast,
+			UpdateToast: tools.UpdateToast,
+			Plan:        prompt.Plan,
+			Question:    prompt.Question,
+			Working:     d.anim.Working,
+			Celebration: d.anim.Celebration,
+			Timeline:    shell.TimelineSlots{Notice: tools.Notice, Tool: cards.ToolCall, Permission: prompt.Permission},
+		}
+		d.panel.Bind(&slots)
+		slots.Timeline.Background = tools.Background
+		d.app = shell.New(c, slots)
 	default:
 		return nil
 	}
@@ -129,13 +135,10 @@ func (d *Document) Tree() *ui.Node {
 	}
 	if d.app == nil {
 		d.PR.Dark = d.dark
+		d.PR.Width = d.width
 		return d.PR.Tree()
 	}
-	root := d.app.Tree()
-	// Panel.Nodes returns siblings (scrim and aside). Keep them direct flex children.
-	app := root.Kids[0].Kids[0].Kids[0]
-	app.Add(d.panel.Nodes(d.Chat.View().Panel)...)
-	return root
+	return d.app.Tree()
 }
 func (d *Document) Post(ch string, data json.RawMessage) {
 	if d.app != nil {
