@@ -83,7 +83,10 @@ final class Smoke {
         composer.editor.string == "Keep my selection"
       else { fail("Zoom shortcut failed for " + key) }
       composer.layoutSubtreeIfNeeded()
-      guard composer.field.frame.maxX <= composer.send.frame.minX,
+      guard !client.panel.isOpaque, client.panel.backgroundColor.alphaComponent == 0,
+        composer.box.bounds.contains(composer.field.frame),
+        composer.box.bounds.contains(composer.send.frame),
+        composer.field.frame.maxX <= composer.send.frame.minX,
         composer.status.frame.maxX <= composer.bounds.width
       else { fail("Zoomed controls overlap") }
     }
@@ -158,7 +161,8 @@ final class Smoke {
       composer.restore(String(repeating: "Long draft\n", count: 60), [])
       composer.layoutSubtreeIfNeeded()
       composer.editor.scrollRangeToVisible(composer.editor.selectedRange())
-      guard !composer.field.hasVerticalScroller, !composer.field.hasHorizontalScroller,
+      guard composer.box.bounds.contains(composer.field.frame),
+        !composer.field.hasVerticalScroller, !composer.field.hasHorizontalScroller,
         composer.field.documentVisibleRect.minY > 0
       else { fail("Native draft must scroll without scrollbars") }
       guard abs(client.web.pageZoom - client.zoom.factor) < 0.001 else {
