@@ -112,10 +112,22 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..672291335922fe5400c0ebfd35b73b5f
              popup.close();
          this.devtools?.close();
 diff --git a/dist/web/input.js b/dist/web/input.js
-index 370a7fa125a73dd854c25c864758abb4dde1d277..0eb2d5c5f8e1416dbd7a6e945879bfe32f1e0899 100644
+index 370a7fa125a73dd854c25c864758abb4dde1d277..3d14c4d5146f56f487466d7a6f37c47c2b593aab 100644
 --- a/dist/web/input.js
 +++ b/dist/web/input.js
-@@ -122,7 +122,15 @@ class PageInput {
+@@ -14,6 +14,11 @@ class PageInput {
+     activeClickCount = 1;
+     wheelRemainderX = 0;
+     wheelRemainderY = 0;
++    glideX = 0;
++    glideY = 0;
++    glideAt = null;
++    glideMods = null;
++    glideTimer = null;
+     sentKeys = new Set();
+     superHeld = false;
+     focusGate = null;
+@@ -122,19 +127,56 @@ class PageInput {
          const ticksY = -Math.sign(event.deltaY);
          if (ticksX === 0 && ticksY === 0)
              return;
@@ -125,22 +137,72 @@ index 370a7fa125a73dd854c25c864758abb4dde1d277..0eb2d5c5f8e1416dbd7a6e945879bfe3
 +        // finger, as the terminal's own text does.
 +        const row = this.target.rowHeight?.() ?? 0;
 +        const step = row > 0 ? row : WHEEL_DETENT_PX;
-+        // Patched by claudesaurus. A coarse wheel tick makes Chromium animate the scroll over
-+        // several frames, and each frame is a new image the terminal must take. Rex for iOS turns
-+        // a finger's drag into a stream of such ticks, so the animations pile up and the page lags
-+        // behind the finger. Sent as a precise delta, a tick moves the page at once, in one frame.
++        // A tick scrolls what is under it, which on a phone is where the finger is, not where the
++        // last tap was.
++        const scale = this.target.scale();
++        this.glideAt = Number.isFinite(event.x) && Number.isFinite(event.y)
++            ? { x: Math.max(0, Math.round(event.x / scale)), y: Math.max(0, Math.round(event.y / scale)) }
++            : { x: this.lastX, y: this.lastY };
++        this.glideMods = event.mods;
++        // In the terminal's pixels, so that every frame moves the page by whole pixels and the
++        // rows already on screen stay pixel for pixel the same.
++        this.glideX += Math.round(ticksX * step * scale);
++        this.glideY += Math.round(ticksY * step * scale);
++        if (!this.glideTimer)
++            this.glideFrame();
++    }
++    // Patched by claudesaurus. Rex for iOS turns a finger's drag into a dozen ticks a second, and
++    // a page that jumps a row at each one moves like a staircase. Chromium's own animation of a
++    // coarse tick takes about four frames and starts over at each tick, so the page lags behind
++    // the finger, and every frame is a new image the terminal must take. Instead each tick
++    // glides over about three frames of whole pixels, taking a share of what is left with a
++    // floor on the step, so it ends promptly rather than creeping a pixel a frame.
++    glideFrame() {
++        this.glideTimer = null;
++        const part = (left, floor) => Math.abs(left) <= floor ? left : Math.sign(left) * Math.max(floor, Math.round(Math.abs(left) * GLIDE_SHARE));
++        const floor = Math.max(1, Math.round(((this.target.rowHeight?.() || WHEEL_DETENT_PX) * this.target.scale()) / 3));
++        const moveX = part(this.glideX, floor);
++        const moveY = part(this.glideY, floor);
++        this.glideX -= moveX;
++        this.glideY -= moveY;
++        if (moveX === 0 && moveY === 0)
++            return;
++        const scale = this.target.scale();
          this.send({
              type: "mouseWheel",
-             x: this.lastX,
-@@ -131,7 +139,7 @@ class PageInput {
-             deltaY: ticksY * step,
-             wheelTicksX: ticksX,
-             wheelTicksY: ticksY,
+-            x: this.lastX,
+-            y: this.lastY,
+-            deltaX: ticksX * step,
+-            deltaY: ticksY * step,
+-            wheelTicksX: ticksX,
+-            wheelTicksY: ticksY,
 -            hasPreciseScrollingDeltas: false,
++            x: this.glideAt.x,
++            y: this.glideAt.y,
++            deltaX: moveX / scale,
++            deltaY: moveY / scale,
++            wheelTicksX: Math.sign(moveX),
++            wheelTicksY: Math.sign(moveY),
 +            hasPreciseScrollingDeltas: true,
              canScroll: true,
-             modifiers: this.pointerModifiers(event.mods),
+-            modifiers: this.pointerModifiers(event.mods),
++            modifiers: this.pointerModifiers(this.glideMods),
          });
++        if (this.glideX !== 0 || this.glideY !== 0)
++            this.glideTimer = setTimeout(() => this.glideFrame(), GLIDE_FRAME_MS);
+     }
+     pinch(event) {
+         const pinchScale = 1 - event.deltaY / 100;
+@@ -352,6 +394,9 @@ const SELECTION_SNIPPET = `(() => {
+   return String(getSelection() ?? "");
+ })()`;
+ const WHEEL_DETENT_PX = process.platform === "darwin" ? 40 : 120;
++// Patched by claudesaurus: a wheel tick's glide moves this share of what is left each frame.
++const GLIDE_SHARE = 0.4;
++const GLIDE_FRAME_MS = 16;
+ function wholeDelta(value) {
+     return value < 0 ? Math.ceil(value) : Math.floor(value);
+ }
 diff --git a/dist/webview.js b/dist/webview.js
 index f10817bea090b8970f7ca568bfbd646904416a15..4ddf16cf5637081d35db25cd3fc79eeee8687e0e 100644
 --- a/dist/webview.js

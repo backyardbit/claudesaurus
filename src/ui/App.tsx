@@ -28,6 +28,18 @@ import { useActions, useAppState } from "./store";
 const FOLLOW_MARGIN = 24;
 const SENT_MARGIN = 16;
 
+function scrollsItself(target: EventTarget, deltaY: number, within: Element) {
+  for (
+    let at = target instanceof Element ? target : null;
+    at && at !== within;
+    at = at.parentElement
+  ) {
+    const room = deltaY < 0 ? at.scrollTop : at.scrollHeight - at.clientHeight - at.scrollTop;
+    if (room > 0 && /auto|scroll/.test(getComputedStyle(at).overflowY)) return true;
+  }
+  return false;
+}
+
 function AuthPrompt({ agentName, auth }: { agentName: string; auth: AuthRequest }) {
   const actions = useActions();
   return (
@@ -139,7 +151,6 @@ export function App() {
 
   const scroller = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
-  const dock = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const sentMessage = useRef<string | null>(null);
@@ -150,7 +161,7 @@ export function App() {
     const view = scroller.current;
     const marker = end.current;
     if (!view || !marker || !following.current) return;
-    const height = dock.current?.offsetTop ?? view.clientHeight;
+    const height = view.clientHeight;
     if (marker.offsetTop <= view.scrollTop + height - FOLLOW_MARGIN) return;
     view.scrollTop = marker.offsetTop - height + FOLLOW_MARGIN;
   }, []);
@@ -173,29 +184,24 @@ export function App() {
 
   useLayoutEffect(() => {
     const view = scroller.current;
-    const bar = dock.current;
-    if (!column.current || !view || !bar) return;
-    const resizeDock = () => {
-      view.style.setProperty("--dock-height", `${bar.offsetHeight}px`);
-      follow();
-    };
-    resizeDock();
-    const dockObserver = new ResizeObserver(resizeDock);
-    dockObserver.observe(bar);
+    if (!column.current || !view) return;
     const observer = new ResizeObserver(follow);
     observer.observe(column.current);
     observer.observe(view, { box: "border-box" });
-    return () => {
-      dockObserver.disconnect();
-      observer.disconnect();
-    };
+    return () => observer.disconnect();
   }, [follow]);
+
+  function onDockWheel(event: React.WheelEvent) {
+    const view = scroller.current;
+    if (!view || scrollsItself(event.target, event.deltaY, event.currentTarget)) return;
+    view.scrollTop += event.deltaY;
+  }
 
   function onScroll() {
     const view = scroller.current;
     const marker = end.current;
     if (!view || !marker) return;
-    const height = dock.current?.offsetTop ?? view.clientHeight;
+    const height = view.clientHeight;
     following.current = marker.offsetTop <= view.scrollTop + height + FOLLOW_MARGIN;
     setAway(!following.current);
   }
@@ -249,7 +255,7 @@ export function App() {
             <div ref={end} />
           </div>
         </div>
-        <div className="dock" ref={dock}>
+        <div className="dock" onWheel={onDockWheel}>
           {away && (
             <button
               type="button"

@@ -220,38 +220,14 @@ kbd {
   padding: 0 1.5rem 0.9rem;
 }
 
-.chat-main {
-  & .scroller {
-    padding-bottom: var(--dock-height, 0px);
-    scroll-padding-bottom: var(--dock-height, 0px);
-  }
-  & .dock {
-    position: absolute;
-    inset: auto 0 0;
-    isolation: isolate;
-    &::before {
-      content: "";
-      position: absolute;
-      inset: -1.3rem 0 0;
-      z-index: -1;
-      pointer-events: none;
-      background: linear-gradient(to bottom, transparent, var(--bg) 1.3rem);
-    }
-  }
+/* The dock sits below the chat rather than over it. Rex draws the chat as images, and while the
+   chat scrolls, anything see-through over it must be drawn again every frame. */
+.chat-main .dock {
+  flex: none;
+  background: var(--bg);
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) {
-    .chat-main .dock::before {
-      background: linear-gradient(
-        to bottom,
-        transparent,
-        color-mix(in srgb, var(--bg) 35%, transparent) 2rem,
-        var(--bg) 100%
-      );
-      -webkit-backdrop-filter: blur(9px) saturate(130%);
-      backdrop-filter: blur(9px) saturate(130%);
-      mask-image: linear-gradient(to bottom, transparent, black 2.5rem);
-    }
     .chat-main .composer {
       background:
         linear-gradient(165deg, #ffffff18, transparent 55%),

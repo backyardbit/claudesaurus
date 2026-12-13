@@ -159,6 +159,7 @@ while (true) {
     env: {
       ...process.env,
       PIXEL_CHAT_STREAM: relay?.socket,
+      PIXEL_WEB_STRIPE_PX: process.env.PIXEL_WEB_STRIPE_PX ?? "32",
       CLAUDESAURUS_NODE: process.execPath,
       CLAUDESAURUS_OWNER_PID: ownerPid,
       CLAUDESAURUS_COMMAND: JSON.stringify(command),
