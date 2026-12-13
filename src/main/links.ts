@@ -57,11 +57,17 @@ export function openLink(options: {
       reject(new Error(`Rex could not link this chat to ${options.host}: ${why}`));
     };
     forward.on("error", (error) => fail(error.message));
-    forward.on("exit", () => fail(stderr.replace(/^Error: /, "").trim() || "rex forward stopped."));
+    forward.once("close", () =>
+      fail(stderr.replace(/^Error: /, "").trim() || "rex forward stopped."),
+    );
     const poll = setInterval(() => {
-      if (fs.existsSync(options.localChat)) {
+      if (
+        forward.exitCode === null &&
+        forward.signalCode === null &&
+        fs.existsSync(options.localChat)
+      ) {
         clearInterval(poll);
-        forward.removeAllListeners("exit");
+        forward.removeAllListeners("close");
         forward.on("exit", () => fs.rmSync(options.localChat, { force: true }));
         resolve(link);
       } else if (Date.now() > giveUp) fail("rex forward did not start in time.");
