@@ -72,6 +72,9 @@ final class Client: NSObject, WKScriptMessageHandler {
     web = WKWebView(frame: panel.contentView!.bounds, configuration: settings)
     super.init()
     settings.userContentController.add(self, name: "chat")
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self, selector: #selector(syncTransparency),
+      name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
     web.navigationDelegate = resources
     resources.onFailure = { fail($0) }
     web.underPageBackgroundColor = colors.background
@@ -118,6 +121,10 @@ final class Client: NSObject, WKScriptMessageHandler {
         if self.composer.state?.review == true { self.open() }
       }
     }
+  }
+  @objc private func syncTransparency() {
+    let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+    web.evaluateJavaScript("document.documentElement.toggleAttribute('data-reduce-transparency', \(reduce))")
   }
   func applyZoom() {
     web.pageZoom = phone.active ? 1 : zoom.factor
@@ -311,6 +318,7 @@ final class Client: NSObject, WKScriptMessageHandler {
     case "mounted":
       guard !mounted else { return }
       mounted = true
+      syncTransparency()
       if resources.viewer {
         rich = true
         layout()
