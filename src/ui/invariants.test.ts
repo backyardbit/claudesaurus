@@ -420,7 +420,7 @@ test("Replaying history holds drafts until the user sends them, including after 
   }
 });
 
-test("Rex scroll keeps the timeline still while the live chat receives updates", () => {
+test("A hidden PixelGUI page keeps the timeline still while the live chat receives updates", () => {
   const { store, deliver } = withStore(false);
   try {
     const before = store.view();
@@ -466,7 +466,7 @@ test("An interrupted prompt stays available for review until its host echo arriv
   }
 });
 
-test("Mac update notices survive host recovery and stay dismissed until a newer release", () => {
+test("Update notices survive host recovery and stay dismissed until a newer release", () => {
   const { store, deliver } = withStore(false);
   try {
     deliver({ type: "updateReady", version: "0.18.0" });
@@ -493,6 +493,24 @@ test("Restart leaves an active turn alone and reloads when idle", () => {
     deliver(turnEnded);
     store.actions.restart();
     expect(sent.at(-1)).toEqual({ type: "restart" });
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
+test("PixelGUI replay restores queued drafts for review without automatic delivery", () => {
+  const { store, deliver, sent } = withStore(false);
+  try {
+    deliver(turnStarted);
+    const draft = { text: "hold me", images: [], unconfirmed: true };
+    deliver({ type: "restoreDrafts", queue: [draft] });
+    deliver(turnEnded);
+    expect(sentDrafts(sent)).toEqual([]);
+    expect(store.getState().queue).toEqual([{ ...draft, recovered: true }]);
+    expect(store.getState().toast).toContain("Delivery uncertain");
+    store.actions.sendQueuedNow(0);
+    expect(sentDrafts(sent)).toEqual(["hold me"]);
   } finally {
     vi.unstubAllGlobals();
     vi.useRealTimers();

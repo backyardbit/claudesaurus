@@ -1,3 +1,7 @@
+export const PROJECTS_CHANNEL = "claudesaurus:projects";
+export const PROJECTS_EVENT_CHANNEL = "claudesaurus:projects:event";
+export const PROJECTS_FOCUS_CHANNEL = "claudesaurus:projects:focus";
+
 export type ProjectThreadStatus =
   | "needs_input"
   | "failed"

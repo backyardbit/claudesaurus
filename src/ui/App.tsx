@@ -19,9 +19,10 @@ import { Popover } from "./components/Popover";
 import { Question } from "./components/Question";
 import { SidePanel, SidePanelToggle } from "./components/SidePanel";
 import { Timeline } from "./components/Timeline";
+import { Transcript } from "./components/Transcript";
 import { Working } from "./components/Working";
 import { shortPath } from "./format";
-import type { NativeDraft } from "./native";
+
 import { useActions, useAppState } from "./store";
 
 const FOLLOW_MARGIN = 24;
@@ -109,7 +110,7 @@ function PlanPill({ plan }: { plan: PlanEntry[] }) {
   );
 }
 
-export function App({ native, parked = false }: { native?: NativeDraft; parked?: boolean }) {
+export function App() {
   const phase = useAppState((s) => s.phase);
   const failure = useAppState((s) => s.failure);
   const items = useAppState((s) => s.items);
@@ -142,6 +143,7 @@ export function App({ native, parked = false }: { native?: NativeDraft; parked?:
   const end = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const sentMessage = useRef<string | null>(null);
+  const [transcript, setTranscript] = useState(false);
   const [away, setAway] = useState(false);
 
   const follow = useCallback(() => {
@@ -202,7 +204,7 @@ export function App({ native, parked = false }: { native?: NativeDraft; parked?:
     <div className="app">
       <div
         className="chat-main"
-        data-native={native ? "" : undefined}
+        data-transcript={transcript || undefined}
         data-has-top-corner={hasTopCorner ? "" : undefined}
       >
         <div className="scroller" ref={scroller} onScroll={onScroll}>
@@ -222,7 +224,11 @@ export function App({ native, parked = false }: { native?: NativeDraft; parked?:
                 </p>
               </div>
             )}
-            <Timeline items={items} permissions={permissions} running={running} />
+            {transcript ? (
+              <Transcript items={items} permissions={permissions} agent={agentName} />
+            ) : (
+              <Timeline items={items} permissions={permissions} running={running} />
+            )}
             {questions.map((q) => (
               <Question key={q.requestId} question={q} />
             ))}
@@ -258,7 +264,7 @@ export function App({ native, parked = false }: { native?: NativeDraft; parked?:
             </button>
           )}
           <PlanPill plan={plan} />
-          {!parked && <Composer native={native} />}
+          <Composer toggleTranscript={() => setTranscript((v) => !v)} />
         </div>
         {toast && <div className="toast">{toast}</div>}
         {hasTopCorner && (

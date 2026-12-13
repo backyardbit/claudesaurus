@@ -34,13 +34,13 @@ afterEach(() => {
 function makeReleaseArchive(dir: string, version: string, pkgVersion = version) {
   const name = `claudesaurus-${version}`;
   const src = path.join(dir, name);
-  fs.mkdirSync(path.join(src, "dist", "native"), { recursive: true });
+  fs.mkdirSync(path.join(src, "dist"), { recursive: true });
   fs.writeFileSync(
     path.join(src, "package.json"),
     JSON.stringify({ name: "claudesaurus", version: pkgVersion }),
   );
   fs.writeFileSync(path.join(src, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
-  fs.writeFileSync(path.join(src, "dist", "native", "host.cjs"), "// built\n");
+  fs.writeFileSync(path.join(src, "dist", "main.cjs"), "// built\n");
   const archive = path.join(dir, `${name}.tar.gz`);
   execFileSync("tar", ["-czf", archive, "-C", dir, name]);
   const bytes = fs.readFileSync(archive);
@@ -50,9 +50,9 @@ function makeReleaseArchive(dir: string, version: string, pkgVersion = version) 
 
 function makeInstalledVersion(home: string, version: string) {
   const root = path.join(home, version);
-  fs.mkdirSync(path.join(root, "dist", "native"), { recursive: true });
+  fs.mkdirSync(path.join(root, "dist"), { recursive: true });
   fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ version }));
-  fs.writeFileSync(path.join(root, "dist", "native", "host.cjs"), "// built\n");
+  fs.writeFileSync(path.join(root, "dist", "main.cjs"), "// built\n");
   return root;
 }
 
@@ -207,7 +207,7 @@ test("downloads, verifies SHA-256, extracts, installs, and keeps the running ver
 
   expect(result).toEqual({ version: "0.3.1", root: path.join(home, "0.3.1") });
   expect(installedIn).not.toBeNull();
-  expect(fs.existsSync(path.join(home, "0.3.1", "dist", "native", "host.cjs"))).toBe(true);
+  expect(fs.existsSync(path.join(home, "0.3.1", "dist", "main.cjs"))).toBe(true);
   expect(fs.existsSync(path.join(home, "0.3.0"))).toBe(true);
   expect(fs.existsSync(path.join(home, "0.2.0"))).toBe(false);
   expect(latestInstalledVersion(home, "0.3.0", () => true)).toEqual(result);
@@ -353,93 +353,4 @@ test("restartArgs replaces session flags when resuming and keeps startup flags w
       sessionId: null,
     }),
   ).toEqual(["--model", "haiku", "--agent", "claude-acp"]);
-});
-
-test("restart uses the newest complete client, host bundle and local adapter together", () => {
-  const data = makeTempDir();
-  const home = path.join(data, "claudesaurus");
-  const files: string[] = JSON.parse(fs.readFileSync("bin/runtime-files.json", "utf8"));
-  function install(version: string) {
-    const root = makeInstalledVersion(home, version);
-    for (const file of [...files, "dist/native/Claudesaurus"]) {
-      const target = path.join(root, file);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, version);
-    }
-    return root;
-  }
-  const old = install("1.9.0");
-  const latest = install("1.10.0");
-  fs.unlinkSync(path.join(install("1.11.0"), "dist/native/mcp.cjs"));
-  fs.unlinkSync(path.join(install("1.12.0"), "dist/native/pr/index.html"));
-  install("1.13.0.setup-123");
-  expect(latestInstalledVersion(home, "1.9.0")).toEqual({ version: "1.10.0", root: latest });
-
-  const result = execFileSync(
-    "python3",
-    [
-      "-I",
-      "-c",
-      `
-import gzip, json, runpy, sys
-from unittest.mock import patch
-app = runpy.run_path("scripts/native.py")
-app["manifest"]["version"] = "1.9.0"
-app["select_installed_version"]()
-package = json.loads(gzip.decompress(app["bundle"]("dark", False)))
-modules = app["helpers"]["bundle_modules"](sys.argv[1], package)
-with patch("subprocess.Popen") as panel:
-    app["run_panel"](None, "0"*24, "dark", False)
-    print(json.dumps([panel.call_args.args[0][0], panel.call_args.kwargs["env"]["CHAT_APP_VERSION"],
-                      package["host.cjs"], package["bootstrap"], str(modules)]))
-`,
-      path.join(old, "node_modules"),
-    ],
-    {
-      env: {
-        ...process.env,
-        XDG_DATA_HOME: data,
-        CLAUDESAURUS_PACKAGED: "1",
-        CHAT_TITLE_VERSION: "2",
-      },
-      encoding: "utf8",
-    },
-  );
-  expect(JSON.parse(result)).toEqual([
-    path.join(latest, "dist/native/Claudesaurus"),
-    "1.10.0",
-    "1.10.0",
-    "1.10.0",
-    path.join(latest, "node_modules"),
-  ]);
-});
-
-test("packaged Linux chats check the adapter actually loaded and honor both opt-outs", () => {
-  const data = makeTempDir();
-  const modules = path.join(data, "claudesaurus/0.16.1/node_modules");
-  const adapter = path.join(modules, "@agentclientprotocol/claude-agent-acp/dist/index.js");
-  fs.mkdirSync(path.dirname(adapter), { recursive: true });
-  fs.writeFileSync(adapter, "");
-  const result = execFileSync(
-    "python3",
-    [
-      "-I",
-      "-c",
-      `
-import json, os, runpy, sys
-from unittest.mock import patch
-boot = runpy.run_path("native/boot.py")
-def version(enabled=True, platform="linux"):
-    with patch.object(sys, "platform", platform):
-        env = boot["host_environment"]({"version":"0.17.7","autoUpdate":enabled}, None)
-        return env.get("NATIVE_RUNTIME_VERSION")
-os.environ.pop("CLAUDESAURUS_NO_AUTO_UPDATE", None)
-values = [version(), version(False), version(platform="darwin")]
-os.environ["CLAUDESAURUS_NO_AUTO_UPDATE"] = "1"
-print(json.dumps(values + [version()]))
-`,
-    ],
-    { env: { ...process.env, XDG_DATA_HOME: data }, encoding: "utf8" },
-  );
-  expect(JSON.parse(result)).toEqual(["0.16.1", null, null, null]);
 });

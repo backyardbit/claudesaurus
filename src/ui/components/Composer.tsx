@@ -12,7 +12,7 @@ import {
 import { PROJECTS_AGENT_ID, type ProjectChoice } from "../../shared/projectIcons";
 import type { AgentChoice, PastSession, PromptImage } from "../../shared/protocol";
 import { formatAge, shortPath } from "../format";
-import type { NativeDraft } from "../native";
+
 import { trackRexCaret } from "../rexCaret";
 import { useActions, useAppState } from "../store";
 import {
@@ -45,6 +45,8 @@ const LOCAL_COMMANDS: AvailableCommand[] = [
   { name: "agent", description: "Switch to another agent, such as Codex, Grok or Cursor" },
   { name: "model", description: "Choose the model" },
   { name: "project", description: "Open one of your Claude Code Projects" },
+  { name: "patches", description: "Draw only changed areas" },
+  { name: "tiles", description: "Draw in PixelGUI tiles" },
   { name: "quit", description: "Close Claudesaurus" },
 ];
 const LOCAL_NAMES = new Set(LOCAL_COMMANDS.map((c) => c.name));
@@ -159,7 +161,7 @@ function fitInput(el: HTMLTextAreaElement | null) {
   el.style.overflowY = el.scrollHeight > el.clientHeight + 1 ? "auto" : "hidden";
 }
 
-export function Composer({ native }: { native?: NativeDraft } = {}) {
+export function Composer({ toggleTranscript }: { toggleTranscript: () => void }) {
   const actions = useActions();
   const phase = useAppState((s) => s.phase);
   const running = useAppState((s) => s.running);
@@ -184,15 +186,21 @@ export function Composer({ native }: { native?: NativeDraft } = {}) {
   const model = models[0];
   const canPickModel = model !== undefined;
 
-  const [text, setText] = useState(native?.text ?? "");
-  const [images, setImages] = useState<PromptImage[]>(native?.images ?? []);
+  const [text, setText] = useState("");
+  const [images, setImages] = useState<PromptImage[]>([]);
+  const savedImages = useRef<PromptImage[]>(images);
   useLayoutEffect(() => {
-    native?.edit(text, images);
-  }, [native, text, images]);
+    window.claudesaurus?.send({
+      type: "edit",
+      text,
+      images: savedImages.current === images ? undefined : images,
+    });
+    savedImages.current = images;
+  }, [text, images]);
   const [selected, setSelected] = useState(0);
   const [menuDismissed, setMenuDismissed] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
-  const caret = native?.caret;
+  const caret = window.claudesaurus?.caret;
   useLayoutEffect(() => {
     if (input.current && caret) return trackRexCaret(input.current, caret);
   }, [caret]);
@@ -445,6 +453,8 @@ export function Composer({ native }: { native?: NativeDraft } = {}) {
       return;
     }
     if (command === "/new" || command === "/clear") actions.newSession();
+    else if (command === "/patches") actions.setDrawing("patches");
+    else if (command === "/tiles") actions.setDrawing("tiles");
     else {
       actions.send({ text: command, images }, { now });
     }
@@ -494,9 +504,9 @@ export function Composer({ native }: { native?: NativeDraft } = {}) {
         return setMenuDismissed(true);
       }
     }
-    if (native && e.key === "Tab" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key === "Tab" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      return native.close(text, images);
+      return toggleTranscript();
     }
     if (e.key === "Enter" && !e.nativeEvent.isComposing) {
       if (e.ctrlKey) {

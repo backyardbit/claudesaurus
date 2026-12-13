@@ -9,39 +9,24 @@ const archive = path.join("release", `${name}.tar.gz`);
 const contents = [
   "package.json",
   "pnpm-lock.yaml",
-  "scripts/native.py",
-  "scripts/rex_forward.py",
-  "native/boot.py",
-  "test/fixtures/hello.jsonl",
-  "test/fixtures/blue.mp4",
-  "docs/native.md",
+  "patches",
   "bin",
   "rex",
-  ...[
-    "host.cjs",
-    "host-check.cjs",
-    "mcp.cjs",
-    "theme.cjs",
-    "updater.cjs",
-    "pr.cjs",
-    "projects.cjs",
-    "ui",
-    "pr",
-    "projects",
-  ].map((name) => `dist/native/${name}`),
-  ...(process.platform === "darwin" ? ["dist/native/Claudesaurus"] : []),
+  ...["main", "pr", "projects", "mcp", "host-check", "preload", "rexCursor"].map(
+    (name) => `dist/${name}.cjs`,
+  ),
+  "dist/ui",
+  "dist/pr",
+  "dist/projects",
   "README.md",
   "LICENSE",
 ];
 
-execFileSync("node", ["scripts/build.mjs", "--universal"], { stdio: "inherit" });
+execFileSync("node", ["scripts/build.mjs"], { stdio: "inherit" });
 fs.mkdirSync("release", { recursive: true });
 const gnu = execFileSync("tar", ["--version"], { encoding: "utf8" }).includes("GNU");
 const prefix = gnu ? ["--transform", `s,^,${name}/,`] : ["-s", `,^,${name}/,`];
-execFileSync("tar", [...prefix, "-czf", archive, ...contents], {
-  env: { ...process.env, COPYFILE_DISABLE: "1" },
-  stdio: "inherit",
-});
+execFileSync("tar", [...prefix, "-czf", archive, ...contents], { stdio: "inherit" });
 
 const sha256 = createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
 const url =

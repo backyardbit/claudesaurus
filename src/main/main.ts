@@ -1,11 +1,18 @@
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import type { SessionConfigOption } from "@agentclientprotocol/sdk";
 import { z } from "zod";
-import { openChatPage } from "../native/host";
-import type { MainMessage, PastSession, UiMessage } from "../shared/protocol";
+import {
+  type Draft,
+  MAIN_CHANNEL,
+  type MainMessage,
+  type PastSession,
+  UI_CHANNEL,
+  type UiMessage,
+} from "../shared/protocol";
 import { isLive, parentMessage } from "../shared/subagents";
 import { type Agent, createAgent, type ResumeTarget, verifyLaunch } from "./agent";
 import { createAutoClose } from "./autoClose";
@@ -20,9 +27,12 @@ import {
   unpublishSocket,
 } from "./chatSocket";
 import { createConnectors } from "./connectors";
+import { startDebugCapture } from "./debug";
 import { createHostPreparer } from "./hosts";
 import { agentChoices, openRexPane, prepareLaunch, type Release } from "./launch";
 import { approvesEverything, modeOption, modeRank } from "./modes";
+import { openPage } from "./page";
+import { attachPrIpc } from "./prIpc";
 import { createProjectsClient } from "./projects/api";
 import { claudeIconFontUrl } from "./projects/iconFont";
 import { readClaudeSignIn } from "./projects/signIn";
@@ -50,14 +60,14 @@ import {
 } from "./subagents";
 import { SUBAGENT_PROMPT_APPEND, SYSTEM_PROMPT_APPEND } from "./systemPrompt";
 import { THEME_ENV } from "./theme";
-import { compareVersions, type ReadyUpdate, startAutoUpdater } from "./updater";
+import { type ReadyUpdate, startAutoUpdater } from "./updater";
 import { clip, writeToTerminal } from "./util";
 import { createWorkflowRuns } from "./workflowRuns";
 
 const resumeToken = takeResumeToken();
-const restartFile = process.env.NATIVE_RESTART_FILE;
-delete process.env.NATIVE_RESTART_FILE;
-const RUNTIME_ENV_PREFIXES = ["NATIVE_", "CHAT_"];
+const restartFile = process.env.CLAUDESAURUS_RESTART_FILE;
+delete process.env.CLAUDESAURUS_RESTART_FILE;
+const RUNTIME_ENV_PREFIXES = ["ELECTRON_", "PIXEL_", "CHROME_"];
 const TRANSIENT = new Set([
   "sessions",
   "agents",
@@ -199,6 +209,8 @@ let reply = "";
 let replyEnded = false;
 let history: MainMessage[] = [];
 let pageReady = false;
+let queuedDrafts: Draft[] = [];
+let editing: Draft = { text: "", images: [] };
 let sessionId: string | null = null;
 let canResumeSession = false;
 let hasConversation = false;
@@ -317,26 +329,44 @@ const resume = createResumeReporter({
 process.on("SIGCONT", () => resume.rereport());
 const sessionStore = createSessionStore();
 
-const page = openChatPage({
-  cwd,
-  history: () => history,
-  onNavigate: () => {
-    pageReady = false;
-  },
-  onDraft(text) {
-    if (pageReady) send({ type: "draft", text });
-    else draft = text;
-    return true;
-  },
+const socket = process.env.PIXEL_CHAT_STREAM;
+delete process.env.PIXEL_CHAT_STREAM;
+const stream =
+  socket && rexBlock && !process.env.PIXEL_PANE
+    ? { socket, cols: process.stdout.columns, rows: process.stdout.rows }
+    : undefined;
+const cursor = stream && net.createConnection(`${stream.socket}.caret`);
+cursor?.on("error", () => cursor.destroy());
+const page = openPage({
+  stream,
+  name: "Claudesaurus",
+  html: path.join("ui", "index.html"),
   onQuit: () => quit(),
+  onResize: (size) => debug?.note("resize", size),
+  onTheme: (theme) => subagents.retheme(theme),
   onFocus(focused) {
+    debug?.note("focus", focused);
     status.focus(focused);
     autoClose?.focus(focused);
   },
 });
-const { root, send } = page;
+const { root, view } = page;
+
+const send = (message: MainMessage) => view.webContents.send(MAIN_CHANNEL, message);
+
+const debugDirectory = process.env.CLAUDESAURUS_DEBUG_DIR;
+const debug = debugDirectory
+  ? startDebugCapture(debugDirectory, view.webContents, root, true)
+  : null;
 
 const settings = loadSettings();
+const applyDrawing = () =>
+  root.setRender({
+    tiles: settings.drawing === "patches" ? "off" : "auto",
+    ...JSON.parse(process.env.CLAUDESAURUS_RENDER ?? "{}"),
+  });
+applyDrawing();
+
 function readAppVersion() {
   if (process.env.CLAUDESAURUS_VERSION) return process.env.CLAUDESAURUS_VERSION;
   try {
@@ -395,7 +425,7 @@ function emit(original: MainMessage) {
     original.type === "sessions"
       ? { ...original, sessions: describeSessions(original.sessions) }
       : original;
-  page.observe(message);
+  debug?.record(message);
   recordReply(message);
   status.observe(message);
 
@@ -598,35 +628,24 @@ let agent: Agent = process.env.CLAUDESAURUS_REPLAY
 if (process.env.CLAUDESAURUS_REPLAY) void agent.start();
 
 const updateUrl = process.env.CLAUDESAURUS_UPDATE_URL;
-const runtimeVersion = process.env.NATIVE_RUNTIME_VERSION;
 const updater =
-  (runtimeVersion || process.env.CLAUDESAURUS_PACKAGED === "1" || Boolean(updateUrl)) &&
+  (process.env.CLAUDESAURUS_PACKAGED === "1" || Boolean(updateUrl)) &&
   !process.env.CLAUDESAURUS_REPLAY &&
   process.env.CLAUDESAURUS_NO_AUTO_UPDATE !== "1"
     ? startAutoUpdater({
-        currentVersion: runtimeVersion ?? readAppVersion(),
-        nodePath: process.execPath,
+        currentVersion: readAppVersion(),
+        nodePath: claude.nodePath,
         releaseUrl: updateUrl,
         initialDelayMs: updateUrl ? 500 : undefined,
         pollIntervalMs: updateUrl ? 2000 : undefined,
         checkIntervalMs: updateUrl ? 0 : undefined,
         onUpdateReady(update) {
-          if (runtimeVersion && compareVersions(update.version, readAppVersion()) > 0) return;
           readyUpdate = update;
+          debug?.note("updateReady", update);
           if (pageReady) send({ type: "updateReady", version: update.version });
         },
       })
     : null;
-
-function hasActiveWork() {
-  return (
-    turnRunning ||
-    background.held() !== null ||
-    background.list().some((item) => item.endedAt === null) ||
-    subagentList.some(isLive) ||
-    updates.length > 0
-  );
-}
 
 async function updateConnector(id: string) {
   const previous = agent;
@@ -647,6 +666,16 @@ async function updateConnector(id: string) {
   reconnect(hasConversation ? session : null);
 }
 
+function hasActiveWork() {
+  return (
+    turnRunning ||
+    background.held() ||
+    background.list().some((item) => item.endedAt === null) ||
+    subagentList.some(isLive) ||
+    updates.length > 0
+  );
+}
+
 function reconnect(resumeId: string | null) {
   const config = new Map<string, string>();
   if (currentModel) config.set("model", currentModel);
@@ -664,6 +693,7 @@ function reconnect(resumeId: string | null) {
 function quit(clearResume = true) {
   connectors.stop();
   updater?.stop();
+  debug?.stop();
   if (rexBlock) unpublishSocket(rexBlock, chatSocket.path());
   chatSocket.close();
   subagents.dispose();
@@ -671,7 +701,7 @@ function quit(clearResume = true) {
   status.clear();
   if (clearResume) resume.clear();
   agent.dispose();
-  root.stop(!clearResume);
+  root.stop();
 }
 
 function restart() {
@@ -683,15 +713,22 @@ function restart() {
     send({ type: "toast", text: "This agent cannot resume the current chat." });
     return;
   }
+
   if (!restartFile) {
-    reconnect(hasConversation ? sessionId : null);
+    emit({
+      type: "error",
+      fatal: false,
+      message: "Restart is only available when started with the claudesaurus command.",
+    });
     return;
   }
   fs.writeFileSync(
     restartFile,
     JSON.stringify({
-      sessionId: hasConversation ? sessionId : null,
+      sessionId: canResumeSession && hasConversation ? sessionId : null,
       agentId: currentAgentId,
+      root: readyUpdate?.root ?? null,
+      version: readyUpdate?.version ?? null,
     }),
     { mode: 0o600 },
   );
@@ -701,6 +738,7 @@ function restart() {
 async function openExternal(
   url: string,
   tryRex: (() => Promise<void>) | null,
+  note: string,
   fallbackToast: string,
   successToast?: string,
 ) {
@@ -709,7 +747,9 @@ async function openExternal(
       await tryRex();
       if (successToast) send({ type: "toast", text: successToast });
       return;
-    } catch {}
+    } catch (error) {
+      debug?.note(note, String(error));
+    }
   }
   root.setClipboard(url);
   send({ type: "toast", text: fallbackToast });
@@ -721,11 +761,23 @@ const openInBrowser = (url: string) =>
     async () => {
       await openInRexClient(url);
     },
+    "openInRexClient",
     "Link copied: open it in your browser",
   );
 
-page.onMessage((message: UiMessage) => {
+view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
+  if (event.senderFrame !== view.webContents.mainFrame) return;
   switch (message.type) {
+    case "backup":
+      queuedDrafts = message.queue;
+      return;
+    case "edit":
+      editing = { text: message.text, images: message.images ?? editing.images };
+      return;
+    case "caret":
+      if (Number.isFinite(message.x) && Number.isFinite(message.y))
+        cursor?.write(`${message.x} ${message.y}\n`);
+      return;
     case "ready":
       pageReady = true;
       send({ type: "connectors", state: connectors.state() });
@@ -735,6 +787,9 @@ page.onMessage((message: UiMessage) => {
         draft = null;
       }
       for (const earlier of history) send(earlier);
+      if (editing.text || editing.images.length) queuedDrafts = [...queuedDrafts, editing];
+      editing = { text: "", images: [] };
+      if (queuedDrafts.length) send({ type: "restoreDrafts", queue: queuedDrafts });
       send({ type: "subagents", subagents: subagentList.map(info) });
       send({ type: "background", commands: background.list().map(backgroundInfo) });
       break;
@@ -830,6 +885,11 @@ page.onMessage((message: UiMessage) => {
     case "retryAuth":
       void agent.retryAuth();
       break;
+    case "setDrawing":
+      settings.drawing = message.drawing;
+      saveSettings(settings);
+      applyDrawing();
+      break;
     case "copy":
       root.setClipboard(message.text);
       break;
@@ -850,4 +910,30 @@ page.onMessage((message: UiMessage) => {
       quit();
       break;
   }
+});
+
+attachPrIpc({
+  webContents: view.webContents,
+  cwd,
+  theme: page.theme,
+  sendDraft(text) {
+    if (pageReady) send({ type: "draft", text });
+    else draft = text;
+    return true;
+  },
+  onCopy: (text) => root.setClipboard(text),
+  onQuit: () => quit(),
+});
+
+view.webContents.on("render-process-gone", (_event, details) => {
+  if (pageReady && details.reason !== "clean-exit" && !view.webContents.isDestroyed()) {
+    pageReady = false;
+    view.webContents.reload();
+  }
+});
+view.webContents.on("did-start-navigation", (details) => {
+  if (details.isMainFrame && !details.isSameDocument) pageReady = false;
+});
+view.webContents.on("did-finish-load", () => {
+  debug?.note("info", { ...root.info, displayScale: root.displayScale });
 });

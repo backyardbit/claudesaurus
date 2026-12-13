@@ -1,39 +1,87 @@
 # Claudesaurus
 
-Chat with Claude Code, Codex and other ACP agents in Rex. The Mac draws the conversation with AppKit and WebKit. The agent works in a local Mac directory or on a remote Linux machine. A remote conversation stays under that machine in Rex.
+A graphical Claude Code chat that runs inside a [Rex](https://www.superlogical.com/rex) pane.
+
+Type `claudesaurus` in a Rex terminal and the pane becomes a chat with Claude Code: message
+bubbles, tool cards, diffs, permission prompts, and a composer with model, effort and permission
+mode chips. Markdown, LaTeX and HTML (scripts included) render for real, because the chat is a web
+page drawn into the terminal.
+
+Claude is the default. `/agent` switches the chat to another big-name agent from the
+[ACP registry](https://agentclientprotocol.com/registry), such as OpenAI Codex, xAI Grok or Cursor
+(see [Other agents](#other-agents)).
+
+## Moving from 0.17
+
+Upgrade with `brew upgrade backyardbit/tap/claudesaurus` on each machine. Open a Rex pane
+on the machine where you want the agent to run, change to your project, and type
+`claudesaurus`. PixelGUI draws directly in that pane, including on headless Linux.
+You can close the old Mac helper. No Accessibility or System & App Protection Override
+permission is needed for Claudesaurus. The 0.17 Mac host launcher and attachment flags
+are retired. Existing chats on 0.17 can finish before you open a new pane.
+
+Press Tab in the composer to switch between formatted chat and a plain transcript.
+Suggestions and command menus get Tab first. Both views share the draft and approval
+controls. Rex handles pane focus, splits and the sidebar. The composer reports its
+insertion point to Rex for cursor shaders.
+
+## How it works
+
+```
+Rex pane  <-- Kitty graphics --  PixelGUI (Chromium, off screen)  -- chat page (React)
+                                        |
+                                 main process  -- ACP over stdio --  claude-agent-acp -- Claude Code
+```
+
+- **[PixelGUI](https://github.com/zenbu-labs/terminal-browser/tree/main/pixel)** (`@zenbu-labs/pixel`),
+  the library under terminal-browser, runs Chromium off screen, draws its frames into the pane with
+  the Kitty graphics protocol, and feeds the terminal's keyboard and mouse back to the page.
+- **`src/ui`** is the chat page. It renders Markdown with `react-markdown`, math with KaTeX, and
+  `html` code blocks in sandboxed iframes.
+- **`src/pr`** is the pull request viewer's page, and `src/main/prViewer.ts` its main process,
+  which reads GitHub with `gh` (`src/main/pr`).
+- **`src/main`** is the main process. It starts
+  [`claude-agent-acp`](https://github.com/agentclientprotocol/claude-agent-acp), the adapter T3 Code
+  and Zed use, speaks the [Agent Client Protocol](https://agentclientprotocol.com) to it with the
+  official SDK, and relays messages to the page (`src/shared/protocol.ts`).
+
+Claude Code runs with your normal setup: login, settings, `CLAUDE.md`, hooks, MCP servers, skills.
+Other agents are started the same way, from the ACP registry (`src/main/registry.ts`,
+`src/main/launch.ts`).
 
 ## Install
 
-Use macOS 14 or newer and the Rex Mac client. The launcher needs Accessibility permission to follow the active pane. Install on your Mac and on each Rex host where you want to run an agent.
+Needs a Claude Code login (`claude` then `/login`).
+
+With Homebrew, on macOS or Linux:
 
 ```sh
 brew tap backyardbit/tap
 brew install backyardbit/tap/claudesaurus
-claudesaurus --setup
 ```
 
-Run `claudesaurus` directly in a Mac or Linux pane in Rex on your Mac. For Linux, run `claudesaurus --setup` on both machines first. Rex asks before opening **Claudesaurus Rex** the first time. Choose **Always Open** for automatic launches and grant the helper Accessibility access as described in the [native guide](docs/native.md).
+Homebrew installs only the built app. The first run downloads the app's runtime, PixelGUI's
+Electron and Claude Code, into `~/.local/share/claudesaurus`, which takes about a minute;
+`claudesaurus --setup` does it ahead of time. They are signed programs that Homebrew would rewrite
+and re-sign, which breaks Electron on macOS. If macOS still calls Electron damaged, the next run
+sees it and sets the runtime up again. When a newer release is published on GitHub, packaged
+installs download and prepare it in the background into the same folder, show a restart toast in the
+top right, and switch to it on `/restart` (or the next launch); set `CLAUDESAURUS_NO_AUTO_UPDATE=1`
+to disable. Uninstalling leaves that folder behind.
 
-You can also start a separate remote session from the Mac.
+From source, with Node 22 or newer and pnpm:
 
 ```sh
-claudesaurus
-claudesaurus odyssey --cwd workspace/my-project
+pnpm install
+pnpm build
+ln -s "$PWD/bin/claudesaurus.mjs" ~/.local/bin/claudesaurus
 ```
 
-For a separate session, run `claudesaurus local` or name a remote host, then select the **Claudesaurus** tab under that host and leave the launcher running. A Mac helper follows the active pane and hides when Rex loses focus. Swipe horizontally to toggle the Rex sidebar. Hold Option to scroll sideways. Tab switches between Chat and terminal scrollback when a menu or suggestion does not use it. On the Mac, Chat covers the terminal while you switch tabs. To continue on your phone, keep the Mac helper running and open the same host and **Claudesaurus** tab in Rex mobile. Tap **Send** or use Return. Ctrl+G toggles the graphical feed if automatic detection fails. See [the native guide](docs/native.md) for keyboard shortcuts and recovery.
-
-The first launch installs the pinned agent runtime in `~/.local/share/claudesaurus`. Packaged chats check for updates at launch and periodically afterward. The Mac launcher downloads updates in the background. For a remote chat, the Linux host also updates its own runtime. The top-right pill appears when the update is ready to apply. Use `/restart` to load the update in the same pane, or start a new chat from the terminal. Set `CLAUDESAURUS_NO_AUTO_UPDATE=1` to disable checks. For the first upgrade from 0.16, use `brew update && brew upgrade claudesaurus`.
-
-## Build from source
-
-Use Node 22+, Python 3.10+, pnpm 9.15.4 and the Swift command line tools on the Mac.
+If `pnpm install` fails in PixelGUI's postinstall with `EXDEV: cross-device link not permitted`,
+your temp directory is on another filesystem. Point it at this one and install again:
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm check
-pnpm native --check
-pnpm start
+mkdir -p .tmp && TMPDIR=$PWD/.tmp pnpm install
 ```
 
 ## Use
@@ -151,7 +199,9 @@ no one. The note tells the agent to wait this way, never to sleep or poll, and t
 the foreground only when its shell cannot run it in the background.
 
 A Markdown image of a video file, `![demo](/abs/path/demo.mp4)`, is shown as a player, so Claude
-can show you a recording it made. Choose **Load video** to transfer a local or remote clip up to 128 MiB. Playback support depends on the codecs on your Mac. The player pauses when scrolled out of view.
+can show you a recording it made. It plays MP4 and MOV (H.264, HEVC, AV1) and WebM (VP8, VP9,
+AV1), never starts by itself, and pauses when scrolled out of view, since every frame it plays is
+drawn again in the terminal.
 
 | Key                      | Does                                                       |
 | ------------------------ | ---------------------------------------------------------- |
@@ -163,13 +213,14 @@ can show you a recording it made. Choose **Load video** to transfer a local or r
 | `/`                      | Slash commands. `/new` or `/clear` starts a new chat,      |
 |                          | `/quit` closes. Enter runs the picked one, Tab fills it in |
 | `/resume`                | Pick a past chat from this directory; type to filter       |
-| `/restart`               | Reload the app, apply any installed update, and resume     |
-|                          | the chat if the agent supports it                          |
+| `/restart`               | Restart Claudesaurus, apply any downloaded update, and     |
+|                          | reopen the current chat                                    |
 | `/agent`                 | Switch to another agent, starting a new chat; type to      |
 |                          | filter. Kept for later runs                                |
 | `/project`               | With Claude only: pick one of your Claude Code Projects    |
 |                          | and open it in a pane beside the chat. Experimental: it    |
 |                          | uses an undocumented API of Claude's servers               |
+| `/patches`, `/tiles`     | Choose how frames are drawn (see Drawing)                  |
 | 1–9                      | Answer a permission prompt (with an empty input)           |
 | Ctrl+C                   | Copy the selection, else stop Claude, else clear the input |
 | Ctrl+= / Ctrl+- / Ctrl+0 | Zoom                                                       |
@@ -290,9 +341,17 @@ in Rex when the server supports resume rules; override or disable it in `~/.conf
 after the Claudesaurus block. Intentional quits (`Ctrl+Q`, `/quit`) remove the state file and
 send `clear=1`; terminal shutdowns (`SIGHUP`/`SIGTERM`) keep it so the pane resumes.
 
+## Drawing
+
+How frames are drawn is a setting, saved in `~/.config/claudesaurus/settings.json`:
+
+- `/tiles` (the default) is what PixelGUI does in Rex: it resends a 256 px tile around each change.
+- `/patches` sends only the area that changed. Measured against a remote Rex app it sent about a
+  tenth of the data for typing and streaming.
+
 ## Release
 
-Build on a Mac to include the universal Mac helper. Set the version in `package.json`, run `pnpm package`, verify the archive and tag the tested commit. Attach
+Set the version in `package.json` and tag it, run `pnpm package`, attach
 `release/claudesaurus-VERSION.tar.gz` to a GitHub release, and copy `release/claudesaurus.rb` to
 `Formula/` in [backyardbit/homebrew-tap](https://github.com/backyardbit/homebrew-tap).
 

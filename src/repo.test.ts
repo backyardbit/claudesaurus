@@ -24,7 +24,7 @@ function matches(file: string, pattern: RegExp) {
 
 const pageCss = files("src/ui", /\.css$/);
 
-test("development, CI and the installed app use one pnpm version", () => {
+test("development, CI and the installed app use one pnpm, since pnpm 10 hashes patches differently", () => {
   const { packageManager } = z
     .object({ packageManager: z.string() })
     .parse(JSON.parse(read("package.json")));
@@ -32,12 +32,12 @@ test("development, CI and the installed app use one pnpm version", () => {
   expect(read(".github/workflows/package.yml")).toContain(`npm install --global ${PNPM}\n`);
 });
 
-test("the conversation scroller has an opaque background", () => {
+test("the conversation's scroller is opaque, so Chromium scrolls it on its own layer and PixelGUI redraws only the new strip", () => {
   const rule = read("src/ui/styles.css").match(/^\.scroller \{[^}]*\}/m)?.[0];
   expect(rule).toMatch(/^ {2}background: var\(--bg\);$/m);
 });
 
-test("the idle chat page avoids continuous CSS animations", () => {
+test("the chat page has no CSS animation: every frame is redrawn in the terminal", () => {
   expect(pageCss.flatMap((file) => matches(file, /@keyframes|\banimation(?:-[a-z]+)*:/))).toEqual(
     [],
   );

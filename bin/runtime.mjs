@@ -1,21 +1,12 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import runtimeFiles from "./runtime-files.json" with { type: "json" };
 
 export const PNPM = "pnpm@9.15.4";
 
-const APP_FILES = [
-  "package.json",
-  "pnpm-lock.yaml",
-  "scripts",
-  "native",
-  "test",
-  "bin",
-  "dist",
-  "rex",
-];
+const APP_FILES = ["package.json", "pnpm-lock.yaml", "patches", "bin", "dist", "rex"];
 const STALE_SETUP_MS = 60 * 60 * 1000;
 const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const KEEP_VERSIONS = 2;
@@ -50,27 +41,31 @@ export function isInsideDir(target, parent) {
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
-export function runtimeIntact(root) {
+export function electronIntact(root) {
   try {
-    const isFile = (file) => fs.statSync(path.join(root, file)).isFile();
-    return (
-      runtimeFiles.every(isFile) &&
-      (process.platform !== "darwin" || isFile("dist/native/Claudesaurus"))
+    const pixel = path.dirname(
+      createRequire(path.join(root, "package.json")).resolve("@zenbu-labs/pixel/package.json"),
     );
+    if (process.platform === "linux") return fs.existsSync(path.join(pixel, "electron/dist/pixel"));
+    const framework = path.join(
+      pixel,
+      "electron/dist/Electron.app/Contents/Frameworks/Electron Framework.framework",
+    );
+    return fs.lstatSync(path.join(framework, "Electron Framework")).isSymbolicLink();
   } catch {
     return false;
   }
 }
 
-export function isRuntimeReady(root, checkRuntime = runtimeIntact) {
+export function isRuntimeReady(root, checkElectron = electronIntact) {
   return (
     fs.existsSync(path.join(root, "package.json")) &&
-    fs.existsSync(path.join(root, "dist", "native", "host.cjs")) &&
-    checkRuntime(root)
+    fs.existsSync(path.join(root, "dist", "main.cjs")) &&
+    checkElectron(root)
   );
 }
 
-export function latestInstalledVersion(home, afterVersion, checkRuntime = runtimeIntact) {
+export function latestInstalledVersion(home, afterVersion, checkElectron = electronIntact) {
   if (!fs.existsSync(home)) return null;
   let best = null;
   for (const name of fs.readdirSync(home)) {
@@ -78,11 +73,7 @@ export function latestInstalledVersion(home, afterVersion, checkRuntime = runtim
     if (afterVersion && compareVersions(name, afterVersion) <= 0) continue;
     if (best && compareVersions(name, best.version) <= 0) continue;
     const root = path.join(home, name);
-    if (!isRuntimeReady(root, checkRuntime)) continue;
-    try {
-      const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-      if (pkg?.version === name) best = { version: name, root };
-    } catch {}
+    if (isRuntimeReady(root, checkElectron)) best = { version: name, root };
   }
   return best;
 }
@@ -179,11 +170,11 @@ export function prepareRuntime(appRoot, version) {
   const home = runtimeHome();
   const ready = path.join(home, version);
   const existing = fs.existsSync(ready);
-  if (existing && isRuntimeReady(ready)) return ready;
+  if (existing && electronIntact(ready)) return ready;
 
   console.error(
     existing
-      ? `The Claudesaurus ${version} runtime in ${home} has missing files. Setting it up again, which takes about a minute.`
+      ? `The Claudesaurus ${version} runtime in ${home} has a damaged copy of Electron. Setting it up again, which takes about a minute.`
       : `Setting up Claudesaurus ${version} for first use. This downloads its runtime into ${home} and takes about a minute.`,
   );
   const staging = `${ready}.setup-${process.pid}`;
@@ -219,12 +210,12 @@ export function prepareRuntime(appRoot, version) {
       },
     },
   );
-  if (installed.status !== 0 || !runtimeIntact(staging)) {
+  if (installed.status !== 0 || !electronIntact(staging)) {
     fs.rmSync(staging, { recursive: true, force: true });
     const reason =
       installed.status !== 0
         ? `(${installed.error?.message ?? `pnpm exited with status ${installed.status}`}). Check the network and run it again.`
-        : ": missing runtime files.";
+        : ": PixelGUI runtime is incomplete. Run claudesaurus --setup again.";
     console.error(`claudesaurus: setup failed${reason.startsWith(":") ? "" : " "}${reason}`);
     process.exit(1);
   }
