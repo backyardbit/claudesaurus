@@ -51,10 +51,8 @@ final class Smoke {
     let pixels = CGSize(width: 1244, height: 1780)
     let insertion = CGPoint(x: 0.0853, y: 0.9063)
     guard let landing = grid.cell(at: insertion, in: pixels, scale: 2),
-      Int(landing.position.y * grid.rows) == 30,
-      Int(landing.position.x * grid.columns) == 3,
-      landing.cover.contains(CGPoint(x: 53, y: 83)),
-      landing.cover.width < 18, landing.cover.height < 32,
+      Int(landing.y * grid.rows) == 30,
+      Int(landing.x * grid.columns) == 3,
       grid.cell(at: insertion, in: CGSize(width: 2488, height: 1780), scale: 2) == nil
     else { fail("Rex grid padding displaced the shader from the insertion line") }
     var swipe = SidebarSwipe()
@@ -377,12 +375,25 @@ final class Smoke {
             throw Error('Rex shader obscured by '+layer.tagName+'.'+layer.className);
         }
         if (!root.hasAttribute('data-rex-cursor')) throw Error('Rex cursor not enabled');
-        const point=()=>['x','y'].map(axis=>parseFloat(root.style.getPropertyValue('--caret-'+axis)));
+        const scroller=document.querySelector('.scroller');
+        const dock=input.closest('.dock');
+        const background=getComputedStyle(scroller).backgroundImage;
+        if (!background.startsWith('linear-gradient') || parseFloat(scroller.style.getPropertyValue('--dock-height'))!==dock.offsetHeight)
+          throw Error('Missing Rex cursor cover under dock');
+        const handler=window.webkit.messageHandlers.chat;
+        const post=handler.postMessage;
+        let point=[];
+        handler.postMessage=function(payload){
+          const packet=JSON.parse(payload);
+          if(packet.kind==='caret') point=[packet.x*innerWidth,packet.y*innerHeight];
+          return post.call(this,payload);
+        };
         const setCaret=i=>{
           input.setSelectionRange(i,i);
           document.dispatchEvent(new Event('selectionchange'));
-          return point();
+          return point;
         };
+        setCaret(input.value.length); // Force a change even when the draft opens at zero.
         const [startX,startY]=setCaret(0);
         const [endX,endY]=setCaret(input.value.length);
         if (getComputedStyle(input).caretColor==='rgba(0, 0, 0, 0)')
@@ -398,20 +409,23 @@ final class Smoke {
         input.value=saved;
         input.style.height=height;
         setCaret(saved.length);
+        handler.postMessage=post;
+        if (getComputedStyle(scroller).backgroundImage!==background ||
+            [scroller,dock,input.closest('.composer')].some(el=>getComputedStyle(el,'::before').maskImage.includes('radial-gradient')))
+          throw Error('Moving cutout around WebKit caret');
         if (restore) {
           if(document.querySelector('.queued .dim')?.textContent!=='Restored' || document.querySelector('.queued-text')?.textContent!=='Saved queue') throw Error('Queue lost');
           document.querySelector('.queued button[title=Remove]').click();
         }
-        const list=document.querySelector('.scroller'), dock=document.querySelector('.dock');
-        const style=getComputedStyle(input.closest('.composer'),'::before');
+        const style=getComputedStyle(input.closest('.composer'));
         const blurred=(style.backdropFilter || style.webkitBackdropFilter)?.includes('blur(');
         if (blurred === \(NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency))
           throw Error('Default Chat glass must follow Reduce Transparency');
         {
-          const bottom=list.getBoundingClientRect().bottom;
+          const bottom=scroller.getBoundingClientRect().bottom;
           if (Math.abs(bottom-dock.getBoundingClientRect().bottom)>1 ||
-              parseFloat(getComputedStyle(list).scrollPaddingBottom)<dock.offsetHeight-1 ||
-              parseFloat(getComputedStyle(list).paddingBottom)<dock.offsetHeight)
+              parseFloat(getComputedStyle(scroller).scrollPaddingBottom)<dock.offsetHeight-1 ||
+              parseFloat(getComputedStyle(scroller).paddingBottom)<dock.offsetHeight)
             throw Error('Chat must scroll behind the dock with clearance for the last message');
         }
         const draft=input.cloneNode(false);

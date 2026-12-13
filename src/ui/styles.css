@@ -220,42 +220,19 @@ kbd {
   padding: 0 1.5rem 0.9rem;
 }
 
-/* Let the Rex trail reach the WebKit insertion line through both glass layers. */
+/* Keep the Rex trail visible above the dock. Its grid cursor can lag behind WebKit,
+   so cover the entire typing area, including a partial cell above it. */
 :root[data-rex-cursor]:not([data-phone]) {
   background: transparent;
   & body {
     background: color-mix(in srgb, var(--bg) 4%, transparent);
   }
   & .chat-main[data-native] .scroller {
-    background: transparent;
-    mask-image: radial-gradient(
-      circle at var(--caret-x) var(--caret-y),
-      transparent 2rem,
-      black 4rem
+    background: linear-gradient(
+      to top,
+      var(--bg) calc(var(--dock-height) + 1rem),
+      transparent calc(var(--dock-height) + 2rem)
     );
-  }
-  & .chat-main[data-native] .dock::before,
-  & .chat-main[data-native] .composer::before {
-    mask-image: radial-gradient(
-      circle at left var(--local-x) bottom var(--local-y),
-      transparent 1.5rem,
-      black 3.5rem
-    );
-  }
-  & .chat-main[data-native] .composer {
-    position: relative;
-    isolation: isolate;
-    background: transparent;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    &::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      z-index: -1;
-      border-radius: inherit;
-      background: var(--well);
-    }
   }
 }
 
@@ -290,12 +267,9 @@ kbd {
       );
       -webkit-backdrop-filter: blur(9px) saturate(130%);
       backdrop-filter: blur(9px) saturate(130%);
-    }
-    &:not([data-rex-cursor]) .chat-main[data-native] .dock::before {
       mask-image: linear-gradient(to bottom, transparent, black 2.5rem);
     }
-    &:not([data-rex-cursor]) .chat-main[data-native] .composer,
-    &[data-rex-cursor] .chat-main[data-native] .composer::before {
+    & .chat-main[data-native] .composer {
       background:
         linear-gradient(165deg, #ffffff18, transparent 55%),
         color-mix(in srgb, var(--well) 68%, transparent);
