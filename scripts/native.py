@@ -94,7 +94,7 @@ def bundle(theme, check):
             if item.get("update", {}).get("sessionUpdate") == "agent_message_chunk"
         )
         answer["text"] += "\n\n".join(
-            f"**Scroll sample {i}**  This recorded chat uses an opaque composer. "
+            f"**Scroll sample {i}**  This is a recorded chat. "
             "Try scrolling, opening a Rex split, then typing a message for a simulated reply."
             for i in range(1, 21)
         )
@@ -140,7 +140,7 @@ def run_panel(sock, token, theme, check, control=None, state=None):
         env["CHAT_KEY"] = "claudesaurus-draft:" + token
     return subprocess.Popen(
         [
-            str(dist / "Claudesaurus"),
+            str(dist / ("RexWorkspace" if env.get("CHAT_WORKSPACE_SESSION") else "Claudesaurus")),
             *(["--check"] if check else []),
             pane_title(token)
             if os.environ["CHAT_TITLE_VERSION"] == "2"
@@ -512,6 +512,7 @@ def supervise(
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workspace", action="store_true", help="Use the standalone Mac client")
     parser.add_argument("--offscreen", action="store_true", help="Prototype Kitty graphics chat")
     parser.add_argument("--demo", action="store_true", help="Use the recorded chat in the prototype")
     parser.add_argument("--here", action="store_true", help="Use this local Rex pane")
@@ -544,8 +545,15 @@ def main():
         parser.add_argument("--" + name)
     parser.add_argument("--continue", dest="latest", action="store_true")
     args = parser.parse_args()
-    if args.demo and not args.offscreen:
-        parser.error("--demo requires --offscreen")
+    os.environ.pop("CHAT_WORKSPACE_SESSION", None)
+    if args.workspace and (
+        args.host != "local" or args.here or args.attach or args.session or args.view
+        or args.check or args.child or args.offscreen
+    ):
+        parser.error("--workspace needs a new local session")
+    args.workspace_test = args.workspace and args.demo and os.environ.get("CHAT_WORKSPACE_TEST") == "1"
+    if args.demo and not (args.offscreen or args.workspace):
+        parser.error("--demo requires --offscreen or --workspace")
     if args.offscreen and (args.check or args.view or args.attach):
         parser.error("Offscreen mode needs a new chat")
     os.environ["CHAT_OFFSCREEN"] = "1" if args.offscreen else "0"
@@ -702,7 +710,7 @@ def run(parser, args, theme, local, listener):
             )
         if args.host is None:
             return offline_check(cmd, listener, payload, token, theme)
-        if not args.check:
+        if not args.check and not args.workspace:
             subprocess.run([str(dist / "Claudesaurus"), "--preflight"], check=True)
         if args.here:
             os.environ["CHAT_INLINE"] = "1"
@@ -753,9 +761,18 @@ def run(parser, args, theme, local, listener):
         else:
             session = result["session_id"]
             owned = result["initial_windows"][0]["block_ids"][0]
+    if args.workspace:
+        os.environ["CHAT_WORKSPACE_SESSION"] = session
+        os.environ["CHAT_WORKSPACE_BLOCK"] = owned
+        os.environ["CHAT_WORKSPACE_CWD"] = args.cwd
+        os.environ["CHAT_WORKSPACE_NODE"] = shutil.which("node")
+        os.environ["CHAT_WORKSPACE_REX"] = shutil.which("rex")
+        os.environ["CHAT_WORKSPACE_BRIDGE"] = str(root / "scripts/terminal.mjs")
     connected = False
     try:
-        if not args.check and not args.child:
+        if args.workspace:
+            print("Rex workspace", session, flush=True)
+        elif not args.check and not args.child:
             print(
                 "Reconnect with claudesaurus",
                 args.host,
@@ -772,6 +789,8 @@ def run(parser, args, theme, local, listener):
             connected = True
             if args.handoffs:
                 check_handoffs(sock, rex, session, payload)
+            if args.workspace_test:
+                return start(sock, token, theme, False)
             if args.check and (args.view or args.child):
                 return start(sock, token, theme, True)
             if not args.check:
@@ -819,7 +838,9 @@ def run(parser, args, theme, local, listener):
                     Path(temp) / "draft",
                 )
     finally:
-        if owned and (args.check or not connected):
+        if args.workspace_test and owned:
+            subprocess.run([*rex, "kill", session], stderr=subprocess.DEVNULL)
+        elif owned and (args.check or not connected):
             remaining = session_blocks(rex, session)
             if not args.session and all(b == owned for b in remaining):
                 subprocess.run([*rex, "session", "kill", session], check=True)
