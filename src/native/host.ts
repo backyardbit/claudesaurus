@@ -165,7 +165,9 @@ export function openChatPage(
   );
   const phone = viewer ? null : phoneDisplay(transmit, () => terminal.showRex(false));
   process.stdout.on("resize", () => {
-    if (client) void phone?.refresh();
+    if (!client) return;
+    transmit({ kind: "rexResize" });
+    void phone?.refresh();
   });
   return {
     root: {

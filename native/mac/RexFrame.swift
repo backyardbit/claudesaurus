@@ -39,6 +39,7 @@ final class RexPanelTracker: NSObject {
   private let update: (RexPlacement?) -> Void
   private var timer: Timer?
   private var geometryTimer: Timer?
+  var geometryInterval: TimeInterval? { geometryTimer?.timeInterval }
   private var placement: RexPlacement?
   private var windowBounds = NSRect.zero
   private var resizeUntil: TimeInterval = 0
@@ -126,11 +127,10 @@ final class RexPanelTracker: NSObject {
     CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .commonModes)
   }
 
-  // The 150 ms fallback misses most of Rex’s sidebar animation. Follow the
-  // active pane at display cadence only until the geometry settles.
+  // Follow a layout change at display cadence only until the geometry settles.
   @objc private func sidebarWillToggle(_ note: Notification) { followResize() }
 
-  private func followResize() {
+  func followResize() {
     guard placement != nil else { return }
     if resizeUntil == 0 { setCadence(fast: true) }
     resizeUntil = ProcessInfo.processInfo.systemUptime + 0.45
@@ -147,22 +147,34 @@ final class RexPanelTracker: NSObject {
       if fast && ProcessInfo.processInfo.systemUptime >= self.resizeUntil {
         self.setCadence(fast: false)
       }
-      guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == rexID,
-        var placement = self.placement, let bounds = rect(placement.pane.terminal),
-        self.windowBounds.contains(bounds), bounds.width >= 340, bounds.height >= 250
-      else {
-        self.refresh()
-        return
-      }
-      let frame = bounds.insetBy(dx: 3, dy: 3)
-      guard frame != placement.frame else { return }
-      self.followResize()
-      placement.frame = frame
-      self.placement = placement
-      self.update(placement)
+      self.sampleGeometry()
     }
     RunLoop.main.add(tick, forMode: .common)
     geometryTimer = tick
+  }
+
+  // The PTY can resize without a window resize or focus change. Sample now,
+  // then follow the animation even if AX still reports the previous frame.
+  func terminalResized() {
+    guard placement != nil else { return }
+    followResize()
+    sampleGeometry()
+  }
+
+  private func sampleGeometry() {
+    guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == rexID,
+      var placement = self.placement, let bounds = rect(placement.pane.terminal),
+      windowBounds.contains(bounds), bounds.width >= 340, bounds.height >= 250
+    else {
+      refresh()
+      return
+    }
+    let frame = bounds.insetBy(dx: 3, dy: 3)
+    guard frame != placement.frame else { return }
+    followResize()
+    placement.frame = frame
+    self.placement = placement
+    update(placement)
   }
 
   private func endResize() {
@@ -200,10 +212,21 @@ final class RexPanelTracker: NSObject {
       RunLoop.main.add(tick, forMode: .common)
       timer = tick
     }
-    let next = target(title) { self.windowBounds = $0 }
-    if next == nil { endResize() } else if next?.frame != placement?.frame { followResize() }
-    placement = next
-    if next != nil && geometryTimer == nil { setCadence(fast: false) }
+    track(target(title) { self.windowBounds = $0 })
+  }
+
+  func track(_ next: RexPlacement?) {
+    if let next {
+      let previous = placement
+      placement = next
+      if geometryTimer == nil { setCadence(fast: false) }
+      // A new split can take focus before the first frame of its animation.
+      if let previous, previous.pane.focused != next.pane.focused || previous.frame != next.frame {
+        followResize()
+      }
+    } else {
+      endResize()
+    }
     update(next)
   }
 
