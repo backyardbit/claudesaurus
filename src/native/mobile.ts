@@ -150,6 +150,7 @@ export function phoneDisplay(
       | { kind: "painted"; epoch: number },
   ) => void,
   open: () => void,
+  onCellSize: (width: number, height: number) => void,
 ) {
   let active = false,
     manual = false,
@@ -201,8 +202,10 @@ export function phoneDisplay(
     try {
       const dimensions = await paneSize(rexBlock);
       if (current !== revision) return;
-      if (dimensions.cell_width_px && dimensions.cell_height_px)
+      if (dimensions.cell_width_px && dimensions.cell_height_px) {
         aspect = dimensions.cell_height_px / dimensions.cell_width_px;
+        onCellSize(dimensions.cell_width_px, dimensions.cell_height_px);
+      }
       const clients = await rexJson(["client", "ls", "--json"], devices);
       if (current !== revision) return;
       display(manual || phoneOwner(dimensions.owner, clients));
