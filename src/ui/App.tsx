@@ -9,7 +9,7 @@ import {
   RotateCw,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { AuthRequest } from "../shared/protocol";
 import { Celebration } from "./components/Celebration";
 import { CopyButton } from "./components/CodeBlock";
@@ -138,6 +138,7 @@ export function App({ native, parked = false }: { native?: NativeDraft; parked?:
 
   const scroller = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const sentMessage = useRef<string | null>(null);
@@ -147,8 +148,9 @@ export function App({ native, parked = false }: { native?: NativeDraft; parked?:
     const view = scroller.current;
     const marker = end.current;
     if (!view || !marker || !following.current) return;
-    if (marker.offsetTop <= view.scrollTop + view.clientHeight - FOLLOW_MARGIN) return;
-    view.scrollTop = marker.offsetTop - view.clientHeight + FOLLOW_MARGIN;
+    const height = dock.current?.offsetTop ?? view.clientHeight;
+    if (marker.offsetTop <= view.scrollTop + height - FOLLOW_MARGIN) return;
+    view.scrollTop = marker.offsetTop - height + FOLLOW_MARGIN;
   }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: new content is what moves the end
@@ -167,25 +169,42 @@ export function App({ native, parked = false }: { native?: NativeDraft; parked?:
     follow();
   }, [items, permissions, questions, running]);
 
-  useEffect(() => {
-    if (!column.current || !scroller.current) return;
+  useLayoutEffect(() => {
+    const view = scroller.current;
+    const bar = dock.current;
+    if (!column.current || !view || !bar) return;
+    const resizeDock = () => {
+      view.style.setProperty("--dock-height", `${bar.offsetHeight}px`);
+      follow();
+    };
+    resizeDock();
+    const dockObserver = new ResizeObserver(resizeDock);
+    dockObserver.observe(bar);
     const observer = new ResizeObserver(follow);
     observer.observe(column.current);
-    observer.observe(scroller.current);
-    return () => observer.disconnect();
+    observer.observe(view, { box: "border-box" });
+    return () => {
+      dockObserver.disconnect();
+      observer.disconnect();
+    };
   }, [follow]);
 
   function onScroll() {
     const view = scroller.current;
     const marker = end.current;
     if (!view || !marker) return;
-    following.current = marker.offsetTop <= view.scrollTop + view.clientHeight + FOLLOW_MARGIN;
+    const height = dock.current?.offsetTop ?? view.clientHeight;
+    following.current = marker.offsetTop <= view.scrollTop + height + FOLLOW_MARGIN;
     setAway(!following.current);
   }
 
   return (
     <div className="app">
-      <div className="chat-main" data-has-top-corner={hasTopCorner ? "" : undefined}>
+      <div
+        className="chat-main"
+        data-native={native ? "" : undefined}
+        data-has-top-corner={hasTopCorner ? "" : undefined}
+      >
         <div className="scroller" ref={scroller} onScroll={onScroll}>
           <div className={running && items.length > 0 ? "column reserve" : "column"} ref={column}>
             {items.length === 0 && phase !== "failed" && (
@@ -224,7 +243,7 @@ export function App({ native, parked = false }: { native?: NativeDraft; parked?:
             <div ref={end} />
           </div>
         </div>
-        <div className="dock">
+        <div className="dock" ref={dock}>
           {away && (
             <button
               type="button"

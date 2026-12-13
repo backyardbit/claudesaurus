@@ -227,6 +227,18 @@ final class Smoke {
           if(document.querySelector('.queued .dim')?.textContent!=='Restored' || document.querySelector('.queued-text')?.textContent!=='Saved queue') throw Error('Queue lost');
           document.querySelector('.queued button[title=Remove]').click();
         }
+        const list=document.querySelector('.scroller'), dock=document.querySelector('.dock');
+        const style=getComputedStyle(input.closest('.composer'));
+        const blurred=(style.backdropFilter || style.webkitBackdropFilter)?.includes('blur(');
+        if (blurred === \(NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency))
+          throw Error('Default Chat glass must follow Reduce Transparency');
+        {
+          const bottom=list.getBoundingClientRect().bottom;
+          if (Math.abs(bottom-dock.getBoundingClientRect().bottom)>1 ||
+              parseFloat(getComputedStyle(list).scrollPaddingBottom)<dock.offsetHeight-1 ||
+              parseFloat(getComputedStyle(list).paddingBottom)<dock.offsetHeight)
+            throw Error('Chat must scroll behind the dock with clearance for the last message');
+        }
         const draft=input.cloneNode(false);
         draft.value='Long draft\\n'.repeat(60);
         draft.style.overflowY='auto';
