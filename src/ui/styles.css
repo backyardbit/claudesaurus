@@ -223,9 +223,10 @@ kbd {
 /* Rex draws the trail below WebKit. Cover the grid cursor near the precise
    text caret and retain a little alpha elsewhere for panel hit testing. */
 :root[data-rex-cursor]:not([data-phone]) {
+  background: transparent;
   & body {
     background:
-      radial-gradient(circle at var(--caret-x) var(--caret-y), var(--bg) 1.25rem, transparent 2rem),
+      radial-gradient(circle at var(--caret-x) var(--caret-y), var(--bg) 2.1rem, transparent 2.5rem),
       color-mix(in srgb, var(--bg) 4%, transparent);
   }
   & .chat-main[data-native] .scroller {
