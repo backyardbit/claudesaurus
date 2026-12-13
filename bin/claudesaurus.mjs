@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -148,12 +149,14 @@ if (process.platform !== "darwin") {
   console.error("Start claudesaurus HOST on your Mac to use this Linux host through Rex.");
   process.exit(1);
 }
+const readyFile = path.join(home, `.ready-${randomUUID()}`);
 const updater =
   packaged && !options.includes("--check") && process.env.CLAUDESAURUS_NO_AUTO_UPDATE !== "1"
     ? createRequire(import.meta.url)(
         path.join(initialRoot, "dist/native/updater.cjs"),
       ).startAutoUpdater({
         currentVersion: version,
+        readyFile,
         nodePath: process.execPath,
         releaseUrl: process.env.CLAUDESAURUS_UPDATE_URL,
         onUpdateReady(update) {
@@ -166,11 +169,15 @@ const result = spawn("python3", ["-I", path.join(initialRoot, "scripts/native.py
   stdio: "inherit",
   env: {
     ...process.env,
+    CHAT_UPDATE_FILE: updater ? readyFile : "",
     CLAUDESAURUS_OWNER_PID: ownerPid,
     CLAUDESAURUS_PACKAGED: packaged ? "1" : "0",
     CLAUDESAURUS_COMMAND: JSON.stringify(command),
     PATH: path.dirname(process.execPath) + path.delimiter + process.env.PATH,
   },
+});
+result.once("close", () => {
+  if (updater) rmSync(readyFile, { force: true });
 });
 result.once("error", (error) => {
   console.error(error.message);

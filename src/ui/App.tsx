@@ -247,15 +247,7 @@ export function App({ native, parked = false }: { native?: NativeDraft; parked?:
             {updateVersion && (
               <output className="update-toast">
                 <RefreshCw size={14} className="update-toast-icon" />
-                <span className="update-toast-label">v{updateVersion} ready</span>
-                <button
-                  type="button"
-                  className="chip update-toast-action"
-                  title="Restart Claudesaurus to apply update and resume this chat (/restart)"
-                  onClick={actions.restart}
-                >
-                  /restart
-                </button>
+                <span className="update-toast-label">v{updateVersion} ready for next launch</span>
                 <button
                   type="button"
                   className="icon-button"

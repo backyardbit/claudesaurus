@@ -274,6 +274,7 @@ export function startAutoUpdater(options: {
   currentVersion: string;
   nodePath: string;
   onUpdateReady(update: ReadyUpdate): void;
+  readyFile?: string;
   releaseUrl?: string;
   home?: string;
   cacheFile?: string;
@@ -296,6 +297,7 @@ export function startAutoUpdater(options: {
 
   function notify(update: ReadyUpdate) {
     if (stopped || compareVersions(update.version, notifiedVersion) <= 0) return;
+    if (options.readyFile) writeAtomic(options.readyFile, update.version);
     notifiedVersion = update.version;
     options.onUpdateReady(update);
   }

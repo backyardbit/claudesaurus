@@ -40,7 +40,7 @@ const LOCAL_COMMANDS: AvailableCommand[] = [
   { name: "new", description: "Start a new chat" },
   { name: "clear", description: "Start a new chat, as /new does" },
   { name: "resume", description: "Open a past chat from this folder" },
-  { name: "restart", description: "Restart Claudesaurus and resume this chat" },
+  { name: "restart", description: "Reconnect the agent and resume this chat" },
   { name: "agent", description: "Switch to another agent, such as Codex, Grok or Cursor" },
   { name: "model", description: "Choose the model" },
   { name: "project", description: "Open one of your Claude Code Projects" },
@@ -73,7 +73,6 @@ export function matchCommands(
   commands: AvailableCommand[],
   text: string,
   canResume: boolean,
-  updateVersion: string | null = null,
   canPickModel = false,
   canOpenProjects = false,
 ) {
@@ -85,15 +84,8 @@ export function matchCommands(
       (canResume || c.name !== "resume") &&
       (canPickModel || c.name !== "model") &&
       (canOpenProjects || c.name !== "project"),
-  ).map((c) =>
-    c.name === "restart" && updateVersion
-      ? { ...c, description: `Apply update v${updateVersion} and resume this chat` }
-      : c,
   );
-  const ordered = updateVersion
-    ? [...local.filter((c) => c.name === "restart"), ...local.filter((c) => c.name !== "restart")]
-    : local;
-  const all = [...ordered, ...commands.filter((c) => !LOCAL_NAMES.has(c.name))];
+  const all = [...local, ...commands.filter((c) => !LOCAL_NAMES.has(c.name))];
   return [
     ...all.filter((c) => c.name.toLowerCase().startsWith(query)),
     ...all.filter(
@@ -168,7 +160,6 @@ export function Composer({ native }: { native?: NativeDraft } = {}) {
   const queue = useAppState((s) => s.queue);
   const pastSessions = useAppState((s) => s.pastSessions);
   const pendingPermission = useAppState((s) => s.permissions[0] ?? null);
-  const updateVersion = useAppState((s) => s.updateVersion);
   const agent = useAppState((s) => s.agent);
   const agents = useAppState((s) => s.agents);
   const projects = useAppState((s) => s.projects);
@@ -215,17 +206,8 @@ export function Composer({ native }: { native?: NativeDraft } = {}) {
     () =>
       menuDismissed || picking
         ? []
-        : matchCommands(commands, text, canResume, updateVersion, canPickModel, canOpenProjects),
-    [
-      commands,
-      text,
-      menuDismissed,
-      picking,
-      canResume,
-      updateVersion,
-      canPickModel,
-      canOpenProjects,
-    ],
+        : matchCommands(commands, text, canResume, canPickModel, canOpenProjects),
+    [commands, text, menuDismissed, picking, canResume, canPickModel, canOpenProjects],
   );
   const projectMatches = useMemo(
     () =>
