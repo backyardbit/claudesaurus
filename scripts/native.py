@@ -514,6 +514,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", action="store_true", help="Use the standalone Mac client")
     parser.add_argument("--offscreen", action="store_true", help="Prototype Kitty graphics chat")
+    parser.add_argument("--split-sync", choices=["baseline", "clip", "kitty"])
     parser.add_argument("--demo", action="store_true", help="Use the recorded chat in the prototype")
     parser.add_argument("--here", action="store_true", help="Use this local Rex pane")
     parser.add_argument(
@@ -552,8 +553,16 @@ def main():
     ):
         parser.error("--workspace needs a new local session")
     args.workspace_test = args.workspace and args.demo and os.environ.get("CHAT_WORKSPACE_TEST") == "1"
-    if args.demo and not (args.offscreen or args.workspace):
-        parser.error("--demo requires --offscreen or --workspace")
+    os.environ.pop("CHAT_SPLIT_SYNC", None)
+    if args.split_sync:
+        if (
+            not args.demo or args.offscreen or args.workspace or args.host != "local"
+            or args.session or args.attach or args.here or args.check or args.view or args.child
+        ):
+            parser.error("--split-sync needs a separate local --demo chat")
+        os.environ["CHAT_SPLIT_SYNC"] = args.split_sync
+    if args.demo and not (args.offscreen or args.workspace or args.split_sync):
+        parser.error("--demo requires --offscreen, --workspace or --split-sync")
     if args.offscreen and (args.check or args.view or args.attach):
         parser.error("Offscreen mode needs a new chat")
     os.environ["CHAT_OFFSCREEN"] = "1" if args.offscreen else "0"

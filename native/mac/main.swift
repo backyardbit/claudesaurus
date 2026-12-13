@@ -25,6 +25,7 @@ final class Client: NSObject, WKScriptMessageHandler {
   var frame = NSRect.zero
   var mounted = false
   var rich = false
+  lazy var splitSync = SplitSync.make(self)
   lazy var phone = Phone(self)
   var zoom = ChatZoom()
   lazy var tracker = RexPanelTracker(title: title) { [weak self] in self?.track($0) }
@@ -173,6 +174,7 @@ final class Client: NSObject, WKScriptMessageHandler {
     }
   }
   func track(_ placement: RexPlacement?) {
+    splitSync?.track(placement)
     let active = placement?.pane.focused == true
     if panel.paneFocused != active {
       panel.paneFocused = active
@@ -187,6 +189,7 @@ final class Client: NSObject, WKScriptMessageHandler {
       frame = placement.frame
       layout()
     }
+    if splitSync?.hidden == true { return }
     let showing = !panel.isVisible
     if showing || !panel.occlusionState.contains(.visible) {
       panel.orderFrontRegardless()
@@ -241,6 +244,7 @@ final class Client: NSObject, WKScriptMessageHandler {
       }
     case "phone": phone.configure(packet)
     case "touch": if phone.active { deliver(packet) }
+    case "splitPainted": splitSync?.painted(packet["epoch"] as? Int ?? -1)
     case "painted": if let id = packet["epoch"] as? Int { phone.painted(id) }
     case "rexResize": if !standalone { tracker.terminalResized() }
     case "rexFocus":
@@ -432,6 +436,7 @@ if !check && !OffscreenPrototype.enabled { client.panel.loadShortcuts() }
 let shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
   let panel = client.panel
   guard panel.isKeyWindow, event.window === panel else { return event }
+  if client.splitSync?.handle(event) == true { return nil }
   guard panel.shortcuts.forward(event) else { return event }
   // Rex can start splitting before it posts a focus or terminal size change.
   if event.type == .keyDown && !event.isARepeat { client.tracker.followResize() }
