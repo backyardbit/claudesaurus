@@ -306,24 +306,31 @@ function newTool(update: ToolCallUpdate, { now, timed }: Moment): ToolState {
   );
 }
 
+function updateItems(items: Item[], update: (item: Item) => Item) {
+  let result = items;
+  items.forEach((item, index) => {
+    const next = update(item);
+    if (next === item) return;
+    if (result === items) result = items.slice();
+    result[index] = next;
+  });
+  return result;
+}
+
 function mapTool(
   items: Item[],
   toolCallId: string,
   change: (tool: ToolState) => ToolState,
 ): Item[] {
-  let changed = false;
-  const next = items.map((item) => {
+  return updateItems(items, (item) => {
     if (item.kind !== "tool") return item;
     if (item.tool.toolCallId === toolCallId) {
-      changed = true;
       return { ...item, tool: change(item.tool) };
     }
     const children = mapTool(item.tool.children, toolCallId, change);
     if (children === item.tool.children) return item;
-    changed = true;
     return { ...item, tool: { ...item.tool, children } };
   });
-  return changed ? next : items;
 }
 
 type Compaction = Extract<Item, { kind: "compaction" }>;
@@ -408,14 +415,15 @@ function applyItems(items: Item[], update: SessionUpdate, moment: Moment): Item[
 }
 
 function settleTools(items: Item[], now: number, background: ReadonlySet<string>): Item[] {
-  return items.map((item) => {
+  return updateItems(items, (item) => {
     if (item.kind === "thought" && item.endedAt === null) return { ...item, endedAt: now };
     if (item.kind !== "tool") return item;
     const { tool } = item;
     const children = settleTools(tool.children, now, background);
-    return isSettled(tool.status) || background.has(tool.toolCallId) || isWorkflowCall(tool)
-      ? { ...item, tool: { ...tool, children } }
-      : { ...item, tool: { ...tool, children, status: "failed", endedAt: now } };
+    if (isSettled(tool.status) || background.has(tool.toolCallId) || isWorkflowCall(tool)) {
+      return children === tool.children ? item : { ...item, tool: { ...tool, children } };
+    }
+    return { ...item, tool: { ...tool, children, status: "failed", endedAt: now } };
   });
 }
 

@@ -154,13 +154,6 @@ function readImage(file: File) {
   });
 }
 
-function fitInput(el: HTMLTextAreaElement | null) {
-  if (!el) return;
-  el.style.height = "auto";
-  el.style.height = `${el.scrollHeight}px`;
-  el.style.overflowY = el.scrollHeight > el.clientHeight + 1 ? "auto" : "hidden";
-}
-
 export function Composer({ toggleTranscript }: { toggleTranscript: () => void }) {
   const actions = useActions();
   const phase = useAppState((s) => s.phase);
@@ -356,18 +349,9 @@ export function Composer({ toggleTranscript }: { toggleTranscript: () => void })
   const menuOpen = entries.length > 0 || menuTitle !== null;
   const canSend = phase === "ready" && (text.trim() !== "" || images.length > 0);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the height depends on the text
-  useLayoutEffect(() => fitInput(input.current), [text]);
-
   useEffect(() => {
     const el = input.current;
     if (!el) return;
-    let width = el.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (el.clientWidth === width) return;
-      width = el.clientWidth;
-      fitInput(el);
-    });
     const dropConsumed = (e: InputEvent) => {
       if (
         TYPED_INPUT.has(e.inputType) &&
@@ -376,10 +360,8 @@ export function Composer({ toggleTranscript }: { toggleTranscript: () => void })
         e.preventDefault();
       }
     };
-    observer.observe(el);
     el.addEventListener("beforeinput", dropConsumed);
     return () => {
-      observer.disconnect();
       el.removeEventListener("beforeinput", dropConsumed);
     };
   }, []);

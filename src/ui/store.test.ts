@@ -443,3 +443,31 @@ test("a failed command keeps the output that came as terminal metadata", () => {
     output: "Exit code 1\nls: /nowhere",
   });
 });
+
+test("ending a turn keeps settled tool branches intact while closing unfinished children", () => {
+  const state = play([
+    session(false),
+    update({ sessionUpdate: "tool_call", toolCallId: "old", title: "Read", status: "completed" }),
+    update({
+      sessionUpdate: "tool_call",
+      toolCallId: "parent",
+      title: "Agent",
+      status: "completed",
+    }),
+    update({
+      sessionUpdate: "tool_call",
+      toolCallId: "child",
+      title: "Run",
+      status: "in_progress",
+      _meta: { claudeCode: { parentToolUseId: "parent" } },
+    }),
+  ]);
+  const end = { type: "turnEnded", sessionId: "s", stopReason: "cancelled" } as const;
+  const done = play([end], state);
+  expect(done.items[0]).toBe(state.items[0]);
+  expect(done.items[1]).toMatchObject({ tool: { children: [{ tool: { status: "failed" } }] } });
+  expect(state.items[1]).toMatchObject({
+    tool: { children: [{ tool: { status: "in_progress" } }] },
+  });
+  expect(play([end], done).items).toBe(done.items);
+});

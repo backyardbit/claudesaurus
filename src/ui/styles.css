@@ -462,7 +462,7 @@ kbd {
 :is(.tool-icon.active, .background-state, .plan-active, .update-toast-icon) {
   color: var(--accent);
 }
-:is(.tool.failed .tool-icon, .removed, .card.output.error pre, .compaction.failed, .hljs-deletion) {
+:is(.tool.failed .tool-icon, .removed, .card.output.error pre, .compaction.failed) {
   color: var(--red);
 }
 :is(.added, .plan-done) {
@@ -1067,21 +1067,23 @@ kbd {
     max-height: 28rem;
   }
 }
-:is(.hljs-comment, .hljs-quote) {
+::highlight(syntax-comment) {
   color: var(--faint);
-  font-style: italic;
 }
-:is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-type, .hljs-built_in) {
+::highlight(syntax-keyword) {
   color: var(--blue);
 }
-:is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attr) {
+::highlight(syntax-string) {
   color: var(--green);
 }
-:is(.hljs-number, .hljs-symbol, .hljs-meta, .hljs-variable, .hljs-template-variable) {
+::highlight(syntax-number) {
   color: var(--yellow);
 }
-:is(.hljs-title, .hljs-section, .hljs-name, .hljs-selector-id, .hljs-selector-class) {
+::highlight(syntax-title) {
   color: var(--accent);
+}
+::highlight(syntax-deletion) {
+  color: var(--red);
 }
 
 .composer-wrap {
@@ -1095,7 +1097,9 @@ kbd {
   & textarea {
     flex: 1;
     min-width: 0;
+    field-sizing: content;
     max-height: 40vh;
+    overflow-y: auto;
     scrollbar-width: none;
     padding: 0.25rem 0;
     border: none;
