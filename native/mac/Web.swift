@@ -71,7 +71,7 @@ final class Resources: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
   }
 }
 
-final class Panel: NSPanel {
+class Panel: NSPanel {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
   var paneFocused = false
@@ -81,6 +81,15 @@ final class Panel: NSPanel {
   var quit: (() -> Void)?
   var onZoom: ((String) -> Bool)?
   private var swipe = SidebarSwipe()
+
+  // Rex can take the keyboard without changing the focused AX terminal, for
+  // example when clicking its header. A first responder alone can't receive
+  // events until this nonactivating panel becomes key again.
+  func restoreKeyboardFocus(inChat: Bool) {
+    guard inChat, paneFocused, !isKeyWindow, !reconnecting, isCurrent?() == true else { return }
+    makeKey()
+  }
+
   override func sendEvent(_ event: NSEvent) {
     if event.type == .scrollWheel, event.hasPreciseScrollingDeltas,
       !event.phase.isEmpty || !event.momentumPhase.isEmpty
@@ -105,17 +114,23 @@ final class Panel: NSPanel {
     // The panel covers Rex, so Rex never receives the click that selects a split.
     if event.type == .leftMouseDown && focusPane?() != true { return }
     if event.type == .keyDown {
-      // Revalidate submissions and focus transitions without querying AX on every keystroke.
-      if !paneFocused || [36, 76].contains(event.keyCode) {
+      // Verify submissions, view changes and cancellation even if the cached
+      // focus still refers to the previous split. Ordinary typing stays local.
+      if !paneFocused || [36, 76, 48, 53].contains(event.keyCode)
+        || event.modifierFlags.contains(.control)
+      {
         guard isCurrent?() == true else { return }
       }
     }
     super.sendEvent(event)
   }
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if reconnecting || (!paneFocused && isCurrent?() != true) { return true }
+    if reconnecting { return true }
     let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
     let modifiers = flags.subtracting([.shift, .numericPad])
+    if !paneFocused || !modifiers.intersection([.command, .control]).isEmpty {
+      guard isCurrent?() == true else { return true }
+    }
     if modifiers == .command || modifiers == .control, let key = event.charactersIgnoringModifiers,
       onZoom?(key) == true
     {

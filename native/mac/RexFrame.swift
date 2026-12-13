@@ -7,13 +7,13 @@ struct RexPane {
 
   // A split can contain multiple visible chats. Only use focus to disambiguate
   // duplicate titles, never to discard a uniquely identified sibling.
-  init?(matches: [AXUIElement], field: AXUIElement, singlePane: Bool) {
+  init?(matches: [AXUIElement], field: AXUIElement) {
     if let active = matches.first(where: { CFEqual($0, field) }) {
       terminal = active
       focused = true
     } else if matches.count == 1 {
       terminal = matches[0]
-      focused = singlePane
+      focused = false
     } else {
       return nil
     }
@@ -269,7 +269,7 @@ func target(_ title: String, matched: ((NSRect) -> Void)? = nil) -> RexPlacement
       && attr($0, kAXDescriptionAttribute) as? String == "Terminal"
   }
   guard
-    let pane = RexPane(matches: terminals, field: field, singlePane: panes.count == 1),
+    let pane = RexPane(matches: terminals, field: field),
     let frame = rect(pane.terminal), outer.contains(frame), frame.width >= 340, frame.height >= 250,
     NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
   else { return nil }

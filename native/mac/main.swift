@@ -186,6 +186,7 @@ final class Client: NSObject, WKScriptMessageHandler {
       panel.orderFrontRegardless()
     }
     if showing { panel.makeFirstResponder(rich ? web : composer.editor) }
+    panel.restoreKeyboardFocus(inChat: rich && !phone.active)
   }
   func open() {
     guard mounted, !rich, !composer.sending else { return }
