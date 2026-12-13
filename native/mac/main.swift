@@ -17,7 +17,6 @@ final class Client: NSObject, WKScriptMessageHandler {
   let title: String
   let check: Bool
   var frame = NSRect.zero
-  var attached = false
   var mounted = false
   var rich = false
   lazy var phone = Phone(self)
@@ -89,7 +88,11 @@ final class Client: NSObject, WKScriptMessageHandler {
     composer.onEdit = { [weak self] text, images in self?.backup?.edit(text, images) }
     panel.isCurrent = { [weak self] in
       guard let self else { return false }
-      return self.check || target(self.title) != nil
+      return self.check || target(self.title)?.pane.focused == true
+    }
+    panel.focusPane = { [weak self] in
+      guard let self else { return false }
+      return self.check || target(self.title)?.pane.focus() == true
     }
     panel.onZoom = { [weak self] key in
       guard let self, self.zoom.adjust(key) else { return false }
@@ -156,24 +159,19 @@ final class Client: NSObject, WKScriptMessageHandler {
       composer.frame = panel.contentView!.bounds
     }
   }
-  func track(_ location: NSRect?) {
-    guard let location else {
-      if panel.isVisible {
-        panel.orderOut(nil)
-        backup?.save()
-      }
-      if attached {
-        attached = false
-        write(["kind": "focus", "focused": false])
-      }
+  func track(_ placement: RexPlacement?) {
+    let active = placement?.pane.focused == true
+    if panel.paneFocused != active {
+      panel.paneFocused = active
+      write(["kind": "focus", "focused": active])
+      if !active { backup?.save() }
+    }
+    guard let placement else {
+      if panel.isVisible { panel.orderOut(nil) }
       return
     }
-    if !attached {
-      attached = true
-      write(["kind": "focus", "focused": true])
-    }
-    if frame != location {
-      frame = location
+    if frame != placement.frame {
+      frame = placement.frame
       layout()
     }
     let showing = !panel.isVisible
@@ -233,7 +231,7 @@ final class Client: NSObject, WKScriptMessageHandler {
     case "views": supportsViews = true
     case "toggle": if !resources.viewer { open() }
     case "copy":
-      if let text = packet["text"] as? String, attached && !check && target(title) != nil {
+      if let text = packet["text"] as? String, !check, panel.isCurrent?() == true {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
       }
@@ -349,9 +347,9 @@ final class Client: NSObject, WKScriptMessageHandler {
       phone.invalidate()
       panel.reconnecting = false
       notice.isHidden = true
-      write(["kind": "focus", "focused": attached])
+      write(["kind": "focus", "focused": panel.paneFocused])
       if supportsViews { write(["kind": "view", "view": rich ? "chat" : "rex"]) }
-      if attached { panel.makeFirstResponder(rich ? web : composer.editor) }
+      if panel.paneFocused { panel.makeFirstResponder(rich ? web : composer.editor) }
       if check && resources.viewer { checkViewer() }
       testing?.recovered()
     case "ui", "pr":

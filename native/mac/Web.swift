@@ -74,6 +74,8 @@ final class Resources: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
 final class Panel: NSPanel {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
+  var paneFocused = false
+  var focusPane: (() -> Bool)?
   var isCurrent: (() -> Bool)?
   var reconnecting = false
   var quit: (() -> Void)?
@@ -100,17 +102,18 @@ final class Panel: NSPanel {
       }
     }
     if reconnecting && event.type != .scrollWheel { return }
-    if event.type == .leftMouseDown || (event.type == .keyDown && [36, 76].contains(event.keyCode))
-    {
-      guard isCurrent?() == true else {
-        orderOut(nil)
-        return
+    // The panel covers Rex, so Rex never receives the click that selects a split.
+    if event.type == .leftMouseDown && focusPane?() != true { return }
+    if event.type == .keyDown {
+      // Revalidate submissions and focus transitions without querying AX on every keystroke.
+      if !paneFocused || [36, 76].contains(event.keyCode) {
+        guard isCurrent?() == true else { return }
       }
     }
     super.sendEvent(event)
   }
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if reconnecting { return true }
+    if reconnecting || (!paneFocused && isCurrent?() != true) { return true }
     let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
     let modifiers = flags.subtracting([.shift, .numericPad])
     if modifiers == .command || modifiers == .control, let key = event.charactersIgnoringModifiers,
