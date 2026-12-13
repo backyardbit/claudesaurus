@@ -1,19 +1,20 @@
 import AppKit
 import WebKit
 
-// Only enabled for recorded chats. Both experiments change presentation before
-// handing the original shortcut to Rex. Keep the normal panel path untouched.
 final class SplitSync {
   enum Mode: String { case baseline, clip, kitty }
   static func make(_ client: Client) -> SplitSync? {
     let env = ProcessInfo.processInfo.environment
-    guard env["CHAT_DEMO"] == "1", let mode = Mode(rawValue: env["CHAT_SPLIT_SYNC"] ?? "")
+    guard !standalone, !client.check, !client.resources.viewer, !OffscreenPrototype.enabled
     else { return nil }
-    return SplitSync(client, mode)
+    let demo = env["CHAT_DEMO"] == "1"
+    let mode = demo ? Mode(rawValue: env["CHAT_SPLIT_SYNC"] ?? "") ?? .clip : .clip
+    return SplitSync(client, mode, demo: demo)
   }
 
   private unowned let client: Client
   private let mode: Mode
+  private let demo: Bool
   private var generation = 0
   private var original: NSRect?
   private var pending: (() -> Void)?
@@ -23,10 +24,11 @@ final class SplitSync {
   private var below = false
   private(set) var hidden = false
 
-  private init(_ client: Client, _ mode: Mode) {
+  private init(_ client: Client, _ mode: Mode, demo: Bool) {
+    self.demo = demo
     self.client = client
     self.mode = mode
-    if ProcessInfo.processInfo.environment["CHAT_SPLIT_MARKER"] == "1" {
+    if demo, ProcessInfo.processInfo.environment["CHAT_SPLIT_MARKER"] == "1" {
       client.web.evaluateJavaScript("""
         for (const horizontal of [true, false]) {
           const marker = document.createElement("div")
@@ -48,11 +50,13 @@ final class SplitSync {
     }
     let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
     guard event.type == .keyDown, !event.isARepeat, flags == .command || flags == [.command, .shift],
+      event.charactersIgnoringModifiers?.lowercased() == "d",
+      client.panel.shortcuts.defaultSplit(below: flags.contains(.shift)),
       client.rich, !client.phone.active, !client.panel.reconnecting, original == nil,
       let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier == "com.superlogical.rex",
       let placement = target(client.title), placement.pane.focused else { return false }
     let pid = app.processIdentifier
-    recipient = pid
+    if demo { recipient = pid }
     below = flags.contains(.shift)
     started = CACurrentMediaTime()
     generation += 1
@@ -79,14 +83,15 @@ final class SplitSync {
         let outer = element(placement.pane.terminal, kAXParentAttribute).flatMap(rect)
         Self.clip(client, outer: outer ?? client.frame, below: below)
       }
-      send()
+      if demo { send() }
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
       guard let self, id == self.generation else { return }
       self.finish()
       self.client.tracker.refresh()
     }
-    return true
+    // Live chats keep the standard key-down and key-up routing in RexShortcuts.
+    return demo
   }
 
   static func clip(_ client: Client, outer: NSRect, below: Bool) {
@@ -150,6 +155,7 @@ final class SplitSync {
   }
 
   private func trace(_ stage: String) {
+    guard demo else { return }
     let time = CACurrentMediaTime()
     let line = "sync \(mode.rawValue) \(stage) \(time) \((time - started) * 1000)\n"
     FileHandle.standardError.write(Data(line.utf8))
