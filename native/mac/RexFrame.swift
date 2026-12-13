@@ -335,3 +335,23 @@ func target(_ title: String, matched: ((NSRect) -> Void)? = nil) -> RexPlacement
   return RexPlacement(frame: frame.insetBy(dx: 3, dy: 3), pane: pane,
     host: RexWindow(pid: app.processIdentifier, bounds: bounds))
 }
+
+// Rex's grid starts inside the terminal padding. The panel already insets
+// the AX terminal by three points. Keep the unused partial row at the bottom.
+struct RexGrid {
+  let width, height, columns, rows: CGFloat
+
+  func cell(at point: CGPoint, in pixels: CGSize, scale: CGFloat) -> (position: CGPoint, cover: CGRect)? {
+    guard width > 0, height > 0, rows > 0, columns > 0, scale > 0,
+      abs(pixels.width / width - columns) < 3, abs(pixels.height / height - rows) < 3
+    else { return nil }
+    let left = 7 * scale
+    let top = -scale
+    let col = min(columns - 1, max(0, floor((point.x * pixels.width - left) / width)))
+    let row = min(rows - 1, max(0, floor((point.y * pixels.height - top) / height)))
+    let cover = CGRect(x: (left + col * width) / scale,
+      y: (pixels.height - top - (row + 1) * height) / scale,
+      width: width / scale, height: height / scale).insetBy(dx: -2, dy: -2)
+    return (CGPoint(x: (col + 0.5) / columns, y: (row + 0.5) / rows), cover)
+  }
+}

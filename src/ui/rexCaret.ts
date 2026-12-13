@@ -10,7 +10,10 @@ function caretPoint(input: HTMLTextAreaElement) {
     top: "0",
     width: `${box.width}px`,
     padding: style.padding,
-    font: style.font,
+    fontFamily: style.fontFamily,
+    fontSize: style.fontSize,
+    fontWeight: style.fontWeight,
+    fontStyle: style.fontStyle,
     lineHeight: style.lineHeight,
     letterSpacing: style.letterSpacing,
     whiteSpace: "pre-wrap",
@@ -38,6 +41,8 @@ function caretPoint(input: HTMLTextAreaElement) {
 
 export function trackRexCaret(input: HTMLTextAreaElement, report: (x: number, y: number) => void) {
   const root = document.documentElement;
+  const dock = input.closest(".dock");
+  const layers = [dock, input.closest(".composer")];
   let last = "";
   function measure() {
     if (!input.clientWidth || !innerWidth || !innerHeight) return;
@@ -48,12 +53,17 @@ export function trackRexCaret(input: HTMLTextAreaElement, report: (x: number, y:
     const fraction = (v: number) => Math.min(1, Math.max(0, v));
     root.style.setProperty("--caret-x", `${x}px`);
     root.style.setProperty("--caret-y", `${y}px`);
+    for (const layer of layers) {
+      if (!(layer instanceof HTMLElement)) continue;
+      const box = layer.getBoundingClientRect();
+      layer.style.setProperty("--local-x", `${x - box.left}px`);
+      layer.style.setProperty("--local-y", `${box.bottom - y}px`);
+    }
     root.dataset.rexCursor = "";
     report(fraction(x / innerWidth), fraction(y / innerHeight));
   }
   const resize = new ResizeObserver(measure);
   resize.observe(input);
-  const dock = input.closest(".dock");
   if (dock) resize.observe(dock);
   window.addEventListener("resize", measure);
   document.addEventListener("selectionchange", measure);
@@ -66,6 +76,11 @@ export function trackRexCaret(input: HTMLTextAreaElement, report: (x: number, y:
     document.removeEventListener("selectionchange", measure);
     input.removeEventListener("scroll", measure);
     input.removeEventListener("input", measure);
+    for (const layer of layers) {
+      if (!(layer instanceof HTMLElement)) continue;
+      layer.style.removeProperty("--local-x");
+      layer.style.removeProperty("--local-y");
+    }
     delete root.dataset.rexCursor;
     root.style.removeProperty("--caret-x");
     root.style.removeProperty("--caret-y");

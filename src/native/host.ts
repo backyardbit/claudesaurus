@@ -219,10 +219,21 @@ export function openChatPage(
   const phone =
     viewer || prototype
       ? null
-      : phoneDisplay(transmit, () => {
-          terminal.moveCaret(null);
-          terminal.showRex(false);
-        });
+      : phoneDisplay(
+          transmit,
+          () => {
+            terminal.moveCaret(null);
+            terminal.showRex(false);
+          },
+          (width, height) =>
+            transmit({
+              kind: "rexGrid",
+              width,
+              height,
+              columns: process.stdout.columns,
+              rows: process.stdout.rows,
+            }),
+        );
   process.stdout.on("resize", () => {
     if (!client) return;
     if (prototype) return prototype.refresh();

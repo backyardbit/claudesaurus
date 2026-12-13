@@ -47,6 +47,16 @@ final class Smoke {
       else { fail("Encrypted draft restore failed") }
       client.deliver(["kind": "restore", "queue": backup.queue])
     }
+    let grid = RexGrid(width: 24, height: 53, columns: 50, rows: 33)
+    let pixels = CGSize(width: 1244, height: 1780)
+    let insertion = CGPoint(x: 0.0853, y: 0.9063)
+    guard let landing = grid.cell(at: insertion, in: pixels, scale: 2),
+      Int(landing.position.y * grid.rows) == 30,
+      Int(landing.position.x * grid.columns) == 3,
+      landing.cover.contains(CGPoint(x: 53, y: 83)),
+      landing.cover.width < 18, landing.cover.height < 32,
+      grid.cell(at: insertion, in: CGSize(width: 2488, height: 1780), scale: 2) == nil
+    else { fail("Rex grid padding displaced the shader from the insertion line") }
     var swipe = SidebarSwipe()
     func gesture(
       _ x: CGFloat, _ y: CGFloat, _ phase: NSEvent.Phase, _ enabled: Bool = true,
@@ -375,6 +385,8 @@ final class Smoke {
         };
         const [startX,startY]=setCaret(0);
         const [endX,endY]=setCaret(input.value.length);
+        if (getComputedStyle(input).caretColor==='rgba(0, 0, 0, 0)')
+          throw Error('Missing WebKit insertion line');
         const box=input.getBoundingClientRect();
         if (!(startX>=box.left-1 && endX>startX && endX<=box.right && startY>box.top && endY<box.bottom)) throw Error('Rex caret missed composer '+[startX,startY,endX,endY]);
         const saved=input.value, height=input.style.height;
@@ -391,7 +403,7 @@ final class Smoke {
           document.querySelector('.queued button[title=Remove]').click();
         }
         const list=document.querySelector('.scroller'), dock=document.querySelector('.dock');
-        const style=getComputedStyle(input.closest('.composer'));
+        const style=getComputedStyle(input.closest('.composer'),'::before');
         const blurred=(style.backdropFilter || style.webkitBackdropFilter)?.includes('blur(');
         if (blurred === \(NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency))
           throw Error('Default Chat glass must follow Reduce Transparency');

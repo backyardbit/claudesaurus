@@ -220,17 +220,42 @@ kbd {
   padding: 0 1.5rem 0.9rem;
 }
 
-/* Rex draws the trail below WebKit. Cover the grid cursor near the precise
-   text caret and retain a little alpha elsewhere for panel hit testing. */
+/* Let the Rex trail reach the WebKit insertion line through both glass layers. */
 :root[data-rex-cursor]:not([data-phone]) {
   background: transparent;
   & body {
-    background:
-      radial-gradient(circle at var(--caret-x) var(--caret-y), var(--bg) 2.1rem, transparent 2.5rem),
-      color-mix(in srgb, var(--bg) 4%, transparent);
+    background: color-mix(in srgb, var(--bg) 4%, transparent);
   }
   & .chat-main[data-native] .scroller {
     background: transparent;
+    mask-image: radial-gradient(
+      circle at var(--caret-x) var(--caret-y),
+      transparent 2rem,
+      black 4rem
+    );
+  }
+  & .chat-main[data-native] .dock::before,
+  & .chat-main[data-native] .composer::before {
+    mask-image: radial-gradient(
+      circle at left var(--local-x) bottom var(--local-y),
+      transparent 1.5rem,
+      black 3.5rem
+    );
+  }
+  & .chat-main[data-native] .composer {
+    position: relative;
+    isolation: isolate;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      background: var(--well);
+    }
   }
 }
 
@@ -255,8 +280,8 @@ kbd {
   }
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  :root:not([data-phone], [data-reduce-transparency]) .chat-main[data-native] {
-    & .dock::before {
+  :root:not([data-phone], [data-reduce-transparency]) {
+    & .chat-main[data-native] .dock::before {
       background: linear-gradient(
         to bottom,
         transparent,
@@ -265,9 +290,12 @@ kbd {
       );
       -webkit-backdrop-filter: blur(9px) saturate(130%);
       backdrop-filter: blur(9px) saturate(130%);
+    }
+    &:not([data-rex-cursor]) .chat-main[data-native] .dock::before {
       mask-image: linear-gradient(to bottom, transparent, black 2.5rem);
     }
-    & .composer {
+    &:not([data-rex-cursor]) .chat-main[data-native] .composer,
+    &[data-rex-cursor] .chat-main[data-native] .composer::before {
       background:
         linear-gradient(165deg, #ffffff18, transparent 55%),
         color-mix(in srgb, var(--well) 68%, transparent);
@@ -277,7 +305,7 @@ kbd {
         inset 0 1px 0 #ffffff38,
         0 3px 14px #0000000d;
     }
-    & .queued {
+    & .chat-main[data-native] .queued {
       background: color-mix(in srgb, var(--bg) 90%, transparent);
     }
   }
