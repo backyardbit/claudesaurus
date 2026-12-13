@@ -282,22 +282,32 @@ final class Smoke {
   }
   func snapshot(_ png: String, _ id: Int) -> Bool {
     if id == 902 && stage == .finished {
-      client.receive(["kind": "touch", "input": ["text": "Mobile check"]])
-      client.web.callAsyncJavaScript(
-        """
-        const button=document.querySelector(".composer button.send");
-        if(!button || button.disabled)throw Error("Phone send unavailable");
-        const r=button.getBoundingClientRect();
-        const x=Math.floor((r.left+r.width/2)/innerWidth*44);
-        const y=Math.floor((r.top+r.height/2)/innerHeight*36);
-        window.nativeChat.receive({kind:"touch",input:{x:(x+.5)/44,y:(y+.5)/36}});
-        return true;
-        """, arguments: [:], in: nil, in: .page
-      ) { result in
-        if case .failure(let error) = result { fail(String(describing: error)) }
+      client.deliver(["kind": "touch", "input": ["text": "Mobile check"]]) { accepted in
+        guard accepted else { fail("Phone typing was rejected") }
+        self.tapSend()
       }
       return true
     }
+    return testDraft(png, id)
+  }
+  func tapSend() {
+    client.web.callAsyncJavaScript(
+      """
+      const button=document.querySelector(".composer button.send");
+      const field=document.querySelector(".composer textarea");
+      if(!field || field.value!=="Mobile check")throw Error("Phone input did not reach the composer");
+      if(!button || button.disabled)throw Error("Phone send unavailable after typing");
+      const r=button.getBoundingClientRect();
+      const x=Math.floor((r.left+r.width/2)/innerWidth*44);
+      const y=Math.floor((r.top+r.height/2)/innerHeight*36);
+      window.nativeChat.receive({kind:"touch",input:{x:(x+.5)/44,y:(y+.5)/36}});
+      return true;
+      """, arguments: [:], in: nil, in: .page
+    ) { result in
+      if case .failure(let error) = result { fail(String(describing: error)) }
+    }
+  }
+  func testDraft(_ png: String, _ id: Int) -> Bool {
     guard probing, id == 900 else { return false }
     probing = false
     guard let bytes = Data(base64Encoded: png), bytes.count > 10000,

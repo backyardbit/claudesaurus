@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { PhoneInput } from "../shared/phone";
 import type { PrBridge } from "../shared/pr";
 import type { Bridge, MainMessage, PromptImage } from "../shared/protocol";
@@ -163,7 +164,7 @@ function Root({
       receive(packet) {
         switch (packet.kind) {
           case "touch":
-            if (document.documentElement.dataset.phone) touch(packet.input);
+            if (document.documentElement.dataset.phone) flushSync(() => touch(packet.input));
             dirty();
             break;
           case "phone":
@@ -212,9 +213,11 @@ function Root({
             break;
           }
           case "open":
-            store.park(false);
-            setDraft(packet);
-            setParked(false);
+            flushSync(() => {
+              store.park(false);
+              setDraft(packet);
+              setParked(false);
+            });
             break;
           case "dequeue":
             store.actions.sendQueuedNow(0);
