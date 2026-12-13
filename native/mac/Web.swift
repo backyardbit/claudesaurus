@@ -80,7 +80,13 @@ class Panel: NSPanel {
   var reconnecting = false
   var quit: (() -> Void)?
   var onZoom: ((String) -> Bool)?
+  var shortcuts = RexShortcuts()
   private var swipe = SidebarSwipe()
+
+  override func resignKey() {
+    shortcuts.reset()
+    super.resignKey()
+  }
 
   // Rex can take the keyboard without changing the focused AX terminal, for
   // example when clicking its header. A first responder alone can't receive

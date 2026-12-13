@@ -43,7 +43,8 @@ local function open(ctx, command, direction)
   local options = { command = args }
   local dir = cwd(ctx)
   if dir ~= nil and dir ~= "" then options.cwd = dir end
-  local layout = { block = { flavor = SHELL, label = "Claudesaurus", options = options } }
+  -- A fixed block label hides the unique terminal title from the Mac accessibility tree.
+  local layout = { block = { flavor = SHELL, options = options } }
   local _, err
   if ctx.block_id == nil then
     _, err = rex.session.new_window{ label = "Claudesaurus", layout = layout, focus = true }

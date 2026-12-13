@@ -70,6 +70,7 @@ final class Smoke {
       else { fail("Both splits must stay visible with only one focused") }
     }
     checkKeyboardFocus()
+    checkShortcuts()
     let center = NotificationCenter()
     var hidden = false
     let tracker = RexPanelTracker(title: "test") { hidden = $0 == nil }
@@ -121,6 +122,38 @@ final class Smoke {
     client.frame = NSRect(x: 0, y: 0, width: 920, height: 720)
     client.layout()
   }
+  private func checkShortcuts() {
+    var router = RexShortcuts()
+    func key(_ text: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = [],
+      up: Bool = false) -> Bool {
+      guard let event = NSEvent.keyEvent(
+        with: up ? .keyUp : .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+        windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text,
+        isARepeat: false, keyCode: code)
+      else { fail("Could not create shortcut") }
+      return router.routes(event)
+    }
+    guard key("t", 17, .command), key("t", 17, up: true), !key("t", 17),
+      key("P", 35, [.command, .shift]), key("l", 37, [.command, .option]),
+      key("h", 4, [.control, .option]), key("\t", 48, .control),
+      !key("v", 9, .command), !key("q", 12, .control), !key("=", 24, .command),
+      !key("\r", 36, .control), !key("\t", 48), !key("e", 14, .option)
+    else { fail("Rex shortcuts conflicted with editing") }
+    router.bindings = [
+      .init(keys: ["alt+cmd+p"], action: "client.mode.enter", mode: nil,
+        args: .init(name: "pane", once: false)),
+      .init(keys: ["h"], action: "pane.focus.left", mode: "pane", args: nil),
+      .init(keys: ["q"], action: "client.mode.exit", mode: "pane", args: nil),
+      .init(keys: ["ctrl+b", "t"], action: "client.tab.new", mode: nil, args: nil),
+    ]
+    guard !key("h", 4), key("p", 35, [.command, .option]), key("h", 4), key("q", 12),
+      !key("h", 4), key("b", 11, .control), key("t", 17), !key("t", 17)
+    else { fail("Rex mode or key sequence lost") }
+    _ = key("b", 11, .control)
+    router.reset()
+    guard !key("t", 17) else { fail("Stale Rex prefix swallowed typing after a focus change") }
+  }
+
   private func checkKeyboardFocus() {
     let originalFocus = client.panel.focusPane
     defer { client.panel.focusPane = originalFocus }

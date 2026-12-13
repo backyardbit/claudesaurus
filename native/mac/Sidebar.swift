@@ -34,6 +34,21 @@ struct SidebarSwipe {
   }
 }
 
+enum RexClient {
+  static func command(_ args: [String]) -> Process {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    p.arguments = ["rex", "--timeout", "2s"] + args
+    var env = ProcessInfo.processInfo.environment
+    for key in ["REX_SERVER", "REX_CLIENT", "REX_BLOCK"] { env.removeValue(forKey: key) }
+    p.environment = env
+    p.standardInput = FileHandle.nullDevice
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    return p
+  }
+}
+
 enum RexSidebar {
   static let willToggle = Notification.Name("RexSidebar.willToggle")
 
@@ -53,19 +68,7 @@ enum RexSidebar {
 
   static func toggle(_ pid: pid_t, isCurrent: @escaping () -> Bool) {
     DispatchQueue.global(qos: .userInitiated).async {
-      func command(_ args: [String]) -> Process {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        p.arguments = ["rex", "--timeout", "2s"] + args
-        var env = ProcessInfo.processInfo.environment
-        for key in ["REX_SERVER", "REX_CLIENT", "REX_BLOCK"] { env.removeValue(forKey: key) }
-        p.environment = env
-        p.standardInput = FileHandle.nullDevice
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        return p
-      }
-      let list = command(["client", "ls", "--json"])
+      let list = RexClient.command(["client", "ls", "--json"])
       let pipe = Pipe()
       list.standardOutput = pipe
       do {
@@ -82,7 +85,7 @@ enum RexSidebar {
             return true
           })
         else { return }
-        let action = command(["-C", client.client_id, "do", "client.sidebar.toggle"])
+        let action = RexClient.command(["-C", client.client_id, "do", "client.sidebar.toggle"])
         try action.run()
         action.waitUntilExit()
       } catch { return }
