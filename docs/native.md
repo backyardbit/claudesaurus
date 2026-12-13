@@ -28,7 +28,7 @@ On the Mac, use a development checkout with Node 22 or newer, pnpm, Python 3.10 
 
 Local chats use the checkout’s Claude adapter and work without a remote connection. Remote hosts need Rex, Python 3.10 or newer, Node 22 or newer and a versioned Claudesaurus installation under `~/.local/share/claudesaurus` for the Claude adapter. Without `--cwd`, a remote agent inherits the Rex terminal's working directory. Use `--agent`, `--model`, `--effort`, `--mode`, `--resume ID` or `--continue` as needed.
 
-Keep the launcher running and select **Claudesaurus · Native → Chat** under the chosen host. The panel follows the unique pane title even if you rename the session. To add a background tab to a session on the same host, pass `--session SESSION_ID`. The launcher prints a private reconnect command. Save it locally. After the first build, `python3 scripts/native.py` accepts the same arguments without rebuilding. A client can reattach to a running host with `--attach SESSION_ID TOKEN`. Only one Mac client can connect at a time.
+Keep the launcher running and select **Claudesaurus · Native → claudesaurus** under the chosen host. The panel follows the unique pane title even if you rename the session. To add a background tab to a session on the same host, pass `--session SESSION_ID`. The launcher prints a private reconnect command. Save it locally. After the first build, `python3 scripts/native.py` accepts the same arguments without rebuilding. A client can reattach to a running host with `--attach SESSION_ID TOKEN`. Only one Mac client can connect at a time.
 
 ## Use
 
