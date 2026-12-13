@@ -3,7 +3,9 @@
 `pnpm check` must pass. `pnpm pane` runs a change in the real app, and `pnpm dogfood` restarts the
 user's own pane on it.
 
-Merge when the user says to, with `gh pr merge --rebase --delete-branch`.
+After verifying that a change works and `pnpm check` passes, open a PR and merge it with
+`gh pr merge --rebase --delete-branch` without waiting for another user prompt, unless the user
+explicitly asks you to hold off. If a PR already exists for the change, use it.
 
 ## Worktrees
 
