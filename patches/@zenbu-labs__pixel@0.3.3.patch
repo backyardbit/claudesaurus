@@ -112,10 +112,10 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..672291335922fe5400c0ebfd35b73b5f
              popup.close();
          this.devtools?.close();
 diff --git a/dist/web/input.js b/dist/web/input.js
-index 370a7fa125a73dd854c25c864758abb4dde1d277..3d14c4d5146f56f487466d7a6f37c47c2b593aab 100644
+index 370a7fa125a73dd854c25c864758abb4dde1d277..499f2231aab8848008f1a7b23a0367fa208a126e 100644
 --- a/dist/web/input.js
 +++ b/dist/web/input.js
-@@ -14,6 +14,11 @@ class PageInput {
+@@ -14,6 +14,14 @@ class PageInput {
      activeClickCount = 1;
      wheelRemainderX = 0;
      wheelRemainderY = 0;
@@ -124,10 +124,13 @@ index 370a7fa125a73dd854c25c864758abb4dde1d277..3d14c4d5146f56f487466d7a6f37c47c
 +    glideAt = null;
 +    glideMods = null;
 +    glideTimer = null;
++    lastTickAt = 0;
++    lastTickDirection = 0;
++    tickGap = 200;
      sentKeys = new Set();
      superHeld = false;
      focusGate = null;
-@@ -122,19 +127,56 @@ class PageInput {
+@@ -122,19 +130,67 @@ class PageInput {
          const ticksY = -Math.sign(event.deltaY);
          if (ticksX === 0 && ticksY === 0)
              return;
@@ -135,8 +138,19 @@ index 370a7fa125a73dd854c25c864758abb4dde1d277..3d14c4d5146f56f487466d7a6f37c47c
 +        // Patched by claudesaurus. A terminal sends one tick for each row the wheel or finger
 +        // scrolls, so a tick moves the page by one terminal row and the page keeps up with the
 +        // finger, as the terminal's own text does.
++        // Ticks that stream in fast, as in a flick and the momentum Rex sends after it, move further
++        // each, up to FLICK_BOOST rows, the way a native flick carries the page further than the
++        // finger travelled. The gap between ticks is smoothed, so ticks the network bunches up
++        // during a slow drag do not count as a flick.
++        const now = performance.now();
++        const gap = now - this.lastTickAt;
++        const turned = Math.sign(ticksY) !== this.lastTickDirection;
++        this.lastTickAt = now;
++        this.lastTickDirection = Math.sign(ticksY);
++        this.tickGap = gap > SLOW_TICK_MS || turned ? SLOW_TICK_MS : this.tickGap * 0.7 + gap * 0.3;
++        const boost = Math.min(FLICK_BOOST, Math.max(1, FLICK_TICK_MS / this.tickGap));
 +        const row = this.target.rowHeight?.() ?? 0;
-+        const step = row > 0 ? row : WHEEL_DETENT_PX;
++        const step = (row > 0 ? row : WHEEL_DETENT_PX) * boost;
 +        // A tick scrolls what is under it, which on a phone is where the finger is, not where the
 +        // last tap was.
 +        const scale = this.target.scale();
@@ -155,7 +169,7 @@ index 370a7fa125a73dd854c25c864758abb4dde1d277..3d14c4d5146f56f487466d7a6f37c47c
 +    // a page that jumps a row at each one moves like a staircase. Chromium's own animation of a
 +    // coarse tick takes about four frames and starts over at each tick, so the page lags behind
 +    // the finger, and every frame is a new image the terminal must take. Instead each tick
-+    // glides over about three frames of whole pixels, taking a share of what is left with a
++    // glides over two frames of whole pixels, most of it in the first, taking a share of what is left with a
 +    // floor on the step, so it ends promptly rather than creeping a pixel a frame.
 +    glideFrame() {
 +        this.glideTimer = null;
@@ -193,13 +207,18 @@ index 370a7fa125a73dd854c25c864758abb4dde1d277..3d14c4d5146f56f487466d7a6f37c47c
      }
      pinch(event) {
          const pinchScale = 1 - event.deltaY / 100;
-@@ -352,6 +394,9 @@ const SELECTION_SNIPPET = `(() => {
+@@ -352,6 +408,14 @@ const SELECTION_SNIPPET = `(() => {
    return String(getSelection() ?? "");
  })()`;
  const WHEEL_DETENT_PX = process.platform === "darwin" ? 40 : 120;
 +// Patched by claudesaurus: a wheel tick's glide moves this share of what is left each frame.
-+const GLIDE_SHARE = 0.4;
++const GLIDE_SHARE = 0.7;
 +const GLIDE_FRAME_MS = 16;
++// Patched by claudesaurus: ticks closer together than FLICK_TICK_MS on average move further each,
++// up to FLICK_BOOST rows; a pause longer than SLOW_TICK_MS ends the flick.
++const FLICK_TICK_MS = 40;
++const FLICK_BOOST = 2.5;
++const SLOW_TICK_MS = 200;
  function wholeDelta(value) {
      return value < 0 ? Math.ceil(value) : Math.floor(value);
  }
