@@ -362,7 +362,11 @@ final class Smoke {
         const preview=document.querySelector('.html-frame');
         if (!input || input.value!=='Keep this draft' || !document.querySelector('.user') || !document.querySelector('.attachment img')) throw Error('Missing draft or thread');
         const root=document.documentElement;
-        if (!root.hasAttribute('data-rex-cursor') || getComputedStyle(document.querySelector('.scroller')).backgroundColor!=='rgba(0, 0, 0, 0)') throw Error('Rex shader obscured');
+        for (let layer=document.querySelector('.scroller');layer;layer=layer.parentElement) {
+          if (layer!==document.body && getComputedStyle(layer).backgroundColor!=='rgba(0, 0, 0, 0)')
+            throw Error('Rex shader obscured by '+layer.tagName+'.'+layer.className);
+        }
+        if (!root.hasAttribute('data-rex-cursor')) throw Error('Rex cursor not enabled');
         const point=()=>['x','y'].map(axis=>parseFloat(root.style.getPropertyValue('--caret-'+axis)));
         const setCaret=i=>{
           input.setSelectionRange(i,i);

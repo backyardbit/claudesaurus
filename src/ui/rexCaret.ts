@@ -1,5 +1,6 @@
 function caretPoint(input: HTMLTextAreaElement) {
   const box = input.getBoundingClientRect();
+  if (!input.value) return { x: box.left, y: box.top + box.height / 2 };
   const style = getComputedStyle(input);
   const mirror = document.createElement("div");
   Object.assign(mirror.style, {
