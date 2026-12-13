@@ -87,7 +87,7 @@ test("ranks name and value matches ahead of description-only ones, so Enter pick
 test("offers no /model when the agent has no model option", () => {
   const effort: SessionConfigOption = { ...modelOption, id: "effort", category: "thought_level" };
   expect(modelOptions([effort])).toEqual([]);
-  expect(matchCommands([], "/model", true, false)).toEqual([]);
+  expect(matchCommands([], "/model", true, null, false)).toEqual([]);
 });
 
 test("moves through the agent tiles by row and column", () => {
@@ -110,13 +110,18 @@ test("offers /resume only to an agent that can reopen sessions", () => {
 
 test("offers /model only when the agent has a model to choose, and over the agent's own", () => {
   const agentModel = { name: "model", description: "The agent's own" };
-  const offered = (canPickModel: boolean) => matchCommands([agentModel], "/mo", true, canPickModel);
+  const offered = (canPickModel: boolean) =>
+    matchCommands([agentModel], "/mo", true, null, canPickModel);
   expect(offered(true)).toEqual([{ name: "model", description: "Choose the model" }]);
   expect(offered(false)).toEqual([]);
 });
 
-test("/restart offers to reload Claudesaurus", () => {
-  expect(matchCommands([], "/restart", true)).toEqual([
-    { name: "restart", description: "Reload Claudesaurus and resume this chat" },
-  ]);
+test("offers /restart and puts it first with the version when an update is ready", () => {
+  const plain = matchCommands([], "/restart", true);
+  expect(plain).toHaveLength(1);
+  expect(plain[0]?.name).toBe("restart");
+
+  const withUpdate = matchCommands([], "/", true, "0.4.0");
+  expect(withUpdate[0]?.name).toBe("restart");
+  expect(withUpdate[0]?.description).toContain("0.4.0");
 });
