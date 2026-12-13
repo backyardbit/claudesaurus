@@ -62,3 +62,16 @@ test("raw HTML is still sanitized alongside ordinary Markdown", () => {
   expect(page).toContain("<strong>safe</strong> <b>text</b>");
   expect(page).not.toContain("alert");
 });
+
+test("inline HTML has no code card or permanent toolbar and keeps scripts isolated", () => {
+  const page = render("Before\n\n```html\n<button>Try it</button>\n```\n\nAfter", false);
+  expect(page).toContain('class="inline-html"');
+  expect(page).toContain('sandbox="allow-scripts allow-forms"');
+  expect(page).toContain('aria-label="Show source"');
+  expect(page).toContain('aria-label="Open full screen"');
+  expect(page).not.toContain('class="code-block"');
+  expect(page).not.toContain('class="code-header"');
+  expect(page).not.toContain(">Rendered<");
+  expect(page).toContain("<p>After</p>");
+  expect(render("```js\nconst a = 1;\n```", false)).toContain('class="code-header"');
+});

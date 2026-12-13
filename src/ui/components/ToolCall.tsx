@@ -21,7 +21,8 @@ import type { ToolResponse } from "../../shared/meta";
 import type { BackgroundCommand } from "../../shared/protocol";
 import { basename, formatDuration } from "../format";
 import { type Item, type ToolState, useAppState } from "../store";
-import { CopyButton, HtmlPreview } from "./CodeBlock";
+import { CopyButton } from "./CodeBlock";
+import { HtmlPreview } from "./HtmlPreview";
 import { Markdown } from "./Markdown";
 
 type DiffRow = {
@@ -339,11 +340,7 @@ export function ToolCall({
       </>
     );
     if (preview && page !== null) {
-      body = (
-        <div className="card page-preview">
-          <HtmlPreview html={page} />
-        </div>
-      );
+      body = <HtmlPreview html={page} />;
     } else if (rows.length > 0) body = <DiffView rows={rows} />;
   } else if (isBash) {
     const command = tool.input.command ?? "";
