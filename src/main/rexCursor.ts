@@ -12,7 +12,6 @@ export class CursorFrames extends Transform {
   private tail = Buffer.alloc(0);
   private drawing = false;
   private position = "";
-  private shown = false;
 
   move(x: number, y: number, cols: number, rows: number) {
     if (![x, y, cols, rows].every(Number.isFinite) || cols < 1 || rows < 1) return;
@@ -26,8 +25,7 @@ export class CursorFrames extends Transform {
 
   private restorePosition() {
     if (!this.position) return;
-    this.push(this.position + (this.shown ? "" : "\x1b[6 q\x1b[?25h"));
-    this.shown = true;
+    this.push(this.position);
   }
 
   override _transform(chunk: Buffer, _encoding: BufferEncoding, done: () => void) {
