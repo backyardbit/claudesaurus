@@ -287,7 +287,7 @@ test("skips install when a live lock exists and recovers stale locks from dead p
   expect(fs.existsSync(lockFile)).toBe(false);
 });
 
-test("startAutoUpdater notifies when a release is downloaded or already installed by another pane", async () => {
+test("startup revalidates a fresh cache and notifies when a new release finishes installing", async () => {
   const dir = makeTempDir();
   const home = path.join(dir, "runtime");
   const cacheFile = path.join(dir, "update-check.json");
@@ -313,6 +313,7 @@ test("startAutoUpdater notifies when a release is downloaded or already installe
     return new Response(bytes, { status: 200 });
   };
 
+  fs.writeFileSync(cacheFile, JSON.stringify({ checkedAt: Date.now(), etag: null, release: null }));
   const readyFile = path.join(home, ".ready");
   const ready = await new Promise<ReadyUpdate>((resolve) => {
     const updater = startAutoUpdater({
@@ -324,7 +325,6 @@ test("startAutoUpdater notifies when a release is downloaded or already installe
       readyFile,
       initialDelayMs: 5,
       pollIntervalMs: 50,
-      checkIntervalMs: 0,
       fetchFn,
       checkRuntime: () => true,
       installDependencies: async () => {},
@@ -412,4 +412,34 @@ with patch("subprocess.Popen") as panel:
     "1.10.0",
     path.join(latest, "node_modules"),
   ]);
+});
+
+test("packaged Linux chats check the adapter actually loaded and honor both opt-outs", () => {
+  const data = makeTempDir();
+  const modules = path.join(data, "claudesaurus/0.16.1/node_modules");
+  const adapter = path.join(modules, "@agentclientprotocol/claude-agent-acp/dist/index.js");
+  fs.mkdirSync(path.dirname(adapter), { recursive: true });
+  fs.writeFileSync(adapter, "");
+  const result = execFileSync(
+    "python3",
+    [
+      "-I",
+      "-c",
+      `
+import json, os, runpy, sys
+from unittest.mock import patch
+boot = runpy.run_path("native/boot.py")
+def version(enabled=True, platform="linux"):
+    with patch.object(sys, "platform", platform):
+        env = boot["host_environment"]({"version":"0.17.7","autoUpdate":enabled}, None)
+        return env.get("NATIVE_RUNTIME_VERSION")
+os.environ.pop("CLAUDESAURUS_NO_AUTO_UPDATE", None)
+values = [version(), version(False), version(platform="darwin")]
+os.environ["CLAUDESAURUS_NO_AUTO_UPDATE"] = "1"
+print(json.dumps(values + [version()]))
+`,
+    ],
+    { env: { ...process.env, XDG_DATA_HOME: data }, encoding: "utf8" },
+  );
+  expect(JSON.parse(result)).toEqual(["0.16.1", null, null, null]);
 });

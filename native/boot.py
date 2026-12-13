@@ -70,6 +70,25 @@ def bundle_modules(local_modules, package):
     return installed_modules(package.get("runtime"))
 
 
+def host_environment(package, local_modules):
+    env = os.environ.copy()
+    modules = bundle_modules(local_modules, package)
+    env["NODE_PATH"] = str(modules)
+    # The Mac launcher updates its own runtime. Linux loads the uploaded host
+    # code against a separately installed adapter, possibly several releases old.
+    env.pop("NATIVE_RUNTIME_VERSION", None)
+    if (
+        sys.platform == "linux"
+        and package.get("autoUpdate")
+        and env.get("CLAUDESAURUS_NO_AUTO_UPDATE") != "1"
+        and modules.parent.parent == runtime_home()
+    ):
+        env["NATIVE_RUNTIME_VERSION"] = modules.parent.name
+    else:
+        env["CLAUDESAURUS_NO_AUTO_UPDATE"] = "1"
+    return env
+
+
 def launch(listener, peer, folder, digest, size, flags, local_modules):
     peer.settimeout(30)
     peer.sendall(b"upload\n")
@@ -85,8 +104,7 @@ def launch(listener, peer, folder, digest, size, flags, local_modules):
     package = json.loads(gzip.decompress(blob))
     for name in ("host.cjs", "host-check.cjs", "mcp.cjs", "pr.cjs", "projects.cjs"):
         (folder / name).write_text(package[name])
-    env = os.environ.copy()
-    env["NODE_PATH"] = str(bundle_modules(local_modules, package))
+    env = host_environment(package, local_modules)
     env.update(
         NATIVE_BOOT=json.dumps(
             ["python3", "-I", "-c", package["bootstrap"], "--child", digest, str(size)]
@@ -95,7 +113,6 @@ def launch(listener, peer, folder, digest, size, flags, local_modules):
         NATIVE_LISTENER=str(listener.fileno()),
         NATIVE_THEME=package["theme"],
         CLAUDESAURUS_COMMAND='["claudesaurus"]',
-        CLAUDESAURUS_NO_AUTO_UPDATE="1",
         CLAUDESAURUS_VERSION=package["version"],
     )
     if "fixture" in package:

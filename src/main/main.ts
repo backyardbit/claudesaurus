@@ -50,7 +50,7 @@ import {
 } from "./subagents";
 import { SUBAGENT_PROMPT_APPEND, SYSTEM_PROMPT_APPEND } from "./systemPrompt";
 import { THEME_ENV } from "./theme";
-import { type ReadyUpdate, startAutoUpdater } from "./updater";
+import { compareVersions, type ReadyUpdate, startAutoUpdater } from "./updater";
 import { clip, writeToTerminal } from "./util";
 import { createWorkflowRuns } from "./workflowRuns";
 
@@ -598,18 +598,20 @@ let agent: Agent = process.env.CLAUDESAURUS_REPLAY
 if (process.env.CLAUDESAURUS_REPLAY) void agent.start();
 
 const updateUrl = process.env.CLAUDESAURUS_UPDATE_URL;
+const runtimeVersion = process.env.NATIVE_RUNTIME_VERSION;
 const updater =
-  (process.env.CLAUDESAURUS_PACKAGED === "1" || Boolean(updateUrl)) &&
+  (runtimeVersion || process.env.CLAUDESAURUS_PACKAGED === "1" || Boolean(updateUrl)) &&
   !process.env.CLAUDESAURUS_REPLAY &&
   process.env.CLAUDESAURUS_NO_AUTO_UPDATE !== "1"
     ? startAutoUpdater({
-        currentVersion: readAppVersion(),
-        nodePath: claude.nodePath,
+        currentVersion: runtimeVersion ?? readAppVersion(),
+        nodePath: process.execPath,
         releaseUrl: updateUrl,
         initialDelayMs: updateUrl ? 500 : undefined,
         pollIntervalMs: updateUrl ? 2000 : undefined,
         checkIntervalMs: updateUrl ? 0 : undefined,
         onUpdateReady(update) {
+          if (runtimeVersion && compareVersions(update.version, readAppVersion()) > 0) return;
           readyUpdate = update;
           if (pageReady) send({ type: "updateReady", version: update.version });
         },
