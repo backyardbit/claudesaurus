@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@zenbu-labs/pixel@0.3.3':
+    hash: aq6o4s3mksdlqnznpuqmdak7fu
+    path: patches/@zenbu-labs__pixel@0.3.3.patch
+
 importers:
 
   .:
@@ -11,10 +16,13 @@ importers:
       '@agentclientprotocol/claude-agent-acp':
         specifier: ^0.110.0
         version: 0.110.0(@anthropic-ai/sdk@1.13.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))
-    devDependencies:
+      '@zenbu-labs/pixel':
+        specifier: ^0.3.3
+        version: 0.3.3(patch_hash=aq6o4s3mksdlqnznpuqmdak7fu)(react@18.3.1)
       react:
         specifier: '18'
         version: 18.3.1
+    devDependencies:
       '@agentclientprotocol/sdk':
         specifier: ^2.9.1
         version: 2.9.1(zod@4.6.7)
@@ -114,9 +122,6 @@ importers:
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0))
-      ws:
-        specifier: ^8.23.2
-        version: 8.23.2
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1100,6 +1105,32 @@ packages:
 
   '@vitest/spy@5.1.1':
     resolution: {integrity: sha512-6K8C6alQG1/Yc8/ZI22iJS7JEsxPdVzqtqDq+/xM4Z0mGVykemMVjLhqMy/q6/IHYG3kKD8hKSwRen/ZdyI9vQ==}
+
+  '@zenbu-labs/pixel-native-darwin-arm64@0.3.3':
+    resolution: {integrity: sha512-T40/Vt5VT3GG16xy/nwjmhiWdTfDXUZm7Z3roRQPp1ssiCiIEWMRzz288i2zNI2KEMum7OoxhDOYS5rCDOKupg==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@zenbu-labs/pixel-native-darwin-x64@0.3.3':
+    resolution: {integrity: sha512-OfydtdWOHqZFuJiu1LR/TO7FQal3kWpXvmNJVNQoSYrNvDnJFsuLdDyPyzVypDy1JIEEsLQbYtlyStKX+5lXeA==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@zenbu-labs/pixel-native-linux-arm64@0.3.3':
+    resolution: {integrity: sha512-znVkhOjyBs8j65rZ+KlX9BBUmONm+SWMYjSCV7rIdB0pPthEeQO1Mr/o7XBY6XwzJIpmu2amGV4w6Kq3gSo8pw==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@zenbu-labs/pixel-native-linux-x64@0.3.3':
+    resolution: {integrity: sha512-0iKeZ6Ck/GTc22BOv5MOZaoffqjaZVc8bTffOB9WIDga0uUa5GrnZDE/J88gFgemz8cAkQny2GCVj0JhTmWy9A==}
+    cpu: [x64]
+    os: [linux]
+
+  '@zenbu-labs/pixel@0.3.3':
+    resolution: {integrity: sha512-u1NUVMEy+AR6fmeBL65eASoxHqpD0ZZIw632YK7KOzFjDmQsIgjWq3AeuNlkLUkrydrIT3GyKRdiNClBKk29fg==}
+    hasBin: true
+    peerDependencies:
+      react: ^18.3.1
 
   accepts@2.0.0:
     resolution: {integrity: sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng==}
@@ -2195,18 +2226,6 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.23.2:
-    resolution: {integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
   zod-to-json-schema@3.25.2:
     resolution: {integrity: sha512-O/PgfnpT1xKSDeQYSCfRI5Gy3hPf91mKVDuYLUHZJMiDFptvP41MSnWofm8dnCm0256ZNfZIM7DSzuSMAFnjHA==}
     peerDependencies:
@@ -2921,6 +2940,28 @@ snapshots:
       vite: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)
 
   '@vitest/spy@5.1.1': {}
+
+  '@zenbu-labs/pixel-native-darwin-arm64@0.3.3':
+    optional: true
+
+  '@zenbu-labs/pixel-native-darwin-x64@0.3.3':
+    optional: true
+
+  '@zenbu-labs/pixel-native-linux-arm64@0.3.3':
+    optional: true
+
+  '@zenbu-labs/pixel-native-linux-x64@0.3.3':
+    optional: true
+
+  '@zenbu-labs/pixel@0.3.3(patch_hash=aq6o4s3mksdlqnznpuqmdak7fu)(react@18.3.1)':
+    dependencies:
+      react: 18.3.1
+      react-reconciler: 0.29.2(react@18.3.1)
+    optionalDependencies:
+      '@zenbu-labs/pixel-native-darwin-arm64': 0.3.3
+      '@zenbu-labs/pixel-native-darwin-x64': 0.3.3
+      '@zenbu-labs/pixel-native-linux-arm64': 0.3.3
+      '@zenbu-labs/pixel-native-linux-x64': 0.3.3
 
   accepts@2.0.0:
     dependencies:
@@ -4391,8 +4432,6 @@ snapshots:
   why-is-node-running@3.2.1: {}
 
   wrappy@1.0.2: {}
-
-  ws@8.23.2: {}
 
   zod-to-json-schema@3.25.2(zod@4.6.7):
     dependencies:

@@ -1,11 +1,13 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import { parseArgs, promisify } from "node:util";
 import { z } from "zod";
-import { openViewer } from "../native/viewer";
 import { sendToChat } from "./chatSocket";
+import { startDebugCapture } from "./debug";
+import { openPage } from "./page";
 import { resolvePullRequestTarget } from "./pr/github";
-import { createPrHandler } from "./prIpc";
+import { attachPrIpc } from "./prIpc";
 import { createResumeReporter, ownerPid, resumeCommand, takeResumeToken } from "./resume";
 import { focusPane } from "./rexPanes";
 
@@ -57,26 +59,39 @@ async function main() {
   resume.update({ version: 1, kind: "pr", target });
   process.on("SIGCONT", () => resume.rereport());
 
-  openViewer("pr", ({ copy, quit }) => ({
-    close: () => resume.clear(),
-    request: createPrHandler({
-      cwd,
-      target: () => ({ reference, openedFromChat: chat !== null }),
-      sendDraft: chat
-        ? async (text) => {
-            try {
-              await sendToChat(chat.socket, { type: "draft", text });
-              if (chat.block) await focusPane(chat.block);
-              return true;
-            } catch {
-              return false;
-            }
+  const close = () => {
+    resume.clear();
+    root.stop();
+  };
+
+  const { root, view, theme } = openPage({
+    name: target,
+    html: path.join("pr", "index.html"),
+    onQuit: close,
+  });
+  root.setTitle(target);
+  const debugDir = process.env.CLAUDESAURUS_DEBUG_DIR;
+  if (debugDir) startDebugCapture(debugDir, view.webContents, root);
+
+  attachPrIpc({
+    webContents: view.webContents,
+    cwd,
+    theme,
+    target: () => ({ reference, openedFromChat: chat !== null }),
+    sendDraft: chat
+      ? async (text) => {
+          try {
+            await sendToChat(chat.socket, { type: "draft", text });
+            if (chat.block) await focusPane(chat.block);
+            return true;
+          } catch {
+            return false;
           }
-        : undefined,
-      onCopy: copy,
-      onQuit: quit,
-    }),
-  }));
+        }
+      : undefined,
+    onCopy: (text) => root.setClipboard(text),
+    onQuit: close,
+  });
 }
 
 main().catch((error: Error) => {

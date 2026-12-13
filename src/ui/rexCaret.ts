@@ -40,7 +40,6 @@ function caretPoint(input: HTMLTextAreaElement) {
 }
 
 export function trackRexCaret(input: HTMLTextAreaElement, report: (x: number, y: number) => void) {
-  const root = document.documentElement;
   const dock = input.closest(".dock");
   let last = "";
   function measure() {
@@ -50,7 +49,7 @@ export function trackRexCaret(input: HTMLTextAreaElement, report: (x: number, y:
     if (key === last) return;
     last = key;
     const fraction = (v: number) => Math.min(1, Math.max(0, v));
-    root.dataset.rexCursor = "";
+
     report(fraction(x / innerWidth), fraction(y / innerHeight));
   }
   const resize = new ResizeObserver(measure);
@@ -67,6 +66,5 @@ export function trackRexCaret(input: HTMLTextAreaElement, report: (x: number, y:
     document.removeEventListener("selectionchange", measure);
     input.removeEventListener("scroll", measure);
     input.removeEventListener("input", measure);
-    delete root.dataset.rexCursor;
   };
 }

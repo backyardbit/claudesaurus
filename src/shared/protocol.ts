@@ -9,6 +9,8 @@ import type {
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import type { ProjectChoice } from "./projectIcons";
 
+export type Drawing = "tiles" | "patches";
+
 export type PromptImage = { data: string; mimeType: string };
 
 export type PastSession = { sessionId: string; title: string | null; updatedAt: string | null };
@@ -138,7 +140,16 @@ export type BackgroundCommand = {
   awaited: boolean;
 };
 
+export type Draft = {
+  text: string;
+  images: PromptImage[];
+  recovered?: boolean;
+  unconfirmed?: boolean;
+};
 export type UiMessage =
+  | { type: "backup"; queue: Draft[] }
+  | { type: "edit"; text: string; images?: PromptImage[] }
+  | { type: "caret"; x: number; y: number }
   | { type: "ready" }
   | { type: "prompt"; text: string; images: PromptImage[] }
   | { type: "steer"; text: string; images: PromptImage[] }
@@ -157,6 +168,7 @@ export type UiMessage =
   | { type: "switchAgent"; agentId: string }
   | { type: "authenticate"; methodId: string }
   | { type: "retryAuth" }
+  | { type: "setDrawing"; drawing: Drawing }
   | { type: "copy"; text: string }
   | { type: "openLink"; url: string }
   | { type: "focusSubagent"; id: string }
@@ -165,6 +177,7 @@ export type UiMessage =
   | { type: "quit" };
 
 export type MainMessage =
+  | { type: "restoreDrafts"; queue: Draft[] }
   | { type: "connecting"; agent: AgentIdentity; detail: string | null }
   | { type: "auth"; auth: AuthRequest }
   | { type: "agents"; agents: AgentChoice[] }
@@ -205,7 +218,11 @@ export type MainMessage =
   | { type: "turnEnded"; sessionId: string; stopReason: StopReason | "error" }
   | { type: "error"; message: string; fatal: boolean };
 
+export const UI_CHANNEL = "claudesaurus:ui";
+export const MAIN_CHANNEL = "claudesaurus:main";
+
 export type Bridge = {
+  caret?(x: number, y: number): void;
   send(message: UiMessage): void;
   subscribe(listener: (message: MainMessage) => void): () => void;
 };

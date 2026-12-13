@@ -37,14 +37,10 @@ end
 
 -- "horizontal" puts the new pane beside the focused one, "vertical" below it.
 local function open(ctx, command, direction)
-  local args = {}
-  for _, arg in ipairs(command) do table.insert(args, arg) end
-  table.insert(args, "--here")
-  local options = { command = args }
+  local options = { command = command }
   local dir = cwd(ctx)
   if dir ~= nil and dir ~= "" then options.cwd = dir end
-  -- A fixed block label hides the unique terminal title from the Mac accessibility tree.
-  local layout = { block = { flavor = SHELL, options = options } }
+  local layout = { block = { flavor = SHELL, label = "Claudesaurus", options = options } }
   local _, err
   if ctx.block_id == nil then
     _, err = rex.session.new_window{ label = "Claudesaurus", layout = layout, focus = true }

@@ -4,12 +4,13 @@ import path from "node:path";
 import { z } from "zod";
 
 const SettingsSchema = z.object({
+  drawing: z.enum(["tiles", "patches"]).catch("tiles"),
   agent: z.string().catch("claude"),
   mode: z.enum(["default", "auto"]).catch("default"),
 });
 
 export type Settings = z.infer<typeof SettingsSchema>;
-const DEFAULTS: Settings = { agent: "claude", mode: "default" };
+const DEFAULTS: Settings = { drawing: "tiles", agent: "claude", mode: "default" };
 const settingsFile = () =>
   path.join(
     process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), ".config"),

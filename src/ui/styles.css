@@ -220,24 +220,7 @@ kbd {
   padding: 0 1.5rem 0.9rem;
 }
 
-/* Keep the Rex trail visible above the dock. Its grid cursor can lag behind WebKit,
-   so cover the entire typing area, including a partial cell above it. */
-:root[data-rex-cursor]:not([data-phone]) {
-  background: transparent;
-  & body {
-    background: color-mix(in srgb, var(--bg) 4%, transparent);
-  }
-  & .chat-main[data-native] .scroller {
-    background: linear-gradient(
-      to top,
-      var(--bg) calc(var(--dock-height) + 1rem),
-      transparent calc(var(--dock-height) + 2rem)
-    );
-  }
-}
-
-/* In Mac Chat the timeline and composer share one WebKit surface. */
-:root:not([data-phone]) .chat-main[data-native] {
+.chat-main {
   & .scroller {
     padding-bottom: var(--dock-height, 0px);
     scroll-padding-bottom: var(--dock-height, 0px);
@@ -257,8 +240,8 @@ kbd {
   }
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  :root:not([data-phone], [data-reduce-transparency]) {
-    & .chat-main[data-native] .dock::before {
+  @media (prefers-reduced-transparency: no-preference) {
+    .chat-main .dock::before {
       background: linear-gradient(
         to bottom,
         transparent,
@@ -269,7 +252,7 @@ kbd {
       backdrop-filter: blur(9px) saturate(130%);
       mask-image: linear-gradient(to bottom, transparent, black 2.5rem);
     }
-    & .chat-main[data-native] .composer {
+    .chat-main .composer {
       background:
         linear-gradient(165deg, #ffffff18, transparent 55%),
         color-mix(in srgb, var(--well) 68%, transparent);
@@ -279,12 +262,25 @@ kbd {
         inset 0 1px 0 #ffffff38,
         0 3px 14px #0000000d;
     }
-    & .chat-main[data-native] .queued {
+    .chat-main .queued {
       background: color-mix(in srgb, var(--bg) 90%, transparent);
     }
   }
 }
 
+.chat-main[data-transcript] .transcript-line {
+  display: block;
+  white-space: pre-wrap;
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+  padding: 0;
+  background: none;
+  max-width: 100%;
+  align-self: stretch;
+  & strong {
+    color: var(--blue);
+  }
+}
 .icon-button {
   justify-content: center;
   width: 1.7rem;
@@ -2251,7 +2247,7 @@ kbd {
   border-radius: 50%;
   background: var(--claude);
 }
-[data-phone] {
+@media (pointer: coarse), (max-width: 480px) {
   & .send {
     width: 44px;
     height: 44px;

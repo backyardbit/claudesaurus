@@ -6,13 +6,13 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import {
   compareVersions,
+  electronIntact,
   isRuntimeReady,
   isSemver,
   latestInstalledVersion,
   PNPM,
   pruneOldVersions,
   runtimeHome,
-  runtimeIntact,
 } from "../../bin/runtime.mjs";
 import { verifySha256 } from "./install";
 import { besideNode, cacheHome, writeAtomic } from "./util";
@@ -210,7 +210,7 @@ export async function installUpdate(
     checkRuntime?: (root: string) => boolean;
   },
 ): Promise<ReadyUpdate | null> {
-  const checkRuntime = options.checkRuntime ?? runtimeIntact;
+  const checkRuntime = options.checkRuntime ?? electronIntact;
   const ready = path.join(options.home, release.version);
   if (isRuntimeReady(ready, checkRuntime)) return { version: release.version, root: ready };
 
@@ -242,8 +242,8 @@ export async function installUpdate(
     if (!pkg.success || pkg.data.version !== release.version) {
       throw new Error(`Archive package.json version does not match ${release.version}.`);
     }
-    if (!fs.existsSync(path.join(staging, "dist", "native", "host.cjs"))) {
-      throw new Error(`Archive for ${release.version} is missing dist/native/host.cjs.`);
+    if (!fs.existsSync(path.join(staging, "dist", "main.cjs"))) {
+      throw new Error(`Archive for ${release.version} is missing dist/main.cjs.`);
     }
 
     await (options.installDependencies ?? installRuntimeDependencies)(
@@ -287,7 +287,7 @@ export function startAutoUpdater(options: {
 }) {
   const home = options.home ?? runtimeHome();
   const cacheFile = options.cacheFile ?? path.join(cacheHome(), "update-check.json");
-  const checkRuntime = options.checkRuntime ?? runtimeIntact;
+  const checkRuntime = options.checkRuntime ?? electronIntact;
   const controller = new AbortController();
   let stopped = false;
   let checking = false;

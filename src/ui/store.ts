@@ -31,6 +31,8 @@ import type {
   BackgroundCommand,
   Bridge,
   ConnectorState,
+  Draft,
+  Drawing,
   MainMessage,
   PastSession,
   PromptImage,
@@ -88,12 +90,6 @@ export type PermissionRequest = {
   options: PermissionOption[];
 };
 
-export type Draft = {
-  text: string;
-  images: PromptImage[];
-  recovered?: boolean;
-  unconfirmed?: boolean;
-};
 export type Celebration = { id: number; pr: number | null };
 export type SidePanelTab = "activity" | "swarms" | "pr";
 export const prKey = (ref: PullRequestRef) => `${ref.repository}#${ref.number}`;
@@ -545,6 +541,8 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       return message.version === state.updateVersion
         ? state
         : { ...state, updateVersion: message.version, updateDismissed: false };
+    case "restoreDrafts":
+      return { ...state, queue: message.queue.map((draft) => ({ ...draft, recovered: true })) };
     case "draft":
       return { ...state, draft: message.text };
     case "celebrate":
@@ -659,6 +657,14 @@ export function reduce(state: State, message: MainMessage, now: number): State {
 
 const NOTIFY_INTERVAL_MS = 80;
 
+function recoveryNotice(queue: Draft[]) {
+  return queue.some((draft) => draft.unconfirmed)
+    ? "Delivery uncertain. Check the conversation before resending."
+    : queue.length
+      ? "Restored drafts. Choose Send now to send each one."
+      : "Reconnected";
+}
+
 export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) {
   let inFlight: Draft[] = [];
   let state = initialState;
@@ -722,6 +728,7 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
   }
 
   bridge.subscribe((message) => {
+    if (message.type === "restoreDrafts") showToast(recoveryNotice(message.queue));
     if (message.type === "toast") return showToast(message.text);
     const first = inFlight[0];
     if (
@@ -783,6 +790,10 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
     setConfig: (configId: string, value: string | boolean) =>
       send({ type: "setConfig", configId, value }),
 
+    setDrawing(drawing: Drawing) {
+      send({ type: "setDrawing", drawing });
+      showToast(drawing === "patches" ? "Drawing changed areas only" : "Drawing in tiles");
+    },
     newSession: () => switchTo({ type: "newSession" }),
     listSessions() {
       patch({ pastSessions: null });
@@ -920,13 +931,7 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
         restored.sidePanelTab = state.sidePanelTab;
       }
       set(restored);
-      showToast(
-        queue.some((draft) => draft.unconfirmed)
-          ? "Delivery uncertain. Check the conversation before resending."
-          : queue.length
-            ? "Restored queued drafts. Choose Send now to send each one."
-            : "Reconnected",
-      );
+      showToast(recoveryNotice(queue));
       notify();
     },
     getState: () => state,

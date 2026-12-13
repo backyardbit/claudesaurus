@@ -19,7 +19,7 @@ for _, direction in ipairs({ "horizontal", "vertical" }) do
   assert(split.anchor_id == "anchor" and split.direction == direction)
   assert(split.side == "after" and split.focus)
   local block = split.layout.block
-  assert(block.label == nil, "Rex must expose the terminal title to Accessibility")
+  assert(block.label == "Claudesaurus")
   assert(block.options.cwd == "/work/chat")
-  assert(table.concat(block.options.command, " ") == "/bin/chat --here")
+  assert(table.concat(block.options.command, " ") == "/bin/chat")
 end
