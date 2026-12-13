@@ -12,14 +12,16 @@ brew install backyardbit/tap/claudesaurus
 claudesaurus --setup
 ```
 
-Run these commands on the Mac to start a chat.
+Run `claudesaurus` directly in a Mac or Linux pane in Rex on your Mac. For Linux, run `claudesaurus --setup` on both machines first. Rex asks before opening **Claudesaurus Rex** the first time. Choose **Always Open** for automatic launches and grant the helper Accessibility access as described in the [native guide](docs/native.md).
+
+You can also start a separate remote session from the Mac.
 
 ```sh
 claudesaurus
 claudesaurus odyssey --cwd workspace/my-project
 ```
 
-In a Mac Rex terminal, `claudesaurus` opens the chat in the current pane. For a separate session, run `claudesaurus local` or name a remote host, then select the **Claudesaurus** tab under that host and leave the launcher running. A Mac helper follows the active pane and hides when Rex loses focus. Swipe horizontally to toggle the Rex sidebar. Hold Option to scroll sideways. Tab switches between Chat and terminal scrollback when a menu or suggestion does not use it. On the Mac, Chat covers the terminal while you switch tabs. To continue on your phone, keep the Mac helper running and open the same host and **Claudesaurus** tab in Rex mobile. Tap **Send** or use Return. Ctrl+G toggles the graphical feed if automatic detection fails. See [the native guide](docs/native.md) for keyboard shortcuts and recovery.
+For a separate session, run `claudesaurus local` or name a remote host, then select the **Claudesaurus** tab under that host and leave the launcher running. A Mac helper follows the active pane and hides when Rex loses focus. Swipe horizontally to toggle the Rex sidebar. Hold Option to scroll sideways. Tab switches between Chat and terminal scrollback when a menu or suggestion does not use it. On the Mac, Chat covers the terminal while you switch tabs. To continue on your phone, keep the Mac helper running and open the same host and **Claudesaurus** tab in Rex mobile. Tap **Send** or use Return. Ctrl+G toggles the graphical feed if automatic detection fails. See [the native guide](docs/native.md) for keyboard shortcuts and recovery.
 
 The first launch installs the pinned agent runtime in `~/.local/share/claudesaurus`. Packaged chats check for updates at launch and periodically afterward. The Mac launcher downloads updates in the background. For a remote chat, the Linux host also updates its own runtime. The top-right pill appears when the update is ready to apply. Use `/restart` to load the update in the same pane, or start a new chat from the terminal. Set `CLAUDESAURUS_NO_AUTO_UPDATE=1` to disable checks. For the first upgrade from 0.16, use `brew update && brew upgrade claudesaurus`.
 

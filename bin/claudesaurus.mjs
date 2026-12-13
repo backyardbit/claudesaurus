@@ -19,7 +19,7 @@ const USAGE = `usage: claudesaurus [options]
        claudesaurus pr [PR]
        claudesaurus projects
 
-Run claudesaurus in a Mac Rex terminal to open the chat in that pane.
+Run claudesaurus in a Mac or Linux Rex terminal to open the chat in that pane.
 Use claudesaurus odyssey for a Linux host, or claudesaurus local for a separate local session.
 Use --session ID to add a tab, --cwd PATH for a project and --check for offline QA.
 
@@ -114,12 +114,26 @@ function updateRexActions(sourceRoot) {
   }
 }
 
-if (process.platform === "darwin" && !args.includes("--check")) updateRexActions(appRoot);
+const configureMac =
+  process.platform === "darwin" && !args.includes("--check") && !args.includes("--from-rex");
+if (configureMac) updateRexActions(appRoot);
 
 const initialRoot =
   fromSource || (inRuntimeHome && isRuntimeReady(appRoot))
     ? appRoot
     : prepareRuntime(appRoot, version);
+
+if (configureMac && (packaged || args.includes("--setup"))) {
+  const registration = spawnSync(
+    path.join(initialRoot, "dist/native/Claudesaurus"),
+    ["--register-links", process.env.PATH, ...command],
+    { stdio: "inherit" },
+  );
+  if (registration.status !== 0) {
+    console.error("Could not register the Mac helper for Linux Rex panes.");
+    if (args.includes("--setup")) process.exit(1);
+  }
+}
 
 if (args.includes("--setup")) {
   console.log(`Claudesaurus ${version} is ready in ${initialRoot}`);
@@ -137,21 +151,20 @@ if (!existsSync(path.join(initialRoot, "dist/native/host.cjs"))) {
   console.error("Run pnpm build to build the native app.");
   process.exit(1);
 }
-if (process.platform !== "darwin") {
-  if (options.includes("--check")) {
-    const probe = spawnSync(
-      process.execPath,
-      ["--input-type=module", "-e", 'await import("@agentclientprotocol/claude-agent-acp")'],
-      { cwd: initialRoot, stdio: "inherit" },
-    );
-    process.exit(probe.status ?? 1);
-  }
-  console.error("Start claudesaurus HOST on your Mac to use this Linux host through Rex.");
-  process.exit(1);
+if (process.platform !== "darwin" && options.includes("--check")) {
+  const probe = spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", 'await import("@agentclientprotocol/claude-agent-acp")'],
+    { cwd: initialRoot, stdio: "inherit" },
+  );
+  process.exit(probe.status ?? 1);
 }
 const readyFile = path.join(home, `.ready-${randomUUID()}`);
 const updater =
-  packaged && !options.includes("--check") && process.env.CLAUDESAURUS_NO_AUTO_UPDATE !== "1"
+  process.platform === "darwin" &&
+  packaged &&
+  !options.includes("--check") &&
+  process.env.CLAUDESAURUS_NO_AUTO_UPDATE !== "1"
     ? createRequire(import.meta.url)(
         path.join(initialRoot, "dist/native/updater.cjs"),
       ).startAutoUpdater({

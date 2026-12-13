@@ -4,7 +4,19 @@ Run the agent on your Mac or on a Linux host such as Odyssey. Each chat appears 
 
 ## Installed command
 
-Run `claudesaurus --setup` on the Mac and each agent host. The unified archive contains the Apple silicon and Intel Mac helper, bundled pages, and host code. It uses an ad hoc signature. The Claude adapter is installed separately. The launcher uses Python 3.10+ and Node 22+. Linux runs the agent host only.
+Run `claudesaurus --setup` on the Mac and each agent host. The unified archive contains the Apple silicon and Intel Mac helper, bundled pages, and host code. It uses an ad hoc signature. The Claude adapter is installed separately. The launcher uses Python 3.10+ and Node 22+. Linux runs the agent host. The Mac draws the chat.
+
+### Start in the current Linux pane
+
+Open the Linux host in Rex on your Mac and run `claudesaurus` from your project directory. You can also pass `--here`, select an agent, resume a conversation, or open a PR. The session, pane and working directory stay on Linux.
+
+- Run `claudesaurus --setup` on your Mac and on Linux after installing the version with remote pane support.
+- Ensure the Linux server is in `rex hosts` on the Mac. The Mac matches the host ID or the short hostname against saved labels and endpoints, then verifies the machine ID, pane ID and title.
+- Rex needs Remote Control to open the link. On the first launch, choose **Open** for one request or **Always Open** to remember your choice.
+- In System Settings → Privacy & Security → Accessibility, allow **Claudesaurus Rex** to follow the pane. Use **+** and ⇧⌘G to locate `~/Library/Application Support/Claudesaurus/Claudesaurus Rex.app`. Retry the command if the first request timed out.
+- If the Mac isn’t set up for links, run `claudesaurus odyssey` from the Mac for a separate remote session.
+
+### Launch from the Mac
 
 ```sh
 claudesaurus --check

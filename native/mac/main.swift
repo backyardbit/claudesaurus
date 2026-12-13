@@ -483,6 +483,19 @@ final class Client: NSObject, WKScriptMessageHandler {
   }
 }
 
+if CommandLine.arguments.dropFirst().first == "--register-links" {
+  do { try RexLinks.install() } catch { fail(error.localizedDescription) }
+  exit(0)
+}
+if Bundle.main.bundleIdentifier == RexLinks.identifier {
+  let links = RexLinks()
+  let handler = NSApplication.shared
+  handler.setActivationPolicy(.accessory)
+  handler.delegate = links
+  withExtendedLifetime(links) { handler.run() }
+  exit(0)
+}
+
 let check = CommandLine.arguments.contains("--check")
 guard standalone || check || OffscreenPrototype.enabled || AXIsProcessTrusted() else {
   fail("The Mac launcher needs Accessibility permission to follow the Rex pane.")

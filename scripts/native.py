@@ -1,4 +1,4 @@
-"""Start the AppKit chat from a Mac, with the agent in local Rex or on a remote Rex host."""
+"""Start a chat in this Rex pane, or launch a separate session from a Mac."""
 
 import argparse
 import base64
@@ -17,6 +17,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+from urllib.parse import urlsplit
 
 root = Path(__file__).resolve().parent.parent
 dist = root / "dist/native"
@@ -510,13 +511,79 @@ def supervise(
                 return
 
 
+def launch_flags(args, local):
+    flags = []
+    if args.view:
+        flags.append(args.view)
+        if args.target:
+            flags.append(args.target)
+    for key in ("agent", "model", "effort", "mode", "resume"):
+        if getattr(args, key):
+            flags.extend(["--" + key, getattr(args, key)])
+    if args.latest:
+        flags.append("--continue")
+    if args.cwd:
+        flags.extend(
+            [
+                "--folder",
+                str(Path(args.cwd).expanduser().resolve())
+                if local
+                else args.cwd.removeprefix("~/"),
+            ]
+        )
+    return flags
+
+
+def remote_pane(url):
+    uuid = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
+    match = re.fullmatch(
+        rf"claudesaurus-rex://open/([a-z0-9][a-z0-9_-]*)/({uuid})/(block:{uuid})/([0-9a-f]{{24}})",
+        url,
+    )
+    if not match:
+        raise ValueError("Invalid Rex pane link")
+    hostname, machine, block, token = match.groups()
+    hosts = json.loads(subprocess.check_output(["rex", "hosts", "--json"], timeout=10))
+    for entry in hosts["hosts"]:
+        host = entry["host"]
+        label = host["label"]
+        if label == "local" or label.startswith("-"):
+            continue
+        names = [
+            label,
+            *(urlsplit(endpoint).hostname or "" for endpoint in host["endpoints"]),
+        ]
+        if host.get("host_id") != machine and not any(
+            name.lower().split(".")[0] == hostname for name in names
+        ):
+            continue
+        rex = ["rex", "-S", label]
+        try:
+            info = json.loads(
+                subprocess.check_output(
+                    [*rex, "block", "inspect", "-s", block, block, "--json"], timeout=8
+                )
+            )
+            if (
+                info["block"]["host_id"] != machine
+                or info["block"]["block_id"] != block
+            ):
+                continue
+            check_session(rex, info["session_id"], token, block)
+            return label, info["session_id"], token
+        except (MissingPane, subprocess.SubprocessError):
+            continue
+    raise MissingPane("No configured Rex host has this pane.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--from-rex", help=argparse.SUPPRESS)
     parser.add_argument("--workspace", action="store_true", help="Use the standalone Mac client")
     parser.add_argument("--offscreen", action="store_true", help="Prototype Kitty graphics chat")
     parser.add_argument("--split-sync", choices=["baseline", "clip", "kitty"])
     parser.add_argument("--demo", action="store_true", help="Use the recorded chat in the prototype")
-    parser.add_argument("--here", action="store_true", help="Use this local Rex pane")
+    parser.add_argument("--here", action="store_true", help="Use the current Rex pane")
     parser.add_argument(
         "host", nargs="?", help="local (default) or a Rex host such as odyssey"
     )
@@ -567,8 +634,7 @@ def main():
         parser.error("Offscreen mode needs a new chat")
     os.environ["CHAT_OFFSCREEN"] = "1" if args.offscreen else "0"
     os.environ["CHAT_DEMO"] = "1" if args.demo else "0"
-    if sys.platform != "darwin":
-        parser.error("Launch the UI on your Mac with the name of this Rex host.")
+
     if args.handoffs and (not args.host or not args.check or args.view):
         parser.error("--handoffs requires HOST --check")
     if args.target and not args.view:
@@ -592,6 +658,40 @@ def main():
         parser.error("Attach takes only a host, session and token.")
     if args.host is not None and (not args.host or args.host.startswith("-")):
         parser.error("Invalid host")
+    if sys.platform != "darwin":
+        if (
+            sys.platform != "linux"
+            or args.host
+            or args.session
+            or args.attach
+            or args.child
+            or args.from_rex
+            or args.check
+            or args.offscreen
+            or not os.getenv("REX_BLOCK")
+            or not sys.stdin.isatty()
+            or not sys.stdout.isatty()
+        ):
+            parser.error(
+                "Run claudesaurus in a Linux Rex pane, or start claudesaurus HOST on your Mac."
+            )
+        os.execv(
+            sys.executable,
+            [
+                sys.executable,
+                "-I",
+                str(root / "native/boot.py"),
+                "--inline",
+                secrets.token_hex(12),
+                *launch_flags(args, True),
+            ],
+        )
+    if args.from_rex:
+        if len(sys.argv) != 3 or sys.argv[1] != "--from-rex":
+            parser.error("A Rex link takes no additional arguments.")
+        args.host, session, token = remote_pane(args.from_rex)
+        args.attach = [session, token]
+        os.environ["CHAT_INLINE"] = "1"
     if args.host is None and not args.check:
         args.host = "local"
         if (
@@ -675,7 +775,10 @@ def run(parser, args, theme, local, listener):
         session, token = args.attach
         if len(token) != 24 or not all(ch in "0123456789abcdef" for ch in token):
             parser.error("Invalid token")
-        check_session(rex, session, token)
+        if args.from_rex:
+            payload = bundle(theme, False)
+        else:
+            check_session(rex, session, token)
     else:
         payload = bundle(theme, args.check)
         if local:
@@ -699,24 +802,7 @@ def run(parser, args, theme, local, listener):
         )
         if args.handoffs:
             cmd.extend(["--agent", "claude"])
-        if args.view:
-            cmd.append(args.view)
-            if args.target:
-                cmd.append(args.target)
-        for key in ("agent", "model", "effort", "mode", "resume"):
-            if getattr(args, key):
-                cmd.extend(["--" + key, getattr(args, key)])
-        if args.latest:
-            cmd.append("--continue")
-        if args.cwd:
-            cmd.extend(
-                [
-                    "--folder",
-                    str(Path(args.cwd).expanduser().resolve())
-                    if local
-                    else args.cwd.removeprefix("~/"),
-                ]
-            )
+        cmd.extend(launch_flags(args, local))
         if args.host is None:
             return offline_check(cmd, listener, payload, token, theme)
         if not args.check and not args.workspace:
@@ -781,7 +867,7 @@ def run(parser, args, theme, local, listener):
     try:
         if args.workspace:
             print("Rex workspace", session, flush=True)
-        elif not args.check and not args.child:
+        elif not args.check and not args.child and not args.from_rex:
             print(
                 "Reconnect with claudesaurus",
                 args.host,
@@ -794,7 +880,14 @@ def run(parser, args, theme, local, listener):
             sock = stack.enter_context(
                 peer_connection(rex, session, token, listener, local)
             )
-            handshake(sock, payload, args.check)
+            if args.from_rex:
+                if subprocess.run([str(dist / "Claudesaurus"), "--preflight"]).returncode:
+                    if line(sock) == b"reload\n":
+                        sock.sendall(b'{"error":"accessibility"}\n')
+                    return
+                reload_host(sock, payload, False)
+            else:
+                handshake(sock, payload, args.check)
             connected = True
             if args.handoffs:
                 check_handoffs(sock, rex, session, payload)
