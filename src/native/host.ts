@@ -9,11 +9,20 @@ import type { ProjectEvent } from "../shared/projects";
 import type { UiMessage } from "../shared/protocol";
 import { watchChildren } from "./children";
 import { readVideo } from "./media";
+import { phoneDisplay } from "./mobile";
 import { uiRequest } from "./requests";
 import { createRexView } from "./transcript";
 import type { Viewer } from "./viewer";
 
 const request = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("frame"),
+    epoch: z.number().int(),
+    png: z
+      .string()
+      .max(12000000)
+      .regex(/^[a-zA-Z0-9+/]+=*$/),
+  }),
   z.object({ kind: z.literal("view"), view: z.enum(["chat", "rex"]) }),
   z.object({ kind: z.literal("focus"), focused: z.boolean() }),
   z.object({ kind: z.literal("ui"), message: uiRequest }),
@@ -76,12 +85,14 @@ export function openChatPage(
       replay: Boolean(process.env.CLAUDESAURUS_REPLAY),
     });
     transmit({ kind: "views", clip: process.env.NATIVE_CLIP });
+    void phone?.refresh();
     watchChildren((child) => transmit({ kind: "child", ...child }));
     if (viewer) transmit({ kind: "viewerReady" });
     socket.on("error", () => socket.destroy());
     socket.on("close", () => {
       if (socket !== client) return;
       client = null;
+      phone?.stop();
       watchChildren(null);
       terminal.showRex(false);
       options.onFocus(false);
@@ -93,8 +104,12 @@ export function openChatPage(
       if (client !== socket) return;
       try {
         const data = request.parse(JSON.parse(line));
+        if (data.kind === "frame") phone?.frame(data.epoch, data.png);
         if (data.kind === "view") terminal.showRex(data.view === "rex");
-        if (data.kind === "focus") options.onFocus(data.focused);
+        if (data.kind === "focus") {
+          options.onFocus(data.focused);
+          if (data.focused) void phone?.refresh();
+        }
         if (data.kind === "ui") {
           receive(data.message);
         }
@@ -123,9 +138,14 @@ export function openChatPage(
   title();
   const input = process.stdin;
   if (input.isTTY) input.setRawMode(true);
-  writeToTerminal("\x1b[?25l\x1b[?2004h");
+  writeToTerminal("\x1b[?25l\x1b[?2004h\x1b[?1004h");
   input.on("data", (key: Buffer) => {
     if (key.toString() === "\x11") options.onQuit();
+    if (client && (key.toString() === "\x1b[I" || key.toString() === "\x1b[O")) {
+      void phone?.refresh();
+      return;
+    }
+    if (client && phone?.key(key)) return;
     if (key.toString() === "\t") transmit({ kind: "toggle" });
   });
   for (const signal of ["SIGHUP", "SIGTERM", "SIGINT"]) process.once(signal, options.onQuit);
@@ -135,15 +155,20 @@ export function openChatPage(
     () => process.stdout.rows ?? 24,
     options.history,
   );
+  const phone = viewer ? null : phoneDisplay(transmit, () => terminal.showRex(false));
+  process.stdout.on("resize", () => {
+    if (client) void phone?.refresh();
+  });
   return {
     root: {
       setClipboard: clipboard,
       setTitle: title,
       stop() {
         transmit({ kind: "shutdown" });
+        phone?.stop();
         terminal.stop();
         if (input.isTTY) input.setRawMode(false);
-        writeToTerminal("\x1b[0m\x1b[?2004l\x1b[?25h\r\n");
+        writeToTerminal("\x1b[0m\x1b[?1004l\x1b[?2004l\x1b[?25h\r\n");
         client?.destroy();
         server.close();
         process.exit(0);

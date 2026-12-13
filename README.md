@@ -19,7 +19,7 @@ claudesaurus
 claudesaurus odyssey --cwd workspace/my-project
 ```
 
-Select the Chat tab under the chosen host. Leave the launcher running. A Mac helper follows the active pane and hides when Rex loses focus. Click **Rex scroll** for terminal scrollback and selection, then press Tab to return to Chat. The underlying pane stays blank in Chat. See [the native guide](docs/native.md) for keyboard shortcuts and recovery.
+Select the Chat tab under the chosen host. Leave the launcher running. A Mac helper follows the active pane and hides when Rex loses focus. Click **Rex scroll** for terminal scrollback and selection, then press Tab to return to Chat. On the Mac, Chat covers the terminal while you switch tabs. To continue on your phone, keep the Mac helper running and open the same host and Chat tab in Rex mobile. Tap **Send** or use Return. Ctrl+G toggles the graphical feed if automatic detection fails. See [the native guide](docs/native.md) for keyboard shortcuts and recovery.
 
 The first launch installs the pinned agent runtime in `~/.local/share/claudesaurus`. Packaged Mac launches check for updates and use the newer version on the next launch. Set `CLAUDESAURUS_NO_AUTO_UPDATE=1` to disable checks. For the first upgrade from 0.16, use `brew update && brew upgrade claudesaurus`.
 

@@ -20,6 +20,7 @@ final class Client: NSObject, WKScriptMessageHandler {
   var attached = false
   var mounted = false
   var rich = false
+  lazy var phone = Phone(self)
   var zoom = ChatZoom()
   lazy var tracker = RexPanelTracker(title: title) { [weak self] in self?.track($0) }
   var supportsViews = false
@@ -105,11 +106,15 @@ final class Client: NSObject, WKScriptMessageHandler {
     }
   }
   func applyZoom() {
-    web.pageZoom = zoom.factor
+    web.pageZoom = phone.active ? 1 : zoom.factor
     composer.applyZoom(zoom)
     layout()
   }
   func layout() {
+    if let size = phone.size {
+      web.isHidden = false
+      web.frame = NSRect(origin: .zero, size: size)
+    }
     guard frame.width > 0 else { return }
     let rect = NSRect(
       origin: frame.origin,
@@ -125,7 +130,13 @@ final class Client: NSObject, WKScriptMessageHandler {
     composer.isHidden = rich
     web.isHidden = !rich
     if rich {
-      web.frame = panel.contentView!.bounds
+      if let size = phone.size {
+        web.frame = NSRect(
+          x: max(0, (rect.width - size.width) / 2), y: rect.height - size.height, width: size.width,
+          height: size.height)
+      } else {
+        web.frame = panel.contentView!.bounds
+      }
     } else {
       composer.frame = panel.contentView!.bounds
     }
@@ -201,6 +212,9 @@ final class Client: NSObject, WKScriptMessageHandler {
         bytes.append(10)
         try? FileHandle(fileDescriptor: control, closeOnDealloc: false).write(contentsOf: bytes)
       }
+    case "phone": phone.configure(packet)
+    case "touch": if phone.active { deliver(packet) }
+    case "painted": if let id = packet["epoch"] as? Int { phone.painted(id) }
     case "views": supportsViews = true
     case "toggle": if !resources.viewer { open() }
     case "copy":
@@ -224,6 +238,7 @@ final class Client: NSObject, WKScriptMessageHandler {
       let retry = DispatchQueue.main.sync { () -> Bool in
         if self.ending || self.control == nil { return false }
         self.backup?.flush()
+        self.phone.clear()
         self.panel.reconnecting = true
         self.notice.isHidden = false
         self.deliver(["kind": "disconnected"])
@@ -305,7 +320,9 @@ final class Client: NSObject, WKScriptMessageHandler {
         backup?.queue = queue
         backup?.schedule()
       }
+    case "dirty": phone.invalidate()
     case "recovered":
+      phone.invalidate()
       panel.reconnecting = false
       notice.isHidden = true
       write(["kind": "focus", "focused": attached])

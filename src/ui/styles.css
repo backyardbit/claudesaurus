@@ -2186,3 +2186,22 @@ kbd {
   border-radius: 50%;
   background: var(--claude);
 }
+[data-phone] {
+  & [title^="Return to Rex"] {
+    display: none;
+  }
+  & .send {
+    width: 44px;
+    height: 44px;
+  }
+  & .status-button,
+  & .permission-options button {
+    min-height: 36px;
+  }
+  & .column {
+    padding-inline: 0.85rem;
+  }
+  & .composer textarea {
+    max-height: 24vh;
+  }
+}
