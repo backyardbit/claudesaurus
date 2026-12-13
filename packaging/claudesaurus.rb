@@ -29,8 +29,9 @@ class Claudesaurus < Formula
       Claudesaurus uses your Claude Code login. If Claude Code is not logged in on this
       machine, run `claude` and then `/login` first.
 
-      Launch `claudesaurus` on a Mac running Rex. For a remote Linux host, run
-      `claudesaurus --setup` there, then `claudesaurus HOST` on your Mac.
+      Run `claudesaurus --setup` on the Mac and Linux host, then start `claudesaurus`
+      in either Rex pane. For a separate remote session, run `claudesaurus HOST` on the Mac.
+      Direct Linux launches use Rex Remote Control to open Claudesaurus Rex on the Mac.
       The Mac launcher needs Accessibility permission to follow the active pane.
 
       In Rex, the first run (or `claudesaurus --setup`) adds two actions to the command palette,

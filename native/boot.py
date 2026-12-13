@@ -179,13 +179,47 @@ def supervise(listener, peer, folder, digest, size, flags, local_modules):
         restart.unlink()
         listener.settimeout(120)
         peer, _ = listener.accept()
-        peer.settimeout(30)
-        peer.sendall(b"reload\n")
-        with peer.makefile("rb", buffering=0) as stream:
-            descriptor = json.loads(stream.readline(256))
-        digest, size = descriptor["digest"], descriptor["size"]
-        if not 0 < size <= 64 * 1024 * 1024:
-            raise ValueError("Unexpected bundle size")
+        digest, size = receive_descriptor(peer)
+
+
+def receive_descriptor(peer):
+    peer.settimeout(30)
+    peer.sendall(b"reload\n")
+    with peer.makefile("rb", buffering=0) as stream:
+        descriptor = json.loads(stream.readline(256))
+    if descriptor.get("error") == "accessibility":
+        raise SystemExit(
+            "On your Mac, allow Claudesaurus Rex in System Settings → Privacy & Security → Accessibility. Then retry in this pane."
+        )
+    digest, size = descriptor["digest"], descriptor["size"]
+    if not 0 < size <= 64 * 1024 * 1024:
+        raise ValueError("Unexpected bundle size")
+    return digest, size
+
+
+def request_panel(token):
+    block = os.environ["REX_BLOCK"]
+    env = os.environ.copy()
+    env.pop("OSC7577_TOKEN", None)
+    info = json.loads(
+        subprocess.check_output(
+            ["rex", "block", "inspect", "-s", block, block, "--json"],
+            timeout=10,
+            env=env,
+        )
+    )["block"]
+    host = socket.gethostname().split(".")[0].lower()
+    url = f"claudesaurus-rex://open/{host}/{info['host_id']}/{block}/{token}"
+    print(f"\033]2;{pane_title(token)}\007", end="", flush=True)
+    print(
+        "Opening on your Mac… Choose Open if Rex asks to open Claudesaurus Rex.",
+        flush=True,
+    )
+    result = subprocess.run(["rex", "open", url], timeout=15, env=env)
+    if result.returncode:
+        raise SystemExit(
+            "Could not open the Mac helper. Run claudesaurus --setup on your Mac and check Rex Remote Control."
+        )
 
 
 def stop(*_):
@@ -200,7 +234,10 @@ def main():
         os.environ["PATH"] = (
             str(Path(node).parent) + os.pathsep + os.environ.get("PATH", "")
         )
-    if args[0] == "--child":
+    inline = args[0] == "--inline"
+    if inline:
+        _, token, *flags = args
+    elif args[0] == "--child":
         _, digest, size, node, local_modules, token, *flags = args
         if Path(node).is_absolute():
             os.environ["PATH"] = (
@@ -225,14 +262,23 @@ def main():
             endpoint = folder / "chat.sock"
             listener.bind(str(endpoint))
             listener.listen(2)
-            listener.settimeout(45)
-            # The Mac launcher is already listening. Keep chat.sock for reattachment.
-            if callback:
+            listener.settimeout(120 if inline else 45)
+            if inline:
+                request_panel(token)
+                try:
+                    peer, _ = listener.accept()
+                except TimeoutError:
+                    raise SystemExit(
+                        "No Mac helper connected. Check the Mac Rex host list and run claudesaurus --setup on your Mac."
+                    )
+            elif callback:
                 peer = socket.socket(socket.AF_UNIX)
                 peer.connect(callback)
             else:
                 peer, _ = listener.accept()
             with peer:
+                if inline:
+                    digest, size = receive_descriptor(peer)
                 before = termios.tcgetattr(0) if sys.stdin.isatty() else None
                 try:
                     if before is not None:
