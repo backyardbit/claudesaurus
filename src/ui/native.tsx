@@ -1,13 +1,17 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import type { PhoneInput } from "../shared/phone";
 import type { PrBridge } from "../shared/pr";
 import type { Bridge, MainMessage, PromptImage } from "../shared/protocol";
 import { App } from "./App";
 import { barConfigOptions, choices, modelOptions } from "./components/ConfigChips";
 import { shortPath } from "./format";
+import { touch } from "./phone";
 import type { Draft, Store } from "./store";
 
 type Open = { kind: "open"; text: string; images: PromptImage[] };
 type Packet =
+  | { kind: "touch"; input: PhoneInput }
+  | { kind: "phone"; width: number }
   | { kind: "event"; message: MainMessage }
   | { kind: "pr"; id: number; error?: string; value?: unknown }
   | { kind: "send"; text: string; images: PromptImage[]; now: boolean }
@@ -147,10 +151,38 @@ function Root({
       if (snapshot !== last) handler.postMessage(snapshot);
       last = snapshot;
     };
+    const dirty = () => post({ kind: "dirty" });
+    const changes = new MutationObserver(dirty);
+    function detach() {
+      changes.disconnect();
+      document.removeEventListener("scroll", dirty, true);
+      document.removeEventListener("load", dirty, true);
+      delete document.documentElement.dataset.phone;
+    }
     window.nativeChat = {
       receive(packet) {
         switch (packet.kind) {
+          case "touch":
+            if (document.documentElement.dataset.phone) touch(packet.input);
+            dirty();
+            break;
+          case "phone":
+            detach();
+            if (packet.width) {
+              document.documentElement.dataset.phone = "true";
+              document.addEventListener("scroll", dirty, true);
+              document.addEventListener("load", dirty, true);
+              changes.observe(document.body, {
+                subtree: true,
+                attributes: true,
+                childList: true,
+                characterData: true,
+              });
+              dirty();
+            }
+            break;
           case "disconnected":
+            detach();
             for (const pair of pending.values()) pair.reject(new Error("Chat disconnected"));
             pending.clear();
             replay = [];
@@ -212,6 +244,7 @@ function Root({
     post({ kind: "mounted" });
     sync();
     return () => {
+      detach();
       unsubscribe();
     };
   }, [store, handler, post, listeners, pending]);
@@ -226,6 +259,7 @@ function Root({
           lastImages.current = images;
         },
         close(text, images) {
+          if (document.documentElement.dataset.phone) return;
           for (const video of document.querySelectorAll("video")) video.pause();
           store.park(true);
           setParked(true);

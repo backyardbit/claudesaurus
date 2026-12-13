@@ -1,0 +1,72 @@
+import AppKit
+import WebKit
+
+final class Phone {
+  unowned let client: Client
+  var size: NSSize?
+  private var epoch = 0
+  private var pending = false
+  private var dirty = false
+  var active: Bool { size != nil }
+  init(_ client: Client) { self.client = client }
+
+  func configure(_ packet: [String: Any]) {
+    guard let id = packet["epoch"] as? Int, let width = packet["width"] as? Int,
+      let height = packet["height"] as? Int, (0...900).contains(width), (0...1400).contains(height)
+    else { return }
+    epoch = id
+    pending = false
+    dirty = false
+    size = width > 0 && height > 0 ? NSSize(width: width, height: height) : nil
+    if active { client.open() }
+    client.applyZoom()
+    client.deliver(packet)
+    invalidate()
+  }
+  func clear() {
+    if active { configure(["kind": "phone", "epoch": epoch + 1, "width": 0, "height": 0]) }
+  }
+  func painted(_ id: Int) {
+    guard id == epoch, active else { return }
+    pending = false
+    if dirty { invalidate() }
+  }
+  func invalidate() {
+    guard active else { return }
+    dirty = true
+    if pending { return }
+    pending = true
+    let id = epoch
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.055) { [weak self] in
+      guard let self, self.active, self.epoch == id else { return }
+      if self.client.panel.reconnecting {
+        self.pending = false
+        return
+      }
+      self.dirty = false
+      let config = WKSnapshotConfiguration()
+      config.snapshotWidth = NSNumber(value: Double(self.client.web.bounds.width))
+      self.client.web.takeSnapshot(with: config) { image, _ in
+        guard self.active, self.epoch == id else { return }
+        guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+          self.pending = false
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.invalidate() }
+          return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+          let encoded = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?
+            .base64EncodedString()
+          DispatchQueue.main.async {
+            guard self.active, self.epoch == id else { return }
+            guard let encoded, encoded.count <= 12_000_000 else {
+              self.pending = false
+              return
+            }
+            if self.client.testing?.snapshot(encoded, id) == true { return }
+            self.client.write(["kind": "frame", "epoch": id, "png": encoded])
+          }
+        }
+      }
+    }
+  }
+}

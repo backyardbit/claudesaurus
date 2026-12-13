@@ -32,7 +32,7 @@ Keep the launcher running and select **Claudesaurus · Native → Chat** under t
 
 ## Use
 
-- New and resumed conversations open in **Chat**. Sending a message keeps you in Chat. The Rex pane behind it stays blank, including while switching tabs.
+- New and resumed conversations open in **Chat**. Sending a message keeps you in Chat. In desktop mode the Rex pane behind it stays blank, including while switching tabs.
 - The Mac editor and rich chat start at the Rex terminal font size, between 12 and 26 points. If Rex has no saved size they start at 18 points. With focus in the editor or rich chat, use Command+Plus, Command+Minus and Command+0 to enlarge, shrink or reset this window. Control also works. Rex still controls its own terminal text.
 - Click the editor to type. Return sends or queues, Shift+Return inserts a new line, Ctrl+Return steers when supported, and Escape stops. Click the model, effort or mode to change it. Use the agent button with an empty draft to switch agents.
 - The full timeline supports expandable tools, diffs, Markdown, math, sandboxed HTML, attachments and the side panel. Typing a slash or pasting an image opens this view. Authentication, questions and tool decisions open it automatically.
@@ -41,11 +41,19 @@ Keep the launcher running and select **Claudesaurus · Native → Chat** under t
 - The Mac caches drafts, attachments and queued messages encrypted under `~/Library/Caches/Claudesaurus/Drafts`. Keep the attach token private. It also protects this backup. The cache updates after a short typing pause, so a sudden crash can lose the last edits. Emptying the draft and queue or quitting the host through the UI clears the backup. Recovery requires the same token and a running host.
 - Restored messages wait for you to choose **Send now** or **Remove**. If you see **Check delivery**, look for the message in the conversation first. The host may have received it just before the connection dropped.
 
+## Rex mobile
+
+Keep the Mac awake with the launcher connected. Open the same Chat tab in Rex on your phone through your usual host connection. For example, select Odyssey for a Linux chat. When the phone controls the pane, you can scroll the graphical timeline, tap controls and type in the shared draft. Tap **Send** or press Return. Switch focus back to Rex on the Mac to resume the desktop layout. Ctrl+G in the terminal toggles the feed manually if device detection fails. Toggle it off when done if you enabled it manually.
+
+The Mac renders the chat page at the phone's aspect ratio. It sends updated PNG frames through the private connection to the host, which puts them in the existing Rex pane using Kitty graphics. Anyone with access to the pane can see the conversation and draft, and can interact with the session. Rex sends taps and scrolling as terminal mouse events. The Mac helper maps those events to controls on the page. The helper captures only the chat view. It stops capturing when the desktop reclaims the pane. No separate web server or Tailscale configuration is needed.
+
+The mobile view covers Chat. Use the Mac for standalone Projects and PR viewers, interacting inside embedded previews, video playback, and file or clipboard operations. Frame rate and response time on the phone depend on both connections. The host and the Mac must both be reachable.
+
 ## What runs where
 
 [The launcher](../scripts/native.py) starts a small [bootstrap](../native/boot.py) in the Rex block. The Mac client connects directly to a private Unix socket for local sessions. For remote sessions, Rex forwards the socket. Both paths send a gzip bundle checked against the launch digest. The bootstrap runs the Node host from a temporary directory and removes the temporary files on normal exit.
 
-[The native build](../scripts/build-native.mjs) supplies a [terminal and socket implementation](../src/native/host.ts) of the [chat page interface](../src/main/chatPage.ts). Session management, agent connections, MCP, background work, tool permissions and history run through [the same main process](../src/main/main.ts) as the regular build. The host keeps Rex on a blank alternate screen while Chat is open. Only **Rex scroll** shows the primary screen. It renders missed history on demand and streams new messages directly into Rex. Leaving that view or disconnecting covers the primary screen again. Agent text is stripped of terminal control characters.
+[The native build](../scripts/build.mjs) supplies a [terminal and socket implementation](../src/native/host.ts) of the [chat page interface](../src/main/chatPage.ts). Session management, agent connections, MCP, background work, tool permissions and history run through [the same main process](../src/main/main.ts) for both platforms. The host keeps Rex on a blank alternate screen during desktop Chat. Only **Rex scroll** shows the primary screen. It renders missed history on demand and streams new messages directly into Rex. Leaving that view or disconnecting covers the primary screen again. Agent text is stripped of terminal control characters.
 
 The [Mac client](../native/mac/main.swift) reads structured events into [the existing chat store](../src/ui/native.tsx). The store stays live while timeline updates pause in Rex scroll. The native editor uses the store for queueing and steering. The WebKit bridge accepts messages only from the main bundled page. HTML previews stay in sandboxed frames.
 
@@ -60,7 +68,7 @@ node bin/claudesaurus.mjs projects --check
 node bin/claudesaurus.mjs pr backyardbit/claudesaurus#1 --check
 ```
 
-The first replay runs offscreen without Rex. The other two launch temporary Rex sessions on the indicated hosts, force a helper restart with an encrypted draft, interrupt the socket during a rich preview, reconnect to the same chat, verify that the preview survives switching views, check the streamed terminal output and clean up the sessions if no other panes have been added. None submits a model prompt. The replay exercises native controls, a multiline draft, image handoff, tool expansion, a synthetic rejection and structured answer, math, HTML sandboxing, streaming and cancellation.
+The first replay runs offscreen without Rex. The other two launch temporary Rex sessions on the indicated hosts, force a helper restart with an encrypted draft, interrupt the socket during a rich preview, reconnect to the same chat, verify that the preview survives switching views, check the streamed terminal output and clean up the sessions if no other panes have been added. The chat checks also take a hidden WebKit snapshot at phone width and test touch scrolling, editing and sending a message to the replay host. None submits a model prompt. The replay exercises native controls, a multiline draft, image handoff, tool expansion, a synthetic rejection and structured answer, math, HTML sandboxing, streaming and cancellation.
 
 - Rex scroll uses the terminal’s own font and line layout. Rich blocks appear as text or preview labels. Switching views retains the rich page in memory. A full reconnect can still reset previews or unfinished forms.
 - The Mac panel is a separate window at normal window level. It hides without animation when Rex loses focus. While Rex is active, macOS title and focus notifications trigger a pane check. A 150 ms timer catches size changes and missed notifications. A brief blank background can appear before the new panel draws. Unusual splits, multiple displays and full-screen Spaces need further testing. The launch theme is sampled once.

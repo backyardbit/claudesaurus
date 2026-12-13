@@ -85,6 +85,7 @@ final class Smoke {
   func outgoing(_ packet: [String: Any]) -> Bool {
     guard let message = packet["message"] as? [String: Any] else { return false }
     if message["type"] as? String == "prompt" {
+      if stage == .finished && message["text"] as? String == "Mobile check" { return false }
       guard message["text"] as? String == "Native check" && stage == .send else {
         fail("Unexpected prompt in replay")
       }
@@ -105,6 +106,12 @@ final class Smoke {
     return false
   }
   func received(_ packet: [String: Any]) {
+    if stage == .finished, let message = packet["message"] as? [String: Any],
+      message["type"] as? String == "userMessage", message["text"] as? String == "Mobile check"
+    {
+      client.phone.clear()
+      client.web.evaluateJavaScript("document.querySelector('[title^=\"Return to Rex\"]').click()")
+    }
     if let url = packet["clip"] as? String { clip = url }
     if stage == .working || stage == .send, let message = packet["message"] as? [String: Any],
       let update = message["update"] as? [String: Any],
@@ -231,7 +238,7 @@ final class Smoke {
           ] {
             self.client.deliver(["kind": "event", "message": ["type": kind, "requestId": id]])
           }
-          self.returnToRex()
+          self.testPhone()
         }
       }
     case .send where state.running:
@@ -245,7 +252,7 @@ final class Smoke {
         Data(
           "PASS: app switch, text zoom, draft selection, scrollbar-free drafts, native controls, history, tools, rejection, question, math, HTML, host video metadata, frame isolation, persistent preview, image and draft handoff, send, stream, cancel\n"
             .utf8))
-      exit(0)
+      client.receive(["kind": "phone", "epoch": 902, "width": 390, "height": 650])
     default: break
     }
   }
@@ -264,10 +271,69 @@ final class Smoke {
     ) { value, _ in
       guard value as? Bool == true else { fail("Draft or preview lost on reconnect") }
       FileHandle.standardError.write(Data("PASS: same-window reconnect and draft recovery\n".utf8))
-      self.returnToRex()
+      self.testPhone()
     }
   }
 
+  var probing = false
+  func testPhone() {
+    probing = true
+    client.receive(["kind": "phone", "epoch": 900, "width": 390, "height": 496])
+  }
+  func snapshot(_ png: String, _ id: Int) -> Bool {
+    if id == 902 && stage == .finished {
+      client.receive(["kind": "touch", "input": ["text": "Mobile check"]])
+      client.web.callAsyncJavaScript(
+        """
+        const button=document.querySelector(".composer button.send");
+        if(!button || button.disabled)throw Error("Phone send unavailable");
+        const r=button.getBoundingClientRect();
+        const x=Math.floor((r.left+r.width/2)/innerWidth*44);
+        const y=Math.floor((r.top+r.height/2)/innerHeight*36);
+        window.nativeChat.receive({kind:"touch",input:{x:(x+.5)/44,y:(y+.5)/36}});
+        return true;
+        """, arguments: [:], in: nil, in: .page
+      ) { result in
+        if case .failure(let error) = result { fail(String(describing: error)) }
+      }
+      return true
+    }
+    guard probing, id == 900 else { return false }
+    probing = false
+    guard let bytes = Data(base64Encoded: png), bytes.count > 10000,
+      let image = NSBitmapImageRep(data: bytes), image.pixelsWide >= 390
+    else { fail("Empty mobile frame") }
+    client.web.callAsyncJavaScript(
+      """
+      const input=document.querySelector('.composer textarea'), list=document.querySelector('.scroller');
+      if(innerWidth!==390||!list||!input||input.value!=='Keep this draft')throw Error('Phone viewport or draft missing '+innerWidth);
+      const send=input=>window.nativeChat.receive({kind:"touch",input});
+      list.scrollTop=0;
+      const r=list.getBoundingClientRect();
+      send({x:.5,y:(r.top+r.height*.5)/innerHeight,scroll:3});
+      if(!list.scrollTop)throw Error("Phone scroll failed "+[list.scrollHeight,list.clientHeight]);
+      input.blur();
+      const box=input.getBoundingClientRect();
+      send({x:(box.left+15)/innerWidth,y:(box.top+10)/innerHeight});
+      if(document.activeElement!==input)throw Error("Phone tap failed");
+      input.setSelectionRange(input.value.length,input.value.length);
+      send({text:" 🦕"});
+      if(input.value!=='Keep this draft 🦕')throw Error('Phone text failed');
+      send({key:'Backspace'});send({key:'Backspace'});
+      if(input.value!=='Keep this draft')throw Error('Phone deletion failed');
+      return true;
+      """, arguments: [:], in: nil, in: .page
+    ) { result in
+      if case .failure(let error) = result { fail(String(describing: error)) }
+      FileHandle.standardError.write(
+        Data(
+          ("PASS: hidden WebKit phone frame " + String(bytes.count)
+            + " bytes, tap, scroll, typing, Unicode deletion and draft handoff\n").utf8))
+      self.client.phone.clear()
+      self.returnToRex()
+    }
+    return true
+  }
   func returnToRex() {
     stage = .draft
     client.web.callAsyncJavaScript(
@@ -288,6 +354,12 @@ final class Smoke {
   }
 
   func closed() {
+    if stage == .finished {
+      client.output.sync {}
+      FileHandle.standardError.write(
+        Data("PASS: phone Send tap acknowledged by replay host\n".utf8))
+      exit(0)
+    }
     if stage == .reopened {
       guard client.composer.editor.string == "From Rex", client.composer.images == pictures else {
         fail("Lost edited Rex draft")
