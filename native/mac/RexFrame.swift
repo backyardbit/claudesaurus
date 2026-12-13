@@ -1,6 +1,34 @@
 import AppKit
 import ApplicationServices
 
+struct RexPane {
+  let terminal: AXUIElement
+  let focused: Bool
+
+  // A split can contain multiple visible chats. Only use focus to disambiguate
+  // duplicate titles, never to discard a uniquely identified sibling.
+  init?(matches: [AXUIElement], field: AXUIElement, singlePane: Bool) {
+    if let active = matches.first(where: { CFEqual($0, field) }) {
+      terminal = active
+      focused = true
+    } else if matches.count == 1 {
+      terminal = matches[0]
+      focused = singlePane
+    } else {
+      return nil
+    }
+  }
+
+  func focus() -> Bool {
+    focused || AXUIElementSetAttributeValue(terminal, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success
+  }
+}
+
+struct RexPlacement {
+  var frame: NSRect
+  let pane: RexPane
+}
+
 private let rexID = "com.superlogical.rex"
 
 // The panel never activates its own app, so hidesOnDeactivate cannot track
@@ -8,16 +36,15 @@ private let rexID = "com.superlogical.rex"
 // Only sample pane geometry while Rex is frontmost.
 final class RexPanelTracker: NSObject {
   private let title: String
-  private let update: (NSRect?) -> Void
+  private let update: (RexPlacement?) -> Void
   private var timer: Timer?
   private var geometryTimer: Timer?
-  private var terminal: AXUIElement?
+  private var placement: RexPlacement?
   private var windowBounds = NSRect.zero
   private var resizeUntil: TimeInterval = 0
-  private var lastFrame: NSRect?
   private var observer: AXObserver?
 
-  init(title: String, update: @escaping (NSRect?) -> Void) {
+  init(title: String, update: @escaping (RexPlacement?) -> Void) {
     self.title = title
     self.update = update
     super.init()
@@ -104,7 +131,7 @@ final class RexPanelTracker: NSObject {
   @objc private func sidebarWillToggle(_ note: Notification) { followResize() }
 
   private func followResize() {
-    guard lastFrame != nil else { return }
+    guard placement != nil else { return }
     if resizeUntil == 0 { setCadence(fast: true) }
     resizeUntil = ProcessInfo.processInfo.systemUptime + 0.45
   }
@@ -121,17 +148,18 @@ final class RexPanelTracker: NSObject {
         self.setCadence(fast: false)
       }
       guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == rexID,
-        let terminal = self.terminal, let bounds = rect(terminal),
+        var placement = self.placement, let bounds = rect(placement.pane.terminal),
         self.windowBounds.contains(bounds), bounds.width >= 340, bounds.height >= 250
       else {
         self.refresh()
         return
       }
       let frame = bounds.insetBy(dx: 3, dy: 3)
-      guard frame != self.lastFrame else { return }
+      guard frame != placement.frame else { return }
       self.followResize()
-      self.lastFrame = frame
-      self.update(frame)
+      placement.frame = frame
+      self.placement = placement
+      self.update(placement)
     }
     RunLoop.main.add(tick, forMode: .common)
     geometryTimer = tick
@@ -141,12 +169,11 @@ final class RexPanelTracker: NSObject {
     geometryTimer?.invalidate()
     geometryTimer = nil
     resizeUntil = 0
-    terminal = nil
+    placement = nil
   }
 
   private func stopTracking() {
     endResize()
-    lastFrame = nil
     if let observer {
       CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
       self.observer = nil
@@ -173,20 +200,17 @@ final class RexPanelTracker: NSObject {
       RunLoop.main.add(tick, forMode: .common)
       timer = tick
     }
-    let frame = target(title) {
-      self.terminal = $0
-      self.windowBounds = $1
-    }
-    if frame == nil { endResize() } else if frame != lastFrame { followResize() }
-    lastFrame = frame
-    if frame != nil && geometryTimer == nil { setCadence(fast: false) }
-    update(frame)
+    let next = target(title) { self.windowBounds = $0 }
+    if next == nil { endResize() } else if next?.frame != placement?.frame { followResize() }
+    placement = next
+    if next != nil && geometryTimer == nil { setCadence(fast: false) }
+    update(next)
   }
 
   deinit { stopTracking() }
 }
 
-// Only attach to a focused Rex terminal with this instance's random title.
+// Only attach to a visible Rex terminal with this instance's random title.
 // Never ask for Accessibility on startup or inspect terminal content.
 func attr(_ item: AXUIElement, _ name: String) -> CFTypeRef? {
   var result: CFTypeRef?
@@ -222,7 +246,7 @@ func rect(_ item: AXUIElement) -> NSRect? {
     height: s.height)
 }
 
-func target(_ title: String, matched: ((AXUIElement, NSRect) -> Void)? = nil) -> NSRect? {
+func target(_ title: String, matched: ((NSRect) -> Void)? = nil) -> RexPlacement? {
   guard let app = NSWorkspace.shared.frontmostApplication,
     app.bundleIdentifier == rexID
   else { return nil }
@@ -245,11 +269,10 @@ func target(_ title: String, matched: ((AXUIElement, NSRect) -> Void)? = nil) ->
       && attr($0, kAXDescriptionAttribute) as? String == "Terminal"
   }
   guard
-    let terminal = terminals.first(where: { CFEqual($0, field) })
-      ?? (terminals.count == 1 && panes.count == 1 ? terminals.first : nil),
-    let frame = rect(terminal), outer.contains(frame), frame.width >= 340, frame.height >= 250,
+    let pane = RexPane(matches: terminals, field: field, singlePane: panes.count == 1),
+    let frame = rect(pane.terminal), outer.contains(frame), frame.width >= 340, frame.height >= 250,
     NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
   else { return nil }
-  matched?(terminal, outer)
-  return frame.insetBy(dx: 3, dy: 3)
+  matched?(outer)
+  return RexPlacement(frame: frame.insetBy(dx: 3, dy: 3), pane: pane)
 }

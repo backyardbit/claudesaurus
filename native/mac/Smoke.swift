@@ -49,6 +49,15 @@ final class Smoke {
       gesture(66, 0, .changed) == .consume, gesture(52, 0, [], true, .changed) == .consume,
       gesture(-55, 1, .began) == .toggle, gesture(0, 4, .began) == .scroll
     else { fail("Sidebar gesture routing") }
+    let left = AXUIElementCreateApplication(getpid())
+    let right = AXUIElementCreateSystemWide()
+    for field in [left, right] {
+      guard let first = RexPane(matches: [left], field: field, singlePane: false),
+        let second = RexPane(matches: [right], field: field, singlePane: false),
+        first.focused == CFEqual(left, field), second.focused == CFEqual(right, field),
+        RexPane(matches: [], field: field, singlePane: false) == nil
+      else { fail("Both splits must stay visible with only one focused") }
+    }
     let center = NotificationCenter()
     var hidden = false
     let tracker = RexPanelTracker(title: "test") { hidden = $0 == nil }
