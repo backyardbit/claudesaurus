@@ -27,6 +27,37 @@ struct RexPane {
 struct RexPlacement {
   var frame: NSRect
   let pane: RexPane
+  var host: RexWindow?
+}
+
+struct RexWindow {
+  let pid: pid_t
+  let bounds: CGRect
+
+  // A panel can still report .visible when Rex has raised its own window.
+  // Match the focused host by process and bounds so small popovers don't count.
+  func coveringWindow(above panel: Int) -> Int? {
+    guard panel > 0, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+      let windows = CGWindowListCopyWindowInfo(
+        .optionOnScreenAboveWindow, CGWindowID(panel)) as? [[String: Any]]
+    else { return nil }
+    return number(in: windows)
+  }
+
+  func number(in windows: [[String: Any]]) -> Int? {
+    for entry in windows {
+      guard entry[kCGWindowOwnerPID as String] as? Int32 == pid,
+        entry[kCGWindowLayer as String] as? Int == 0,
+        let box = entry[kCGWindowBounds as String] as? [String: CGFloat],
+        let x = box["X"], let y = box["Y"], let w = box["Width"], let h = box["Height"],
+        abs(x - bounds.minX) < 1, abs(y - bounds.minY) < 1,
+        abs(w - bounds.width) < 1, abs(h - bounds.height) < 1,
+        let number = entry[kCGWindowNumber as String] as? Int
+      else { continue }
+      return number
+    }
+    return nil
+  }
 }
 
 private let rexID = "com.superlogical.rex"
@@ -174,6 +205,8 @@ final class RexPanelTracker: NSObject {
     followResize()
     placement.frame = frame
     self.placement = placement
+    // A geometry-only tick can run at 120 Hz. Check stacking on full refreshes.
+    placement.host = nil
     update(placement)
   }
 
@@ -297,5 +330,8 @@ func target(_ title: String, matched: ((NSRect) -> Void)? = nil) -> RexPlacement
     NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
   else { return nil }
   matched?(outer)
-  return RexPlacement(frame: frame.insetBy(dx: 3, dy: 3), pane: pane)
+  var bounds = outer
+  bounds.origin.y = (NSScreen.screens.first?.frame.height ?? 0) - outer.maxY
+  return RexPlacement(frame: frame.insetBy(dx: 3, dy: 3), pane: pane,
+    host: RexWindow(pid: app.processIdentifier, bounds: bounds))
 }

@@ -92,6 +92,10 @@ final class Client: NSObject, WKScriptMessageHandler {
     panel.isOpaque = false
     panel.backgroundColor = .clear
     RexPanelTracker.configure(panel)
+    if !standalone && !check && !OffscreenPrototype.enabled {
+      NotificationCenter.default.addObserver(self, selector: #selector(restoreStacking),
+        name: NSWindow.didResignKeyNotification, object: panel)
+    }
     panel.contentView!.addSubview(web)
     panel.contentView!.addSubview(composer)
     panel.contentView!.addSubview(notice)
@@ -173,6 +177,13 @@ final class Client: NSObject, WKScriptMessageHandler {
       composer.frame = panel.contentView!.bounds
     }
   }
+  @objc private func restoreStacking() {
+    guard panel.isVisible, splitSync?.hidden != true,
+      let host = target(title)?.host?.coveringWindow(above: panel.windowNumber)
+    else { return }
+    panel.order(.above, relativeTo: host)
+  }
+
   func track(_ placement: RexPlacement?) {
     splitSync?.track(placement)
     let active = placement?.pane.focused == true
@@ -191,7 +202,9 @@ final class Client: NSObject, WKScriptMessageHandler {
     }
     if splitSync?.hidden == true { return }
     let showing = !panel.isVisible
-    if showing || !panel.occlusionState.contains(.visible) {
+    if !showing, let host = placement.host?.coveringWindow(above: panel.windowNumber) {
+      panel.order(.above, relativeTo: host)
+    } else if showing || !panel.occlusionState.contains(.visible) {
       panel.orderFrontRegardless()
     }
     if showing { panel.makeFirstResponder(rich ? web : composer.editor) }
