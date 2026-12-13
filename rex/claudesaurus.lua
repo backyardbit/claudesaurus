@@ -43,10 +43,10 @@ local function open(ctx, command, direction)
   local options = { command = args }
   local dir = cwd(ctx)
   if dir ~= nil and dir ~= "" then options.cwd = dir end
-  local layout = { block = { flavor = SHELL, label = "claudesaurus", options = options } }
+  local layout = { block = { flavor = SHELL, label = "Claudesaurus", options = options } }
   local _, err
   if ctx.block_id == nil then
-    _, err = rex.session.new_window{ label = "claudesaurus", layout = layout, focus = true }
+    _, err = rex.session.new_window{ label = "Claudesaurus", layout = layout, focus = true }
   else
     _, err = rex.session.new_split{
       anchor_id = ctx.block_id,

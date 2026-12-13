@@ -20,6 +20,9 @@ final class Smoke {
     ]
   ]
   func start() {
+    let visible = client.title.unicodeScalars.filter { !$0.properties.isVariationSelector }
+    guard String(visible) == "Claudesaurus", client.title.unicodeScalars.count == visible.count + 8
+    else { fail("Rex must show Claudesaurus with a nonprinting pane ID") }
     if let backup = client.backup {
       if !FileManager.default.fileExists(atPath: backup.file.path) {
         client.composer.restore("Keep this draft", pictures)

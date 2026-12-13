@@ -42,7 +42,7 @@ export function openChatPage(
     };
   },
 ): ChatPage {
-  const token = process.env.NATIVE_TITLE;
+  const name = process.env.NATIVE_TITLE;
   const initial = Number(process.env.NATIVE_PEER);
   const listener = Number(process.env.NATIVE_LISTENER);
   const theme = TerminalThemeSchema.nullable().parse(
@@ -50,7 +50,8 @@ export function openChatPage(
   );
   for (const key of ["NATIVE_TITLE", "NATIVE_PEER", "NATIVE_LISTENER", "NATIVE_THEME"])
     delete process.env[key];
-  if (!token || !/^[a-f0-9]{8}$/.test(token)) throw new Error("Start from the native launcher.");
+  if (!name || !/^Claudesaurus[\uFE00-\uFE0F]{8}$/u.test(name))
+    throw new Error("Start from the native launcher.");
   let client: net.Socket | null = null;
   let receive: (msg: UiMessage) => void;
   const transmit = <Payload>(payload: Payload, to = client) => {
@@ -81,6 +82,7 @@ export function openChatPage(
     options.onNavigate();
     transmit({
       kind: "connected",
+      titleVersion: 2,
       view: options.viewer?.name ?? "ui",
       replay: Boolean(process.env.CLAUDESAURUS_REPLAY),
     });
@@ -133,7 +135,6 @@ export function openChatPage(
     });
   }
   const server = net.createServer(connect);
-  const name = `Claudesaurus · Native ${token}`;
   const title = () => writeToTerminal(`\x1b]2;${name}\x07`);
   title();
   const input = process.stdin;
