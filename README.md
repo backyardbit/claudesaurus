@@ -19,9 +19,9 @@ claudesaurus
 claudesaurus odyssey --cwd workspace/my-project
 ```
 
-In a Mac Rex terminal, `claudesaurus` opens the chat in the current pane. For a separate session, run `claudesaurus local` or name a remote host, then select the **Claudesaurus** tab under that host and leave the launcher running. A Mac helper follows the active pane and hides when Rex loses focus. Click **Rex scroll** for terminal scrollback and selection, then press Tab to return to Chat. On the Mac, Chat covers the terminal while you switch tabs. To continue on your phone, keep the Mac helper running and open the same host and **Claudesaurus** tab in Rex mobile. Tap **Send** or use Return. Ctrl+G toggles the graphical feed if automatic detection fails. See [the native guide](docs/native.md) for keyboard shortcuts and recovery.
+In a Mac Rex terminal, `claudesaurus` opens the chat in the current pane. For a separate session, run `claudesaurus local` or name a remote host, then select the **Claudesaurus** tab under that host and leave the launcher running. A Mac helper follows the active pane and hides when Rex loses focus. Swipe horizontally to toggle the Rex sidebar. Hold Option to scroll sideways. Tab switches between Chat and terminal scrollback when a menu or suggestion does not use it. On the Mac, Chat covers the terminal while you switch tabs. To continue on your phone, keep the Mac helper running and open the same host and **Claudesaurus** tab in Rex mobile. Tap **Send** or use Return. Ctrl+G toggles the graphical feed if automatic detection fails. See [the native guide](docs/native.md) for keyboard shortcuts and recovery.
 
-The first launch installs the pinned agent runtime in `~/.local/share/claudesaurus`. The Mac launcher downloads updates in the background. Open chat panes show a banner when a new version is ready. Start Claudesaurus again to use it. Set `CLAUDESAURUS_NO_AUTO_UPDATE=1` to disable checks. For the first upgrade from 0.16, use `brew update && brew upgrade claudesaurus`.
+The first launch installs the pinned agent runtime in `~/.local/share/claudesaurus`. The Mac launcher downloads updates in the background. Open chat panes show a banner when a new version is ready. Use `/restart` to load the update in the same pane, or start a new chat from the terminal. Set `CLAUDESAURUS_NO_AUTO_UPDATE=1` to disable checks. For the first upgrade from 0.16, use `brew update && brew upgrade claudesaurus`.
 
 ## Build from source
 
@@ -161,7 +161,8 @@ can show you a recording it made. Choose **Load video** to transfer a local or r
 | `/`                      | Slash commands. `/new` or `/clear` starts a new chat,      |
 |                          | `/quit` closes. Enter runs the picked one, Tab fills it in |
 | `/resume`                | Pick a past chat from this directory; type to filter       |
-| `/restart`               | Reconnect the agent and resume this chat                   |
+| `/restart`               | Reload the app, apply any installed update, and resume     |
+|                          | the chat if the agent supports it                          |
 | `/agent`                 | Switch to another agent, starting a new chat; type to      |
 |                          | filter. Kept for later runs                                |
 | `/project`               | With Claude only: pick one of your Claude Code Projects    |

@@ -2187,9 +2187,6 @@ kbd {
   background: var(--claude);
 }
 [data-phone] {
-  & [title^="Return to Rex"] {
-    display: none;
-  }
   & .send {
     width: 44px;
     height: 44px;

@@ -164,15 +164,19 @@ export function openChatPage(
     root: {
       setClipboard: clipboard,
       setTitle: title,
-      stop() {
-        transmit({ kind: "shutdown" });
+      stop(restart = false) {
         phone?.stop();
         terminal.stop();
         if (input.isTTY) input.setRawMode(false);
         writeToTerminal("\x1b[0m\x1b[?1004l\x1b[?2004l\x1b[?25h\r\n");
-        client?.destroy();
         server.close();
-        process.exit(0);
+        if (!client || client.destroyed) process.exit(0);
+        const socket = client;
+        client = null;
+        socket.end(`${JSON.stringify({ kind: restart ? "restart" : "shutdown" })}\n`, () =>
+          process.exit(0),
+        );
+        setTimeout(() => process.exit(0), 1500).unref();
       },
     },
     theme: () => theme,

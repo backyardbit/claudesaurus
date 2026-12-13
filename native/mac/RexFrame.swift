@@ -10,6 +10,11 @@ final class RexPanelTracker: NSObject {
   private let title: String
   private let update: (NSRect?) -> Void
   private var timer: Timer?
+  private var geometryTimer: Timer?
+  private var terminal: AXUIElement?
+  private var windowBounds = NSRect.zero
+  private var resizeUntil: TimeInterval = 0
+  private var lastFrame: NSRect?
   private var observer: AXObserver?
 
   init(title: String, update: @escaping (NSRect?) -> Void) {
@@ -29,6 +34,8 @@ final class RexPanelTracker: NSObject {
   }
 
   func start() {
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(sidebarWillToggle), name: RexSidebar.willToggle, object: nil)
     observe(NSWorkspace.shared.notificationCenter)
     refresh()
   }
@@ -70,16 +77,20 @@ final class RexPanelTracker: NSObject {
     guard
       AXObserverCreate(
         pid,
-        { _, _, _, context in
+        { _, _, name, context in
           guard let context else { return }
           let tracker = Unmanaged<RexPanelTracker>.fromOpaque(context).takeUnretainedValue()
-          tracker.refresh()
+          if name as String == kAXResizedNotification || name as String == kAXMovedNotification {
+            tracker.followResize()
+          } else {
+            tracker.refresh()
+          }
         }, &created) == .success, let created
     else { return }
     let app = AXUIElementCreateApplication(pid)
     for name in [
       kAXTitleChangedNotification, kAXFocusedWindowChangedNotification,
-      kAXFocusedUIElementChangedNotification,
+      kAXFocusedUIElementChangedNotification, kAXResizedNotification, kAXMovedNotification,
     ] {
       AXObserverAddNotification(
         created, app, name as CFString, Unmanaged.passUnretained(self).toOpaque())
@@ -88,7 +99,54 @@ final class RexPanelTracker: NSObject {
     CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .commonModes)
   }
 
+  // The 150 ms fallback misses most of Rex’s sidebar animation. Follow the
+  // active pane at display cadence only until the geometry settles.
+  @objc private func sidebarWillToggle(_ note: Notification) { followResize() }
+
+  private func followResize() {
+    guard lastFrame != nil else { return }
+    if resizeUntil == 0 { setCadence(fast: true) }
+    resizeUntil = ProcessInfo.processInfo.systemUptime + 0.45
+  }
+
+  // External toggles need a cheap early signal too. Between full focus
+  // checks, read only the last verified terminal's bounds in one AX call.
+  private func setCadence(fast: Bool) {
+    geometryTimer?.invalidate()
+    if !fast { resizeUntil = 0 }
+    let fps = fast ? min(120, max(60, NSScreen.main?.maximumFramesPerSecond ?? 60)) : 24
+    let tick = Timer(timeInterval: 1 / Double(fps), repeats: true) { [weak self] _ in
+      guard let self else { return }
+      if fast && ProcessInfo.processInfo.systemUptime >= self.resizeUntil {
+        self.setCadence(fast: false)
+      }
+      guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == rexID,
+        let terminal = self.terminal, let bounds = rect(terminal),
+        self.windowBounds.contains(bounds), bounds.width >= 340, bounds.height >= 250
+      else {
+        self.refresh()
+        return
+      }
+      let frame = bounds.insetBy(dx: 3, dy: 3)
+      guard frame != self.lastFrame else { return }
+      self.followResize()
+      self.lastFrame = frame
+      self.update(frame)
+    }
+    RunLoop.main.add(tick, forMode: .common)
+    geometryTimer = tick
+  }
+
+  private func endResize() {
+    geometryTimer?.invalidate()
+    geometryTimer = nil
+    resizeUntil = 0
+    terminal = nil
+  }
+
   private func stopTracking() {
+    endResize()
+    lastFrame = nil
     if let observer {
       CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
       self.observer = nil
@@ -109,11 +167,20 @@ final class RexPanelTracker: NSObject {
     }
     if timer == nil {
       watchTabs(app.processIdentifier)
-      let tick = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in self?.refresh() }
+      let tick = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
+        self?.refresh()
+      }
       RunLoop.main.add(tick, forMode: .common)
       timer = tick
     }
-    update(target(title))
+    let frame = target(title) {
+      self.terminal = $0
+      self.windowBounds = $1
+    }
+    if frame == nil { endResize() } else if frame != lastFrame { followResize() }
+    lastFrame = frame
+    if frame != nil && geometryTimer == nil { setCadence(fast: false) }
+    update(frame)
   }
 
   deinit { stopTracking() }
@@ -135,7 +202,14 @@ func element(_ item: AXUIElement, _ key: String) -> AXUIElement? {
 }
 
 func rect(_ item: AXUIElement) -> NSRect? {
-  guard let pos = attr(item, kAXPositionAttribute), let size = attr(item, kAXSizeAttribute),
+  let attributes = [kAXPositionAttribute, kAXSizeAttribute] as CFArray
+  var values: CFArray?
+  guard AXUIElementCopyMultipleAttributeValues(item, attributes, [], &values) == .success,
+    let pair = values as? [CFTypeRef], pair.count == 2
+  else { return nil }
+  let pos = pair[0]
+  let size = pair[1]
+  guard
     CFGetTypeID(pos) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID()
   else { return nil }
   var p = CGPoint.zero
@@ -148,7 +222,7 @@ func rect(_ item: AXUIElement) -> NSRect? {
     height: s.height)
 }
 
-func target(_ title: String) -> NSRect? {
+func target(_ title: String, matched: ((AXUIElement, NSRect) -> Void)? = nil) -> NSRect? {
   guard let app = NSWorkspace.shared.frontmostApplication,
     app.bundleIdentifier == rexID
   else { return nil }
@@ -176,5 +250,6 @@ func target(_ title: String) -> NSRect? {
     let frame = rect(terminal), outer.contains(frame), frame.width >= 340, frame.height >= 250,
     NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
   else { return nil }
+  matched?(terminal, outer)
   return frame.insetBy(dx: 3, dy: 3)
 }

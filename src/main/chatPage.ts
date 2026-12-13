@@ -11,7 +11,11 @@ export type ChatOptions = {
 };
 
 export type ChatPage = {
-  root: { setTitle(title: string): void; setClipboard(text: string): void; stop(): void };
+  root: {
+    setTitle(title: string): void;
+    setClipboard(text: string): void;
+    stop(restart?: boolean): void;
+  };
   theme(): TerminalTheme | null;
   send(message: MainMessage): void;
   observe(message: MainMessage): void;

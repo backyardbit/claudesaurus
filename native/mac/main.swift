@@ -28,10 +28,10 @@ final class Client: NSObject, WKScriptMessageHandler {
   let control = ProcessInfo.processInfo.environment["CHAT_CONTROL"].flatMap(Int32.init)
   let notice = ReconnectingView()
   var ending = false
-  private var announcedVersion: String?
+  private var announcedVersion = ProcessInfo.processInfo.environment["CHAT_APP_VERSION"] ?? "0.0.0"
   func checkUpdate(_ file: String) {
     guard let version = try? String(contentsOfFile: file, encoding: .utf8),
-      version != announcedVersion,
+      version.compare(announcedVersion, options: .numeric) == .orderedDescending,
       version.range(of: #"^\d+\.\d+\.\d+$"#, options: .regularExpression) != nil
     else { return }
     announcedVersion = version
@@ -135,7 +135,7 @@ final class Client: NSObject, WKScriptMessageHandler {
           : min(
             max(composer.minimumHeight, frame.height * 0.40),
             composer.desiredHeight(for: frame.width))))
-    if panel.frame != rect { panel.setFrame(rect, display: true) }
+    if panel.frame != rect { panel.setFrame(rect, display: false) }
     notice.frame = NSRect(x: (rect.width - 172) / 2, y: rect.height - 52, width: 172, height: 36)
     composer.isHidden = rich
     web.isHidden = !rich
@@ -232,6 +232,9 @@ final class Client: NSObject, WKScriptMessageHandler {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
       }
+    case "restart":
+      backup?.flush()
+      exit(77)
     case "shutdown": ending = true
     case "occupied": fail("This chat already has a Mac client.")
     default: break

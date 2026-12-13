@@ -115,8 +115,8 @@ test("offers /model only when the agent has a model to choose, and over the agen
   expect(offered(false)).toEqual([]);
 });
 
-test("/restart describes the agent reconnect without promising an app update", () => {
+test("/restart offers to reload Claudesaurus", () => {
   expect(matchCommands([], "/restart", true)).toEqual([
-    { name: "restart", description: "Reconnect the agent and resume this chat" },
+    { name: "restart", description: "Reload Claudesaurus and resume this chat" },
   ]);
 });

@@ -78,7 +78,27 @@ final class Panel: NSPanel {
   var reconnecting = false
   var quit: (() -> Void)?
   var onZoom: ((String) -> Bool)?
+  private var swipe = SidebarSwipe()
   override func sendEvent(_ event: NSEvent) {
+    if event.type == .scrollWheel, event.hasPreciseScrollingDeltas,
+      !event.phase.isEmpty || !event.momentumPhase.isEmpty
+    {
+      let enabled = event.modifierFlags.intersection([.option, .control, .command, .shift]).isEmpty
+      switch swipe.handle(
+        dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, phase: event.phase,
+        momentum: event.momentumPhase, enabled: enabled)
+      {
+      case .toggle:
+        if let app = NSWorkspace.shared.frontmostApplication,
+          app.bundleIdentifier == "com.superlogical.rex", let isCurrent, isCurrent()
+        {
+          RexSidebar.toggle(app.processIdentifier, isCurrent: isCurrent)
+        }
+        return
+      case .consume: return
+      case .scroll: break
+      }
+    }
     if reconnecting && event.type != .scrollWheel { return }
     if event.type == .leftMouseDown || (event.type == .keyDown && [36, 76].contains(event.keyCode))
     {

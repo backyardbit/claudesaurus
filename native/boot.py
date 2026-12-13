@@ -93,19 +93,61 @@ def launch(listener, peer, folder, digest, size, flags, local_modules):
         pos = flags.index("--folder")
         os.chdir(Path.home() / flags[pos + 1])
         del flags[pos : pos + 2]
+    if entry == "host":
+        env["NATIVE_RESTART_FILE"] = str(folder / "restart.json")
     proc = subprocess.Popen(
         ["node", str(folder / (entry + ".cjs")), *flags],
         env=env,
         pass_fds=(peer.fileno(), listener.fileno()),
     )
     peer.close()
-    listener.close()
     try:
         return proc.wait()
     finally:
         if proc.poll() is None:
             proc.terminate()
             proc.wait(timeout=8)
+
+
+def resume_flags(flags, request):
+    keep = []
+    skip = {"--resume", "--agent", "--draft-file", "--prompt-file"}
+    if request["sessionId"]:
+        skip.update(("--model", "--mode", "--effort"))
+    args = iter(flags)
+    for arg in args:
+        if arg in skip:
+            next(args, None)
+        elif arg != "--continue":
+            keep.append(arg)
+    keep.extend(["--agent", request["agentId"]])
+    if request["sessionId"]:
+        keep.extend(["--resume", request["sessionId"]])
+    return keep
+
+
+def supervise(listener, peer, folder, digest, size, flags, local_modules):
+    restart = folder / "restart.json"
+    while True:
+        with peer:
+            result = launch(
+                listener, peer, folder, digest, size, flags.copy(), local_modules
+            )
+        if result or not restart.is_file():
+            return result
+        flags = resume_flags(flags, json.loads(restart.read_text()))
+        restart.unlink()
+        listener.settimeout(120)
+        peer, _ = listener.accept()
+        peer.settimeout(30)
+        peer.sendall(b"reload\n")
+        with peer.makefile("rb", buffering=0) as stream:
+            descriptor = json.loads(stream.readline(256))
+        digest, size = descriptor["digest"], descriptor["size"]
+        if not 0 < size <= 64 * 1024 * 1024:
+            raise ValueError("Unexpected bundle size")
+        if local_modules and not Path(local_modules).is_dir():
+            local_modules = None
 
 
 def stop(*_):
@@ -158,7 +200,7 @@ def main():
                     if before is not None:
                         tty.setraw(0)
                     try:
-                        return launch(
+                        return supervise(
                             listener,
                             peer,
                             Path(work),

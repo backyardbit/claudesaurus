@@ -40,7 +40,7 @@ const LOCAL_COMMANDS: AvailableCommand[] = [
   { name: "new", description: "Start a new chat" },
   { name: "clear", description: "Start a new chat, as /new does" },
   { name: "resume", description: "Open a past chat from this folder" },
-  { name: "restart", description: "Reconnect the agent and resume this chat" },
+  { name: "restart", description: "Reload Claudesaurus and resume this chat" },
   { name: "agent", description: "Switch to another agent, such as Codex, Grok or Cursor" },
   { name: "model", description: "Choose the model" },
   { name: "project", description: "Open one of your Claude Code Projects" },
@@ -698,16 +698,6 @@ export function Composer({ native }: { native?: NativeDraft } = {}) {
         <span className="status-cwd mono" title={session?.cwd}>
           {session && shortPath(session.cwd)}
         </span>
-        {native && (
-          <button
-            type="button"
-            className="status-button"
-            title="Return to Rex history (Tab)"
-            onClick={() => native.close(text, images)}
-          >
-            Rex scroll
-          </button>
-        )}
         <ContextChip />
       </div>
     </div>

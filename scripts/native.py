@@ -34,6 +34,54 @@ def local_modules():
     return helpers["installed_modules"]()
 
 
+def select_installed_version():
+    global root, dist, manifest, boot
+    if os.environ.get("CLAUDESAURUS_PACKAGED") != "1":
+        return
+    home = (
+        Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+        / "claudesaurus"
+    )
+
+    def version(p):
+        return tuple(map(int, p.name.split(".")))
+
+    current = tuple(map(int, manifest["version"].split(".")))
+    candidates = [
+        p
+        for p in home.glob("*")
+        if re.fullmatch(r"\d+\.\d+\.\d+", p.name) and version(p) > current
+    ]
+    for folder in sorted(candidates, key=version, reverse=True):
+        if not all(
+            (folder / name).is_file()
+            for name in (
+                "package.json",
+                "native/boot.py",
+                "dist/native/Claudesaurus",
+                "dist/native/host.cjs",
+                "dist/native/host-check.cjs",
+                "dist/native/mcp.cjs",
+                "dist/native/pr.cjs",
+                "dist/native/projects.cjs",
+                "dist/native/ui/index.html",
+                "node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
+            )
+        ):
+            continue
+        try:
+            info = json.loads((folder / "package.json").read_text())
+        except (OSError, ValueError):
+            continue
+        if info.get("version") != folder.name:
+            continue
+        root = folder
+        dist = folder / "dist/native"
+        manifest = info
+        boot = (root / "native/boot.py").read_text()
+        return
+
+
 def bundle(theme, check):
     data = {
         name: (dist / name).read_text()
@@ -77,7 +125,7 @@ def handshake(sock, payload, check):
 
 
 def run_panel(sock, token, theme, check, control=None, state=None):
-    env = {**os.environ, "CHAT_THEME": theme}
+    env = {**os.environ, "CHAT_THEME": theme, "CHAT_APP_VERSION": manifest["version"]}
     if control:
         env["CHAT_CONTROL"] = str(control.fileno())
     if state:
@@ -127,6 +175,26 @@ def rendezvous():
             yield listener
 
 
+def reload_host(sock, payload, check):
+    if line(sock) != b"reload\n":
+        raise RuntimeError("Expected restart handshake")
+    meta = {"size": len(payload), "digest": hashlib.sha256(payload).hexdigest()}
+    sock.sendall(json.dumps(meta).encode() + b"\n")
+    handshake(sock, payload, check)
+
+
+def request_restart(sock):
+    sock.sendall(
+        b'{"kind":"ui","message":{"type":"ready"}}\n{"kind":"ui","message":{"type":"restart"}}\n'
+    )
+    sock.settimeout(12)
+    with sock.makefile("rb") as stream:
+        for packet in stream:
+            if json.loads(packet).get("kind") == "restart":
+                return
+    raise RuntimeError("The host did not acknowledge the restart")
+
+
 def offline_check(cmd, listener, payload, token, theme):
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="cs-") as home:
         env = {**os.environ, "HOME": home}
@@ -138,7 +206,24 @@ def offline_check(cmd, listener, payload, token, theme):
             try:
                 with listener.accept()[0] as peer:
                     handshake(peer, payload, True)
-                    start(peer, token, theme, True)
+                    if os.environ["CHAT_VIEW"] == "ui":
+                        request_restart(peer)
+                        with socket.socket(socket.AF_UNIX) as next_peer:
+                            next_peer.connect(
+                                str(
+                                    Path(home)
+                                    / ".local/state/claudesaurus"
+                                    / ("native-" + token)
+                                    / "chat.sock"
+                                )
+                            )
+                            reload_host(next_peer, payload, True)
+                            print(
+                                "PASS: /restart replaced the host on its original socket"
+                            )
+                            start(next_peer, token, theme, True)
+                    else:
+                        start(peer, token, theme, True)
                 transcript = proc.communicate(timeout=8)[0]
                 transcript = re.sub(rb"\n+\x1b\[\d+A", b"", transcript)
                 if proc.returncode or (
@@ -211,7 +296,7 @@ def check_session(rex, session, token, block=None):
     raise MissingPane("The selected Rex session does not contain this native chat.")
 
 
-def recover(stack, rex, session, token, local, control, check):
+def recover(stack, rex, session, token, local, control, check, reload_bundle=None):
     for delay in (0, 0.5, 1, 2, 4, 8, 12, 15, 20, 30, 30, 30):
         if control and select.select([control], [], [], delay)[0]:
             return None
@@ -222,7 +307,10 @@ def recover(stack, rex, session, token, local, control, check):
             sock = stack.enter_context(
                 peer_connection(rex, session, token, None, local)
             )
-            handshake(sock, None, check)
+            if reload_bundle is not None:
+                reload_host(sock, reload_bundle, check)
+            else:
+                handshake(sock, None, check)
             return sock
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
             stack.close()
@@ -376,6 +464,14 @@ def supervise(
             if not code:
                 return
             stack.close()
+            if code == 77:
+                select_installed_version()
+                payload = bundle(theme, False)
+                sock = recover(stack, rex, session, token, local, None, False, payload)
+                if sock is None:
+                    return
+                attempt = 0
+                continue
             if code != 75:
                 attempt += 1
             if attempt > 2:
@@ -647,12 +743,7 @@ def run(parser, args, theme, local, listener):
                 return supervise(
                     stack, sock, rex, session, token, local, theme, payload=payload
                 )
-            # Exercise the same detach and reconnect path as a Mac client
-            # restart before testing history, input and streaming.
-            sock.shutdown(socket.SHUT_WR)
-            sock.settimeout(10)
-            with sock.makefile("rb") as stream:
-                stream.read()
+            request_restart(sock)
 
         def capture():
             return subprocess.check_output(
@@ -668,7 +759,8 @@ def run(parser, args, theme, local, listener):
             sock = stack.enter_context(
                 peer_connection(rex, session, token, None, local)
             )
-            handshake(sock, None, True)
+            reload_host(sock, payload, True)
+            print(f"PASS: {args.host} /restart reloaded the host in the same pane")
 
             def verify():
                 if b"Thisisreplayedtext" not in b"".join(capture().split()):
