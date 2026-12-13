@@ -28,6 +28,16 @@ final class Client: NSObject, WKScriptMessageHandler {
   let control = ProcessInfo.processInfo.environment["CHAT_CONTROL"].flatMap(Int32.init)
   let notice = ReconnectingView()
   var ending = false
+  private var announcedVersion: String?
+  func checkUpdate(_ file: String) {
+    guard let version = try? String(contentsOfFile: file, encoding: .utf8),
+      version != announcedVersion,
+      version.range(of: #"^\d+\.\d+\.\d+$"#, options: .regularExpression) != nil
+    else { return }
+    announcedVersion = version
+    deliver(["kind": "event", "message": ["type": "updateReady", "version": version]])
+  }
+
   var pendingReload = false
   func reloadWhenIdle() {
     pendingReload = true
@@ -308,6 +318,12 @@ final class Client: NSObject, WKScriptMessageHandler {
           deliver(["kind": "restore", "queue": backup.queue])
         }
         open()
+        if let file = ProcessInfo.processInfo.environment["CHAT_UPDATE_FILE"], !file.isEmpty {
+          checkUpdate(file)
+          Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            self?.checkUpdate(file)
+          }
+        }
         tracker.start()
       }
       DispatchQueue.global(qos: .userInitiated).async { self.readHost() }

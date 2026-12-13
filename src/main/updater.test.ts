@@ -313,6 +313,7 @@ test("startAutoUpdater notifies when a release is downloaded or already installe
     return new Response(bytes, { status: 200 });
   };
 
+  const readyFile = path.join(home, ".ready");
   const ready = await new Promise<ReadyUpdate>((resolve) => {
     const updater = startAutoUpdater({
       currentVersion: "0.3.0",
@@ -320,6 +321,7 @@ test("startAutoUpdater notifies when a release is downloaded or already installe
       releaseUrl: "https://example.test/latest",
       home,
       cacheFile,
+      readyFile,
       initialDelayMs: 5,
       pollIntervalMs: 50,
       checkIntervalMs: 0,
@@ -334,6 +336,7 @@ test("startAutoUpdater notifies when a release is downloaded or already installe
   });
 
   expect(ready).toEqual({ version: "0.3.1", root: path.join(home, "0.3.1") });
+  expect(fs.readFileSync(readyFile, "utf8")).toBe("0.3.1");
 });
 
 test("restartArgs replaces session flags when resuming and keeps startup flags when blank", () => {

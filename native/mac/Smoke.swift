@@ -150,6 +150,10 @@ final class Smoke {
       guard abs(client.web.pageZoom - client.zoom.factor) < 0.001 else {
         fail("WebKit reset zoom on load")
       }
+      let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: file) }
+      try! "9.8.7".write(to: file, atomically: true, encoding: .utf8)
+      client.checkUpdate(file.path)
       stage = .rich
       client.deliver([
         "kind": "event",
@@ -184,6 +188,9 @@ final class Smoke {
           observer.observe(document.body,{subtree:true,childList:true});
         });
         const input=document.querySelector('.composer textarea');
+        const banner=document.querySelector('.update-toast');
+        if (!banner?.textContent.includes('v9.8.7') || banner.textContent.includes('/restart')) throw Error('Missing native update notice');
+        banner.querySelector('[aria-label="Dismiss update notification"]').click();
         const preview=document.querySelector('.html-frame');
         if (!input || input.value!=='Keep this draft' || !document.querySelector('.user') || !document.querySelector('.attachment img')) throw Error('Missing draft or thread');
         if (restore) {

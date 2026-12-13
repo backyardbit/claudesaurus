@@ -21,7 +21,7 @@ claudesaurus odyssey --cwd workspace/my-project
 
 Select the **Claudesaurus** tab under the chosen host. Leave the launcher running. A Mac helper follows the active pane and hides when Rex loses focus. Click **Rex scroll** for terminal scrollback and selection, then press Tab to return to Chat. On the Mac, Chat covers the terminal while you switch tabs. To continue on your phone, keep the Mac helper running and open the same host and **Claudesaurus** tab in Rex mobile. Tap **Send** or use Return. Ctrl+G toggles the graphical feed if automatic detection fails. See [the native guide](docs/native.md) for keyboard shortcuts and recovery.
 
-The first launch installs the pinned agent runtime in `~/.local/share/claudesaurus`. Packaged Mac launches check for updates and use the newer version on the next launch. Set `CLAUDESAURUS_NO_AUTO_UPDATE=1` to disable checks. For the first upgrade from 0.16, use `brew update && brew upgrade claudesaurus`.
+The first launch installs the pinned agent runtime in `~/.local/share/claudesaurus`. The Mac launcher downloads updates in the background. Open chat panes show a banner when a new version is ready. Start Claudesaurus again to use it. Set `CLAUDESAURUS_NO_AUTO_UPDATE=1` to disable checks. For the first upgrade from 0.16, use `brew update && brew upgrade claudesaurus`.
 
 ## Build from source
 
@@ -161,8 +161,7 @@ can show you a recording it made. Choose **Load video** to transfer a local or r
 | `/`                      | Slash commands. `/new` or `/clear` starts a new chat,      |
 |                          | `/quit` closes. Enter runs the picked one, Tab fills it in |
 | `/resume`                | Pick a past chat from this directory; type to filter       |
-| `/restart`               | Restart Claudesaurus, apply any downloaded update, and     |
-|                          | reopen the current chat                                    |
+| `/restart`               | Reconnect the agent and resume this chat                   |
 | `/agent`                 | Switch to another agent, starting a new chat; type to      |
 |                          | filter. Kept for later runs                                |
 | `/project`               | With Claude only: pick one of your Claude Code Projects    |

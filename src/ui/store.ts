@@ -899,7 +899,11 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
     recover(messages: readonly MainMessage[], queue: Draft[] = [...inFlight, ...state.queue]) {
       inFlight = [];
       const now = Date.now();
-      const snapshot = messages.reduce((s, message) => reduce(s, message, now), initialState);
+      const snapshot = messages.reduce((s, message) => reduce(s, message, now), {
+        ...initialState,
+        updateVersion: state.updateVersion,
+        updateDismissed: state.updateDismissed,
+      });
       afterTurn = null;
       const same = state.session?.sessionId === snapshot.session?.sessionId;
       const restored = {

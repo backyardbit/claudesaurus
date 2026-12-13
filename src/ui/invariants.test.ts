@@ -465,3 +465,20 @@ test("An interrupted prompt stays available for review until its host echo arriv
     vi.useRealTimers();
   }
 });
+
+test("Mac update notices survive host recovery and stay dismissed until a newer release", () => {
+  const { store, deliver } = withStore(false);
+  try {
+    deliver({ type: "updateReady", version: "0.18.0" });
+    store.recover([session(false)]);
+    expect(store.getState()).toMatchObject({ updateVersion: "0.18.0", updateDismissed: false });
+    store.actions.dismissUpdate();
+    store.recover([session(false)]);
+    expect(store.getState().updateDismissed).toBe(true);
+    store.recover([session(false), { type: "updateReady", version: "0.18.1" }]);
+    expect(store.getState()).toMatchObject({ updateVersion: "0.18.1", updateDismissed: false });
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
