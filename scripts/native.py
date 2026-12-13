@@ -177,6 +177,44 @@ def session_blocks(rex, session):
     return [b["block_id"] for b in listing["blocks"]]
 
 
+CHAT_TAB = "claudesaurus"
+
+
+@contextlib.contextmanager
+def inline_chat_tab(rex, block):
+    # Leave the terminal title unique for RexPanelTracker and reconnects.
+    # Rex resolves the current window from REX_BLOCK for --here.
+    def inspect_window(*target):
+        return json.loads(
+            subprocess.check_output(
+                [*rex, "window", "inspect", "-s", block, *target, "--json"],
+                stderr=subprocess.DEVNULL,
+            )
+        )
+
+    def rename(label):
+        subprocess.run(
+            [*rex, "window", "rename", "-s", block, window, label],
+            check=True,
+            capture_output=True,
+        )
+
+    changed = False
+    with contextlib.suppress(subprocess.CalledProcessError):
+        info = inspect_window()
+        window = info["window_id"]
+        if info["label"] == "Window " + window[-8:]:
+            rename(CHAT_TAB)
+            changed = True
+    try:
+        yield
+    finally:
+        if changed:
+            with contextlib.suppress(subprocess.CalledProcessError):
+                if inspect_window(window)["label"] == CHAT_TAB:
+                    rename("")
+
+
 class MissingPane(RuntimeError):
     pass
 
@@ -561,7 +599,12 @@ def run(parser, args, theme, local, listener):
         if args.here:
             os.environ["CHAT_INLINE"] = "1"
             session = os.environ["REX_BLOCK"]
-            with subprocess.Popen(cmd) as proc:
+            tab = (
+                inline_chat_tab(rex, session)
+                if not args.view
+                else contextlib.nullcontext()
+            )
+            with tab, subprocess.Popen(cmd) as proc:
                 try:
                     with contextlib.ExitStack() as stack:
                         sock = stack.enter_context(
@@ -582,7 +625,7 @@ def run(parser, args, theme, local, listener):
                     if proc.poll() is None:
                         proc.terminate()
             return
-        label = {"pr": "Pull Request", "projects": "Projects"}.get(args.view, "Chat")
+        label = {"pr": "Pull Request", "projects": "Projects"}.get(args.view, CHAT_TAB)
         if args.session:
             session = args.session
             subprocess.check_output([*rex, "session", "inspect", session, "--json"])
