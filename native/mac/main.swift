@@ -409,6 +409,13 @@ app.setActivationPolicy(.accessory)
 let client = Client(
   title: CommandLine.arguments.last!,
   theme: ProcessInfo.processInfo.environment["CHAT_THEME"] ?? "null", check: check)
+if !check { client.panel.loadShortcuts() }
+// Catch equivalents before AppKit dispatches them to menus, WebKit or the compact editor.
+let shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
+  let panel = client.panel
+  guard panel.isKeyWindow, event.window === panel else { return event }
+  return panel.shortcuts.forward(event) ? nil : event
+}
 client.web.load(URLRequest(url: client.resources.home))
 DispatchQueue.main.asyncAfter(deadline: .now() + 25) {
   if !client.mounted || check { fail("Native startup or self-check timed out.") }
