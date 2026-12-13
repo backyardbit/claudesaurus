@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { PhoneInput } from "../shared/phone";
 import type { PrBridge } from "../shared/pr";
@@ -11,6 +11,7 @@ import type { Draft, Store } from "./store";
 
 type Open = { kind: "open"; text: string; images: PromptImage[] };
 type Packet =
+  | { kind: "rexCursor"; enabled: boolean }
   | { kind: "touch"; input: PhoneInput }
   | { kind: "phone"; width: number; rowHeight?: number; fontSize?: number }
   | { kind: "event"; message: MainMessage }
@@ -23,6 +24,7 @@ type Packet =
   | Open;
 
 export type NativeDraft = Open & {
+  caret?: (x: number, y: number) => void;
   edit(text: string, images: PromptImage[]): void;
   close(text: string, images: PromptImage[]): void;
 };
@@ -113,6 +115,8 @@ function Root({
 }) {
   const { handler, post, listeners, pending } = connection;
   const lastImages = useRef<PromptImage[] | null>(null);
+  const reportCaret = useCallback((x: number, y: number) => post({ kind: "caret", x, y }), [post]);
+  const [cursor, setCursor] = useState(false);
   const [parked, setParked] = useState(false);
   const [draft, setDraft] = useState<Open | null>(null);
   useLayoutEffect(() => {
@@ -165,6 +169,9 @@ function Root({
     window.nativeChat = {
       receive(packet) {
         switch (packet.kind) {
+          case "rexCursor":
+            flushSync(() => setCursor(packet.enabled));
+            break;
           case "touch":
             if (document.documentElement.dataset.phone)
               flushSync(() => touch(packet.input, rowHeight));
@@ -188,6 +195,7 @@ function Root({
             }
             break;
           case "disconnected":
+            setCursor(false);
             detach();
             for (const pair of pending.values()) pair.reject(new Error("Chat disconnected"));
             pending.clear();
@@ -262,6 +270,7 @@ function Root({
       parked={parked}
       native={{
         ...draft,
+        caret: cursor && !parked ? reportCaret : undefined,
         edit(text, images) {
           post({ kind: "edit", text, images: lastImages.current === images ? undefined : images });
           lastImages.current = images;

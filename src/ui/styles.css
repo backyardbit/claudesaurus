@@ -220,6 +220,19 @@ kbd {
   padding: 0 1.5rem 0.9rem;
 }
 
+/* Rex draws the trail below WebKit. Cover the grid cursor near the precise
+   text caret and retain a little alpha elsewhere for panel hit testing. */
+:root[data-rex-cursor]:not([data-phone]) {
+  & body {
+    background:
+      radial-gradient(circle at var(--caret-x) var(--caret-y), var(--bg) 1.25rem, transparent 2rem),
+      color-mix(in srgb, var(--bg) 4%, transparent);
+  }
+  & .chat-main[data-native] .scroller {
+    background: transparent;
+  }
+}
+
 /* In Mac Chat the timeline and composer share one WebKit surface. */
 :root:not([data-phone]) .chat-main[data-native] {
   & .scroller {

@@ -361,6 +361,27 @@ final class Smoke {
         banner.querySelector('[aria-label="Dismiss update notification"]').click();
         const preview=document.querySelector('.html-frame');
         if (!input || input.value!=='Keep this draft' || !document.querySelector('.user') || !document.querySelector('.attachment img')) throw Error('Missing draft or thread');
+        const root=document.documentElement;
+        if (!root.hasAttribute('data-rex-cursor') || getComputedStyle(document.querySelector('.scroller')).backgroundColor!=='rgba(0, 0, 0, 0)') throw Error('Rex shader obscured');
+        const point=()=>['x','y'].map(axis=>parseFloat(root.style.getPropertyValue('--caret-'+axis)));
+        const setCaret=i=>{
+          input.setSelectionRange(i,i);
+          document.dispatchEvent(new Event('selectionchange'));
+          return point();
+        };
+        const [startX,startY]=setCaret(0);
+        const [endX,endY]=setCaret(input.value.length);
+        const box=input.getBoundingClientRect();
+        if (!(startX>=box.left-1 && endX>startX && endX<=box.right && startY>box.top && endY<box.bottom)) throw Error('Rex caret missed composer '+[startX,startY,endX,endY]);
+        const saved=input.value, height=input.style.height;
+        input.style.height='5em';
+        input.value='W'.repeat(Math.ceil(box.width/6));
+        const first=setCaret(0);
+        const wrapped=setCaret(input.value.length);
+        if (!(wrapped[1]>first[1])) throw Error('Rex cursor stayed on the first line');
+        input.value=saved;
+        input.style.height=height;
+        setCaret(saved.length);
         if (restore) {
           if(document.querySelector('.queued .dim')?.textContent!=='Restored' || document.querySelector('.queued-text')?.textContent!=='Saved queue') throw Error('Queue lost');
           document.querySelector('.queued button[title=Remove]').click();

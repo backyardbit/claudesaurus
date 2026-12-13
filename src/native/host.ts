@@ -54,6 +54,7 @@ const request = z.discriminatedUnion("kind", [
       )
       .max(800),
   }),
+  z.object({ kind: z.literal("caret"), x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
   z.object({ kind: z.literal("view"), view: z.enum(["chat", "rex"]) }),
   z.object({ kind: z.literal("focus"), focused: z.boolean() }),
   z.object({ kind: z.literal("ui"), message: uiRequest }),
@@ -118,7 +119,7 @@ export function openChatPage(
       replay: Boolean(process.env.CLAUDESAURUS_REPLAY),
       offscreen: Boolean(prototype),
     });
-    transmit({ kind: "views", clip: process.env.NATIVE_CLIP });
+    transmit({ kind: "views", cursor: Boolean(phone), clip: process.env.NATIVE_CLIP });
     prototype?.refresh();
     void phone?.refresh();
     watchChildren((child) => transmit({ kind: "child", ...child }));
@@ -130,6 +131,7 @@ export function openChatPage(
       prototype?.stop();
       phone?.stop();
       watchChildren(null);
+      terminal.moveCaret(null);
       terminal.showRex(false);
       options.onFocus(false);
       options.onNavigate();
@@ -151,6 +153,7 @@ export function openChatPage(
         }
         if (data.kind === "bands") prototype?.paint(data.epoch, data.bands);
         if (data.kind === "frame") phone?.frame(data.epoch, data.png);
+        if (data.kind === "caret" && phone && !phone.active) terminal.moveCaret(data);
         if (data.kind === "view") terminal.showRex(data.view === "rex");
         if (data.kind === "focus") {
           options.onFocus(data.focused);
@@ -213,10 +216,17 @@ export function openChatPage(
   );
   const prototype =
     !viewer && process.env.NATIVE_OFFSCREEN === "1" ? offscreenPrototype(transmit) : null;
-  const phone = viewer || prototype ? null : phoneDisplay(transmit, () => terminal.showRex(false));
+  const phone =
+    viewer || prototype
+      ? null
+      : phoneDisplay(transmit, () => {
+          terminal.moveCaret(null);
+          terminal.showRex(false);
+        });
   process.stdout.on("resize", () => {
     if (!client) return;
     if (prototype) return prototype.refresh();
+    terminal.resize();
     transmit({ kind: "rexResize" });
     void phone?.refresh();
   });
