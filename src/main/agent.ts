@@ -48,11 +48,21 @@ import { ErrorMessageSchema } from "./util";
 export type LaunchCommand = { command: string; args: string[]; env: Map<string, string> };
 export type ResumeTarget = { kind: "session"; sessionId: string } | { kind: "latest" };
 
+const chatGptPlans = new Map([
+  ["ChatGPT Prolite", "ChatGPT Pro 100"],
+  ["ChatGPT Pro", "ChatGPT Pro 200"],
+  ["ChatGPT Promax", "ChatGPT Pro 500"],
+]);
+
+export function accountLabel(label: string) {
+  return chatGptPlans.get(label) ?? label;
+}
+
 const AuthStatusSchema = z.object({
   accounts: z
     .array(
       z.object({
-        label: z.string().optional(),
+        label: z.string().transform(accountLabel).optional(),
         email: z.string().optional(),
         active: z.boolean().optional(),
       }),
