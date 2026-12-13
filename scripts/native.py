@@ -559,6 +559,7 @@ def run(parser, args, theme, local, listener):
         if not args.check:
             subprocess.run([str(dist / "Claudesaurus"), "--preflight"], check=True)
         if args.here:
+            os.environ["CHAT_INLINE"] = "1"
             session = os.environ["REX_BLOCK"]
             with subprocess.Popen(cmd) as proc:
                 try:

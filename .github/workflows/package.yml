@@ -64,7 +64,9 @@ jobs:
         run: |
           app="$HOME/.local/share/claudesaurus/$(claudesaurus --version)/dist/native/Claudesaurus"
           codesign --verify --strict "$app"
-          lipo -verify_arch arm64 x86_64 "$app"
+          archs=$(lipo -archs "$app")
+          grep -w arm64 <<< "$archs"
+          grep -w x86_64 <<< "$archs"
       - name: Start the app
         run: scripts/smoke.sh smoke
       - uses: actions/upload-artifact@v4
@@ -91,7 +93,9 @@ jobs:
         run: |
           app="$HOME/.local/share/claudesaurus/$(claudesaurus --version)/dist/native/Claudesaurus"
           codesign --verify --strict "$app"
-          lipo -verify_arch arm64 x86_64 "$app"
+          archs=$(lipo -archs "$app")
+          grep -w arm64 <<< "$archs"
+          grep -w x86_64 <<< "$archs"
       - name: Start the app
         run: scripts/smoke.sh smoke
       - uses: actions/upload-artifact@v4
