@@ -16,7 +16,8 @@ When you record a video of something you built or tested (a screen recording, a 
 
 Rules for an inline html block:
 - Make it self-contained: inline CSS and JavaScript. It may load a library from a public CDN, but it cannot read the user's files or the rest of the conversation.
-- It starts on a white background with dark text, about 800px wide. Style it yourself and keep it compact; a block taller than about 640px scrolls.
+- HTML sits directly in the reply at chat width, up to about 760px and narrower on phones. Keep the outer surface transparent, without a surrounding card, extra title, border or side padding. Use fluid widths and let the content determine height. Avoid viewport heights and 100% page heights.
+- The chat supplies text and background colors. Use var(--foreground), var(--background), var(--muted), var(--border), var(--card), var(--primary) and var(--accent) so content follows light and dark themes.
 - Write only the content, not a full page skeleton, unless you need a <head>.
 
 An HTML or SVG file you create with the Write tool also gets a Preview link in the conversation.

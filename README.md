@@ -37,7 +37,8 @@ Rex pane  <-- Kitty graphics --  PixelGUI (Chromium, off screen)  -- chat page (
   the library under terminal-browser, runs Chromium off screen, draws its frames into the pane with
   the Kitty graphics protocol, and feeds the terminal's keyboard and mouse back to the page.
 - **`src/ui`** is the chat page. It renders Markdown with `react-markdown`, math with KaTeX, and
-  `html` code blocks in sandboxed iframes.
+  `html` blocks directly in the reply. Each sandboxed frame follows the chat theme and fits its
+  content. Hover or tab to the top-right controls to see the source or expand the frame.
 - **`src/pr`** is the pull request viewer's page, and `src/main/prViewer.ts` its main process,
   which reads GitHub with `gh` (`src/main/pr`).
 - **`src/main`** is the main process. It starts
