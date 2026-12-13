@@ -22,7 +22,6 @@ export { compareVersions, isSemver, latestInstalledVersion };
 const run = promisify(execFile);
 export const LATEST_RELEASE_URL =
   "https://api.github.com/repos/backyardbit/claudesaurus/releases/latest";
-const INITIAL_DELAY_MS = 3000;
 const POLL_INTERVAL_MS = 60_000;
 const CHECK_INTERVAL_MS = 10 * 60 * 1000;
 const CHECK_TIMEOUT_MS = 8000;
@@ -292,6 +291,7 @@ export function startAutoUpdater(options: {
   const controller = new AbortController();
   let stopped = false;
   let checking = false;
+  let firstCheck = true;
   let notifiedVersion = options.currentVersion;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -323,7 +323,7 @@ export function startAutoUpdater(options: {
         url: options.releaseUrl ?? LATEST_RELEASE_URL,
         currentVersion: options.currentVersion,
         cacheFile,
-        checkIntervalMs: options.checkIntervalMs,
+        checkIntervalMs: firstCheck ? 0 : options.checkIntervalMs,
         now: options.now,
         signal: controller.signal,
         fetchFn: options.fetchFn,
@@ -343,12 +343,13 @@ export function startAutoUpdater(options: {
       if (installed) notify(installed);
     } catch {
     } finally {
+      firstCheck = false;
       checking = false;
       schedule(options.pollIntervalMs ?? POLL_INTERVAL_MS);
     }
   }
 
-  if (isSemver(options.currentVersion)) schedule(options.initialDelayMs ?? INITIAL_DELAY_MS);
+  if (isSemver(options.currentVersion)) schedule(options.initialDelayMs ?? 0);
 
   return {
     stop() {

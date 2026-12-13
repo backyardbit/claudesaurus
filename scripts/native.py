@@ -76,6 +76,11 @@ def bundle(theme, check):
         for name in ("host.cjs", "host-check.cjs", "mcp.cjs", "pr.cjs", "projects.cjs")
     }
     data.update(bootstrap=boot, theme=theme, version=manifest["version"], runtime=None)
+    data["autoUpdate"] = (
+        not check
+        and os.environ.get("CLAUDESAURUS_PACKAGED") == "1"
+        and os.environ.get("CLAUDESAURUS_NO_AUTO_UPDATE") != "1"
+    )
     if check:
         data["clip"] = base64.b64encode(
             (root / "test/fixtures/blue.mp4").read_bytes()
