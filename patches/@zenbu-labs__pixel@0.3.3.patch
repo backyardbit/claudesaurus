@@ -1,5 +1,5 @@
 diff --git a/dist/web/host.js b/dist/web/host.js
-index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..2133214b9c9b8c04f647f7430832ba9b8495ad2c 100644
+index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..672291335922fe5400c0ebfd35b73b5fcde82063 100644
 --- a/dist/web/host.js
 +++ b/dist/web/host.js
 @@ -52,6 +52,7 @@ function windowOptions(passthrough, size, offscreen) {
@@ -10,7 +10,16 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..2133214b9c9b8c04f647f7430832ba9b
  class PageHost {
      surface;
      popupSurface;
-@@ -143,6 +144,28 @@ class PageHost {
+@@ -125,6 +126,8 @@ class PageHost {
+         this.input = new input_1.PageInput({
+             contents: () => this.window.webContents,
+             scale: () => this.layout.scale,
++            // Patched by claudesaurus: one terminal row in the page's pixels.
++            rowHeight: () => (this.rowPixels?.() ?? 0) / this.layout.scale,
+             focus: () => this.focusContent(),
+             cdp: async (method, params) => {
+                 await this.attachCdp();
+@@ -143,6 +146,28 @@ class PageHost {
          electron_1.screen.on("display-metrics-changed", this.onDisplayChange);
          this.window.webContents.on("paint", (event, dirtyRect, image) => {
              const shmFrame = event.softwareFrame;
@@ -39,7 +48,7 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..2133214b9c9b8c04f647f7430832ba9b
              const size = event.texture
                  ? {
                      width: event.texture.textureInfo.codedSize.width,
-@@ -154,6 +177,7 @@ class PageHost {
+@@ -154,6 +179,7 @@ class PageHost {
                          height: shmFrame.frameInfo.contentRect.height,
                      }
                      : image.getSize();
@@ -47,7 +56,7 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..2133214b9c9b8c04f647f7430832ba9b
              const presented = event.texture || shmFrame
                  ? (0, paint_1.presentPaint)(this.surface, event.texture, shmFrame, image, dirtyRect, this.wholeSurfaceNext)
                  : this.bitmaps.push(image, dirtyRect, this.wholeSurfaceNext);
-@@ -225,6 +249,36 @@ class PageHost {
+@@ -225,6 +251,36 @@ class PageHost {
          this.window.webContents.setAudioMuted(muted);
          this.updateState({ muted });
      }
@@ -84,7 +93,7 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..2133214b9c9b8c04f647f7430832ba9b
      resize(layout, options) {
          if (this.stopped)
              return;
-@@ -244,8 +298,7 @@ class PageHost {
+@@ -244,8 +300,7 @@ class PageHost {
              return;
          if (!options?.keepFrame)
              this.surface.clear();
@@ -94,7 +103,7 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..2133214b9c9b8c04f647f7430832ba9b
      }
      navigate(url) {
          void this.window.webContents.loadURL(url);
-@@ -445,6 +498,7 @@ class PageHost {
+@@ -445,6 +500,7 @@ class PageHost {
          this.window.destroy();
      }
      teardown() {
@@ -103,13 +112,19 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..2133214b9c9b8c04f647f7430832ba9b
              popup.close();
          this.devtools?.close();
 diff --git a/dist/web/input.js b/dist/web/input.js
-index 370a7fa125a73dd854c25c864758abb4dde1d277..7bec560c82e6ab49ec43d3c8f34cb7b1fb0d2e42 100644
+index 370a7fa125a73dd854c25c864758abb4dde1d277..0eb2d5c5f8e1416dbd7a6e945879bfe32f1e0899 100644
 --- a/dist/web/input.js
 +++ b/dist/web/input.js
-@@ -123,6 +123,10 @@ class PageInput {
+@@ -122,7 +122,15 @@ class PageInput {
+         const ticksY = -Math.sign(event.deltaY);
          if (ticksX === 0 && ticksY === 0)
              return;
-         const step = WHEEL_DETENT_PX;
+-        const step = WHEEL_DETENT_PX;
++        // Patched by claudesaurus. A terminal sends one tick for each row the wheel or finger
++        // scrolls, so a tick moves the page by one terminal row and the page keeps up with the
++        // finger, as the terminal's own text does.
++        const row = this.target.rowHeight?.() ?? 0;
++        const step = row > 0 ? row : WHEEL_DETENT_PX;
 +        // Patched by claudesaurus. A coarse wheel tick makes Chromium animate the scroll over
 +        // several frames, and each frame is a new image the terminal must take. Rex for iOS turns
 +        // a finger's drag into a stream of such ticks, so the animations pile up and the page lags
@@ -117,7 +132,7 @@ index 370a7fa125a73dd854c25c864758abb4dde1d277..7bec560c82e6ab49ec43d3c8f34cb7b1
          this.send({
              type: "mouseWheel",
              x: this.lastX,
-@@ -131,7 +135,7 @@ class PageInput {
+@@ -131,7 +139,7 @@ class PageInput {
              deltaY: ticksY * step,
              wheelTicksX: ticksX,
              wheelTicksY: ticksY,
@@ -127,7 +142,7 @@ index 370a7fa125a73dd854c25c864758abb4dde1d277..7bec560c82e6ab49ec43d3c8f34cb7b1
              modifiers: this.pointerModifiers(event.mods),
          });
 diff --git a/dist/webview.js b/dist/webview.js
-index f10817bea090b8970f7ca568bfbd646904416a15..5c836f42da24b81d018a82fbbd9300b2128a4215 100644
+index f10817bea090b8970f7ca568bfbd646904416a15..4ddf16cf5637081d35db25cd3fc79eeee8687e0e 100644
 --- a/dist/webview.js
 +++ b/dist/webview.js
 @@ -21,6 +21,14 @@ const host_1 = require("./web/host");
@@ -154,7 +169,16 @@ index f10817bea090b8970f7ca568bfbd646904416a15..5c836f42da24b81d018a82fbbd9300b2
      const [pointerShapes, setPointerShapes] = (0, react_1.useState)({
          page: "default",
          devtools: "default",
-@@ -190,6 +200,7 @@ exports.WebView = (0, react_1.forwardRef)(function WebView(props, ref) {
+@@ -153,6 +163,8 @@ exports.WebView = (0, react_1.forwardRef)(function WebView(props, ref) {
+         });
+         hostRef.current = host;
+         entry.host = host;
++        // Patched by claudesaurus: the terminal's row height in its pixels, for wheel ticks.
++        host.rowPixels = () => registry.root.info.cellHeight;
+         (0, debug_1.debug)("host created", { info: { width: info.width, height: info.height }, scale, url: initial.src });
+         host.onCursorChange = () => syncCursor();
+         host.onPopupChange = () => {
+@@ -190,6 +202,7 @@ exports.WebView = (0, react_1.forwardRef)(function WebView(props, ref) {
              check: (check) => propsRef.current.onPermissionCheck?.(check) ?? false,
          };
          host.onQuit = () => registry.quit(entry);
@@ -162,7 +186,7 @@ index f10817bea090b8970f7ca568bfbd646904416a15..5c836f42da24b81d018a82fbbd9300b2
          host.onFrameSubmitted = () => {
              for (const listener of frameListeners.current)
                  listener();
-@@ -428,8 +439,8 @@ exports.WebView = (0, react_1.forwardRef)(function WebView(props, ref) {
+@@ -428,8 +441,8 @@ exports.WebView = (0, react_1.forwardRef)(function WebView(props, ref) {
      return ((0, jsx_runtime_1.jsxs)(react_2.Box, { ref: boxRef, style: { ...props.style, overflow: "hidden" }, children: [page && ((0, jsx_runtime_1.jsx)(react_2.Box, { surface: surfaces.current?.page, style: {
                      position: "absolute",
                      inset: { top: page.y, left: page.x },
@@ -173,7 +197,7 @@ index f10817bea090b8970f7ca568bfbd646904416a15..5c836f42da24b81d018a82fbbd9300b2
                      cornerRadius: props.style?.cornerRadius,
                      background: props.browserWindowOptions?.transparent ? undefined : theme.bg,
                      opaque: !props.browserWindowOptions?.transparent,
-@@ -447,6 +458,11 @@ exports.WebView = (0, react_1.forwardRef)(function WebView(props, ref) {
+@@ -447,6 +460,11 @@ exports.WebView = (0, react_1.forwardRef)(function WebView(props, ref) {
                  }, onWheel: props.passWheel
                      ? undefined
                      : (event) => {
