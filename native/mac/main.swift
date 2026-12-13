@@ -343,7 +343,7 @@ final class Client: NSObject, WKScriptMessageHandler {
             self?.checkUpdate(file)
           }
         }
-        tracker.start()
+        if !OffscreenPrototype.enabled { tracker.start() }
       }
       DispatchQueue.global(qos: .userInitiated).async { self.readHost() }
     case "edit":
@@ -372,7 +372,7 @@ final class Client: NSObject, WKScriptMessageHandler {
       guard let state = try? JSONDecoder().decode(ChatState.self, from: data) else {
         fail("Incompatible chat state")
       }
-      if !check && state.phase != composer.state?.phase
+      if !check && !OffscreenPrototype.enabled && state.phase != composer.state?.phase
         && ProcessInfo.processInfo.environment["CHAT_INLINE"] == nil
       {
         let message = state.phase == "ready" ? "Native chat ready" : "Native chat · " + state.phase
@@ -400,7 +400,7 @@ final class Client: NSObject, WKScriptMessageHandler {
 }
 
 let check = CommandLine.arguments.contains("--check")
-guard check || AXIsProcessTrusted() else {
+guard check || OffscreenPrototype.enabled || AXIsProcessTrusted() else {
   fail("The Mac launcher needs Accessibility permission to follow the Rex pane.")
 }
 if CommandLine.arguments.contains("--preflight") { exit(0) }
@@ -410,7 +410,7 @@ app.setActivationPolicy(.accessory)
 let client = Client(
   title: CommandLine.arguments.last!,
   theme: ProcessInfo.processInfo.environment["CHAT_THEME"] ?? "null", check: check)
-if !check { client.panel.loadShortcuts() }
+if !check && !OffscreenPrototype.enabled { client.panel.loadShortcuts() }
 // Catch equivalents before AppKit dispatches them to menus, WebKit or the compact editor.
 let shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
   let panel = client.panel

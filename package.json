@@ -3,6 +3,7 @@
   "version": "0.17.7",
   "description": "Native Mac chat for local and remote Rex sessions, powered by ACP.",
   "scripts": {
+    "prototype": "node scripts/build.mjs && python3 scripts/native.py --offscreen",
     "native": "node scripts/build.mjs && python3 scripts/native.py",
     "package:native": "node scripts/package.mjs",
     "build:native": "node scripts/build.mjs",

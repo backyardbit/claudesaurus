@@ -48,7 +48,12 @@ export function kittyFrame(png: string, cols: number, rows: number) {
   return frame;
 }
 
-export function phoneKeys(send: (event: PhoneInput) => void, columns: number, rows: number) {
+export function phoneKeys(
+  send: (event: PhoneInput) => void,
+  columns: number,
+  rows: number,
+  desktop = false,
+) {
   const decoder = new StringDecoder("utf8");
   let rest = "";
   let press: { x: number; y: number; dragged: boolean } | undefined;
@@ -103,7 +108,11 @@ export function phoneKeys(send: (event: PhoneInput) => void, columns: number, ro
             if (y !== press.y) send({ x, y, scroll: (press.y - y) * rows });
             press = { x, y, dragged: true };
           }
-        } else if (["A", "B", "5~", "6~"].includes(control.slice(2))) {
+        } else if (desktop && control === "\x1b[A") send({ key: "ArrowUp" });
+        else if (desktop && control === "\x1b[B") send({ key: "ArrowDown" });
+        else if (desktop && control === "\x1b[C") send({ key: "ArrowRight" });
+        else if (desktop && control === "\x1b[D") send({ key: "ArrowLeft" });
+        else if (["A", "B", "5~", "6~"].includes(control.slice(2))) {
           send({
             x: 0.5,
             y: 0.4,
@@ -120,6 +129,8 @@ export function phoneKeys(send: (event: PhoneInput) => void, columns: number, ro
       }
       const c = rest[0];
       rest = rest.slice(1);
+      if (desktop && c === "\t") send({ key: "Tab" });
+      if (desktop && c === "\x03") send({ key: "Escape" });
       if (c === "\r") send({ key: "Enter" });
       if (c === "\n") send({ text: "\n" });
       if (c === "\x7f" || c === "\b") send({ key: "Backspace" });

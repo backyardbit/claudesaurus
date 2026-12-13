@@ -81,11 +81,24 @@ def bundle(theme, check):
         and os.environ.get("CLAUDESAURUS_PACKAGED") == "1"
         and os.environ.get("CLAUDESAURUS_NO_AUTO_UPDATE") != "1"
     )
-    if check:
+    data["offscreen"] = os.environ.get("CHAT_OFFSCREEN") == "1"
+    if check or os.environ.get("CHAT_DEMO") == "1":
         data["clip"] = base64.b64encode(
             (root / "test/fixtures/blue.mp4").read_bytes()
         ).decode()
         data["fixture"] = (root / "test/fixtures/hello.jsonl").read_text()
+    if os.environ.get("CHAT_DEMO") == "1":
+        history = [json.loads(line) for line in data["fixture"].splitlines()]
+        answer = next(
+            item["update"]["content"] for item in history
+            if item.get("update", {}).get("sessionUpdate") == "agent_message_chunk"
+        )
+        answer["text"] += "\n\n".join(
+            f"**Scroll sample {i}**  This recorded chat uses an opaque composer. "
+            "Try scrolling, opening a Rex split, then typing a message for a simulated reply."
+            for i in range(1, 21)
+        )
+        data["fixture"] = "\n".join(map(json.dumps, history))
     return gzip.compress(json.dumps(data).encode(), mtime=0)
 
 
@@ -111,6 +124,7 @@ def handshake(sock, payload, check):
     # Hosts started before the title change still use the visible token.
     os.environ["CHAT_TITLE_VERSION"] = str(hello.get("titleVersion", 1))
     os.environ["CHAT_VIEW"] = hello.get("view", "ui")
+    os.environ["CHAT_OFFSCREEN"] = "1" if hello.get("offscreen") else "0"
     if hello.get("kind") != "connected":
         raise RuntimeError(
             "Host did not accept the connection. Check that another Mac client isn't attached."
@@ -498,6 +512,8 @@ def supervise(
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--offscreen", action="store_true", help="Prototype Kitty graphics chat")
+    parser.add_argument("--demo", action="store_true", help="Use the recorded chat in the prototype")
     parser.add_argument("--here", action="store_true", help="Use this local Rex pane")
     parser.add_argument(
         "host", nargs="?", help="local (default) or a Rex host such as odyssey"
@@ -528,6 +544,12 @@ def main():
         parser.add_argument("--" + name)
     parser.add_argument("--continue", dest="latest", action="store_true")
     args = parser.parse_args()
+    if args.demo and not args.offscreen:
+        parser.error("--demo requires --offscreen")
+    if args.offscreen and (args.check or args.view or args.attach):
+        parser.error("Offscreen mode needs a new chat")
+    os.environ["CHAT_OFFSCREEN"] = "1" if args.offscreen else "0"
+    os.environ["CHAT_DEMO"] = "1" if args.demo else "0"
     if sys.platform != "darwin":
         parser.error("Launch the UI on your Mac with the name of this Rex host.")
     if args.handoffs and (not args.host or not args.check or args.view):

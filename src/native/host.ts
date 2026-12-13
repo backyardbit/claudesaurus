@@ -12,6 +12,7 @@ import { watchChildren } from "./children";
 import { focusReport, splitFocus } from "./focus";
 import { readVideo } from "./media";
 import { phoneDisplay } from "./mobile";
+import { offscreenPrototype } from "./offscreenPrototype";
 import { uiRequest } from "./requests";
 import { createRexView } from "./transcript";
 import type { Viewer } from "./viewer";
@@ -24,6 +25,26 @@ const request = z.discriminatedUnion("kind", [
       .string()
       .max(12000000)
       .regex(/^[a-zA-Z0-9+/]+=*$/),
+  }),
+  z.object({
+    kind: z.literal("bands"),
+    epoch: z.number().int(),
+    bands: z
+      .array(
+        z.union([
+          z
+            .number()
+            .int()
+            .nonnegative()
+            .transform((source) => ({ source })),
+          z
+            .string()
+            .max(12000000)
+            .regex(/^[a-zA-Z0-9+/]+=*$/)
+            .transform((png) => ({ png })),
+        ]),
+      )
+      .max(800),
   }),
   z.object({ kind: z.literal("view"), view: z.enum(["chat", "rex"]) }),
   z.object({ kind: z.literal("focus"), focused: z.boolean() }),
@@ -87,8 +108,10 @@ export function openChatPage(
       titleVersion: 2,
       view: options.viewer?.name ?? "ui",
       replay: Boolean(process.env.CLAUDESAURUS_REPLAY),
+      offscreen: Boolean(prototype),
     });
     transmit({ kind: "views", clip: process.env.NATIVE_CLIP });
+    prototype?.refresh();
     void phone?.refresh();
     watchChildren((child) => transmit({ kind: "child", ...child }));
     if (viewer) transmit({ kind: "viewerReady" });
@@ -96,6 +119,7 @@ export function openChatPage(
     socket.on("close", () => {
       if (socket !== client) return;
       client = null;
+      prototype?.stop();
       phone?.stop();
       watchChildren(null);
       terminal.showRex(false);
@@ -108,6 +132,7 @@ export function openChatPage(
       if (client !== socket) return;
       try {
         const data = request.parse(JSON.parse(line));
+        if (data.kind === "bands") prototype?.paint(data.epoch, data.bands);
         if (data.kind === "frame") phone?.frame(data.epoch, data.png);
         if (data.kind === "view") terminal.showRex(data.view === "rex");
         if (data.kind === "focus") {
@@ -148,11 +173,16 @@ export function openChatPage(
     if (text === "\x11") options.onQuit();
     const focused = focusReport(text);
     if (client && focused !== undefined) {
+      if (prototype) {
+        options.onFocus(focused);
+        return;
+      }
       const socket = client;
       void focus(focused, () => transmit({ kind: "rexFocus" }, socket));
       void phone?.refresh();
       return;
     }
+    if (prototype && client) return prototype.key(key);
     if (client && phone?.key(key)) return;
     if (text === "\t") transmit({ kind: "toggle" });
   });
@@ -163,9 +193,12 @@ export function openChatPage(
     () => process.stdout.rows ?? 24,
     options.history,
   );
-  const phone = viewer ? null : phoneDisplay(transmit, () => terminal.showRex(false));
+  const prototype =
+    !viewer && process.env.NATIVE_OFFSCREEN === "1" ? offscreenPrototype(transmit) : null;
+  const phone = viewer || prototype ? null : phoneDisplay(transmit, () => terminal.showRex(false));
   process.stdout.on("resize", () => {
     if (!client) return;
+    if (prototype) return prototype.refresh();
     transmit({ kind: "rexResize" });
     void phone?.refresh();
   });
@@ -174,6 +207,7 @@ export function openChatPage(
       setClipboard: clipboard,
       setTitle: title,
       stop(restart = false) {
+        prototype?.stop();
         phone?.stop();
         terminal.stop();
         if (input.isTTY) input.setRawMode(false);
