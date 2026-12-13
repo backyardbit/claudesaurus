@@ -1,6 +1,7 @@
+import { rexBlock } from "../main/rexPanes";
 import { writeToTerminal } from "../main/util";
 import type { PhoneInput } from "../shared/phone";
-import { phoneKeys } from "./mobile";
+import { paneSize, phoneKeys } from "./mobile";
 
 const esc = "\x1b";
 const graphics = (command: string, payload = "") => `${esc}_G${command};${payload}${esc}\\`;
@@ -11,6 +12,15 @@ type DisplayPacket =
   | { kind: "touch"; input: PhoneInput }
   | { kind: "phone"; epoch: number; width: number; height: number; rows: number }
   | { kind: "painted"; epoch: number };
+
+export function pixelSize(cols: number, rows: number, cw: number, ch: number) {
+  const scale = Math.min(1, 4800 / (cols * cw), 3200 / (rows * ch));
+  const cellHeight = Math.max(1, Math.floor(ch * scale));
+  return {
+    width: Math.min(4800, Math.max(1, Math.round((cols * cw * cellHeight) / ch))),
+    height: rows * cellHeight,
+  };
+}
 
 export function offscreenPrototype(send: (packet: DisplayPacket) => void) {
   let ids: number[] = [];
@@ -23,14 +33,40 @@ export function offscreenPrototype(send: (packet: DisplayPacket) => void) {
     writeToTerminal(`${ids.map(remove).join("")}\x1b[2J${home}`);
     ids = [];
   }
+  let cellWidth = 18,
+    cellHeight = 36,
+    revision = 0;
+  let resize: NodeJS.Timeout | undefined;
   function refresh(force = false) {
+    const current = ++revision;
     const width = process.stdout.columns || 80;
     const height = process.stdout.rows || 24;
+    if (cols || !rexBlock) configure(width, height, force);
+    if (!rexBlock) return;
+    clearTimeout(resize);
+    if (cols && !force) resize = setTimeout(measure, 90, rexBlock);
+    else measure(rexBlock);
+    function measure(block: string) {
+      void paneSize(block)
+        .catch(() => null)
+        .then((size) => {
+          if (revision !== current) return;
+          const cw = size?.cell_width_px,
+            ch = size?.cell_height_px;
+          const changed = !!cw && !!ch && (cw !== cellWidth || ch !== cellHeight);
+          if (cw && ch && cw > 0 && ch > 0) {
+            cellWidth = cw;
+            cellHeight = ch;
+          }
+          configure(width, height, changed);
+        });
+    }
+  }
+  function configure(width: number, height: number, force: boolean) {
     if (!force && width === cols && height === rows) return;
     epoch++;
     cols = width;
     rows = height;
-    const cell = Math.max(1, Math.min(9, Math.floor(2400 / cols), Math.floor(1600 / rows)));
     input = phoneKeys(
       (event: PhoneInput) => send({ kind: "touch", input: event }),
       cols,
@@ -38,7 +74,7 @@ export function offscreenPrototype(send: (packet: DisplayPacket) => void) {
       true,
     );
     writeToTerminal("\x1b[?1002h\x1b[?1006h");
-    send({ kind: "phone", epoch, width: cols * cell, height: rows * cell * 2, rows });
+    send({ kind: "phone", epoch, ...pixelSize(cols, rows, cellWidth, cellHeight), rows });
   }
   return {
     refresh,
@@ -47,6 +83,8 @@ export function offscreenPrototype(send: (packet: DisplayPacket) => void) {
       else input?.(data);
     },
     stop() {
+      clearTimeout(resize);
+      revision++;
       epoch++;
       clear();
       input = undefined;

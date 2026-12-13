@@ -12,7 +12,7 @@ import type { Draft, Store } from "./store";
 type Open = { kind: "open"; text: string; images: PromptImage[] };
 type Packet =
   | { kind: "touch"; input: PhoneInput }
-  | { kind: "phone"; width: number }
+  | { kind: "phone"; width: number; rowHeight?: number; fontSize?: number }
   | { kind: "event"; message: MainMessage }
   | { kind: "pr"; id: number; error?: string; value?: unknown }
   | { kind: "send"; text: string; images: PromptImage[]; now: boolean }
@@ -152,6 +152,7 @@ function Root({
       if (snapshot !== last) handler.postMessage(snapshot);
       last = snapshot;
     };
+    let rowHeight = 18;
     const dirty = () => post({ kind: "dirty" });
     const changes = new MutationObserver(dirty);
     function detach() {
@@ -159,18 +160,22 @@ function Root({
       document.removeEventListener("scroll", dirty, true);
       document.removeEventListener("load", dirty, true);
       delete document.documentElement.dataset.phone;
+      document.documentElement.style.removeProperty("font-size");
     }
     window.nativeChat = {
       receive(packet) {
         switch (packet.kind) {
           case "touch":
-            if (document.documentElement.dataset.phone) flushSync(() => touch(packet.input));
+            if (document.documentElement.dataset.phone)
+              flushSync(() => touch(packet.input, rowHeight));
             dirty();
             break;
           case "phone":
+            rowHeight = packet.rowHeight ?? 18;
             detach();
             if (packet.width) {
               document.documentElement.dataset.phone = "true";
+              if (packet.fontSize) document.documentElement.style.fontSize = `${packet.fontSize}px`;
               document.addEventListener("scroll", dirty, true);
               document.addEventListener("load", dirty, true);
               changes.observe(document.body, {

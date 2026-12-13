@@ -1,6 +1,6 @@
 import type { PhoneInput } from "../shared/phone";
 
-export function touch(input: PhoneInput) {
+export function touch(input: PhoneInput, rowHeight: number) {
   if ("x" in input) {
     const x = input.x * innerWidth,
       y = input.y * innerHeight;
@@ -12,7 +12,7 @@ export function touch(input: PhoneInput) {
       )
         el = el.parentElement;
       (el ?? document.querySelector(".scroller"))?.scrollBy({
-        top: input.scroll * 18,
+        top: input.scroll * rowHeight,
         behavior: "instant",
       });
       return;

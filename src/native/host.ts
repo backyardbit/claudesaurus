@@ -174,6 +174,7 @@ export function openChatPage(
     const focused = focusReport(text);
     if (client && focused !== undefined) {
       if (prototype) {
+        if (focused) prototype.refresh();
         options.onFocus(focused);
         return;
       }
