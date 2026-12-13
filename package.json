@@ -1,6 +1,6 @@
 {
   "name": "claudesaurus",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "description": "Native Mac chat for local and remote Rex sessions, powered by ACP.",
   "scripts": {
     "native": "node scripts/build.mjs && python3 scripts/native.py",
