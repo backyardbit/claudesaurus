@@ -122,6 +122,20 @@ final class Smoke {
     client.layout()
   }
   private func checkKeyboardFocus() {
+    let originalFocus = client.panel.focusPane
+    defer { client.panel.focusPane = originalFocus }
+    var transfers = 0
+    client.panel.focusPane = {
+      transfers += 1
+      return true
+    }
+    client.panel.reconnecting = true
+    client.receive(["kind": "rexFocus"])
+    client.panel.reconnecting = false
+    guard transfers == 0 else { fail("Reconnecting pane handled a focus request") }
+    client.receive(["kind": "rexFocus"])
+    guard transfers == 1 else { fail("Rex focus did not reach the pane") }
+
     let probe = FocusProbe(
       contentRect: .zero, styleMask: .nonactivatingPanel, backing: .buffered, defer: true)
     var current = true

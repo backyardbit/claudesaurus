@@ -3,11 +3,13 @@ import { createInterface } from "node:readline";
 import { z } from "zod";
 import type { ChatOptions, ChatPage } from "../main/chatPage";
 import { createPrHandler } from "../main/prIpc";
+import { rexBlock } from "../main/rexPanes";
 import { ErrorMessageSchema, writeToTerminal } from "../main/util";
 import { TerminalThemeSchema } from "../shared/prFrame";
 import type { ProjectEvent } from "../shared/projects";
 import type { UiMessage } from "../shared/protocol";
 import { watchChildren } from "./children";
+import { focusReport, splitFocus } from "./focus";
 import { readVideo } from "./media";
 import { phoneDisplay } from "./mobile";
 import { uiRequest } from "./requests";
@@ -137,17 +139,22 @@ export function openChatPage(
   const server = net.createServer(connect);
   const title = () => writeToTerminal(`\x1b]2;${name}\x07`);
   title();
+  const focus = splitFocus(rexBlock);
   const input = process.stdin;
   if (input.isTTY) input.setRawMode(true);
   writeToTerminal("\x1b[?25l\x1b[?2004h\x1b[?1004h");
   input.on("data", (key: Buffer) => {
-    if (key.toString() === "\x11") options.onQuit();
-    if (client && (key.toString() === "\x1b[I" || key.toString() === "\x1b[O")) {
+    const text = key.toString();
+    if (text === "\x11") options.onQuit();
+    const focused = focusReport(text);
+    if (client && focused !== undefined) {
+      const socket = client;
+      void focus(focused, () => transmit({ kind: "rexFocus" }, socket));
       void phone?.refresh();
       return;
     }
     if (client && phone?.key(key)) return;
-    if (key.toString() === "\t") transmit({ kind: "toggle" });
+    if (text === "\t") transmit({ kind: "toggle" });
   });
   for (const signal of ["SIGHUP", "SIGTERM", "SIGINT"]) process.once(signal, options.onQuit);
   const terminal = createRexView(
