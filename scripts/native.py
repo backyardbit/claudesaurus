@@ -446,6 +446,13 @@ def main():
         parser.error("Invalid host")
     if args.host is None and not args.check:
         args.host = "local"
+        if (
+            not (args.attach or args.session or args.child)
+            and os.environ.get("REX_BLOCK")
+            and sys.stdin.isatty()
+            and sys.stdout.isatty()
+        ):
+            args.here = True
     if not shutil.which("node"):
         parser.error("Install Node 22 or newer on this Mac.")
     if args.host is not None and not shutil.which("rex"):

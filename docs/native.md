@@ -14,7 +14,7 @@ claudesaurus projects
 claudesaurus pr owner/repository#123
 ```
 
-Use `--view projects` or `--view pr --target owner/repository#123` after a host name for a remote viewer. Use `--here` to occupy the current local Rex pane. Run `claudesaurus --version` to identify the active version.
+Use `--view projects` or `--view pr --target owner/repository#123` after a host name for a remote viewer. In an interactive Mac Rex terminal, `claudesaurus` uses the current pane by default. Use `claudesaurus local` for a separate session. Run `claudesaurus --version` to identify the active version.
 
 ## Launch from source
 

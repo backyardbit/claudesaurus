@@ -19,8 +19,8 @@ const USAGE = `usage: claudesaurus [options]
        claudesaurus pr [PR]
        claudesaurus projects
 
-Start on your Mac. The agent runs on the chosen Rex host. The Mac draws the chat.
-Use claudesaurus odyssey for a Linux host, or claudesaurus local for this Mac.
+Run claudesaurus in a Mac Rex terminal to open the chat in that pane.
+Use claudesaurus odyssey for a Linux host, or claudesaurus local for a separate local session.
 Use --session ID to add a tab, --cwd PATH for a project and --check for offline QA.
 
 \`claudesaurus pr\` opens a GitHub pull request to read and review instead: PR is a number of
@@ -160,7 +160,7 @@ const updater =
         nodePath: process.execPath,
         releaseUrl: process.env.CLAUDESAURUS_UPDATE_URL,
         onUpdateReady(update) {
-          if (!options.includes("--here"))
+          if (!options.includes("--here") && !process.env.REX_BLOCK)
             console.error("Claudesaurus", update.version, "will be used on next launch.");
         },
       })
