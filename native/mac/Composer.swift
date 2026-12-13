@@ -58,6 +58,9 @@ final class Input: NSTextView {
 }
 
 final class Composer: NSView, NSTextViewDelegate {
+  private let backdrop = NSVisualEffectView()
+  private let fade = CAGradientLayer()
+  private let surface: NSView
   let box = NSView()
   let field = NSScrollView()
   let editor = Input()
@@ -88,7 +91,11 @@ final class Composer: NSView, NSTextViewDelegate {
       button.font = .systemFont(ofSize: 12 * scale, weight: .medium)
     }
     agent.font = .systemFont(ofSize: 19 * scale, weight: .bold)
-    box.layer?.cornerRadius = 22 * scale
+    if #available(macOS 26, *), let glass = surface as? NSGlassEffectView {
+      glass.cornerRadius = 22 * scale
+    } else {
+      box.layer?.cornerRadius = 22 * scale
+    }
     send.layer?.cornerRadius = 15 * scale
     send.symbolConfiguration = .init(pointSize: 14 * scale, weight: .semibold)
     needsLayout = true
@@ -112,14 +119,38 @@ final class Composer: NSView, NSTextViewDelegate {
 
   init(_ palette: Palette) {
     self.palette = palette
+    if #available(macOS 26, *) {
+      let glass = NSGlassEffectView()
+      glass.contentView = box
+      surface = glass
+    } else {
+      surface = box
+    }
     super.init(frame: .zero)
     wantsLayer = true
-    layer?.backgroundColor = palette.background.cgColor
-    box.wantsLayer = true
-    box.layer?.backgroundColor = palette.well.cgColor
-    box.layer?.borderWidth = 1
-    box.layer?.borderColor = palette.foreground.withAlphaComponent(0.17).cgColor
-    [box, status, agent].forEach { addSubview($0) }
+    appearance = NSAppearance(named: palette.background.brightnessComponent < 0.5 ? .darkAqua : .aqua)
+
+    // Rex draws in another window. Blur it before the glass samples this panel.
+    backdrop.blendingMode = .behindWindow
+    backdrop.material = .underWindowBackground
+    backdrop.state = .active
+    addSubview(backdrop)
+    let tint = NSView(frame: bounds)
+    tint.autoresizingMask = [.width, .height]
+    tint.layer = fade
+    tint.wantsLayer = true
+    addSubview(tint)
+    if surface === box {
+      box.wantsLayer = true
+      box.layer?.backgroundColor = palette.well.withAlphaComponent(0.85).cgColor
+      box.layer?.borderWidth = 1
+      box.layer?.borderColor = palette.foreground.withAlphaComponent(0.17).cgColor
+    }
+    [surface, status, agent].forEach { addSubview($0) }
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self, selector: #selector(updateTransparency),
+      name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+    updateTransparency()
     [hint, field, send].forEach { box.addSubview($0) }
     hint.textColor = palette.foreground.withAlphaComponent(0.45)
     status.textColor = palette.muted
@@ -201,13 +232,40 @@ final class Composer: NSView, NSTextViewDelegate {
       b.toolTip = o.name
     }
   }
+  @objc private func updateTransparency() {
+    let solid = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+    backdrop.isHidden = solid
+    let color = palette.background
+    let opacity: [CGFloat] = solid ? [1, 1, 1] : [0, 0.48, 0.94]
+    fade.colors = opacity.map { color.withAlphaComponent($0).cgColor }
+  }
+
   override func layout() {
     super.layout()
     let s = scale
     let left = margin(bounds.width)
     let w = bounds.width - 2 * left
     let extra = max(0, bounds.height - minimumHeight)
-    box.frame = NSRect(x: left, y: 40 * s, width: w, height: 46 * s + extra)
+    surface.frame = NSRect(x: left, y: 40 * s, width: w, height: 46 * s + extra)
+    // Keep the transition near the top even when a multiline draft grows.
+    backdrop.frame = bounds
+    let transition = 36 * s
+    if backdrop.maskImage?.size.height != transition {
+      let mask = NSImage(size: NSSize(width: 1, height: transition), flipped: false) { rect in
+        NSGradient(starting: .black, ending: .clear)?.draw(in: rect, angle: 90)
+        return true
+      }
+      mask.capInsets.top = transition - 1
+      backdrop.maskImage = mask
+    }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    fade.startPoint = CGPoint(x: 0.5, y: 1)
+    fade.endPoint = CGPoint(x: 0.5, y: 0)
+    let height = max(1, bounds.height)
+    fade.locations = [0, NSNumber(value: Double(transition / height)),
+      NSNumber(value: Double(1 - surface.frame.minY / height))]
+    CATransaction.commit()
     send.frame = NSRect(x: w - 38 * s, y: 8 * s, width: 30 * s, height: 30 * s)
     field.frame = NSRect(x: 17 * s, y: 8 * s, width: w - 64 * s, height: 30 * s + extra)
     editor.minSize = field.contentSize

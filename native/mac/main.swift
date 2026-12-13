@@ -80,7 +80,8 @@ final class Client: NSObject, WKScriptMessageHandler {
     panel.isReleasedWhenClosed = false
     panel.isMovable = false
     panel.hasShadow = false
-    panel.backgroundColor = colors.background
+    panel.isOpaque = false
+    panel.backgroundColor = .clear
     RexPanelTracker.configure(panel)
     panel.contentView!.addSubview(web)
     panel.contentView!.addSubview(composer)
@@ -137,6 +138,10 @@ final class Client: NSObject, WKScriptMessageHandler {
             composer.desiredHeight(for: frame.width))))
     if panel.frame != rect { panel.setFrame(rect, display: false) }
     notice.frame = NSRect(x: (rect.width - 172) / 2, y: rect.height - 52, width: 172, height: 36)
+    if panel.isOpaque != rich {
+      panel.isOpaque = rich
+      panel.backgroundColor = rich ? composer.palette.background : .clear
+    }
     composer.isHidden = rich
     web.isHidden = !rich
     if rich {
