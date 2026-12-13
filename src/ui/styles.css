@@ -1059,6 +1059,7 @@ kbd {
     flex: 1;
     min-width: 0;
     max-height: 40vh;
+    scrollbar-width: none;
     padding: 0.25rem 0;
     border: none;
     outline: none;
@@ -1067,6 +1068,9 @@ kbd {
     color: var(--fg);
     font: inherit;
     line-height: 1.5;
+    &::-webkit-scrollbar {
+      display: none;
+    }
   }
 }
 .composer-input {

@@ -21,6 +21,7 @@ import { SidePanel, SidePanelToggle } from "./components/SidePanel";
 import { Timeline } from "./components/Timeline";
 import { Working } from "./components/Working";
 import { shortPath } from "./format";
+import type { NativeDraft } from "./native";
 import { useActions, useAppState } from "./store";
 
 const FOLLOW_MARGIN = 24;
@@ -108,7 +109,7 @@ function PlanPill({ plan }: { plan: PlanEntry[] }) {
   );
 }
 
-export function App() {
+export function App({ native, parked = false }: { native?: NativeDraft; parked?: boolean }) {
   const phase = useAppState((s) => s.phase);
   const failure = useAppState((s) => s.failure);
   const items = useAppState((s) => s.items);
@@ -238,7 +239,7 @@ export function App() {
             </button>
           )}
           <PlanPill plan={plan} />
-          <Composer />
+          {!parked && <Composer native={native} />}
         </div>
         {toast && <div className="toast">{toast}</div>}
         {hasTopCorner && (

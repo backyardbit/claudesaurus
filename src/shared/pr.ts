@@ -240,8 +240,6 @@ export const PULL_REQUEST_METHODS = [
   "requestReviewers",
 ] as const satisfies readonly PullRequestMethod[];
 
-export const PR_CHANNEL = "claudesaurus:pr";
-
 export type PrContext = { reference: PullRequestRef; openedFromChat: boolean };
 export type PrHandoff = {
   reference: PullRequestRef;

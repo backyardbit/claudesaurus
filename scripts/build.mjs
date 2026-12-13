@@ -1,55 +1,69 @@
-import { build as esbuild } from "esbuild";
+import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
+import path from "node:path";
+import { build } from "esbuild";
 import { build as vite } from "vite";
 
-const node = {
-  bundle: true,
+const out = path.resolve("dist/native");
+await build({
   platform: "node",
-  format: "cjs",
   target: "node22",
-  sourcemap: true,
-  logLevel: "info",
-};
-
-await esbuild({
-  ...node,
-  entryPoints: ["src/main/main.ts"],
-  outfile: "dist/main.cjs",
-  external: ["electron", "@zenbu-labs/pixel", "@agentclientprotocol/claude-agent-acp"],
+  format: "cjs",
+  bundle: true,
+  minify: true,
+  entryPoints: {
+    projects: "src/main/projectsViewer.ts",
+    pr: "src/main/prViewer.ts",
+    updater: "src/main/updater.ts",
+    theme: "src/main/theme.ts",
+    host: "src/main/main.ts",
+    mcp: "src/main/mcpServer.ts",
+    "host-check": "src/main/hostCheck.ts",
+  },
+  outdir: out,
+  outExtension: { ".js": ".cjs" },
+  external: ["@agentclientprotocol/claude-agent-acp"],
 });
-
-await esbuild({
-  ...node,
-  entryPoints: ["src/main/prViewer.ts"],
-  outfile: "dist/pr.cjs",
-  external: ["electron", "@zenbu-labs/pixel"],
+await vite({ build: { outDir: path.join(out, "ui"), target: "safari17" }, logLevel: "warn" });
+await vite({
+  configFile: "vite.pr.config.mts",
+  build: { outDir: path.join(out, "pr"), target: "safari17" },
+  logLevel: "warn",
 });
-
-await esbuild({
-  ...node,
-  entryPoints: ["src/main/projectsViewer.ts"],
-  outfile: "dist/projects.cjs",
-  external: ["electron", "@zenbu-labs/pixel"],
+await vite({
+  configFile: "vite.projects.config.mts",
+  build: { outDir: path.join(out, "projects"), target: "safari17" },
+  logLevel: "warn",
 });
+if (process.platform !== "darwin") process.exit(0);
+const sources = readdirSync("native/mac")
+  .filter((file) => file.endsWith(".swift"))
+  .map((file) => path.join("native/mac", file));
+const targets = process.argv.includes("--universal")
+  ? ["arm64", "x86_64"]
+  : [process.arch === "arm64" ? "arm64" : "x86_64"];
+for (const arch of targets)
+  execFileSync(
+    "swiftc",
+    [
+      "-O",
+      "-target",
+      `${arch}-apple-macos14.0`,
+      "-import-objc-header",
+      "native/mac/Transport.h",
+      ...sources,
+      "-o",
+      path.join(out, `Claudesaurus-${arch}`),
+    ],
+    {
+      stdio: "inherit",
+    },
+  );
 
-await esbuild({
-  ...node,
-  entryPoints: ["src/main/mcpServer.ts"],
-  outfile: "dist/mcp.cjs",
-});
-
-await esbuild({
-  ...node,
-  entryPoints: ["src/main/hostCheck.ts"],
-  outfile: "dist/host-check.cjs",
-});
-
-await esbuild({
-  ...node,
-  entryPoints: ["src/preload/preload.ts"],
-  outfile: "dist/preload.cjs",
-  external: ["electron"],
-});
-
-await vite();
-await vite({ configFile: "vite.pr.config.mts" });
-await vite({ configFile: "vite.projects.config.mts" });
+execFileSync("lipo", [
+  "-create",
+  ...targets.map((arch) => path.join(out, `Claudesaurus-${arch}`)),
+  "-output",
+  path.join(out, "Claudesaurus"),
+]);
+execFileSync("codesign", ["--force", "--sign", "-", path.join(out, "Claudesaurus")]);

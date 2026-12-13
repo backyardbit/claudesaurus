@@ -39,7 +39,20 @@ const StreamingContext = createContext(false);
 
 function Video({ src, title }: { src: string; title: string }) {
   const cwd = useAppState((s) => s.session?.cwd ?? null);
-  const url = videoUrl(src, cwd);
+  const source = videoUrl(src, cwd);
+  const [loaded, setLoaded] = useState<{ source: string; url: string } | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const request = useRef<AbortController | null>(null);
+  const local = source?.startsWith("file:") && window.loadVideo;
+  const url = local ? (loaded?.source === source ? loaded.url : null) : source;
+  useEffect(
+    () => () => {
+      request.current?.abort();
+      if (loaded) URL.revokeObjectURL(loaded.url);
+    },
+    [loaded],
+  );
+
   const [failed, setFailed] = useState<string | null>(null);
   const video = useRef<HTMLVideoElement>(null);
 
@@ -53,6 +66,35 @@ function Video({ src, title }: { src: string; title: string }) {
     return () => observer.disconnect();
   }, [url, failed]);
 
+  if (local && source && !url && failed === null) {
+    return (
+      <button
+        type="button"
+        className="chip"
+        onClick={async () => {
+          if (progress !== null) {
+            request.current?.abort();
+            setProgress(null);
+            return;
+          }
+          const transfer = new AbortController();
+          request.current = transfer;
+          setProgress(0);
+          try {
+            const data = await local(source, transfer.signal, (amount) => {
+              if (!transfer.signal.aborted) setProgress(amount);
+            });
+            if (!transfer.signal.aborted) setLoaded({ source, url: URL.createObjectURL(data) });
+          } catch (error) {
+            if (!transfer.signal.aborted)
+              setFailed(error instanceof Error ? error.message : "Video transfer failed");
+          }
+        }}
+      >
+        {progress === null ? `Load video · ${videoName(src)}` : `Cancel transfer · ${progress}%`}
+      </button>
+    );
+  }
   if (url !== null && failed === null) {
     return (
       // biome-ignore lint/a11y/useMediaCaption: an agent's recording comes without captions

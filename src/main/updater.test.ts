@@ -34,13 +34,13 @@ afterEach(() => {
 function makeReleaseArchive(dir: string, version: string, pkgVersion = version) {
   const name = `claudesaurus-${version}`;
   const src = path.join(dir, name);
-  fs.mkdirSync(path.join(src, "dist"), { recursive: true });
+  fs.mkdirSync(path.join(src, "dist", "native"), { recursive: true });
   fs.writeFileSync(
     path.join(src, "package.json"),
     JSON.stringify({ name: "claudesaurus", version: pkgVersion }),
   );
   fs.writeFileSync(path.join(src, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
-  fs.writeFileSync(path.join(src, "dist", "main.cjs"), "// built\n");
+  fs.writeFileSync(path.join(src, "dist", "native", "host.cjs"), "// built\n");
   const archive = path.join(dir, `${name}.tar.gz`);
   execFileSync("tar", ["-czf", archive, "-C", dir, name]);
   const bytes = fs.readFileSync(archive);
@@ -50,9 +50,9 @@ function makeReleaseArchive(dir: string, version: string, pkgVersion = version) 
 
 function makeInstalledVersion(home: string, version: string) {
   const root = path.join(home, version);
-  fs.mkdirSync(path.join(root, "dist"), { recursive: true });
+  fs.mkdirSync(path.join(root, "dist", "native"), { recursive: true });
   fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ version }));
-  fs.writeFileSync(path.join(root, "dist", "main.cjs"), "// built\n");
+  fs.writeFileSync(path.join(root, "dist", "native", "host.cjs"), "// built\n");
   return root;
 }
 
@@ -198,7 +198,7 @@ test("downloads, verifies SHA-256, extracts, installs, and keeps the running ver
       currentVersion: "0.3.0",
       nodePath: process.execPath,
       fetchFn,
-      checkElectron: () => true,
+      checkRuntime: () => true,
       installDependencies: async (staging) => {
         installedIn = staging;
       },
@@ -207,7 +207,7 @@ test("downloads, verifies SHA-256, extracts, installs, and keeps the running ver
 
   expect(result).toEqual({ version: "0.3.1", root: path.join(home, "0.3.1") });
   expect(installedIn).not.toBeNull();
-  expect(fs.existsSync(path.join(home, "0.3.1", "dist", "main.cjs"))).toBe(true);
+  expect(fs.existsSync(path.join(home, "0.3.1", "dist", "native", "host.cjs"))).toBe(true);
   expect(fs.existsSync(path.join(home, "0.3.0"))).toBe(true);
   expect(fs.existsSync(path.join(home, "0.2.0"))).toBe(false);
   expect(latestInstalledVersion(home, "0.3.0", () => true)).toEqual(result);
@@ -227,7 +227,7 @@ test("rejects archives whose SHA-256 or package.json version does not match", as
         currentVersion: "0.3.0",
         nodePath: process.execPath,
         fetchFn,
-        checkElectron: () => true,
+        checkRuntime: () => true,
         installDependencies: async () => {},
       },
     ),
@@ -241,7 +241,7 @@ test("rejects archives whose SHA-256 or package.json version does not match", as
         currentVersion: "0.3.0",
         nodePath: process.execPath,
         fetchFn,
-        checkElectron: () => true,
+        checkRuntime: () => true,
         installDependencies: async () => {},
       },
     ),
@@ -265,7 +265,7 @@ test("skips install when a live lock exists and recovers stale locks from dead p
       currentVersion: "0.3.0",
       nodePath: process.execPath,
       fetchFn,
-      checkElectron: () => true,
+      checkRuntime: () => true,
       installDependencies: async () => {},
     },
   );
@@ -279,7 +279,7 @@ test("skips install when a live lock exists and recovers stale locks from dead p
       currentVersion: "0.3.0",
       nodePath: process.execPath,
       fetchFn,
-      checkElectron: () => true,
+      checkRuntime: () => true,
       installDependencies: async () => {},
     },
   );
@@ -324,7 +324,7 @@ test("startAutoUpdater notifies when a release is downloaded or already installe
       pollIntervalMs: 50,
       checkIntervalMs: 0,
       fetchFn,
-      checkElectron: () => true,
+      checkRuntime: () => true,
       installDependencies: async () => {},
       onUpdateReady(update) {
         updater.stop();

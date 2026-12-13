@@ -8,7 +8,7 @@ export type TerminalTheme = {
 
 declare global {
   interface Window {
-    pixel?: {
+    rexTheme?: {
       theme(): TerminalTheme | null;
       onTheme(subscriber: (theme: TerminalTheme) => void): () => void;
     };
@@ -66,18 +66,18 @@ function urlTheme(): TerminalTheme | null {
 }
 
 export function currentTerminalTheme(): TerminalTheme | null {
-  return window.pixel?.theme() ?? urlTheme();
+  return window.rexTheme?.theme() ?? urlTheme();
 }
 
 export function onTerminalTheme(listener: (theme: TerminalTheme) => void): () => void {
-  return window.pixel ? window.pixel.onTheme(listener) : () => {};
+  return window.rexTheme ? window.rexTheme.onTheme(listener) : () => {};
 }
 
 export function followTerminalTheme() {
   const fromUrl = urlTheme();
   if (fromUrl) apply(fromUrl);
-  const pixel = window.pixel;
-  if (!pixel) {
+  const rexTheme = window.rexTheme;
+  if (!rexTheme) {
     if (window !== window.top) {
       window.addEventListener("message", (event) => {
         if (event.source !== window.parent) return;
@@ -87,7 +87,7 @@ export function followTerminalTheme() {
     }
     return;
   }
-  const theme = pixel.theme();
+  const theme = rexTheme.theme();
   if (theme) apply(theme);
-  pixel.onTheme(apply);
+  rexTheme.onTheme(apply);
 }

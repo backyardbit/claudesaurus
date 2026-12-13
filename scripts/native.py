@@ -1,0 +1,688 @@
+"""Start the AppKit chat from a Mac, with the agent in local Rex or on a remote Rex host."""
+
+import argparse
+import base64
+import contextlib
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import secrets
+import select
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+
+root = Path(__file__).resolve().parent.parent
+dist = root / "dist/native"
+connection = runpy.run_path(str(root / "scripts/rex_forward.py"))["connection"]
+boot = (root / "native/boot.py").read_text()
+helpers = runpy.run_path(str(root / "native/boot.py"))
+manifest = json.loads((root / "package.json").read_text())
+
+
+def local_modules():
+    modules = root / "node_modules"
+    if (modules / "@agentclientprotocol/claude-agent-acp/dist/index.js").is_file():
+        return modules
+    return helpers["installed_modules"]()
+
+
+def bundle(theme, check):
+    data = {
+        name: (dist / name).read_text()
+        for name in ("host.cjs", "host-check.cjs", "mcp.cjs", "pr.cjs", "projects.cjs")
+    }
+    data.update(bootstrap=boot, theme=theme, version=manifest["version"], runtime=None)
+    if check:
+        data["clip"] = base64.b64encode(
+            (root / "test/fixtures/blue.mp4").read_bytes()
+        ).decode()
+        data["fixture"] = (root / "test/fixtures/hello.jsonl").read_text()
+    return gzip.compress(json.dumps(data).encode(), mtime=0)
+
+
+def line(sock):
+    sock.settimeout(30)
+    with sock.makefile("rb", buffering=0) as f:
+        msg = f.readline(256)
+    sock.settimeout(None)
+    return msg
+
+
+def handshake(sock, payload, check):
+    if payload is not None:
+        if line(sock) != b"upload\n":
+            raise RuntimeError("The host did not request a bundle.")
+        sock.sendall(payload)
+    response = line(sock)
+    hello = json.loads(response) if response else {}
+    if hello.get("kind") == "failed":
+        raise RuntimeError(hello["error"])
+    if check and hello.get("replay") is not True:
+        raise RuntimeError("Refusing to run a replay against a live agent")
+    os.environ["CHAT_VIEW"] = hello.get("view", "ui")
+    if hello.get("kind") != "connected":
+        raise RuntimeError(
+            "Host did not accept the connection. Check that another Mac client isn't attached."
+        )
+
+
+def run_panel(sock, token, theme, check, control=None, state=None):
+    env = {**os.environ, "CHAT_THEME": theme}
+    if control:
+        env["CHAT_CONTROL"] = str(control.fileno())
+    if state:
+        env["CHAT_RECOVERY"] = str(state)
+        env["CHAT_KEY"] = "claudesaurus-draft:" + token
+    return subprocess.Popen(
+        [
+            str(dist / "Claudesaurus"),
+            *(["--check"] if check else []),
+            "Claudesaurus · Native " + token[:8],
+        ],
+        stdin=sock,
+        stdout=sock,
+        env=env,
+        pass_fds=(control.fileno(),) if control else (),
+    )
+
+
+def start(sock, token, theme, check, verify=None):
+    try:
+        with run_panel(sock, token, theme, check) as panel:
+            try:
+                code = panel.wait(timeout=35 if check else None)
+                if code:
+                    raise RuntimeError(f"Native client exited with status {code}")
+            finally:
+                if panel.poll() is None:
+                    panel.terminate()
+        if verify:
+            verify()
+    finally:
+        if check:
+            with contextlib.suppress(OSError):
+                sock.sendall(b'{"kind":"ui","message":{"type":"quit"}}\n')
+
+
+@contextlib.contextmanager
+def rendezvous():
+    # Bind before asking Rex to spawn the host, so there is no race at startup.
+    with tempfile.TemporaryDirectory(dir="/tmp", prefix="cs-") as temp:
+        with socket.socket(socket.AF_UNIX) as listener:
+            listener.bind(temp + "/launch.sock")
+            listener.listen(1)
+            listener.settimeout(15)
+            yield listener
+
+
+def offline_check(cmd, listener, payload, token, theme):
+    with tempfile.TemporaryDirectory(dir="/tmp", prefix="cs-") as home:
+        env = {**os.environ, "HOME": home}
+        for key in ("REX_BLOCK", "OSC7577_TOKEN", "CLAUDESAURUS_RESTART_FILE"):
+            env.pop(key, None)
+        with subprocess.Popen(
+            cmd, env=env, stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, cwd=home
+        ) as proc:
+            try:
+                with listener.accept()[0] as peer:
+                    handshake(peer, payload, True)
+                    start(peer, token, theme, True)
+                transcript = proc.communicate(timeout=8)[0]
+                transcript = re.sub(rb"\n+\x1b\[\d+A", b"", transcript)
+                if proc.returncode or (
+                    os.environ.get("CHAT_VIEW") == "ui"
+                    and (
+                        b"Write hello.txt" not in transcript
+                        or b"replayed text" not in transcript
+                    )
+                ):
+                    raise RuntimeError("Missing replay in terminal")
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                    proc.wait(timeout=8)
+
+
+@contextlib.contextmanager
+def peer_connection(rex, session, token, listener, local):
+    dest = "~/.local/state/claudesaurus/native-" + token + "/chat.sock"
+    if listener:
+        with listener.accept()[0] as sock:
+            listener.close()
+            yield sock
+    elif local:
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.connect(os.path.expanduser(dest))
+            yield sock
+    else:
+        with connection(rex, session, dest) as sock:
+            yield sock
+
+
+def session_blocks(rex, session):
+    result = subprocess.run(
+        [*rex, "block", "ls", "-s", session, "--json"], capture_output=True, timeout=12
+    )
+    if result.returncode and b"session not found" in result.stderr.lower():
+        return []
+    result.check_returncode()
+    listing = json.loads(result.stdout)
+    return [b["block_id"] for b in listing["blocks"]]
+
+
+class MissingPane(RuntimeError):
+    pass
+
+
+def check_session(rex, session, token, block=None):
+    # A socket is scoped to the host, but the user's reconnect command names
+    # one Rex session. Do not silently attach to a pane in a different session.
+    blocks = [block] if block else session_blocks(rex, session)
+    for target in blocks:
+        result = subprocess.run(
+            [*rex, "block", "call", "-s", session, "-b", target, "title", "{}"],
+            capture_output=True,
+            timeout=12,
+        )
+        if result.returncode:
+            if b"not found" in result.stderr.lower():
+                continue
+            result.check_returncode()
+        if (
+            json.loads(result.stdout).get("title")
+            == "Claudesaurus · Native " + token[:8]
+        ):
+            return
+    raise MissingPane("The selected Rex session does not contain this native chat.")
+
+
+def recover(stack, rex, session, token, local, control, check):
+    for delay in (0, 0.5, 1, 2, 4, 8, 12, 15, 20, 30, 30, 30):
+        if control and select.select([control], [], [], delay)[0]:
+            return None
+        if not control and delay:
+            select.select([], [], [], delay)
+        try:
+            check_session(rex, session, token)
+            sock = stack.enter_context(
+                peer_connection(rex, session, token, None, local)
+            )
+            handshake(sock, None, check)
+            return sock
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+            stack.close()
+            if isinstance(error, MissingPane):
+                return None
+            print("Waiting for the existing Rex chat…", file=sys.stderr)
+    raise RuntimeError("Reconnect timed out. Use the private attach command to resume.")
+
+
+def launch_child(descriptor, rex, payload, check=False):
+    token = descriptor["token"]
+    block = descriptor["block"]
+    host = descriptor["host"] or (rex[-1] if len(rex) > 1 else "local")
+    if (
+        not re.fullmatch("[0-9a-f]{24}", token)
+        or not re.fullmatch("block:[0-9a-f-]+", block)
+        or host.startswith("-")
+    ):
+        raise ValueError("Invalid child launch")
+    with tempfile.TemporaryFile() as data:
+        data.write(payload)
+        data.seek(0)
+        return subprocess.Popen(
+            [
+                sys.executable,
+                "-I",
+                str(root / "scripts/native.py"),
+                host,
+                "--child",
+                block,
+                token,
+                *(["--check"] if check else []),
+            ],
+            stdin=data,
+            stdout=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+
+
+def check_handoffs(sock, rex, session, payload):
+    commands = [
+        {"kind": "ui", "message": {"type": "openProject", "projectId": "chan_fixture"}},
+        {
+            "kind": "pr",
+            "operation": "handoff",
+            "id": 43,
+            "args": [
+                {
+                    "reference": {
+                        "repository": "backyardbit/claudesaurus",
+                        "number": 1,
+                    },
+                    "prompt": None,
+                    "checkout": None,
+                }
+            ],
+        },
+    ]
+    sock.settimeout(15)
+    with sock.makefile("rb") as stream:
+        for command in commands:
+            sock.sendall(json.dumps(command).encode() + b"\n")
+            for raw in stream:
+                packet = json.loads(raw)
+                if (
+                    packet.get("error")
+                    or packet.get("message", {}).get("type") == "toast"
+                ):
+                    raise RuntimeError(str(packet))
+                if packet["kind"] != "child":
+                    continue
+                block = packet["block"]
+                if block not in session_blocks(rex, session):
+                    raise RuntimeError("Child opened outside the expected Rex session")
+                try:
+                    with launch_child(packet, rex, payload, True) as child:
+                        try:
+                            if child.wait(timeout=38):
+                                raise RuntimeError("Native child did not launch")
+                        finally:
+                            if child.poll() is None:
+                                child.terminate()
+                finally:
+                    if block in session_blocks(rex, session):
+                        subprocess.run(
+                            [*rex, "block", "close", "-s", session, block], check=True
+                        )
+                break
+            else:
+                raise RuntimeError("Missing child attachment")
+    print("PASS: project tab and PR to chat handoff in the same Rex session")
+
+
+def supervise(
+    stack,
+    sock,
+    rex,
+    session,
+    token,
+    local,
+    theme,
+    verify=None,
+    state=None,
+    payload=None,
+):
+    children = []
+    if payload is None:
+        payload = bundle(theme, verify is not None)
+    checking = verify is not None
+    if not checking:
+        key = hashlib.sha256(token.encode()).hexdigest()
+        state = Path.home() / "Library/Caches/Claudesaurus/Drafts" / key
+    attempt = 0
+    while True:
+        with contextlib.ExitStack() as panel_stack:
+            control, child = socket.socketpair()
+            panel_stack.enter_context(control)
+            panel_stack.enter_context(child)
+            if checking:
+                control.settimeout(35)
+            panel = run_panel(sock, token, theme, checking, child, state)
+            child.close()
+            try:
+                while True:
+                    request = control.recv(1)
+                    if request == b"C":
+                        children = [p for p in children if p.poll() is None]
+                        with control.makefile("rb", buffering=0) as stream:
+                            descriptor = json.loads(stream.readline(2048))
+                        children.append(launch_child(descriptor, rex, payload))
+                        continue
+                    if request != b"R":
+                        break
+                    stack.close()
+                    sock = recover(stack, rex, session, token, local, control, checking)
+                    if sock is None:
+                        control.close()
+                        break
+                    socket.send_fds(control, [b"S"], [sock.fileno()])
+                code = panel.wait(timeout=8)
+            finally:
+                if panel.poll() is None:
+                    panel.terminate()
+                    panel.wait(timeout=5)
+            if checking and not (attempt == 0 and code == 76):
+                if code:
+                    raise RuntimeError("Recovery replay failed")
+                verify()
+                sock.sendall(b'{"kind":"ui","message":{"type":"quit"}}\n')
+                return
+            if not code:
+                return
+            stack.close()
+            if code != 75:
+                attempt += 1
+            if attempt > 2:
+                raise RuntimeError(
+                    "Native client repeatedly exited. Use the attach command to resume."
+                )
+            sock = recover(stack, rex, session, token, local, None, checking)
+            if sock is None:
+                return
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--here", action="store_true", help="Use this local Rex pane")
+    parser.add_argument(
+        "host", nargs="?", help="local (default) or a Rex host such as odyssey"
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Replay without model calls. Omit the host for an offline check, or use local to test Mac Rex.",
+    )
+    parser.add_argument(
+        "--session",
+        help="Add a background Chat tab to this existing native Rex session",
+    )
+    parser.add_argument(
+        "--handoffs",
+        action="store_true",
+        help="Include project and PR handoffs in a Rex replay",
+    )
+    parser.add_argument("--child", nargs=2, help=argparse.SUPPRESS)
+    parser.add_argument("--view", choices=["pr", "projects"])
+    parser.add_argument("--target")
+    parser.add_argument("--attach", nargs=2, metavar=("SESSION", "TOKEN"))
+    parser.add_argument(
+        "--cwd",
+        help="Project folder. Relative to the current directory locally, or home on a remote host",
+    )
+    for name in ("agent", "model", "effort", "mode", "resume"):
+        parser.add_argument("--" + name)
+    parser.add_argument("--continue", dest="latest", action="store_true")
+    args = parser.parse_args()
+    if sys.platform != "darwin":
+        parser.error("Launch the UI on your Mac with the name of this Rex host.")
+    if args.handoffs and (not args.host or not args.check or args.view):
+        parser.error("--handoffs requires HOST --check")
+    if args.target and not args.view:
+        parser.error("Specify the viewer for this target")
+    if args.resume and args.latest:
+        parser.error("Choose --resume or --continue")
+    if args.session and (args.attach or args.check):
+        parser.error(
+            "Use a separate session for the replay check or attach to an existing client."
+        )
+    if args.attach and (
+        args.check
+        or args.cwd
+        or args.agent
+        or args.model
+        or args.mode
+        or args.effort
+        or args.resume
+        or args.latest
+    ):
+        parser.error("Attach takes only a host, session and token.")
+    if args.host is not None and (not args.host or args.host.startswith("-")):
+        parser.error("Invalid host")
+    if args.host is None and not args.check:
+        args.host = "local"
+    if not shutil.which("node"):
+        parser.error("Install Node 22 or newer on this Mac.")
+    if args.host is not None and not shutil.which("rex"):
+        parser.error(
+            "Install Rex on this Mac or use --check by itself for an offline replay."
+        )
+    local = args.host in (None, "local")
+    if args.here and (
+        not local
+        or args.attach
+        or args.child
+        or args.session
+        or args.check
+        or not os.environ.get("REX_BLOCK")
+    ):
+        parser.error("--here needs a local Rex pane")
+    if local and not args.here:
+        # A launcher running inside another Rex chat can inherit its server.
+        os.environ.pop("REX_SERVER", None)
+        os.environ.pop("REX_BLOCK", None)
+        if not args.attach and args.host:
+            cwd = Path(args.cwd or ".").expanduser().resolve()
+            if not cwd.is_dir():
+                parser.error(f"No such Mac project directory: {cwd}")
+            args.cwd = str(cwd)
+    theme = subprocess.check_output(
+        [
+            "node",
+            "-p",
+            "JSON.stringify(require('./dist/native/theme.cjs').resolveInitialTheme({inRex:true,shouldUseDarkColors:"
+            + (
+                "true"
+                if subprocess.run(
+                    ["defaults", "read", "-g", "AppleInterfaceStyle"],
+                    capture_output=True,
+                ).returncode
+                == 0
+                else "false"
+            )
+            + "}))",
+        ],
+        cwd=root,
+        text=True,
+    ).strip()
+    with (
+        rendezvous()
+        if local and not args.attach and not args.child
+        else contextlib.nullcontext()
+    ) as listener:
+        run(parser, args, theme, local, listener)
+
+
+def run(parser, args, theme, local, listener):
+    token = secrets.token_hex(12)
+    rex = ["rex"] if local else ["rex", "-S", args.host]
+    owned = None
+    payload = None
+    if args.child:
+        block, token = args.child
+        if not re.fullmatch("block:[0-9a-f-]+", block) or not re.fullmatch(
+            "[0-9a-f]{24}", token
+        ):
+            parser.error("Invalid child pane")
+        session = json.loads(
+            subprocess.check_output(
+                [*rex, "block", "inspect", "-s", block, block, "--json"]
+            )
+        )["session_id"]
+        payload = sys.stdin.buffer.read()
+        theme = json.loads(gzip.decompress(payload))["theme"]
+    elif args.attach:
+        session, token = args.attach
+        if len(token) != 24 or not all(ch in "0123456789abcdef" for ch in token):
+            parser.error("Invalid token")
+        check_session(rex, session, token)
+    else:
+        payload = bundle(theme, args.check)
+        if local:
+            cmd = [
+                sys.executable,
+                "-I",
+                str(root / "native/boot.py"),
+                "--local",
+                listener.getsockname(),
+                shutil.which("node"),
+                str(local_modules()),
+            ]
+        else:
+            cmd = ["python3", "-I", "-c", boot]
+        cmd.extend(
+            [
+                token,
+                hashlib.sha256(payload).hexdigest(),
+                str(len(payload)),
+            ]
+        )
+        if args.handoffs:
+            cmd.extend(["--agent", "claude"])
+        if args.view:
+            cmd.append(args.view)
+            if args.target:
+                cmd.append(args.target)
+        for key in ("agent", "model", "effort", "mode", "resume"):
+            if getattr(args, key):
+                cmd.extend(["--" + key, getattr(args, key)])
+        if args.latest:
+            cmd.append("--continue")
+        if args.cwd:
+            cmd.extend(
+                [
+                    "--folder",
+                    str(Path(args.cwd).expanduser().resolve())
+                    if local
+                    else args.cwd.removeprefix("~/"),
+                ]
+            )
+        if args.host is None:
+            return offline_check(cmd, listener, payload, token, theme)
+        if not args.check:
+            subprocess.run([str(dist / "Claudesaurus"), "--preflight"], check=True)
+        if args.here:
+            session = os.environ["REX_BLOCK"]
+            with subprocess.Popen(cmd) as proc:
+                try:
+                    with contextlib.ExitStack() as stack:
+                        sock = stack.enter_context(
+                            peer_connection(rex, session, token, listener, True)
+                        )
+                        handshake(sock, payload, False)
+                        supervise(
+                            stack,
+                            sock,
+                            rex,
+                            session,
+                            token,
+                            True,
+                            theme,
+                            payload=payload,
+                        )
+                finally:
+                    if proc.poll() is None:
+                        proc.terminate()
+            return
+        label = {"pr": "Pull Request", "projects": "Projects"}.get(args.view, "Chat")
+        if args.session:
+            session = args.session
+            subprocess.check_output([*rex, "session", "inspect", session, "--json"])
+            operation = ["window", "new", "-s", session, label, "--focus=false"]
+        else:
+            operation = [
+                "session",
+                "new",
+                "Native QA" if args.check else "Claudesaurus · Native",
+                "--window",
+                label,
+            ]
+        if local:
+            operation.extend(["--cwd", args.cwd])
+        result = json.loads(
+            subprocess.check_output(
+                [*rex, *operation, "--json", "--shell=none", "--", *cmd]
+            )
+        )
+        if args.session:
+            owned = result["block_ids"][0]
+        else:
+            session = result["session_id"]
+            owned = result["initial_windows"][0]["block_ids"][0]
+    connected = False
+    try:
+        if not args.check and not args.child:
+            print(
+                "Reconnect with claudesaurus",
+                args.host,
+                "--attach",
+                session,
+                token,
+                flush=True,
+            )
+        with contextlib.ExitStack() as stack:
+            sock = stack.enter_context(
+                peer_connection(rex, session, token, listener, local)
+            )
+            handshake(sock, payload, args.check)
+            connected = True
+            if args.handoffs:
+                check_handoffs(sock, rex, session, payload)
+            if args.check and (args.view or args.child):
+                return start(sock, token, theme, True)
+            if not args.check:
+                return supervise(
+                    stack, sock, rex, session, token, local, theme, payload=payload
+                )
+            # Exercise the same detach and reconnect path as a Mac client
+            # restart before testing history, input and streaming.
+            sock.shutdown(socket.SHUT_WR)
+            sock.settimeout(10)
+            with sock.makefile("rb") as stream:
+                stream.read()
+
+        def capture():
+            return subprocess.check_output(
+                [*rex, "capture", "-s", session, "-b", owned, "--trim", "--unwrap"]
+            ).strip()
+
+        check_session(rex, session, token, owned)
+        if capture():
+            raise RuntimeError(
+                "Chat exposed terminal text before the Mac panel attached"
+            )
+        with contextlib.ExitStack() as stack:
+            sock = stack.enter_context(
+                peer_connection(rex, session, token, None, local)
+            )
+            handshake(sock, None, True)
+
+            def verify():
+                if b"Thisisreplayedtext" not in b"".join(capture().split()):
+                    raise RuntimeError("Missing sample in Rex transcript")
+                print(
+                    f"PASS: {args.host} Rex covered tab, reconnect and explicit scrollback"
+                )
+
+            with tempfile.TemporaryDirectory(prefix="chat-recovery-") as temp:
+                supervise(
+                    stack,
+                    sock,
+                    rex,
+                    session,
+                    token,
+                    local,
+                    theme,
+                    verify,
+                    Path(temp) / "draft",
+                )
+    finally:
+        if owned and (args.check or not connected):
+            remaining = session_blocks(rex, session)
+            if not args.session and all(b == owned for b in remaining):
+                subprocess.run([*rex, "session", "kill", session], check=True)
+            elif owned in remaining:
+                subprocess.run(
+                    [*rex, "block", "close", "-s", session, owned], check=True
+                )
+
+
+if __name__ == "__main__":
+    main()

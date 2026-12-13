@@ -17,7 +17,7 @@ It prints the worktree's path. Work there (in Claude Code, `EnterWorktree` with 
 never make a worktree with `git worktree add`. Give a subagent that changes code
 `isolation: "worktree"`.
 
-In any worktree, run `pnpm install --frozen-lockfile` before the first build, and never commit a
-changed `pnpm-lock.yaml`. Commit before you finish: a worktree with uncommitted changes cannot be
-reused. Once a pool worktree's branch is merged or dropped, give it back with
+In any worktree, run `pnpm install --frozen-lockfile` before the first build.
+Commit before you finish. A worktree with uncommitted changes cannot be reused. Once a pool
+worktree's branch is merged or dropped, give it back with
 `treehouse return <path>`; `treehouse status` lists the pool.

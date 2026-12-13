@@ -9,8 +9,6 @@ import type {
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import type { ProjectChoice } from "./projectIcons";
 
-export type Drawing = "tiles" | "patches";
-
 export type PromptImage = { data: string; mimeType: string };
 
 export type PastSession = { sessionId: string; title: string | null; updatedAt: string | null };
@@ -159,7 +157,6 @@ export type UiMessage =
   | { type: "switchAgent"; agentId: string }
   | { type: "authenticate"; methodId: string }
   | { type: "retryAuth" }
-  | { type: "setDrawing"; drawing: Drawing }
   | { type: "copy"; text: string }
   | { type: "openLink"; url: string }
   | { type: "focusSubagent"; id: string }
@@ -207,9 +204,6 @@ export type MainMessage =
   | { type: "turnStarted"; sessionId: string }
   | { type: "turnEnded"; sessionId: string; stopReason: StopReason | "error" }
   | { type: "error"; message: string; fatal: boolean };
-
-export const UI_CHANNEL = "claudesaurus:ui";
-export const MAIN_CHANNEL = "claudesaurus:main";
 
 export type Bridge = {
   send(message: UiMessage): void;

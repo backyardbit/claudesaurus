@@ -4,24 +4,21 @@ import "katex/dist/katex.min.css";
 import "./styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import type { Bridge } from "../shared/protocol";
 import { App } from "./App";
 import { createStore, installStore } from "./store";
 import { followTerminalTheme } from "./theme";
-
-declare global {
-  interface Window {
-    claudesaurus?: Bridge;
-  }
-}
 
 followTerminalTheme();
 
 const container = document.getElementById("root");
 if (!container) throw new Error("The page has no #root element.");
 
-const bridge = window.claudesaurus ?? (await import("./mock")).createMockBridge();
-installStore(createStore(bridge));
+const handler = window.webkit?.messageHandlers?.chat;
+const native =
+  handler && window === window.top ? (await import("./native")).createNativeBridge(handler) : null;
+const bridge = native?.bridge ?? (await import("./mock")).createMockBridge();
+const store = createStore(bridge, native?.backup);
+installStore(store);
 
 let lookedAt = 0;
 function looked() {
@@ -33,7 +30,5 @@ for (const event of ["pointerdown", "pointermove", "wheel", "keydown"]) {
   window.addEventListener(event, looked, { passive: true });
 }
 createRoot(container).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+  <StrictMode>{native ? <native.Root store={store} connection={native} /> : <App />}</StrictMode>,
 );

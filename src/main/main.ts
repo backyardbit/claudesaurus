@@ -4,13 +4,8 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import type { SessionConfigOption } from "@agentclientprotocol/sdk";
 import { z } from "zod";
-import {
-  MAIN_CHANNEL,
-  type MainMessage,
-  type PastSession,
-  UI_CHANNEL,
-  type UiMessage,
-} from "../shared/protocol";
+import { openChatPage } from "../native/host";
+import type { MainMessage, PastSession, UiMessage } from "../shared/protocol";
 import { isLive, parentMessage } from "../shared/subagents";
 import { type Agent, createAgent, type ResumeTarget, verifyLaunch } from "./agent";
 import { createAutoClose } from "./autoClose";
@@ -25,12 +20,9 @@ import {
   unpublishSocket,
 } from "./chatSocket";
 import { createConnectors } from "./connectors";
-import { startDebugCapture } from "./debug";
 import { createHostPreparer } from "./hosts";
 import { agentChoices, openRexPane, prepareLaunch, type Release } from "./launch";
 import { approvesEverything, modeOption, modeRank } from "./modes";
-import { openPage } from "./page";
-import { attachPrIpc } from "./prIpc";
 import { createProjectsClient } from "./projects/api";
 import { claudeIconFontUrl } from "./projects/iconFont";
 import { readClaudeSignIn } from "./projects/signIn";
@@ -63,7 +55,7 @@ import { clip, writeToTerminal } from "./util";
 import { createWorkflowRuns } from "./workflowRuns";
 
 const resumeToken = takeResumeToken();
-const RUNTIME_ENV_PREFIXES = ["ELECTRON_", "PIXEL_", "CHROME_"];
+const RUNTIME_ENV_PREFIXES = ["NATIVE_", "CHAT_"];
 const TRANSIENT = new Set([
   "sessions",
   "agents",
@@ -323,35 +315,26 @@ const resume = createResumeReporter({
 process.on("SIGCONT", () => resume.rereport());
 const sessionStore = createSessionStore();
 
-const page = openPage({
-  name: "Claudesaurus",
-  html: path.join("ui", "index.html"),
+const page = openChatPage({
+  cwd,
+  history: () => history,
+  onNavigate: () => {
+    pageReady = false;
+  },
+  onDraft(text) {
+    if (pageReady) send({ type: "draft", text });
+    else draft = text;
+    return true;
+  },
   onQuit: () => quit(),
-  onResize: (size) => debug?.note("resize", size),
-  onTheme: (theme) => subagents.retheme(theme),
   onFocus(focused) {
-    debug?.note("focus", focused);
     status.focus(focused);
     autoClose?.focus(focused);
   },
 });
-const { root, view } = page;
-
-const send = (message: MainMessage) => view.webContents.send(MAIN_CHANNEL, message);
-
-const debugDirectory = process.env.CLAUDESAURUS_DEBUG_DIR;
-const debug = debugDirectory
-  ? startDebugCapture(debugDirectory, view.webContents, root, true)
-  : null;
+const { root, send } = page;
 
 const settings = loadSettings();
-const applyDrawing = () =>
-  root.setRender({
-    tiles: settings.drawing === "patches" ? "off" : "auto",
-    ...JSON.parse(process.env.CLAUDESAURUS_RENDER ?? "{}"),
-  });
-applyDrawing();
-
 function readAppVersion() {
   if (process.env.CLAUDESAURUS_VERSION) return process.env.CLAUDESAURUS_VERSION;
   try {
@@ -410,7 +393,7 @@ function emit(original: MainMessage) {
     original.type === "sessions"
       ? { ...original, sessions: describeSessions(original.sessions) }
       : original;
-  debug?.record(message);
+  page.observe(message);
   recordReply(message);
   status.observe(message);
 
@@ -626,7 +609,6 @@ const updater =
         checkIntervalMs: updateUrl ? 0 : undefined,
         onUpdateReady(update) {
           readyUpdate = update;
-          debug?.note("updateReady", update);
           if (pageReady) send({ type: "updateReady", version: update.version });
         },
       })
@@ -674,7 +656,6 @@ function reconnect(resumeId: string | null) {
 function quit(clearResume = true) {
   connectors.stop();
   updater?.stop();
-  debug?.stop();
   if (rexBlock) unpublishSocket(rexBlock, chatSocket.path());
   chatSocket.close();
   subagents.dispose();
@@ -686,6 +667,14 @@ function quit(clearResume = true) {
 }
 
 function restart() {
+  if (!process.env.CLAUDESAURUS_REPLAY) {
+    if (hasConversation && !canResumeSession) {
+      send({ type: "toast", text: "This agent cannot resume the current chat." });
+    } else {
+      reconnect(hasConversation ? sessionId : null);
+    }
+    return;
+  }
   const restartFile = process.env.CLAUDESAURUS_RESTART_FILE;
   if (!restartFile) {
     emit({
@@ -710,7 +699,6 @@ function restart() {
 async function openExternal(
   url: string,
   tryRex: (() => Promise<void>) | null,
-  note: string,
   fallbackToast: string,
   successToast?: string,
 ) {
@@ -719,9 +707,7 @@ async function openExternal(
       await tryRex();
       if (successToast) send({ type: "toast", text: successToast });
       return;
-    } catch (error) {
-      debug?.note(note, String(error));
-    }
+    } catch {}
   }
   root.setClipboard(url);
   send({ type: "toast", text: fallbackToast });
@@ -733,12 +719,10 @@ const openInBrowser = (url: string) =>
     async () => {
       await openInRexClient(url);
     },
-    "openInRexClient",
     "Link copied: open it in your browser",
   );
 
-view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
-  if (event.senderFrame !== view.webContents.mainFrame) return;
+page.onMessage((message: UiMessage) => {
   switch (message.type) {
     case "ready":
       pageReady = true;
@@ -844,11 +828,6 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
     case "retryAuth":
       void agent.retryAuth();
       break;
-    case "setDrawing":
-      settings.drawing = message.drawing;
-      saveSettings(settings);
-      applyDrawing();
-      break;
     case "copy":
       root.setClipboard(message.text);
       break;
@@ -869,24 +848,4 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       quit();
       break;
   }
-});
-
-attachPrIpc({
-  webContents: view.webContents,
-  cwd,
-  theme: page.theme,
-  sendDraft(text) {
-    if (pageReady) send({ type: "draft", text });
-    else draft = text;
-    return true;
-  },
-  onCopy: (text) => root.setClipboard(text),
-  onQuit: () => quit(),
-});
-
-view.webContents.on("did-start-navigation", (details) => {
-  if (details.isMainFrame && !details.isSameDocument) pageReady = false;
-});
-view.webContents.on("did-finish-load", () => {
-  debug?.note("info", { ...root.info, displayScale: root.displayScale });
 });

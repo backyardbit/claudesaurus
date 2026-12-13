@@ -31,7 +31,6 @@ import type {
   BackgroundCommand,
   Bridge,
   ConnectorState,
-  Drawing,
   MainMessage,
   PastSession,
   PromptImage,
@@ -89,7 +88,12 @@ export type PermissionRequest = {
   options: PermissionOption[];
 };
 
-export type Draft = { text: string; images: PromptImage[] };
+export type Draft = {
+  text: string;
+  images: PromptImage[];
+  recovered?: boolean;
+  unconfirmed?: boolean;
+};
 export type Celebration = { id: number; pr: number | null };
 export type SidePanelTab = "activity" | "swarms" | "pr";
 export const prKey = (ref: PullRequestRef) => `${ref.repository}#${ref.number}`;
@@ -655,25 +659,38 @@ export function reduce(state: State, message: MainMessage, now: number): State {
 
 const NOTIFY_INTERVAL_MS = 80;
 
-export function createStore(bridge: Bridge) {
+export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) {
+  let inFlight: Draft[] = [];
   let state = initialState;
+  let parked: State | null = null;
   let notifyTimer: number | null = null;
   let toastTimer: number | null = null;
   const listeners = new Set<() => void>();
   let afterTurn: Draft | null = null;
 
-  const send = (message: UiMessage) => bridge.send(message);
+  const saveDrafts = () => backup?.([...inFlight, ...state.queue]);
+  const send = (message: UiMessage) => {
+    if (backup && (message.type === "prompt" || message.type === "steer")) {
+      inFlight.push({ text: message.text, images: message.images, unconfirmed: true });
+      saveDrafts();
+    }
+    bridge.send(message);
+  };
   const sendDraft = (draft: Draft) =>
     send({ type: "prompt", text: draft.text, images: draft.images });
 
+  const notify = () => {
+    if (notifyTimer !== null) window.clearTimeout(notifyTimer);
+    notifyTimer = null;
+    for (const listener of listeners) listener();
+  };
   const set = (next: State) => {
     if (next === state) return;
+    const changed = state.queue !== next.queue;
     state = next;
+    if (changed) saveDrafts();
     if (notifyTimer === null) {
-      notifyTimer = window.setTimeout(() => {
-        notifyTimer = null;
-        for (const listener of listeners) listener();
-      }, NOTIFY_INTERVAL_MS);
+      notifyTimer = window.setTimeout(notify, NOTIFY_INTERVAL_MS);
     }
   };
   const patch = (p: Partial<State>) => set({ ...state, ...p });
@@ -706,6 +723,21 @@ export function createStore(bridge: Bridge) {
 
   bridge.subscribe((message) => {
     if (message.type === "toast") return showToast(message.text);
+    const first = inFlight[0];
+    if (
+      first &&
+      message.type === "userMessage" &&
+      message.text === first.text &&
+      message.images.length === first.images.length &&
+      message.images.every(
+        (image, index) =>
+          image.data === first.images[index]?.data &&
+          image.mimeType === first.images[index]?.mimeType,
+      )
+    ) {
+      inFlight.shift();
+      saveDrafts();
+    }
     const before = state;
     set(reduce(state, message, Date.now()));
     if (message.type === "session") afterTurn = null;
@@ -718,7 +750,7 @@ export function createStore(bridge: Bridge) {
     }
     if (message.stopReason === "cancelled" || state.switching) return;
     const [next, ...rest] = state.queue;
-    if (!next) return;
+    if (!next || next.recovered) return;
     patch({ queue: rest });
     sendDraft(next);
   });
@@ -735,7 +767,7 @@ export function createStore(bridge: Bridge) {
       const draft = state.queue[index];
       if (draft && !state.switching)
         sendNow(
-          draft,
+          { text: draft.text, images: draft.images },
           state.queue.filter((_, i) => i !== index),
         );
     },
@@ -750,10 +782,7 @@ export function createStore(bridge: Bridge) {
       send({ type: "answer", requestId, answer }),
     setConfig: (configId: string, value: string | boolean) =>
       send({ type: "setConfig", configId, value }),
-    setDrawing(drawing: Drawing) {
-      send({ type: "setDrawing", drawing });
-      showToast(drawing === "patches" ? "Drawing changed areas only" : "Drawing in tiles");
-    },
+
     newSession: () => switchTo({ type: "newSession" }),
     listSessions() {
       patch({ pastSessions: null });
@@ -867,7 +896,42 @@ export function createStore(bridge: Bridge) {
 
   return {
     actions,
+    recover(messages: readonly MainMessage[], queue: Draft[] = [...inFlight, ...state.queue]) {
+      inFlight = [];
+      const now = Date.now();
+      const snapshot = messages.reduce((s, message) => reduce(s, message, now), initialState);
+      afterTurn = null;
+      const same = state.session?.sessionId === snapshot.session?.sessionId;
+      const restored = {
+        ...snapshot,
+        queue: queue.map((draft) => ({ ...draft, recovered: true })),
+      };
+      if (same && state.session) {
+        if (snapshot.running && state.turnStartedAt !== null)
+          restored.turnStartedAt = state.turnStartedAt;
+        restored.openPrs = state.openPrs;
+        restored.openPr = state.openPr;
+        restored.prStates = state.prStates;
+        restored.sidePanelOpen = state.sidePanelOpen;
+        restored.sidePanelTab = state.sidePanelTab;
+      }
+      set(restored);
+      showToast(
+        queue.some((draft) => draft.unconfirmed)
+          ? "Delivery uncertain. Check the conversation before resending."
+          : queue.length
+            ? "Restored queued drafts. Choose Send now to send each one."
+            : "Reconnected",
+      );
+      notify();
+    },
     getState: () => state,
+    view: () => parked ?? state,
+    park(hidden: boolean) {
+      if (hidden === (parked !== null)) return;
+      parked = hidden ? state : null;
+      if (!hidden) notify();
+    },
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -889,7 +953,7 @@ const currentStore = () => {
 
 export function useAppState<Selected>(select: (state: State) => Selected) {
   const active = currentStore();
-  return useSyncExternalStore(active.subscribe, () => select(active.getState()));
+  return useSyncExternalStore(active.subscribe, () => select(active.view()));
 }
 
 export const useActions = () => currentStore().actions;

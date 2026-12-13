@@ -1,8 +1,7 @@
 #!/usr/bin/env node
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { installRexActions, removeRexActions } from "./rex-actions.mjs";
@@ -12,7 +11,6 @@ import {
   latestInstalledVersion,
   prepareRuntime,
   resolveResumeFileArgs,
-  restartArgs,
   runtimeHome,
 } from "./runtime.mjs";
 
@@ -20,15 +18,16 @@ const USAGE = `usage: claudesaurus [options]
        claudesaurus pr [PR]
        claudesaurus projects
 
-Opens a graphical Claude Code chat in this terminal pane, working in the current directory.
-The terminal must draw images with the Kitty graphics protocol, as Rex, Ghostty and kitty do.
+Start on your Mac. The agent runs on the chosen Rex host. The Mac draws the chat.
+Use claudesaurus odyssey for a Linux host, or claudesaurus local for this Mac.
+Use --session ID to add a tab, --cwd PATH for a project and --check for offline QA.
 
 \`claudesaurus pr\` opens a GitHub pull request to read and review instead: PR is a number of
 this folder's repository, owner/repo#N, or the pull request's URL. Without PR it opens the pull
 request of the branch checked out here. It reads and writes GitHub through the gh CLI.
 
 \`claudesaurus projects\` is an experiment: it shows your Claude Code Projects (claude.ai/code),
-their messages and their threads, read-only. It uses Claude Code's own sign-in and an
+their messages and their threads. It uses Claude Code's own sign-in and an
 undocumented API, so a Claude Code release can break it.
 
 options:
@@ -114,7 +113,7 @@ function updateRexActions(sourceRoot) {
   }
 }
 
-updateRexActions(appRoot);
+if (process.platform === "darwin" && !args.includes("--check")) updateRexActions(appRoot);
 
 const initialRoot =
   fromSource || (inRuntimeHome && isRuntimeReady(appRoot))
@@ -126,66 +125,59 @@ if (args.includes("--setup")) {
   process.exit(0);
 }
 
-const VIEWERS = ["pr", "projects"];
-let currentRoot = initialRoot;
-let currentVersion = version;
-let currentArgs = resolveResumeFileArgs(args);
-
-while (true) {
-  const viewer = VIEWERS.includes(currentArgs[0]) ? currentArgs[0] : null;
-  const entry = path.join(currentRoot, "dist", viewer ? `${viewer}.cjs` : "main.cjs");
-  if (!existsSync(entry)) {
-    console.error("claudesaurus: not built yet. Run `pnpm build` in the claudesaurus folder.");
-    process.exit(1);
-  }
-
-  const require = createRequire(path.join(currentRoot, "bin", "claudesaurus.mjs"));
-  const pixelBin = path.join(
-    path.dirname(require.resolve("@zenbu-labs/pixel/package.json")),
-    "dist",
-    "bin.js",
-  );
-  const restartFile = path.join(os.tmpdir(), `claudesaurus-restart-${process.pid}.json`);
-  rmSync(restartFile, { force: true });
-
-  const appArgs = viewer ? currentArgs.slice(1) : currentArgs;
-  const result = spawnSync(process.execPath, [pixelBin, entry, "--", ...appArgs], {
-    stdio: "inherit",
-    env: {
-      ...process.env,
-      CLAUDESAURUS_NODE: process.execPath,
-      CLAUDESAURUS_OWNER_PID: ownerPid,
-      CLAUDESAURUS_COMMAND: JSON.stringify(command),
-      CLAUDESAURUS_VERSION: currentVersion,
-      CLAUDESAURUS_PACKAGED: packaged ? "1" : "0",
-      CLAUDESAURUS_RESTART_FILE: restartFile,
-    },
-  });
-
-  if (!existsSync(restartFile)) {
-    process.exit(result.status ?? 1);
-  }
-
-  let request = {};
-  try {
-    request = JSON.parse(readFileSync(restartFile, "utf8"));
-  } catch {
-    process.exit(result.status ?? 1);
-  } finally {
-    rmSync(restartFile, { force: true });
-  }
-
-  if (request.root && request.version && isRuntimeReady(request.root)) {
-    currentRoot = request.root;
-    currentVersion = request.version;
-    updateRexActions(currentRoot);
-  } else if (packaged) {
-    const newer = latestInstalledVersion(runtimeHome(), currentVersion);
-    if (newer) {
-      currentRoot = newer.root;
-      currentVersion = newer.version;
-      updateRexActions(currentRoot);
-    }
-  }
-  currentArgs = restartArgs(currentArgs, request);
+const options = resolveResumeFileArgs(args);
+const viewer = options[0] === "pr" || options[0] === "projects" ? options.shift() : null;
+if (viewer) {
+  const target = options[0] && !options[0].startsWith("-") ? options.shift() : null;
+  options.push("--view", viewer);
+  if (target) options.push("--target", target);
 }
+if (!existsSync(path.join(initialRoot, "dist/native/host.cjs"))) {
+  console.error("Run pnpm build to build the native app.");
+  process.exit(1);
+}
+if (process.platform !== "darwin") {
+  if (options.includes("--check")) {
+    const probe = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", 'await import("@agentclientprotocol/claude-agent-acp")'],
+      { cwd: initialRoot, stdio: "inherit" },
+    );
+    process.exit(probe.status ?? 1);
+  }
+  console.error("Start claudesaurus HOST on your Mac to use this Linux host through Rex.");
+  process.exit(1);
+}
+const updater =
+  packaged && !options.includes("--check") && process.env.CLAUDESAURUS_NO_AUTO_UPDATE !== "1"
+    ? createRequire(import.meta.url)(
+        path.join(initialRoot, "dist/native/updater.cjs"),
+      ).startAutoUpdater({
+        currentVersion: version,
+        nodePath: process.execPath,
+        releaseUrl: process.env.CLAUDESAURUS_UPDATE_URL,
+        onUpdateReady(update) {
+          if (!options.includes("--here"))
+            console.error("Claudesaurus", update.version, "will be used on next launch.");
+        },
+      })
+    : null;
+const result = spawn("python3", ["-I", path.join(initialRoot, "scripts/native.py"), ...options], {
+  stdio: "inherit",
+  env: {
+    ...process.env,
+    CLAUDESAURUS_OWNER_PID: ownerPid,
+    CLAUDESAURUS_PACKAGED: packaged ? "1" : "0",
+    CLAUDESAURUS_COMMAND: JSON.stringify(command),
+    PATH: path.dirname(process.execPath) + path.delimiter + process.env.PATH,
+  },
+});
+result.once("error", (error) => {
+  console.error(error.message);
+  updater?.stop();
+  process.exitCode = 1;
+});
+result.once("exit", (code) => {
+  updater?.stop();
+  process.exitCode = code ?? 1;
+});

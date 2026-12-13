@@ -1,0 +1,323 @@
+import AppKit
+import WebKit
+
+final class Smoke {
+  unowned let client: Client
+  enum Stage { case loading, rich, reconnecting, draft, reopened, send, working, cancel, finished }
+  var stage = Stage.loading
+  var rejected = false
+  var answered = false
+  var prompt = false
+  var stream = false
+  var receivedText = ""
+  var clip = ""
+  init(_ client: Client) { self.client = client }
+  let pictures = [
+    [
+      "mimeType": "image/png",
+      "data":
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    ]
+  ]
+  func start() {
+    if let backup = client.backup {
+      if !FileManager.default.fileExists(atPath: backup.file.path) {
+        client.composer.restore("Keep this draft", pictures)
+        backup.queue = [["text": "Saved queue", "images": pictures]]
+        backup.flush()
+        exit(76)
+      }
+      guard backup.text == "Keep this draft", backup.images == pictures,
+        backup.queue.first?["text"] as? String == "Saved queue",
+        DraftBackup(file: backup.file, secret: "other").isEmpty
+      else { fail("Encrypted draft restore failed") }
+      client.deliver(["kind": "restore", "queue": backup.queue])
+    }
+    let center = NotificationCenter()
+    var hidden = false
+    let tracker = RexPanelTracker(title: "test") { hidden = $0 == nil }
+    tracker.observe(center)
+    center.post(
+      name: NSWorkspace.didActivateApplicationNotification, object: nil,
+      userInfo: [NSWorkspace.applicationUserInfoKey: NSRunningApplication.current])
+    guard hidden, client.panel.level == .normal, client.panel.animationBehavior == .none,
+      !client.panel.collectionBehavior.contains(.canJoinAllSpaces)
+    else { fail("Panel must hide immediately when another app activates") }
+    let original = client.zoom
+    guard ChatZoom(rexSize: nil).points == 18, ChatZoom(rexSize: 20).points == 20 else {
+      fail("Rex zoom baseline")
+    }
+    client.zoom = ChatZoom(rexSize: 20)
+    client.frame = NSRect(x: 0, y: 0, width: 340, height: 250)
+    client.applyZoom()
+    let composer = client.composer
+    composer.restore("Keep my selection", [])
+    let selection = NSRange(location: 5, length: 2)
+    composer.editor.setSelectedRange(selection)
+    func shortcut(_ key: String, _ modifiers: NSEvent.ModifierFlags, _ expected: CGFloat) {
+      guard
+        let event = NSEvent.keyEvent(
+          with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+          windowNumber: client.panel.windowNumber, context: nil, characters: key,
+          charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0),
+        client.panel.performKeyEquivalent(with: event),
+        composer.editor.font?.pointSize == expected,
+        abs(client.web.pageZoom - expected / 15) < 0.001,
+        composer.editor.selectedRange() == selection,
+        composer.editor.string == "Keep my selection"
+      else { fail("Zoom shortcut failed for " + key) }
+      composer.layoutSubtreeIfNeeded()
+      guard composer.field.frame.maxX <= composer.send.frame.minX,
+        composer.chat.frame.minX >= composer.agent.frame.maxX,
+        composer.chat.frame.maxX <= composer.bounds.width
+      else { fail("Zoomed controls overlap") }
+    }
+    shortcut("=", .command, 21)
+    shortcut("-", .control, 20)
+    shortcut("+", [.command, .shift], 21)
+    shortcut("0", .command, 20)
+    client.zoom = original
+    client.applyZoom()
+    composer.restore("", [])
+    client.frame = NSRect(x: 0, y: 0, width: 920, height: 720)
+    client.layout()
+  }
+  func outgoing(_ packet: [String: Any]) -> Bool {
+    guard let message = packet["message"] as? [String: Any] else { return false }
+    if message["type"] as? String == "prompt" {
+      guard message["text"] as? String == "Native check" && stage == .send else {
+        fail("Unexpected prompt in replay")
+      }
+      prompt = true
+    }
+    if message["type"] as? String == "permission" {
+      rejected =
+        message["requestId"] as? String == "test-permission"
+        && message["optionId"] as? String == "deny"
+    }
+    if message["type"] as? String == "answer" {
+      let answer = message["answer"] as? [String: Any]
+      answered =
+        message["requestId"] as? String == "test-question"
+        && answer?["action"] as? String == "accept"
+    }
+    if message["type"] as? String == "probe" { fail("A child frame reached the bridge") }
+    return false
+  }
+  func received(_ packet: [String: Any]) {
+    if let url = packet["clip"] as? String { clip = url }
+    if stage == .working || stage == .send, let message = packet["message"] as? [String: Any],
+      let update = message["update"] as? [String: Any],
+      update["sessionUpdate"] as? String == "agent_message_chunk"
+    {
+      if let content = update["content"] as? [String: Any], let text = content["text"] as? String {
+        receivedText += text
+      }
+      guard receivedText.contains("replayed text") else { return }
+      stream = true
+      stage = .cancel
+      client.deliver(["kind": "cancel"])
+    }
+  }
+  func state(_ state: ChatState) {
+    switch stage {
+    case .loading where state.usage == 21:
+      guard state.options.count == 3, client.panel.frame.height == client.composer.minimumHeight
+      else {
+        fail("Missing native controls")
+      }
+      client.composer.restore("one\ntwo\nthree", [])
+      guard client.panel.frame.height > client.composer.minimumHeight else {
+        fail("Multiline composer did not grow")
+      }
+      let composer = client.composer
+      composer.restore(String(repeating: "Long draft\n", count: 60), [])
+      composer.layoutSubtreeIfNeeded()
+      composer.editor.scrollRangeToVisible(composer.editor.selectedRange())
+      guard !composer.field.hasVerticalScroller, !composer.field.hasHorizontalScroller,
+        composer.field.documentVisibleRect.minY > 0
+      else { fail("Native draft must scroll without scrollbars") }
+      guard abs(client.web.pageZoom - client.zoom.factor) < 0.001 else {
+        fail("WebKit reset zoom on load")
+      }
+      stage = .rich
+      client.deliver([
+        "kind": "event",
+        "message": [
+          "type": "permissionRequest", "requestId": "test-permission",
+          "toolCall": ["toolCallId": "t1", "title": "Test request"],
+          "options": [["kind": "reject_once", "optionId": "deny", "name": "Reject"]],
+        ],
+      ])
+      client.deliver([
+        "kind": "event",
+        "message": [
+          "type": "question",
+          "question": [
+            "requestId": "test-question", "message": "Pick one", "kind": "form",
+            "toolCallId": NSNull(),
+            "form": [
+              "type": "object",
+              "properties": ["topic": ["type": "string", "enum": ["A", "B"], "default": "A"]],
+            ],
+          ],
+        ],
+      ])
+      client.composer.restore("Keep this draft", pictures)
+      client.open()
+      client.web.callAsyncJavaScript(
+        """
+        await new Promise(resolve=>{
+          const ready=()=>document.querySelector('.html-frame') && document.querySelector('.katex') && document.querySelector('.question') && document.querySelector('.permission:not(.question)');
+          if(ready()) return resolve();
+          const observer=new MutationObserver(()=>{if(ready()){observer.disconnect();resolve()}});
+          observer.observe(document.body,{subtree:true,childList:true});
+        });
+        const input=document.querySelector('.composer textarea');
+        const preview=document.querySelector('.html-frame');
+        if (!input || input.value!=='Keep this draft' || !document.querySelector('.user') || !document.querySelector('.attachment img')) throw Error('Missing draft or thread');
+        if (restore) {
+          if(document.querySelector('.queued .dim')?.textContent!=='Restored' || document.querySelector('.queued-text')?.textContent!=='Saved queue') throw Error('Queue lost');
+          document.querySelector('.queued button[title=Remove]').click();
+        }
+        const draft=input.cloneNode(false);
+        draft.value='Long draft\\n'.repeat(60);
+        draft.style.overflowY='auto';
+        input.after(draft);
+        draft.scrollTop=40;
+        if (!draft.scrollTop || (getComputedStyle(draft).scrollbarWidth!=='none' && getComputedStyle(draft,'::-webkit-scrollbar').display!=='none')) throw Error('Rich draft must scroll without scrollbars');
+        draft.remove();
+        if (preview.sandbox.contains('allow-same-origin') || !preview.sandbox.contains('allow-scripts')) throw Error('Unsafe preview');
+        const tool=document.querySelector('[data-tool="t1"] .tool-row');
+        if (!tool || tool.disabled) throw Error('Missing expandable tool');
+        tool.click();
+        document.querySelector('.permission:not(.question) .permission-options button').click();
+        document.querySelector('.question .permission-options .primary').click();
+        const probe=document.createElement('iframe');
+        probe.sandbox='allow-scripts';
+        probe.srcdoc='<script>window.webkit?.messageHandlers.chat.postMessage(JSON.stringify({kind:"ui",message:{type:"probe"}}));parent.postMessage("tested","*")</script>';
+        await new Promise(resolve=>{
+          window.addEventListener('message',function done(e){
+            if(e.source===probe.contentWindow && e.data==='tested'){window.removeEventListener('message',done);resolve()}
+          });
+          document.body.appendChild(probe);
+        });
+        probe.remove();
+        const data=await window.loadVideo(clip,new AbortController().signal,()=>{});
+        const video=document.createElement("video");
+        const media=URL.createObjectURL(data);
+        try {
+          await new Promise((resolve,reject)=>{
+            video.muted=true;
+            video.playsInline=true;
+            video.onloadedmetadata=resolve;
+            video.onerror=()=>reject(Error("Video metadata could not be decoded"));
+            video.src=media;
+            video.load();
+          });
+          if(video.videoWidth!==32 || video.videoHeight!==32)throw Error("Incorrect video dimensions");
+        }finally{URL.revokeObjectURL(media)}
+
+        return true;
+        """, arguments: ["restore": client.backup != nil, "clip": clip], in: nil, in: .page
+      ) { result in
+        if case .failure(let error) = result { fail(String(describing: error)) }
+        if self.client.control != nil {
+          self.stage = .reconnecting
+          shutdown(STDIN_FILENO, SHUT_RDWR)
+        } else {
+          for (kind, id) in [
+            ("permissionClosed", "test-permission"), ("questionClosed", "test-question"),
+          ] {
+            self.client.deliver(["kind": "event", "message": ["type": kind, "requestId": id]])
+          }
+          self.returnToRex()
+        }
+      }
+    case .send where state.running:
+      stage = .working
+    case .cancel where !state.running:
+      guard stream, prompt, rejected, answered, client.composer.editor.string.isEmpty else {
+        fail("Replay incomplete")
+      }
+      stage = .finished
+      FileHandle.standardError.write(
+        Data(
+          "PASS: app switch, text zoom, draft selection, scrollbar-free drafts, native controls, history, tools, rejection, question, math, HTML, host video metadata, frame isolation, persistent preview, image and draft handoff, send, stream, cancel\n"
+            .utf8))
+      exit(0)
+    default: break
+    }
+  }
+  func recovered() {
+    if stage == .loading || stage == .rich {
+      FileHandle.standardError.write(
+        Data("PASS: helper restart, encrypted text, image and queued draft recovery\n".utf8))
+      return
+    }
+    guard stage == .reconnecting, !client.panel.reconnecting else { fail("Unexpected reconnect") }
+    client.web.evaluateJavaScript(
+      """
+        document.querySelector('.composer textarea')?.value==='Keep this draft' &&
+        !!document.querySelector('.attachment img') && !!document.querySelector('.html-frame')
+      """
+    ) { value, _ in
+      guard value as? Bool == true else { fail("Draft or preview lost on reconnect") }
+      FileHandle.standardError.write(Data("PASS: same-window reconnect and draft recovery\n".utf8))
+      self.returnToRex()
+    }
+  }
+
+  func returnToRex() {
+    stage = .draft
+    client.web.callAsyncJavaScript(
+      """
+      await new Promise(resolve=>{
+        const ready=()=>!document.querySelector('.question, .permission');
+        if(ready()) return resolve();
+        const observer=new MutationObserver(()=>{if(ready()){observer.disconnect();resolve()}});
+        observer.observe(document.body,{subtree:true,childList:true});
+      });
+      window.savedPreview=document.querySelector('.html-frame');
+      document.querySelector('[title^="Return to Rex"]').click();
+      return true;
+      """, arguments: [:], in: nil, in: .page
+    ) { result in
+      if case .failure(let error) = result { fail(String(describing: error)) }
+    }
+  }
+
+  func closed() {
+    if stage == .reopened {
+      guard client.composer.editor.string == "From Rex", client.composer.images == pictures else {
+        fail("Lost edited Rex draft")
+      }
+      stage = .send
+      client.composer.restore("Native check", [])
+      client.composer.submitText(false)
+      return
+    }
+    guard stage == .draft, client.composer.editor.string == "Keep this draft",
+      client.composer.images.count == 1,
+      client.panel.frame.height == client.composer.minimumHeight
+    else { fail("Draft lost") }
+    stage = .reopened
+    client.composer.restore("From Rex", pictures)
+    client.open()
+    client.web.callAsyncJavaScript(
+      """
+      await new Promise(resolve=>{
+        const ready=()=>document.querySelector('.composer textarea')?.value==='From Rex';
+        if(ready()) return resolve();
+        const observer=new MutationObserver(()=>{if(ready()){observer.disconnect();resolve()}});
+        observer.observe(document.body,{subtree:true,childList:true});
+      });
+      if (!window.savedPreview || document.querySelector('.html-frame')!==window.savedPreview) throw Error('Preview reset');
+      document.querySelector('[title^="Return to Rex"]').click();
+      return true;
+      """, arguments: [:], in: nil, in: .page
+    ) { result in
+      if case .failure(let error) = result { fail(String(describing: error)) }
+    }
+  }
+}
