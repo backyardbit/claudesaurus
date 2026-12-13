@@ -33,7 +33,7 @@ Keep the launcher running and select **Claudesaurus → Claudesaurus** under the
 ## Use
 
 - New and resumed conversations open in **Chat**. Sending a message keeps you in Chat. In desktop mode the Rex pane behind it stays blank, including while switching tabs.
-- In a split tab, each visible Claudesaurus pane keeps its own panel. Click a panel to focus its Rex terminal. Leave the pane title automatic so the panel can find it.
+- In a split tab, each visible Claudesaurus pane keeps its own panel. Click a panel to focus its Rex terminal. Selecting a visible split with `rex block focus` also moves keyboard focus to its chat while Rex is frontmost. Leave the pane title automatic so the panel can find it.
 - A deliberate horizontal trackpad swipe toggles the frontmost Rex client’s sidebar. Hold Option for horizontal scrolling inside Chat.
 - The Mac editor and rich chat start at the Rex terminal font size, between 12 and 26 points. If Rex has no saved size they start at 18 points. With focus in the editor or rich chat, use Command+Plus, Command+Minus and Command+0 to enlarge, shrink or reset this window. Control also works. Rex still controls its own terminal text.
 - Click the editor to type. Return sends or queues, Shift+Return inserts a new line, Ctrl+Return steers when supported, and Escape stops. Click the model, effort or mode to change it. Use the agent button with an empty draft to switch agents.

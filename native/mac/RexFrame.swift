@@ -187,7 +187,7 @@ final class RexPanelTracker: NSObject {
     update(nil)
   }
 
-  private func refresh() {
+  func refresh() {
     guard let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier == rexID else {
       hide()
       return

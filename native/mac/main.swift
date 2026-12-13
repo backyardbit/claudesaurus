@@ -236,6 +236,9 @@ final class Client: NSObject, WKScriptMessageHandler {
     case "phone": phone.configure(packet)
     case "touch": if phone.active { deliver(packet) }
     case "painted": if let id = packet["epoch"] as? Int { phone.painted(id) }
+    case "rexFocus":
+      guard !phone.active, !panel.reconnecting, panel.focusPane?() == true else { return }
+      if !check { tracker.refresh() }
     case "views": supportsViews = true
     case "toggle": if !resources.viewer { open() }
     case "copy":

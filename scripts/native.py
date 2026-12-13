@@ -171,6 +171,26 @@ def reload_host(sock, payload, check):
     handshake(sock, payload, check)
 
 
+def check_split_focus(sock, rex, session, block):
+    sibling = json.loads(
+        subprocess.check_output(
+            [*rex, "split", "-s", session, "-b", block, "--json", "--", "cat"]
+        )
+    )["block_ids"][0]
+    try:
+        subprocess.run([*rex, "block", "focus", "-s", session, block], check=True)
+        sock.settimeout(4)
+        with sock.makefile("rb") as stream:
+            for packet in stream:
+                if json.loads(packet).get("kind") == "rexFocus":
+                    print("PASS: Rex CLI split focus reached the native bridge")
+                    return
+        raise RuntimeError("Missing Rex split focus request")
+    finally:
+        sock.settimeout(None)
+        subprocess.run([*rex, "block", "close", "-s", session, sibling], check=True)
+
+
 def request_restart(sock):
     sock.sendall(
         b'{"kind":"ui","message":{"type":"ready"}}\n{"kind":"ui","message":{"type":"restart"}}\n'
@@ -731,6 +751,8 @@ def run(parser, args, theme, local, listener):
                 return supervise(
                     stack, sock, rex, session, token, local, theme, payload=payload
                 )
+            if local:
+                check_split_focus(sock, rex, session, owned)
             request_restart(sock)
 
         def capture():
