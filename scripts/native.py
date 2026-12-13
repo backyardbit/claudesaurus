@@ -23,6 +23,7 @@ dist = root / "dist/native"
 connection = runpy.run_path(str(root / "scripts/rex_forward.py"))["connection"]
 boot = (root / "native/boot.py").read_text()
 helpers = runpy.run_path(str(root / "native/boot.py"))
+pane_title = helpers["pane_title"]
 manifest = json.loads((root / "package.json").read_text())
 
 
@@ -66,6 +67,8 @@ def handshake(sock, payload, check):
         raise RuntimeError(hello["error"])
     if check and hello.get("replay") is not True:
         raise RuntimeError("Refusing to run a replay against a live agent")
+    # Hosts started before the title change still use the visible token.
+    os.environ["CHAT_TITLE_VERSION"] = str(hello.get("titleVersion", 1))
     os.environ["CHAT_VIEW"] = hello.get("view", "ui")
     if hello.get("kind") != "connected":
         raise RuntimeError(
@@ -84,7 +87,9 @@ def run_panel(sock, token, theme, check, control=None, state=None):
         [
             str(dist / "Claudesaurus"),
             *(["--check"] if check else []),
-            "Claudesaurus · Native " + token[:8],
+            pane_title(token)
+            if os.environ["CHAT_TITLE_VERSION"] == "2"
+            else "Claudesaurus · Native " + token[:8],
         ],
         stdin=sock,
         stdout=sock,
@@ -177,42 +182,7 @@ def session_blocks(rex, session):
     return [b["block_id"] for b in listing["blocks"]]
 
 
-CHAT_TAB = "claudesaurus"
-
-
-@contextlib.contextmanager
-def inline_chat_tab(rex, block):
-    # Leave the terminal title unique for RexPanelTracker and reconnects.
-    # Rex resolves the current window from REX_BLOCK for --here.
-    def inspect_window(*target):
-        return json.loads(
-            subprocess.check_output(
-                [*rex, "window", "inspect", "-s", block, *target, "--json"],
-                stderr=subprocess.DEVNULL,
-            )
-        )
-
-    def rename(label):
-        subprocess.run(
-            [*rex, "window", "rename", "-s", block, window, label],
-            check=True,
-            capture_output=True,
-        )
-
-    changed = False
-    with contextlib.suppress(subprocess.CalledProcessError):
-        info = inspect_window()
-        window = info["window_id"]
-        if info["label"] == "Window " + window[-8:]:
-            rename(CHAT_TAB)
-            changed = True
-    try:
-        yield
-    finally:
-        if changed:
-            with contextlib.suppress(subprocess.CalledProcessError):
-                if inspect_window(window)["label"] == CHAT_TAB:
-                    rename("")
+CHAT_TAB = "Claudesaurus"
 
 
 class MissingPane(RuntimeError):
@@ -233,9 +203,9 @@ def check_session(rex, session, token, block=None):
             if b"not found" in result.stderr.lower():
                 continue
             result.check_returncode()
-        if (
-            json.loads(result.stdout).get("title")
-            == "Claudesaurus · Native " + token[:8]
+        if json.loads(result.stdout).get("title") in (
+            pane_title(token),
+            "Claudesaurus · Native " + token[:8],
         ):
             return
     raise MissingPane("The selected Rex session does not contain this native chat.")
@@ -599,12 +569,7 @@ def run(parser, args, theme, local, listener):
         if args.here:
             os.environ["CHAT_INLINE"] = "1"
             session = os.environ["REX_BLOCK"]
-            tab = (
-                inline_chat_tab(rex, session)
-                if not args.view
-                else contextlib.nullcontext()
-            )
-            with tab, subprocess.Popen(cmd) as proc:
+            with subprocess.Popen(cmd) as proc:
                 try:
                     with contextlib.ExitStack() as stack:
                         sock = stack.enter_context(
@@ -634,7 +599,7 @@ def run(parser, args, theme, local, listener):
             operation = [
                 "session",
                 "new",
-                "Native QA" if args.check else "Claudesaurus · Native",
+                "Native QA" if args.check else CHAT_TAB,
                 "--window",
                 label,
             ]

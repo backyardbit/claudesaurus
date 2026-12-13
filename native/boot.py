@@ -15,6 +15,12 @@ import tty
 from tempfile import TemporaryDirectory
 
 
+def pane_title(token):
+    # Rex exposes the same string to the tab and the Mac accessibility API.
+    # Encode the 32-bit pane ID as eight nonprinting Unicode variation selectors.
+    return "Claudesaurus" + "".join(chr(0xFE00 + int(c, 16)) for c in token[:8])
+
+
 def native_runtime(key):
     if len(key) != 16 or not all(ch in "0123456789abcdef" for ch in key):
         raise ValueError("Invalid native runtime")
@@ -128,7 +134,7 @@ def main():
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     folder = root / ("native-" + token)
     folder.mkdir(mode=0o700)
-    os.environ["NATIVE_TITLE"] = token[:8]
+    os.environ["NATIVE_TITLE"] = pane_title(token)
     signal.signal(signal.SIGHUP, stop)
     signal.signal(signal.SIGTERM, stop)
     try:
