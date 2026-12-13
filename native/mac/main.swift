@@ -32,7 +32,6 @@ final class Client: NSObject, WKScriptMessageHandler {
   var supportsViews = false
   private var supportsCursor = false
   private var cursorEnabled = false
-  private let cursorCover = NSView()
   private var grid: RexGrid?
   private var caret: CGPoint?
   private func moveCaret() {
@@ -40,22 +39,14 @@ final class Client: NSObject, WKScriptMessageHandler {
     let size = web.bounds.size
     let scale = panel.backingScaleFactor
     let pixelSize = CGSize(width: size.width * scale, height: size.height * scale)
-    var point = caret
-    if let grid, let cell = grid.cell(at: caret, in: pixelSize, scale: scale) {
-      point = cell.position
-      cursorCover.frame = cell.cover
-    } else {
-      cursorCover.frame = CGRect(x: caret.x * size.width - 20, y: (1 - caret.y) * size.height - 30, width: 40, height: 60)
-    }
+    let point = grid?.cell(at: caret, in: pixelSize, scale: scale) ?? caret
     write(["kind": "caret", "x": point.x, "y": point.y])
   }
   private func syncCursor() {
     let enabled = supportsCursor && rich && !phone.active && !standalone && !panel.reconnecting
     guard enabled != cursorEnabled else { return }
     cursorEnabled = enabled
-    cursorCover.isHidden = !enabled
     caret = nil
-    cursorCover.frame = .zero
     web.setValue(!enabled, forKey: "drawsBackground")
     web.underPageBackgroundColor = enabled ? .clear : composer.palette.background
     deliver(["kind": "rexCursor", "enabled": enabled])
@@ -126,10 +117,6 @@ final class Client: NSObject, WKScriptMessageHandler {
       NotificationCenter.default.addObserver(self, selector: #selector(restoreStacking),
         name: NSWindow.didResignKeyNotification, object: panel)
     }
-    cursorCover.wantsLayer = true
-    cursorCover.layer?.backgroundColor = colors.background.cgColor
-    cursorCover.isHidden = true
-    panel.contentView!.addSubview(cursorCover)
     panel.contentView!.addSubview(web)
     panel.contentView!.addSubview(composer)
     panel.contentView!.addSubview(notice)
