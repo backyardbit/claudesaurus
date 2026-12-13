@@ -1,6 +1,6 @@
 # Split synchronization in the Rex Mac app
 
-These are local recorded-chat experiments. The installed app and live chats still use the existing panel tracker. Run one command from a checkout with dependencies installed, select the new Claudesaurus session in Rex, and try Cmd+D or Cmd+Shift+D with Rex’s standard bindings.
+Live Mac chats use predictive clipping for the standard Cmd+D and Cmd+Shift+D shortcuts. Rex supplies the final bounds. The Kitty and baseline comparisons remain limited to local recorded chats. Run one command from a checkout with dependencies installed, select the new Claudesaurus session in Rex, and try Cmd+D or Cmd+Shift+D with Rex’s standard bindings.
 
 | Command                    | Behavior                                                                                            |
 | -------------------------- | --------------------------------------------------------------------------------------------------- |

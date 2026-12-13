@@ -161,14 +161,20 @@ final class Smoke {
       !key("v", 9, .command), !key("q", 12, .control), !key("=", 24, .command),
       !key("\r", 36, .control), !key("\t", 48), !key("e", 14, .option)
     else { fail("Rex shortcuts conflicted with editing") }
+    guard router.defaultSplit(below: false), router.defaultSplit(below: true) else {
+      fail("Default split shortcuts disabled")
+    }
     router.bindings = [
+      .init(keys: ["cmd+d"], action: "custom", mode: nil, args: nil),
       .init(keys: ["alt+cmd+p"], action: "client.mode.enter", mode: nil,
         args: .init(name: "pane", once: false)),
       .init(keys: ["h"], action: "pane.focus.left", mode: "pane", args: nil),
       .init(keys: ["q"], action: "client.mode.exit", mode: "pane", args: nil),
       .init(keys: ["ctrl+b", "t"], action: "client.tab.new", mode: nil, args: nil),
     ]
-    guard !key("h", 4), key("p", 35, [.command, .option]), key("h", 4), key("q", 12),
+    guard !router.defaultSplit(below: false), router.defaultSplit(below: true),
+      !key("h", 4), key("p", 35, [.command, .option]), !router.defaultSplit(below: true),
+      key("h", 4), key("q", 12),
       !key("h", 4), key("b", 11, .control), key("t", 17), !key("t", 17)
     else { fail("Rex mode or key sequence lost") }
     _ = key("b", 11, .control)

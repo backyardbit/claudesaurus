@@ -58,6 +58,13 @@ struct RexShortcuts {
     123: "left", 124: "right", 125: "down", 126: "up",
   ]
 
+  func defaultSplit(below: Bool) -> Bool {
+    let chord = below ? "shift+cmd+d" : "cmd+d"
+    return mode == nil && prefix.isEmpty && !bindings.contains {
+      $0.mode == nil && $0.keys.first == chord
+    }
+  }
+
   mutating func routes(_ event: NSEvent) -> Bool {
     if event.type == .keyUp { return forwarded.remove(event.keyCode) != nil }
     if event.isARepeat { return forwarded.contains(event.keyCode) }
