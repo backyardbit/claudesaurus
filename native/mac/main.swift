@@ -320,7 +320,9 @@ final class Client: NSObject, WKScriptMessageHandler {
       guard let state = try? JSONDecoder().decode(ChatState.self, from: data) else {
         fail("Incompatible chat state")
       }
-      if !check && state.phase != composer.state?.phase {
+      if !check && state.phase != composer.state?.phase
+        && ProcessInfo.processInfo.environment["CHAT_INLINE"] == nil
+      {
         let message = state.phase == "ready" ? "Native chat ready" : "Native chat · " + state.phase
         FileHandle.standardError.write(Data((message + "\n").utf8))
       }
