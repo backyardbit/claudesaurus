@@ -396,3 +396,72 @@ test("Session: feedback on a rejected plan is sent once the stopped turn ends, a
   expect(sentDrafts(sent.slice(before))).toEqual(["Use SQLite instead"]);
   expect(store.getState().queue.map((draft) => draft.text)).toEqual(["queued"]);
 });
+
+test("Replaying history holds drafts until the user sends them, including after a second disconnect", () => {
+  const { store, sent, deliver } = withStore(false);
+  try {
+    const draft = { text: "review first", images: [{ mimeType: "image/png", data: "AQ==" }] };
+    deliver(turnStarted);
+    store.actions.send(draft);
+    const history = [session(false), userMessage, turnStarted, turnEnded, turnStarted];
+    store.recover(history);
+    store.recover(history);
+    deliver(turnEnded);
+    expect(sentDrafts(sent)).toEqual([]);
+    expect(store.getState().queue).toEqual([{ ...draft, recovered: true }]);
+    store.actions.sendQueuedNow(0);
+    store.actions.sendQueuedNow(0);
+    expect(sentDrafts(sent)).toEqual([draft.text]);
+    expect(sent.at(-1)).toEqual({ type: "prompt", ...draft });
+    expect(store.getState().queue).toEqual([]);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
+test("Rex scroll keeps the timeline still while the live chat receives updates", () => {
+  const { store, deliver } = withStore(false);
+  try {
+    const before = store.view();
+    store.park(true);
+    deliver(userMessage);
+    deliver(turnStarted);
+    expect(store.view()).toBe(before);
+    expect(store.getState().running).toBe(true);
+    store.park(false);
+    expect(store.view()).toBe(store.getState());
+    expect(store.view().items).toHaveLength(1);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
+test("An interrupted prompt stays available for review until its host echo arrives", () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("window", globalThis);
+  try {
+    const { bridge, sent, deliver } = fakeBridge();
+    const backup = vi.fn();
+    const store = createStore(bridge, backup);
+    deliver(session(false));
+    const draft = { text: "check first", images: [{ mimeType: "image/png", data: "abc" }] };
+    store.actions.send(draft);
+    deliver({ type: "userMessage", text: draft.text, images: [] });
+    expect(backup).toHaveBeenLastCalledWith([{ ...draft, unconfirmed: true }]);
+    store.recover([session(false), turnStarted, turnEnded]);
+    deliver(turnStarted);
+    deliver(turnEnded);
+    expect(sentDrafts(sent)).toEqual([draft.text]);
+    expect(store.getState().queue).toEqual([{ ...draft, unconfirmed: true, recovered: true }]);
+    store.actions.sendQueuedNow(0);
+    deliver({ type: "userMessage", ...draft });
+    expect(backup).toHaveBeenLastCalledWith([]);
+    store.recover([session(false)]);
+    expect(store.getState().queue).toEqual([]);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});

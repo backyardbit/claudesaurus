@@ -1,0 +1,114 @@
+import AppKit
+import UniformTypeIdentifiers
+import WebKit
+
+final class Resources: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
+  let directory = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    .resolvingSymlinksInPath()
+  let section = ProcessInfo.processInfo.environment["CHAT_VIEW"] ?? "ui"
+  var viewer: Bool { section == "projects" || section == "pr" }
+  var home: URL { URL(string: "claudesaurus://app/" + (viewer ? section : "ui") + "/index.html")! }
+  var onFailure: ((String) -> Void)?
+  func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+    guard let url = task.request.url, url.host == "app",
+      ["ui", "pr", "projects"].contains(url.pathComponents.dropFirst().first ?? "")
+    else {
+      task.didFailWithError(URLError(.badURL))
+      return
+    }
+    let file = directory.appendingPathComponent(url.path).standardizedFileURL
+      .resolvingSymlinksInPath()
+    guard
+      ["ui", "pr", "projects"].contains(where: {
+        file.path.hasPrefix(directory.appendingPathComponent($0).path + "/")
+      }),
+      let data = try? Data(contentsOf: file)
+    else {
+      task.didFailWithError(URLError(.fileDoesNotExist))
+      return
+    }
+    let types = [
+      "js": "text/javascript", "css": "text/css", "html": "text/html", "woff2": "font/woff2",
+    ]
+    let mime =
+      types[file.pathExtension] ?? UTType(filenameExtension: file.pathExtension)?.preferredMIMEType
+      ?? "application/octet-stream"
+    let headers = [
+      "Content-Type": mime, "Access-Control-Allow-Origin": "*",
+      "Content-Length": String(data.count),
+    ]
+    task.didReceive(
+      HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!)
+    task.didReceive(data)
+    task.didFinish()
+  }
+  func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+  func webView(
+    _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+    decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+  ) {
+    guard let frame = action.targetFrame, let url = action.request.url else {
+      decisionHandler(.cancel)
+      return
+    }
+    let allowed =
+      frame.isMainFrame
+      ? url == home && action.navigationType == .other
+      : (url.scheme == "about"
+        || (url.scheme == home.scheme && url.host == "app" && url.path == "/pr/index.html")
+        || url.scheme == "https" || url.scheme == "data" || url.scheme == "blob")
+    decisionHandler(allowed ? .allow : .cancel)
+  }
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    onFailure?(error.localizedDescription)
+  }
+  func webView(
+    _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+    withError error: Error
+  ) { onFailure?(error.localizedDescription) }
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    onFailure?("WebKit stopped. Reattach to resume the chat.")
+  }
+}
+
+final class Panel: NSPanel {
+  override var canBecomeKey: Bool { true }
+  override var canBecomeMain: Bool { false }
+  var isCurrent: (() -> Bool)?
+  var reconnecting = false
+  var quit: (() -> Void)?
+  var onZoom: ((String) -> Bool)?
+  override func sendEvent(_ event: NSEvent) {
+    if reconnecting && event.type != .scrollWheel { return }
+    if event.type == .leftMouseDown || (event.type == .keyDown && [36, 76].contains(event.keyCode))
+    {
+      guard isCurrent?() == true else {
+        orderOut(nil)
+        return
+      }
+    }
+    super.sendEvent(event)
+  }
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    if reconnecting { return true }
+    let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+    let modifiers = flags.subtracting([.shift, .numericPad])
+    if modifiers == .command || modifiers == .control, let key = event.charactersIgnoringModifiers,
+      onZoom?(key) == true
+    {
+      return true
+    }
+    if flags == .control && event.charactersIgnoringModifiers == "q" {
+      quit?()
+      return true
+    }
+    if flags == .command || flags == [.command, .shift] {
+      let name = [
+        "c": "copy:", "v": "paste:", "x": "cut:", "a": "selectAll:",
+        "z": flags.contains(.shift) ? "redo:" : "undo:",
+      ][event.charactersIgnoringModifiers?.lowercased() ?? ""]
+      if let name, NSApp.sendAction(NSSelectorFromString(name), to: nil, from: self) { return true }
+    }
+    return super.performKeyEquivalent(with: event)
+  }
+}

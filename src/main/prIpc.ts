@@ -3,13 +3,11 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
 import {
-  PR_CHANNEL,
   type PrContext,
   type PrHandoffResult,
   PULL_REQUEST_METHODS,
   type PullRequestRef,
 } from "../shared/pr";
-import type { openPage } from "./page";
 import { createGitHub } from "./pr/github";
 import { openChatPane } from "./rexPanes";
 import { blockExists, claimWorktree, occupy, release, worktreePool } from "./subagents";
@@ -91,34 +89,31 @@ const HandoffSchema = z.object({
   checkout: z.enum(["worktree", "local"]).nullable(),
 });
 
-type PageWebContents = ReturnType<typeof openPage>["view"]["webContents"];
-
-export function attachPrIpc(options: {
-  webContents: PageWebContents;
+type PrOptions = {
   cwd: string;
   theme?: () => TerminalTheme | null;
   target?: () => PrContext;
   sendDraft?: (text: string) => Promise<boolean> | boolean;
   onCopy: (text: string) => void;
   onQuit: () => void;
-}) {
+};
+
+export function createPrHandler(options: PrOptions) {
   let github: ReturnType<typeof createGitHub> | null = null;
   const client = () => {
     if (!github) github = createGitHub({ cwd: options.cwd });
     return github;
   };
 
-  options.webContents.ipc.handle(PR_CHANNEL, async (event, operation: string, ...args) => {
-    if (event.senderFrame !== options.webContents.mainFrame) {
-      throw new Error("Only the viewer page may ask.");
-    }
+  return async (operation: string, ...args: unknown[]) => {
     if (operation === "target") {
       if (!options.target) throw new Error("No pull request target is bound to this window.");
       return options.target();
     }
     if (operation === "call") {
+      if (process.env.CLAUDESAURUS_REPLAY) throw new Error("Offline replay");
       const method = MethodSchema.parse(args[0]);
-      // SAFETY: the page's preload sends each method its own input type, and the GitHub layer
+      // SAFETY: the native bridge sends each method its own input type, and the GitHub layer
       // checks every repository, number and node id in it before using them.
       return client()[method](args[1] as never);
     }
@@ -149,11 +144,5 @@ export function attachPrIpc(options: {
       return { chat: "new", cwd: options.cwd, branch: null, isOnPullRequestHead: true };
     }
     throw new Error(`No such request: ${operation}`);
-  });
-
-  options.webContents.ipc.on(PR_CHANNEL, (event, operation: string, text) => {
-    if (event.senderFrame !== options.webContents.mainFrame) return;
-    if (operation === "copy") options.onCopy(z.string().parse(text));
-    if (operation === "quit") options.onQuit();
-  });
+  };
 }

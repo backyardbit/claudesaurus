@@ -5,6 +5,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { promisify } from "node:util";
 import { z } from "zod";
+import { preparePane } from "../native/children";
 import type { SubagentInfo, SubagentStatus } from "../shared/protocol";
 import { isLive, parentMessage, UPDATE_TAG } from "../shared/subagents";
 import { sendToChat, socketOf } from "./chatSocket";
@@ -657,6 +658,7 @@ export function createSubagents(options: {
         sessions.set(host ?? "", session);
       }
       if (session) await prepare?.(session);
+      const child = preparePane(args, host);
       let block: string | undefined;
       if (session) {
         const result = await rexJson(
@@ -672,7 +674,7 @@ export function createSubagents(options: {
             ...cwdArgs,
             ...envArgs,
             "--",
-            ...args,
+            ...child.command,
           ],
           RunResultSchema,
         );
@@ -701,7 +703,7 @@ export function createSubagents(options: {
             ...envArgs,
             "--json",
             "--",
-            ...args,
+            ...child.command,
           ],
           NewSessionSchema,
         );
@@ -709,6 +711,7 @@ export function createSubagents(options: {
         block = created.initial_windows[0]?.block_ids[0];
       }
       if (!block) throw new Error("Rex opened no pane for the subagent.");
+      child.started(block);
       void setBlockTheme(block, theme, host);
       return block;
     } finally {
@@ -754,7 +757,7 @@ export function createSubagents(options: {
         ]
       : ["--result-file", subagent.resultFile];
     return [
-      ...(subagent.host ? ["claudesaurus"] : claudesaurusCommand()),
+      ...(process.env.NATIVE_BOOT ? [] : subagent.host ? ["claudesaurus"] : claudesaurusCommand()),
       "--agent",
       subagent.agentId,
       ...where,

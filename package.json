@@ -1,8 +1,11 @@
 {
   "name": "claudesaurus",
-  "version": "0.16.1",
-  "description": "A graphical Claude Code chat for the Rex terminal, built on PixelGUI and ACP.",
+  "version": "0.17.0",
+  "description": "Native Mac chat for local and remote Rex sessions, powered by ACP.",
   "scripts": {
+    "native": "node scripts/build.mjs && python3 scripts/native.py",
+    "package:native": "node scripts/package.mjs",
+    "build:native": "node scripts/build.mjs",
     "build": "node scripts/build.mjs",
     "start": "node scripts/build.mjs && node bin/claudesaurus.mjs",
     "pane": "node scripts/pane.mjs",
@@ -20,9 +23,7 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@agentclientprotocol/claude-agent-acp": "^0.110.0",
-    "@zenbu-labs/pixel": "^0.3.3",
-    "react": "18"
+    "@agentclientprotocol/claude-agent-acp": "^0.110.0"
   },
   "devDependencies": {
     "@agentclientprotocol/sdk": "^2.9.1",
@@ -45,6 +46,7 @@
     "katex": "^0.16.47",
     "lucide-react": "^1.78.0",
     "oxlint": "1.95.0",
+    "react": "18",
     "react-dom": "^18.3.1",
     "react-markdown": "^10.1.0",
     "rehype-highlight": "^7.0.2",
@@ -63,13 +65,8 @@
   },
   "private": true,
   "packageManager": "pnpm@9.15.4",
-  "main": "dist/main.cjs",
+  "main": "dist/native/host.cjs",
   "bin": {
     "claudesaurus": "bin/claudesaurus.mjs"
-  },
-  "pnpm": {
-    "patchedDependencies": {
-      "@zenbu-labs/pixel@0.3.3": "patches/@zenbu-labs__pixel@0.3.3.patch"
-    }
   }
 }

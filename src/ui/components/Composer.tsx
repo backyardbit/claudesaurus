@@ -12,6 +12,7 @@ import {
 import { PROJECTS_AGENT_ID, type ProjectChoice } from "../../shared/projectIcons";
 import type { AgentChoice, PastSession, PromptImage } from "../../shared/protocol";
 import { formatAge, shortPath } from "../format";
+import type { NativeDraft } from "../native";
 import { useActions, useAppState } from "../store";
 import {
   type Choice,
@@ -43,8 +44,6 @@ const LOCAL_COMMANDS: AvailableCommand[] = [
   { name: "agent", description: "Switch to another agent, such as Codex, Grok or Cursor" },
   { name: "model", description: "Choose the model" },
   { name: "project", description: "Open one of your Claude Code Projects" },
-  { name: "patches", description: "Draw only the areas that change: much less data to send" },
-  { name: "tiles", description: "Draw in tiles, PixelGUI's usual way in Rex" },
   { name: "quit", description: "Close Claudesaurus" },
 ];
 const LOCAL_NAMES = new Set(LOCAL_COMMANDS.map((c) => c.name));
@@ -159,7 +158,7 @@ function fitInput(el: HTMLTextAreaElement | null) {
   el.style.overflowY = el.scrollHeight > el.clientHeight + 1 ? "auto" : "hidden";
 }
 
-export function Composer() {
+export function Composer({ native }: { native?: NativeDraft } = {}) {
   const actions = useActions();
   const phase = useAppState((s) => s.phase);
   const running = useAppState((s) => s.running);
@@ -184,8 +183,11 @@ export function Composer() {
   const model = models[0];
   const canPickModel = model !== undefined;
 
-  const [text, setText] = useState("");
-  const [images, setImages] = useState<PromptImage[]>([]);
+  const [text, setText] = useState(native?.text ?? "");
+  const [images, setImages] = useState<PromptImage[]>(native?.images ?? []);
+  useLayoutEffect(() => {
+    native?.edit(text, images);
+  }, [native, text, images]);
   const [selected, setSelected] = useState(0);
   const [menuDismissed, setMenuDismissed] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -438,9 +440,9 @@ export function Composer() {
       return;
     }
     if (command === "/new" || command === "/clear") actions.newSession();
-    else if (command === "/patches") actions.setDrawing("patches");
-    else if (command === "/tiles") actions.setDrawing("tiles");
-    else actions.send({ text: command, images }, { now });
+    else {
+      actions.send({ text: command, images }, { now });
+    }
     setText("");
     setImages([]);
   }
@@ -486,6 +488,10 @@ export function Composer() {
         e.preventDefault();
         return setMenuDismissed(true);
       }
+    }
+    if (native && e.key === "Tab" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      return native.close(text, images);
     }
     if (e.key === "Enter" && !e.nativeEvent.isComposing) {
       if (e.ctrlKey) {
@@ -536,7 +542,16 @@ export function Composer() {
           {queue.map((item, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: queued drafts have no identity but their position
             <div key={index} className="queued">
-              <span className="dim">Queued</span>
+              <span
+                className="dim"
+                title={
+                  item.unconfirmed
+                    ? "Check the conversation before resending. The connection dropped before delivery was confirmed."
+                    : undefined
+                }
+              >
+                {item.unconfirmed ? "Check delivery" : item.recovered ? "Restored" : "Queued"}
+              </span>
               <span className="queued-text">{item.text || "Image"}</span>
               <button
                 type="button"
@@ -701,6 +716,16 @@ export function Composer() {
         <span className="status-cwd mono" title={session?.cwd}>
           {session && shortPath(session.cwd)}
         </span>
+        {native && (
+          <button
+            type="button"
+            className="status-button"
+            title="Return to Rex history (Tab)"
+            onClick={() => native.close(text, images)}
+          >
+            Rex scroll
+          </button>
+        )}
         <ContextChip />
       </div>
     </div>

@@ -37,7 +37,10 @@ end
 
 -- "horizontal" puts the new pane beside the focused one, "vertical" below it.
 local function open(ctx, command, direction)
-  local options = { command = command }
+  local args = {}
+  for _, arg in ipairs(command) do table.insert(args, arg) end
+  table.insert(args, "--here")
+  local options = { command = args }
   local dir = cwd(ctx)
   if dir ~= nil and dir ~= "" then options.cwd = dir end
   local layout = { block = { flavor = SHELL, label = "Claudesaurus", options = options } }

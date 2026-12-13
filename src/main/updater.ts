@@ -6,13 +6,13 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import {
   compareVersions,
-  electronIntact,
   isRuntimeReady,
   isSemver,
   latestInstalledVersion,
   PNPM,
   pruneOldVersions,
   runtimeHome,
+  runtimeIntact,
 } from "../../bin/runtime.mjs";
 import { verifySha256 } from "./install";
 import { besideNode, cacheHome, writeAtomic } from "./util";
@@ -169,7 +169,8 @@ function installRuntimeDependencies(staging: string, nodePath: string, signal?: 
       besideNode(nodePath, "npx"),
       [
         "--yes",
-        PNPM,
+        `--package=${PNPM}`,
+        "pnpm",
         "install",
         "--prod",
         "--frozen-lockfile",
@@ -207,12 +208,12 @@ export async function installUpdate(
       nodePath: string,
       signal?: AbortSignal,
     ) => Promise<void>;
-    checkElectron?: (root: string) => boolean;
+    checkRuntime?: (root: string) => boolean;
   },
 ): Promise<ReadyUpdate | null> {
-  const checkElectron = options.checkElectron ?? electronIntact;
+  const checkRuntime = options.checkRuntime ?? runtimeIntact;
   const ready = path.join(options.home, release.version);
-  if (isRuntimeReady(ready, checkElectron)) return { version: release.version, root: ready };
+  if (isRuntimeReady(ready, checkRuntime)) return { version: release.version, root: ready };
 
   fs.mkdirSync(options.home, { recursive: true });
   const now = options.now ? options.now() : Date.now();
@@ -222,7 +223,7 @@ export async function installUpdate(
   const staging = `${ready}.setup-${process.pid}`;
   const archive = `${staging}.tar.gz`;
   try {
-    if (isRuntimeReady(ready, checkElectron)) return { version: release.version, root: ready };
+    if (isRuntimeReady(ready, checkRuntime)) return { version: release.version, root: ready };
     fs.rmSync(staging, { recursive: true, force: true });
     fs.rmSync(archive, { force: true });
 
@@ -242,8 +243,8 @@ export async function installUpdate(
     if (!pkg.success || pkg.data.version !== release.version) {
       throw new Error(`Archive package.json version does not match ${release.version}.`);
     }
-    if (!fs.existsSync(path.join(staging, "dist", "main.cjs"))) {
-      throw new Error(`Archive for ${release.version} is missing dist/main.cjs.`);
+    if (!fs.existsSync(path.join(staging, "dist", "native", "host.cjs"))) {
+      throw new Error(`Archive for ${release.version} is missing dist/native/host.cjs.`);
     }
 
     await (options.installDependencies ?? installRuntimeDependencies)(
@@ -251,13 +252,13 @@ export async function installUpdate(
       options.nodePath,
       options.signal,
     );
-    if (!isRuntimeReady(staging, checkElectron)) {
+    if (!isRuntimeReady(staging, checkRuntime)) {
       throw new Error(`Installed runtime for ${release.version} failed verification.`);
     }
     try {
       fs.renameSync(staging, ready);
     } catch (error) {
-      if (!isRuntimeReady(ready, checkElectron)) throw error;
+      if (!isRuntimeReady(ready, checkRuntime)) throw error;
     }
 
     pruneOldVersions(options.home, options.currentVersion, now, STALE_LOCK_MS);
@@ -282,11 +283,11 @@ export function startAutoUpdater(options: {
   now?: () => number;
   fetchFn?: typeof fetch;
   installDependencies?: (staging: string, nodePath: string, signal?: AbortSignal) => Promise<void>;
-  checkElectron?: (root: string) => boolean;
+  checkRuntime?: (root: string) => boolean;
 }) {
   const home = options.home ?? runtimeHome();
   const cacheFile = options.cacheFile ?? path.join(cacheHome(), "update-check.json");
-  const checkElectron = options.checkElectron ?? electronIntact;
+  const checkRuntime = options.checkRuntime ?? runtimeIntact;
   const controller = new AbortController();
   let stopped = false;
   let checking = false;
@@ -313,7 +314,7 @@ export function startAutoUpdater(options: {
     if (stopped || checking) return;
     checking = true;
     try {
-      const existing = latestInstalledVersion(home, notifiedVersion, checkElectron);
+      const existing = latestInstalledVersion(home, notifiedVersion, checkRuntime);
       if (existing) notify(existing);
 
       const release = await checkLatestRelease({
@@ -335,7 +336,7 @@ export function startAutoUpdater(options: {
         now: options.now,
         fetchFn: options.fetchFn,
         installDependencies: options.installDependencies,
-        checkElectron,
+        checkRuntime,
       });
       if (installed) notify(installed);
     } catch {

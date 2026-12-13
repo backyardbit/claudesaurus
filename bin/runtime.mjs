@@ -1,12 +1,20 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 
 export const PNPM = "pnpm@9.15.4";
 
-const APP_FILES = ["package.json", "pnpm-lock.yaml", "patches", "bin", "dist", "rex"];
+const APP_FILES = [
+  "package.json",
+  "pnpm-lock.yaml",
+  "scripts",
+  "native",
+  "test",
+  "bin",
+  "dist",
+  "rex",
+];
 const STALE_SETUP_MS = 60 * 60 * 1000;
 const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const KEEP_VERSIONS = 2;
@@ -41,31 +49,31 @@ export function isInsideDir(target, parent) {
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
-export function electronIntact(root) {
-  if (process.platform !== "darwin") return true;
-  try {
-    const pixel = path.dirname(
-      createRequire(path.join(root, "package.json")).resolve("@zenbu-labs/pixel/package.json"),
-    );
-    const framework = path.join(
-      pixel,
-      "electron/dist/Electron.app/Contents/Frameworks/Electron Framework.framework",
-    );
-    return fs.lstatSync(path.join(framework, "Electron Framework")).isSymbolicLink();
-  } catch {
-    return false;
-  }
-}
-
-export function isRuntimeReady(root, checkElectron = electronIntact) {
+export function runtimeIntact(root) {
   return (
-    fs.existsSync(path.join(root, "package.json")) &&
-    fs.existsSync(path.join(root, "dist", "main.cjs")) &&
-    checkElectron(root)
+    [
+      "node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
+      "scripts/native.py",
+      "native/boot.py",
+      "dist/native/host.cjs",
+      "dist/native/updater.cjs",
+      "dist/native/ui/index.html",
+      "dist/native/pr/index.html",
+      "dist/native/projects/index.html",
+    ].every((file) => fs.existsSync(path.join(root, file))) &&
+    (process.platform !== "darwin" || fs.existsSync(path.join(root, "dist/native/Claudesaurus")))
   );
 }
 
-export function latestInstalledVersion(home, afterVersion, checkElectron = electronIntact) {
+export function isRuntimeReady(root, checkRuntime = runtimeIntact) {
+  return (
+    fs.existsSync(path.join(root, "package.json")) &&
+    fs.existsSync(path.join(root, "dist", "native", "host.cjs")) &&
+    checkRuntime(root)
+  );
+}
+
+export function latestInstalledVersion(home, afterVersion, checkRuntime = runtimeIntact) {
   if (!fs.existsSync(home)) return null;
   let best = null;
   for (const name of fs.readdirSync(home)) {
@@ -73,7 +81,7 @@ export function latestInstalledVersion(home, afterVersion, checkElectron = elect
     if (afterVersion && compareVersions(name, afterVersion) <= 0) continue;
     if (best && compareVersions(name, best.version) <= 0) continue;
     const root = path.join(home, name);
-    if (isRuntimeReady(root, checkElectron)) best = { version: name, root };
+    if (isRuntimeReady(root, checkRuntime)) best = { version: name, root };
   }
   return best;
 }
@@ -170,11 +178,11 @@ export function prepareRuntime(appRoot, version) {
   const home = runtimeHome();
   const ready = path.join(home, version);
   const existing = fs.existsSync(ready);
-  if (existing && electronIntact(ready)) return ready;
+  if (existing && isRuntimeReady(ready)) return ready;
 
   console.error(
     existing
-      ? `The Claudesaurus ${version} runtime in ${home} has a damaged copy of Electron. Setting it up again, which takes about a minute.`
+      ? `The Claudesaurus ${version} runtime in ${home} has missing files. Setting it up again, which takes about a minute.`
       : `Setting up Claudesaurus ${version} for first use. This downloads its runtime into ${home} and takes about a minute.`,
   );
   const staging = `${ready}.setup-${process.pid}`;
@@ -191,7 +199,15 @@ export function prepareRuntime(appRoot, version) {
   const npx = path.join(nodeFolder, "npx");
   const installed = spawnSync(
     fs.existsSync(npx) ? npx : "npx",
-    ["--yes", PNPM, "install", "--prod", "--frozen-lockfile", "--config.side-effects-cache=false"],
+    [
+      "--yes",
+      `--package=${PNPM}`,
+      "pnpm",
+      "install",
+      "--prod",
+      "--frozen-lockfile",
+      "--config.side-effects-cache=false",
+    ],
     {
       cwd: staging,
       stdio: ["ignore", "inherit", "inherit"],
@@ -202,12 +218,12 @@ export function prepareRuntime(appRoot, version) {
       },
     },
   );
-  if (installed.status !== 0 || !electronIntact(staging)) {
+  if (installed.status !== 0 || !runtimeIntact(staging)) {
     fs.rmSync(staging, { recursive: true, force: true });
     const reason =
       installed.status !== 0
         ? `(${installed.error?.message ?? `pnpm exited with status ${installed.status}`}). Check the network and run it again.`
-        : ": Electron was installed without its symlinks.";
+        : ": missing runtime files.";
     console.error(`claudesaurus: setup failed${reason.startsWith(":") ? "" : " "}${reason}`);
     process.exit(1);
   }

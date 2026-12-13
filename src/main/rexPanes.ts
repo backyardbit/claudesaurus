@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
+import { preparePane } from "../native/children";
 import { rexSetThemeArgs, type TerminalTheme, THEME_ENV } from "./theme";
 
 const run = promisify(execFile);
@@ -59,25 +60,29 @@ async function splitWithClaudesaurus(
   theme: TerminalTheme | null,
 ) {
   if (!rexBlock) throw new Error("Opening a pane needs Rex.");
+  const child = preparePane(args, null);
   const parsed = await rexJson(
     [
-      "split",
-      "-b",
+      "window",
+      "new",
+      "-s",
       rexBlock,
+      label,
       "--cwd",
       cwd,
-      "--label",
-      label,
+      "--shell=none",
       ...themeEnvArgs(theme),
       "--json",
       "--",
-      ...claudesaurusCommand(),
-      ...args,
+      ...child.command,
     ],
     z.object({ block_ids: z.array(z.string()) }),
   );
   const block = parsed.block_ids[0] ?? null;
-  if (block) void setBlockTheme(block, theme);
+  if (block) {
+    child.started(block);
+    void setBlockTheme(block, theme);
+  }
   return block;
 }
 
