@@ -68,7 +68,14 @@ export function touch(input: PhoneInput) {
     start = last.index;
   }
   const text = "text" in input ? input.text : "";
-  field.setRangeText(text, start, end, "end");
+  const prototype =
+    field instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
+  const replace = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+  if (!replace) return;
+  replace.call(field, field.value.slice(0, start) + text + field.value.slice(end));
+  field.setSelectionRange(start + text.length, start + text.length);
   field.dispatchEvent(
     new InputEvent("input", {
       bubbles: true,

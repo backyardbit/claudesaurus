@@ -39,6 +39,7 @@ fs.mkdirSync("release", { recursive: true });
 const gnu = execFileSync("tar", ["--version"], { encoding: "utf8" }).includes("GNU");
 const prefix = gnu ? ["--transform", `s,^,${name}/,`] : ["-s", `,^,${name}/,`];
 execFileSync("tar", [...prefix, "-czf", archive, ...contents], {
+  env: { ...process.env, COPYFILE_DISABLE: "1" },
   stdio: "inherit",
 });
 
