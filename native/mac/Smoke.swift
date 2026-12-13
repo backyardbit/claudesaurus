@@ -91,6 +91,16 @@ final class Smoke {
       guard client.panel.frame == expected, client.web.frame == NSRect(origin: .zero, size: expected.size)
       else { fail("Predicted split did not reflow WebKit into the top-left pane") }
     }
+    let host = RexWindow(pid: 42, bounds: CGRect(x: 20, y: 34, width: 1280, height: 900))
+    func entry(_ id: Int, pid: Int32 = 42, layer: Int = 0, width: CGFloat = 1280) -> [String: Any] {
+      [kCGWindowNumber as String: id, kCGWindowOwnerPID as String: pid,
+       kCGWindowLayer as String: layer, kCGWindowBounds as String:
+        ["X": 20, "Y": 34, "Width": width, "Height": 900] as [String: CGFloat]]
+    }
+    let unrelated = [entry(1, pid: 43), entry(2, layer: 5), entry(3, width: 160)]
+    guard host.number(in: unrelated) == nil,
+      host.number(in: unrelated + [entry(4), entry(5)]) == 4
+    else { fail("Only the frontmost matching Rex window can cover the chat") }
     checkKeyboardFocus()
     checkShortcuts()
     let center = NotificationCenter()
