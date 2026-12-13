@@ -69,6 +69,19 @@ final class Smoke {
         RexPane(matches: [], field: field) == nil
       else { fail("Both splits must stay visible with only one focused") }
     }
+    // Rex can focus the new split before publishing the old pane's narrower bounds.
+    let split = RexPanelTracker(title: "split") { _ in }
+    let originalFrame = NSRect(x: 0, y: 0, width: 920, height: 720)
+    guard let active = RexPane(matches: [left], field: left),
+      let sibling = RexPane(matches: [left], field: right)
+    else { fail("Missing split") }
+    split.track(RexPlacement(frame: originalFrame, pane: active))
+    split.track(RexPlacement(frame: originalFrame, pane: sibling))
+    guard let interval = split.geometryInterval, interval <= 1.0 / 60 else {
+      fail("Split focus left the old panel on the idle timer: \(split.geometryInterval ?? 0)s")
+    }
+    split.track(nil)
+    guard split.geometryInterval == nil else { fail("Hidden split kept sampling") }
     checkKeyboardFocus()
     checkShortcuts()
     let center = NotificationCenter()

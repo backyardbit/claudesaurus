@@ -236,6 +236,7 @@ final class Client: NSObject, WKScriptMessageHandler {
     case "phone": phone.configure(packet)
     case "touch": if phone.active { deliver(packet) }
     case "painted": if let id = packet["epoch"] as? Int { phone.painted(id) }
+    case "rexResize": tracker.terminalResized()
     case "rexFocus":
       guard !phone.active, !panel.reconnecting, panel.focusPane?() == true else { return }
       if !check { tracker.refresh() }
@@ -414,7 +415,10 @@ if !check { client.panel.loadShortcuts() }
 let shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
   let panel = client.panel
   guard panel.isKeyWindow, event.window === panel else { return event }
-  return panel.shortcuts.forward(event) ? nil : event
+  guard panel.shortcuts.forward(event) else { return event }
+  // Rex can start splitting before it posts a focus or terminal size change.
+  if event.type == .keyDown && !event.isARepeat { client.tracker.followResize() }
+  return nil
 }
 client.web.load(URLRequest(url: client.resources.home))
 DispatchQueue.main.asyncAfter(deadline: .now() + 25) {
