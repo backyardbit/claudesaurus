@@ -102,6 +102,30 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..2133214b9c9b8c04f647f7430832ba9b
          for (const popup of [...this.popups])
              popup.close();
          this.devtools?.close();
+diff --git a/dist/web/input.js b/dist/web/input.js
+index 370a7fa125a73dd854c25c864758abb4dde1d277..7bec560c82e6ab49ec43d3c8f34cb7b1fb0d2e42 100644
+--- a/dist/web/input.js
++++ b/dist/web/input.js
+@@ -123,6 +123,10 @@ class PageInput {
+         if (ticksX === 0 && ticksY === 0)
+             return;
+         const step = WHEEL_DETENT_PX;
++        // Patched by claudesaurus. A coarse wheel tick makes Chromium animate the scroll over
++        // several frames, and each frame is a new image the terminal must take. Rex for iOS turns
++        // a finger's drag into a stream of such ticks, so the animations pile up and the page lags
++        // behind the finger. Sent as a precise delta, a tick moves the page at once, in one frame.
+         this.send({
+             type: "mouseWheel",
+             x: this.lastX,
+@@ -131,7 +135,7 @@ class PageInput {
+             deltaY: ticksY * step,
+             wheelTicksX: ticksX,
+             wheelTicksY: ticksY,
+-            hasPreciseScrollingDeltas: false,
++            hasPreciseScrollingDeltas: true,
+             canScroll: true,
+             modifiers: this.pointerModifiers(event.mods),
+         });
 diff --git a/dist/webview.js b/dist/webview.js
 index f10817bea090b8970f7ca568bfbd646904416a15..5c836f42da24b81d018a82fbbd9300b2128a4215 100644
 --- a/dist/webview.js
