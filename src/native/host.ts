@@ -11,13 +11,21 @@ import type { UiMessage } from "../shared/protocol";
 import { watchChildren } from "./children";
 import { focusReport, splitFocus } from "./focus";
 import { readVideo } from "./media";
-import { phoneDisplay } from "./mobile";
+import { kittyFrame, phoneDisplay } from "./mobile";
 import { offscreenPrototype } from "./offscreenPrototype";
 import { uiRequest } from "./requests";
 import { createRexView } from "./transcript";
 import type { Viewer } from "./viewer";
 
 const request = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("splitFrame"),
+    epoch: z.number().int(),
+    png: z
+      .string()
+      .max(12000000)
+      .regex(/^[a-zA-Z0-9+/]*=*$/),
+  }),
   z.object({
     kind: z.literal("frame"),
     epoch: z.number().int(),
@@ -132,6 +140,15 @@ export function openChatPage(
       if (client !== socket) return;
       try {
         const data = request.parse(JSON.parse(line));
+        if (data.kind === "splitFrame" && process.env.CLAUDESAURUS_REPLAY) {
+          const { epoch, png } = data;
+          if (png)
+            process.stdout.write(
+              kittyFrame(png, process.stdout.columns, process.stdout.rows, 4218),
+              () => transmit({ kind: "splitPainted", epoch }, socket),
+            );
+          else writeToTerminal("\x1b_Ga=d,d=I,i=4218,q=2;\x1b\\");
+        }
         if (data.kind === "bands") prototype?.paint(data.epoch, data.bands);
         if (data.kind === "frame") phone?.frame(data.epoch, data.png);
         if (data.kind === "view") terminal.showRex(data.view === "rex");

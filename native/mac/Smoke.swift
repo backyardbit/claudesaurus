@@ -82,6 +82,15 @@ final class Smoke {
     }
     split.track(nil)
     guard split.geometryInterval == nil else { fail("Hidden split kept sampling") }
+    client.frame = NSRect(x: 10, y: 20, width: 1258, height: 890)
+    let outer = client.frame.insetBy(dx: -7, dy: -25)
+    for below in [false, true] {
+      SplitSync.clip(client, outer: outer, below: below)
+      let expected = below ? NSRect(x: 10, y: 490, width: 1258, height: 420)
+        : NSRect(x: 10, y: 20, width: 622, height: 890)
+      guard client.panel.frame == expected, client.web.frame == NSRect(origin: .zero, size: expected.size)
+      else { fail("Predicted split did not reflow WebKit into the top-left pane") }
+    }
     checkKeyboardFocus()
     checkShortcuts()
     let center = NotificationCenter()

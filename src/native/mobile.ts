@@ -33,10 +33,10 @@ export function phoneOwner(owner: string | null | undefined, list: z.infer<typeo
 
 const esc = "\x1b";
 const erase = "\x1b_Ga=d,d=I,i=4217,q=2;\x1b\\";
-export function kittyFrame(png: string, cols: number, rows: number) {
+export function kittyFrame(png: string, cols: number, rows: number, id = 4217) {
   let frame = "\x1b[H";
   for (let i = 0; i < png.length; i += 4096) {
-    const command = i === 0 ? `a=T,f=100,t=d,q=2,i=4217,p=1,C=1,c=${cols},r=${rows},` : "q=2,";
+    const command = i === 0 ? `a=T,f=100,t=d,q=2,i=${id},p=1,C=1,c=${cols},r=${rows},` : "q=2,";
     frame +=
       esc +
       "_G" +

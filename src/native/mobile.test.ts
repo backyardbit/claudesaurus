@@ -53,3 +53,9 @@ test("split keyboard input, bracketed paste and terminal replies cannot cause ac
     { key: "Enter" },
   ]);
 });
+
+test("the split snapshot has its own placement and cannot replace a phone frame", () => {
+  const frame = kittyFrame("YWJj", 103, 33, 4218);
+  expect(frame).toContain("i=4218,p=1,C=1,c=103,r=33,m=0;YWJj");
+  expect(frame).not.toContain("i=4217");
+});
