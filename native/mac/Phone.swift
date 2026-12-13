@@ -4,6 +4,7 @@ import WebKit
 final class Phone {
   unowned let client: Client
   var size: NSSize?
+  private var pixels: CGRect?
   private var rows = 0
   private var previous: CGImage?
   private var epoch = 0
@@ -15,8 +16,8 @@ final class Phone {
   func configure(_ packet: [String: Any]) {
     let prototype = OffscreenPrototype.enabled
     guard let id = packet["epoch"] as? Int, let width = packet["width"] as? Int,
-      let height = packet["height"] as? Int, (0...(prototype ? 2400 : 900)).contains(width),
-      (0...(prototype ? 1600 : 1400)).contains(height)
+      let height = packet["height"] as? Int, (0...(prototype ? 4800 : 900)).contains(width),
+      (0...(prototype ? 3200 : 1400)).contains(height)
     else { return }
     previous = nil
     rows = prototype ? packet["rows"] as? Int ?? 0 : 0
@@ -24,9 +25,20 @@ final class Phone {
     pending = false
     dirty = false
     size = width > 0 && height > 0 ? NSSize(width: width, height: height) : nil
+    pixels = nil
+    if rows > 0, let target = size {
+      let scale = client.panel.backingScaleFactor
+      pixels = CGRect(origin: .zero, size: target)
+      size = NSSize(width: ceil(target.width / scale), height: ceil(target.height / scale))
+    }
     if active { client.open() }
     client.applyZoom()
-    client.deliver(packet)
+    var display = packet
+    if rows > 0 {
+      display["rowHeight"] = CGFloat(height) / CGFloat(rows) / client.panel.backingScaleFactor
+      display["fontSize"] = client.zoom.points
+    }
+    client.deliver(display)
     invalidate()
   }
   func clear() {
@@ -52,16 +64,18 @@ final class Phone {
       self.dirty = false
       let config = WKSnapshotConfiguration()
       config.snapshotWidth = NSNumber(value: Double(self.client.web.bounds.width))
+      let pixels = self.pixels
       let rows = self.rows
       let previous = self.previous
       self.client.web.takeSnapshot(with: config) { image, _ in
         guard self.active, self.epoch == id else { return }
-        guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+        guard let snapshot = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
           self.pending = false
           DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.invalidate() }
           return
         }
         DispatchQueue.global(qos: .userInitiated).async {
+          let cg = pixels.flatMap { snapshot.cropping(to: $0) } ?? snapshot
           if rows > 0 {
             let bands = OffscreenPrototype.encode(cg, previous: previous, rows: rows)
             DispatchQueue.main.async {

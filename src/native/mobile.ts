@@ -9,6 +9,9 @@ const size = z.object({
   cell_width_px: z.number().optional(),
   cell_height_px: z.number().optional(),
 });
+export function paneSize(rexBlock: string) {
+  return rexJson(["block", "call", "-s", rexBlock, "-b", rexBlock, "size", "{}"], size);
+}
 const devices = z.object({
   clients: z.array(
     z.object({
@@ -93,7 +96,8 @@ export function phoneKeys(
           if (x < 0 || y < 0 || x >= 1 || y >= 1) continue;
           if (b === 64 || b === 65) {
             press = undefined;
-            send({ x, y, scroll: b === 64 ? -3 : 3 });
+            const step = desktop ? 2 : 3;
+            send({ x, y, scroll: b === 64 ? -step : step });
           } else if (mouse[4] === "m") {
             if (
               press &&
@@ -195,10 +199,7 @@ export function phoneDisplay(
     if (!rexBlock || !process.stdin.isTTY) return;
 
     try {
-      const dimensions = await rexJson(
-        ["block", "call", "-s", rexBlock, "-b", rexBlock, "size", "{}"],
-        size,
-      );
+      const dimensions = await paneSize(rexBlock);
       if (current !== revision) return;
       if (dimensions.cell_width_px && dimensions.cell_height_px)
         aspect = dimensions.cell_height_px / dimensions.cell_width_px;

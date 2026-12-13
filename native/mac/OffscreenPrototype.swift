@@ -11,7 +11,10 @@ enum OffscreenPrototype {
     else { return nil }
     let height = image.height / rows
     let stride = image.bytesPerRow * height
-    guard CFDataGetLength(pixels) >= stride * rows else { return nil }
+    // A cropped snapshot can omit the alignment padding after its last scanline.
+    let padding = image.bytesPerRow - (image.width * image.bitsPerPixel + 7) / 8
+    let length = stride * rows - padding
+    guard padding >= 0, CFDataGetLength(pixels) >= length else { return nil }
     let old = previous.flatMap {
       $0.width == image.width && $0.height == image.height && $0.bytesPerRow == image.bytesPerRow
         ? $0.dataProvider?.data : nil
@@ -19,10 +22,10 @@ enum OffscreenPrototype {
     var used = Set<Int>()
     var bands = [Any]()
     for y in 0..<rows {
-      if let old, CFDataGetLength(old) >= stride * rows, let source = CFDataGetBytePtr(old),
-        let match = [y, y + 3, y - 3, y + 6, y - 6, y + 1, y - 1].first(where: { i in
+      if let old, CFDataGetLength(old) >= length, let source = CFDataGetBytePtr(old),
+        let match = [y, y + 2, y - 2, y + 4, y - 4, y + 6, y - 6, y + 1, y - 1].first(where: { i in
           (0..<rows).contains(i) && !used.contains(i)
-            && memcmp(source + i * stride, base + y * stride, stride) == 0
+            && memcmp(source + i * stride, base + y * stride, stride - padding) == 0
         })
       {
         used.insert(match)
