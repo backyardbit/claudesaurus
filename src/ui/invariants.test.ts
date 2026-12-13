@@ -482,3 +482,19 @@ test("Mac update notices survive host recovery and stay dismissed until a newer 
     vi.useRealTimers();
   }
 });
+
+test("Restart leaves an active turn alone and reloads when idle", () => {
+  const { store, sent, deliver } = withStore(false);
+  try {
+    deliver(turnStarted);
+    const before = sent.length;
+    store.actions.restart();
+    expect(sent.slice(before)).toEqual([]);
+    deliver(turnEnded);
+    store.actions.restart();
+    expect(sent.at(-1)).toEqual({ type: "restart" });
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});

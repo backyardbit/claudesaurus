@@ -64,7 +64,6 @@ final class Composer: NSView, NSTextViewDelegate {
   let hint = NSTextField(labelWithString: "Connecting…")
   let status = NSTextField(labelWithString: "")
   let send = NSButton()
-  let chat = NSButton()
   let agent = NSButton()
   let controls = [NSButton(), NSButton(), NSButton()]
   let palette: Palette
@@ -85,7 +84,7 @@ final class Composer: NSView, NSTextViewDelegate {
     editor.font = hint.font
     editor.textContainerInset = NSSize(width: 0, height: 5 * scale)
     status.font = .monospacedSystemFont(ofSize: 11 * scale, weight: .regular)
-    for button in [chat, send] + controls {
+    for button in [send] + controls {
       button.font = .systemFont(ofSize: 12 * scale, weight: .medium)
     }
     agent.font = .systemFont(ofSize: 19 * scale, weight: .bold)
@@ -120,7 +119,7 @@ final class Composer: NSView, NSTextViewDelegate {
     box.layer?.backgroundColor = palette.well.cgColor
     box.layer?.borderWidth = 1
     box.layer?.borderColor = palette.foreground.withAlphaComponent(0.17).cgColor
-    [box, status, chat, agent].forEach { addSubview($0) }
+    [box, status, agent].forEach { addSubview($0) }
     [hint, field, send].forEach { box.addSubview($0) }
     hint.textColor = palette.foreground.withAlphaComponent(0.45)
     status.textColor = palette.muted
@@ -151,7 +150,7 @@ final class Composer: NSView, NSTextViewDelegate {
       self?.images.append(["mimeType": "image/png", "data": data.base64EncodedString()])
       self?.onOpen?()
     }
-    for b in [send, chat, agent] + controls {
+    for b in [send, agent] + controls {
       if b.superview == nil { addSubview(b) }
       b.isBordered = false
       b.contentTintColor = palette.muted
@@ -161,8 +160,6 @@ final class Composer: NSView, NSTextViewDelegate {
     agent.title = "✳"
     agent.contentTintColor = palette.accent
     agent.action = #selector(agents)
-    chat.action = #selector(open)
-    chat.toolTip = "Open the rich chat, controls, tools and previews (Tab)"
     for (index, b) in controls.enumerated() {
       b.tag = index
       b.action = #selector(choose(_:))
@@ -195,13 +192,9 @@ final class Composer: NSView, NSTextViewDelegate {
       ? "Starting \(s.agent)…"
       : s.suggestion.map { "\($0)   (Tab to use)" } ?? "Ask \(s.agent) anything"
     agent.toolTip = "\(s.agent) · Switch agent"
-    chat.title =
-      s.review
-      ? "Review ↗"
-      : !images.isEmpty
-        ? "\(images.count) attached ↗" : s.queued > 0 ? "\(s.queued) queued ↗" : "Chat ↗"
     status.stringValue =
-      (s.running ? "Working…  " : "") + s.cwd + (s.usage.map { "  \($0)%" } ?? "")
+      (s.running ? "Working…  " : "") + (s.queued > 0 ? "\(s.queued) queued  " : "") + s.cwd
+      + (s.usage.map { "  \($0)%" } ?? "")
     for (i, b) in controls.enumerated() where i < s.options.count {
       let o = s.options[i]
       b.title = (o.choices.first { $0.value == o.current }?.name ?? o.current) + " ﹀"
@@ -223,19 +216,17 @@ final class Composer: NSView, NSTextViewDelegate {
         width: field.contentSize.width, height: max(editor.frame.height, field.contentSize.height)))
     hint.frame = NSRect(x: 17 * s, y: 13 * s, width: w - 68 * s, height: 21 * s)
     agent.frame = NSRect(x: left + 5 * s, y: 9 * s, width: 25 * s, height: 26 * s)
-    let chatWidth = min(w - 30 * s, max(64 * s, chat.intrinsicContentSize.width + 12 * s))
-    chat.frame = NSRect(x: left + w - chatWidth, y: 9 * s, width: chatWidth, height: 26 * s)
     var x = agent.frame.maxX
     for (i, b) in controls.enumerated() {
       let width = min(178 * s, b.intrinsicContentSize.width + 14 * s)
-      b.isHidden = i >= (state?.options.count ?? 0) || x + width > chat.frame.minX
+      b.isHidden = i >= (state?.options.count ?? 0) || x + width > (left + w)
       if !b.isHidden {
         b.frame = NSRect(x: x, y: 9 * s, width: width, height: 26 * s)
         x += width
       }
     }
     status.frame = NSRect(
-      x: x, y: 14 * s, width: max(0, chat.frame.minX - x - 5 * s), height: 16 * s)
+      x: x, y: 14 * s, width: max(0, (left + w) - x - 5 * s), height: 16 * s)
   }
   func restore(_ text: String, _ pictures: [[String: String]]) {
     editor.string = text

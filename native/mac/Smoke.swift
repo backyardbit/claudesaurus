@@ -36,6 +36,19 @@ final class Smoke {
       else { fail("Encrypted draft restore failed") }
       client.deliver(["kind": "restore", "queue": backup.queue])
     }
+    var swipe = SidebarSwipe()
+    func gesture(
+      _ x: CGFloat, _ y: CGFloat, _ phase: NSEvent.Phase, _ enabled: Bool = true,
+      _ momentum: NSEvent.Phase = []
+    ) -> SidebarSwipe.Result {
+      swipe.handle(dx: x, dy: y, phase: phase, momentum: momentum, enabled: enabled)
+    }
+    guard gesture(1, 12, .began) == .scroll, gesture(75, 2, .changed) == .scroll,
+      gesture(53, 1, .began, false) == .scroll,
+      gesture(10, 1, .began) == .consume, gesture(42, 1, .changed) == .toggle,
+      gesture(66, 0, .changed) == .consume, gesture(52, 0, [], true, .changed) == .consume,
+      gesture(-55, 1, .began) == .toggle, gesture(0, 4, .began) == .scroll
+    else { fail("Sidebar gesture routing") }
     let center = NotificationCenter()
     var hidden = false
     let tracker = RexPanelTracker(title: "test") { hidden = $0 == nil }
@@ -71,8 +84,7 @@ final class Smoke {
       else { fail("Zoom shortcut failed for " + key) }
       composer.layoutSubtreeIfNeeded()
       guard composer.field.frame.maxX <= composer.send.frame.minX,
-        composer.chat.frame.minX >= composer.agent.frame.maxX,
-        composer.chat.frame.maxX <= composer.bounds.width
+        composer.status.frame.maxX <= composer.bounds.width
       else { fail("Zoomed controls overlap") }
     }
     shortcut("=", .command, 21)
@@ -113,7 +125,9 @@ final class Smoke {
       message["type"] as? String == "userMessage", message["text"] as? String == "Mobile check"
     {
       client.phone.clear()
-      client.web.evaluateJavaScript("document.querySelector('[title^=\"Return to Rex\"]').click()")
+      client.web.evaluateJavaScript(
+        "document.querySelector('.composer textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true}))"
+      )
     }
     if let url = packet["clip"] as? String { clip = url }
     if stage == .working || stage == .send, let message = packet["message"] as? [String: Any],
@@ -154,6 +168,8 @@ final class Smoke {
       defer { try? FileManager.default.removeItem(at: file) }
       try! "9.8.7".write(to: file, atomically: true, encoding: .utf8)
       client.checkUpdate(file.path)
+      try! "9.8.6".write(to: file, atomically: true, encoding: .utf8)
+      client.checkUpdate(file.path)
       stage = .rich
       client.deliver([
         "kind": "event",
@@ -188,8 +204,9 @@ final class Smoke {
           observer.observe(document.body,{subtree:true,childList:true});
         });
         const input=document.querySelector('.composer textarea');
+        if (document.querySelector('[title^="Return to Rex"]') || [...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Rex scroll')) throw Error('Unexpected Rex scroll button');
         const banner=document.querySelector('.update-toast');
-        if (!banner?.textContent.includes('v9.8.7') || banner.textContent.includes('/restart')) throw Error('Missing native update notice');
+        if (!banner?.textContent.includes('v9.8.7') || !banner.querySelector('.update-toast-action')?.textContent.includes('/restart')) throw Error('Missing native update notice');
         banner.querySelector('[aria-label="Dismiss update notification"]').click();
         const preview=document.querySelector('.html-frame');
         if (!input || input.value!=='Keep this draft' || !document.querySelector('.user') || !document.querySelector('.attachment img')) throw Error('Missing draft or thread');
@@ -365,7 +382,7 @@ final class Smoke {
         observer.observe(document.body,{subtree:true,childList:true});
       });
       window.savedPreview=document.querySelector('.html-frame');
-      document.querySelector('[title^="Return to Rex"]').click();
+      document.querySelector('.composer textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true}));
       return true;
       """, arguments: [:], in: nil, in: .page
     ) { result in
@@ -405,7 +422,7 @@ final class Smoke {
         observer.observe(document.body,{subtree:true,childList:true});
       });
       if (!window.savedPreview || document.querySelector('.html-frame')!==window.savedPreview) throw Error('Preview reset');
-      document.querySelector('[title^="Return to Rex"]').click();
+      document.querySelector('.composer textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true}));
       return true;
       """, arguments: [:], in: nil, in: .page
     ) { result in

@@ -886,7 +886,7 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
       return draft;
     },
     restart() {
-      if (state.running) send({ type: "cancel" });
+      if (state.running) return showToast("Wait for the current turn to finish before restarting.");
       send({ type: "restart" });
     },
     dismissUpdate: () => patch({ updateDismissed: true }),

@@ -55,6 +55,8 @@ import { clip, writeToTerminal } from "./util";
 import { createWorkflowRuns } from "./workflowRuns";
 
 const resumeToken = takeResumeToken();
+const restartFile = process.env.NATIVE_RESTART_FILE;
+delete process.env.NATIVE_RESTART_FILE;
 const RUNTIME_ENV_PREFIXES = ["NATIVE_", "CHAT_"];
 const TRANSIENT = new Set([
   "sessions",
@@ -614,6 +616,16 @@ const updater =
       })
     : null;
 
+function hasActiveWork() {
+  return (
+    turnRunning ||
+    background.held() !== null ||
+    background.list().some((item) => item.endedAt === null) ||
+    subagentList.some(isLive) ||
+    updates.length > 0
+  );
+}
+
 async function updateConnector(id: string) {
   const previous = agent;
   const session = sessionId;
@@ -622,13 +634,7 @@ async function updateConnector(id: string) {
     send({ type: "toast", text: `${agentName(id, null)} updated` });
     return;
   }
-  if (
-    turnRunning ||
-    background.held() ||
-    background.list().some((item) => item.endedAt === null) ||
-    subagentList.some(isLive) ||
-    updates.length
-  ) {
+  if (hasActiveWork()) {
     send({ type: "toast", text: "Update installed. Reconnect when the chat is idle." });
     return;
   }
@@ -663,35 +669,29 @@ function quit(clearResume = true) {
   status.clear();
   if (clearResume) resume.clear();
   agent.dispose();
-  root.stop();
+  root.stop(!clearResume);
 }
 
 function restart() {
-  if (!process.env.CLAUDESAURUS_REPLAY) {
-    if (hasConversation && !canResumeSession) {
-      send({ type: "toast", text: "This agent cannot resume the current chat." });
-    } else {
-      reconnect(hasConversation ? sessionId : null);
-    }
+  if (hasActiveWork()) {
+    send({ type: "toast", text: "Wait for active work to finish before restarting." });
     return;
   }
-  const restartFile = process.env.CLAUDESAURUS_RESTART_FILE;
+  if (hasConversation && !canResumeSession) {
+    send({ type: "toast", text: "This agent cannot resume the current chat." });
+    return;
+  }
   if (!restartFile) {
-    emit({
-      type: "error",
-      fatal: false,
-      message: "Restart is only available when started with the claudesaurus command.",
-    });
+    reconnect(hasConversation ? sessionId : null);
     return;
   }
   fs.writeFileSync(
     restartFile,
     JSON.stringify({
-      sessionId: canResumeSession && hasConversation ? sessionId : null,
+      sessionId: hasConversation ? sessionId : null,
       agentId: currentAgentId,
-      root: readyUpdate?.root ?? null,
-      version: readyUpdate?.version ?? null,
     }),
+    { mode: 0o600 },
   );
   quit(false);
 }
