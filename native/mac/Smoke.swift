@@ -1,6 +1,17 @@
 import AppKit
 import WebKit
 
+// Exercise AppKit focus decisions without ordering a window or taking the user's keyboard.
+private final class FocusProbe: Panel {
+  var key = false
+  var requests = 0
+  override var isKeyWindow: Bool { key }
+  override func makeKey() {
+    requests += 1
+    key = true
+  }
+}
+
 final class Smoke {
   unowned let client: Client
   enum Stage { case loading, rich, reconnecting, draft, reopened, send, working, cancel, finished }
@@ -52,12 +63,13 @@ final class Smoke {
     let left = AXUIElementCreateApplication(getpid())
     let right = AXUIElementCreateSystemWide()
     for field in [left, right] {
-      guard let first = RexPane(matches: [left], field: field, singlePane: false),
-        let second = RexPane(matches: [right], field: field, singlePane: false),
+      guard let first = RexPane(matches: [left], field: field),
+        let second = RexPane(matches: [right], field: field),
         first.focused == CFEqual(left, field), second.focused == CFEqual(right, field),
-        RexPane(matches: [], field: field, singlePane: false) == nil
+        RexPane(matches: [], field: field) == nil
       else { fail("Both splits must stay visible with only one focused") }
     }
+    checkKeyboardFocus()
     let center = NotificationCenter()
     var hidden = false
     let tracker = RexPanelTracker(title: "test") { hidden = $0 == nil }
@@ -109,6 +121,47 @@ final class Smoke {
     client.frame = NSRect(x: 0, y: 0, width: 920, height: 720)
     client.layout()
   }
+  private func checkKeyboardFocus() {
+    let probe = FocusProbe(
+      contentRect: .zero, styleMask: .nonactivatingPanel, backing: .buffered, defer: true)
+    var current = true
+    probe.isCurrent = { current }
+    for _ in 0..<20 {
+      probe.key = false
+      probe.paneFocused = false
+      probe.restoreKeyboardFocus(inChat: true)
+      probe.paneFocused = true
+      probe.restoreKeyboardFocus(inChat: false)
+      probe.reconnecting = true
+      probe.restoreKeyboardFocus(inChat: true)
+      probe.reconnecting = false
+      current = false
+      probe.restoreKeyboardFocus(inChat: true)
+      guard !probe.key else { fail("Inactive or stale pane took the keyboard") }
+      current = true
+      probe.restoreKeyboardFocus(inChat: true)
+      probe.restoreKeyboardFocus(inChat: true)
+      guard probe.key else { fail("Returning to Chat lost keyboard focus") }
+      probe.key = false
+      probe.restoreKeyboardFocus(inChat: true)
+      guard probe.key else { fail("Clicking the active header lost keyboard focus") }
+    }
+    guard probe.requests == 40 else { fail("Repeated geometry updates reclaimed the keyboard") }
+    guard let quit = NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: .control, timestamp: 0,
+      windowNumber: 0, context: nil, characters: "q", charactersIgnoringModifiers: "q",
+      isARepeat: false, keyCode: 12)
+    else { fail("Could not create a local shortcut") }
+    var quits = 0
+    probe.quit = { quits += 1 }
+    current = false
+    _ = probe.performKeyEquivalent(with: quit)
+    guard quits == 0 else { fail("Stale panel handled quit after a split switch") }
+    current = true
+    _ = probe.performKeyEquivalent(with: quit)
+    guard quits == 1 else { fail("Current panel lost its shortcut") }
+  }
+
   func outgoing(_ packet: [String: Any]) -> Bool {
     guard let message = packet["message"] as? [String: Any] else { return false }
     if message["type"] as? String == "prompt" {
