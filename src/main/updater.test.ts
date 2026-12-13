@@ -354,3 +354,62 @@ test("restartArgs replaces session flags when resuming and keeps startup flags w
     }),
   ).toEqual(["--model", "haiku", "--agent", "claude-acp"]);
 });
+
+test("restart uses the newest complete client, host bundle and local adapter together", () => {
+  const data = makeTempDir();
+  const home = path.join(data, "claudesaurus");
+  const files: string[] = JSON.parse(fs.readFileSync("bin/runtime-files.json", "utf8"));
+  function install(version: string) {
+    const root = makeInstalledVersion(home, version);
+    for (const file of [...files, "dist/native/Claudesaurus"]) {
+      const target = path.join(root, file);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, version);
+    }
+    return root;
+  }
+  const old = install("1.9.0");
+  const latest = install("1.10.0");
+  fs.unlinkSync(path.join(install("1.11.0"), "dist/native/mcp.cjs"));
+  fs.unlinkSync(path.join(install("1.12.0"), "dist/native/pr/index.html"));
+  install("1.13.0.setup-123");
+  expect(latestInstalledVersion(home, "1.9.0")).toEqual({ version: "1.10.0", root: latest });
+
+  const result = execFileSync(
+    "python3",
+    [
+      "-I",
+      "-c",
+      `
+import gzip, json, runpy, sys
+from unittest.mock import patch
+app = runpy.run_path("scripts/native.py")
+app["manifest"]["version"] = "1.9.0"
+app["select_installed_version"]()
+package = json.loads(gzip.decompress(app["bundle"]("dark", False)))
+modules = app["helpers"]["bundle_modules"](sys.argv[1], package)
+with patch("subprocess.Popen") as panel:
+    app["run_panel"](None, "0"*24, "dark", False)
+    print(json.dumps([panel.call_args.args[0][0], panel.call_args.kwargs["env"]["CHAT_APP_VERSION"],
+                      package["host.cjs"], package["bootstrap"], str(modules)]))
+`,
+      path.join(old, "node_modules"),
+    ],
+    {
+      env: {
+        ...process.env,
+        XDG_DATA_HOME: data,
+        CLAUDESAURUS_PACKAGED: "1",
+        CHAT_TITLE_VERSION: "2",
+      },
+      encoding: "utf8",
+    },
+  );
+  expect(JSON.parse(result)).toEqual([
+    path.join(latest, "dist/native/Claudesaurus"),
+    "1.10.0",
+    "1.10.0",
+    "1.10.0",
+    path.join(latest, "node_modules"),
+  ]);
+});

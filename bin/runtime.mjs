@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import runtimeFiles from "./runtime-files.json" with { type: "json" };
 
 export const PNPM = "pnpm@9.15.4";
 
@@ -50,19 +51,15 @@ export function isInsideDir(target, parent) {
 }
 
 export function runtimeIntact(root) {
-  return (
-    [
-      "node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
-      "scripts/native.py",
-      "native/boot.py",
-      "dist/native/host.cjs",
-      "dist/native/updater.cjs",
-      "dist/native/ui/index.html",
-      "dist/native/pr/index.html",
-      "dist/native/projects/index.html",
-    ].every((file) => fs.existsSync(path.join(root, file))) &&
-    (process.platform !== "darwin" || fs.existsSync(path.join(root, "dist/native/Claudesaurus")))
-  );
+  try {
+    const isFile = (file) => fs.statSync(path.join(root, file)).isFile();
+    return (
+      runtimeFiles.every(isFile) &&
+      (process.platform !== "darwin" || isFile("dist/native/Claudesaurus"))
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function isRuntimeReady(root, checkRuntime = runtimeIntact) {
@@ -81,7 +78,11 @@ export function latestInstalledVersion(home, afterVersion, checkRuntime = runtim
     if (afterVersion && compareVersions(name, afterVersion) <= 0) continue;
     if (best && compareVersions(name, best.version) <= 0) continue;
     const root = path.join(home, name);
-    if (isRuntimeReady(root, checkRuntime)) best = { version: name, root };
+    if (!isRuntimeReady(root, checkRuntime)) continue;
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+      if (pkg?.version === name) best = { version: name, root };
+    } catch {}
   }
   return best;
 }

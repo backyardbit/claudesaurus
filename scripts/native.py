@@ -25,6 +25,7 @@ boot = (root / "native/boot.py").read_text()
 helpers = runpy.run_path(str(root / "native/boot.py"))
 pane_title = helpers["pane_title"]
 manifest = json.loads((root / "package.json").read_text())
+runtime_files = json.loads((root / "bin/runtime-files.json").read_text())
 
 
 def local_modules():
@@ -38,10 +39,7 @@ def select_installed_version():
     global root, dist, manifest, boot
     if os.environ.get("CLAUDESAURUS_PACKAGED") != "1":
         return
-    home = (
-        Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
-        / "claudesaurus"
-    )
+    home = helpers["runtime_home"]()
 
     def version(p):
         return tuple(map(int, p.name.split(".")))
@@ -50,30 +48,20 @@ def select_installed_version():
     candidates = [
         p
         for p in home.glob("*")
-        if re.fullmatch(r"\d+\.\d+\.\d+", p.name) and version(p) > current
+        if re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", p.name)
+        and version(p) > current
     ]
     for folder in sorted(candidates, key=version, reverse=True):
         if not all(
             (folder / name).is_file()
-            for name in (
-                "package.json",
-                "native/boot.py",
-                "dist/native/Claudesaurus",
-                "dist/native/host.cjs",
-                "dist/native/host-check.cjs",
-                "dist/native/mcp.cjs",
-                "dist/native/pr.cjs",
-                "dist/native/projects.cjs",
-                "dist/native/ui/index.html",
-                "node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
-            )
+            for name in (*runtime_files, "dist/native/Claudesaurus")
         ):
             continue
         try:
             info = json.loads((folder / "package.json").read_text())
         except (OSError, ValueError):
             continue
-        if info.get("version") != folder.name:
+        if not isinstance(info, dict) or info.get("version") != folder.name:
             continue
         root = folder
         dist = folder / "dist/native"

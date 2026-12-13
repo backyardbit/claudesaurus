@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import socket
 import subprocess
@@ -27,17 +28,20 @@ def native_runtime(key):
     return Path.home() / ".local/share/claudesaurus-native" / key
 
 
+def runtime_home():
+    return (
+        Path(os.getenv("XDG_DATA_HOME", Path.home() / ".local/share")) / "claudesaurus"
+    )
+
+
 def installed_modules(key=None):
     if key:
         modules = native_runtime(key) / "node_modules"
         if (modules / "@agentclientprotocol/claude-agent-acp/dist/index.js").is_file():
             return modules
-    root = (
-        Path(os.getenv("XDG_DATA_HOME", Path.home() / ".local/share")) / "claudesaurus"
-    )
     versions = [
         p
-        for p in root.glob("*/node_modules")
+        for p in runtime_home().glob("*/node_modules")
         if all(v.isdigit() for v in p.parent.name.split("."))
         and (p / "@agentclientprotocol/claude-agent-acp/dist/index.js").is_file()
     ]
@@ -46,6 +50,24 @@ def installed_modules(key=None):
             "Run claudesaurus --setup on this host to install the Claude adapter."
         )
     return max(versions, key=lambda p: tuple(map(int, p.parent.name.split("."))))
+
+
+def bundle_modules(local_modules, package):
+    if not local_modules:
+        return installed_modules(package.get("runtime"))
+    # A local pane survives upgrades, so its original NODE_PATH can be stale.
+    modules = Path(local_modules)
+    home = runtime_home()
+    version = package["version"]
+    if modules.parent.parent == home and re.fullmatch(
+        r"[0-9]+\.[0-9]+\.[0-9]+", version
+    ):
+        updated = home / version / "node_modules"
+        if (updated / "@agentclientprotocol/claude-agent-acp/dist/index.js").is_file():
+            return updated
+    if modules.is_dir():
+        return modules
+    return installed_modules(package.get("runtime"))
 
 
 def launch(listener, peer, folder, digest, size, flags, local_modules):
@@ -64,7 +86,7 @@ def launch(listener, peer, folder, digest, size, flags, local_modules):
     for name in ("host.cjs", "host-check.cjs", "mcp.cjs", "pr.cjs", "projects.cjs"):
         (folder / name).write_text(package[name])
     env = os.environ.copy()
-    env["NODE_PATH"] = local_modules or str(installed_modules(package.get("runtime")))
+    env["NODE_PATH"] = str(bundle_modules(local_modules, package))
     env.update(
         NATIVE_BOOT=json.dumps(
             ["python3", "-I", "-c", package["bootstrap"], "--child", digest, str(size)]
@@ -146,8 +168,6 @@ def supervise(listener, peer, folder, digest, size, flags, local_modules):
         digest, size = descriptor["digest"], descriptor["size"]
         if not 0 < size <= 64 * 1024 * 1024:
             raise ValueError("Unexpected bundle size")
-        if local_modules and not Path(local_modules).is_dir():
-            local_modules = None
 
 
 def stop(*_):
