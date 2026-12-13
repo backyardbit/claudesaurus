@@ -71,7 +71,7 @@ export function CodeBlock({
   const previewable = language !== null && PREVIEWABLE.has(language);
   const [view, setView] = useState<"rendered" | "source">("rendered");
   const preview = previewable && view === "rendered" ? language : null;
-  const lines = source === "" ? 0 : source.split("\n").length;
+  const lines = preview && writing && source ? source.split("\n").length : 0;
 
   return (
     <div className="code-block">

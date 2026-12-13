@@ -7,6 +7,22 @@ const PARAGRAPH =
 const RECORDED_AGENT = { id: "claude-acp", name: "Claude" };
 const RECORDED_FEATURES = { resume: true, steer: true, systemPrompt: true, embeddedContext: true };
 
+function replayChunks(prompt: string) {
+  if (prompt === "bench-prose") return Array<string>(150).fill(`${PARAGRAPH}\n\n`);
+  if (prompt === "bench-code") {
+    const lines = "const render = (value: number) => Math.sqrt(value * 2);\n".repeat(4);
+    return Array.from(
+      { length: 150 },
+      (_, i) => (i === 0 ? "```typescript\n" : "") + lines + (i === 149 ? "```" : ""),
+    );
+  }
+  const words = PARAGRAPH.split(/(?<= )/);
+  return Array.from(
+    { length: 240 },
+    (_, i) => (i > 0 && i % 60 === 0 ? "\n\n" : "") + (words[i % words.length] ?? ""),
+  );
+}
+
 function upgrade(message: MainMessage, sessionId: string): MainMessage {
   if (message.type === "turnEnded")
     return { ...message, sessionId: message.sessionId ?? sessionId };
@@ -38,19 +54,18 @@ export function createReplayAgent(file: string, emit: (message: MainMessage) => 
       emit({ type: "turnStarted", sessionId });
       if (text === "wait") return;
       const messageId = `replay-${Date.now()}`;
-      const words = PARAGRAPH.split(/(?<= )/);
+      const chunks = replayChunks(text);
       let sent = 0;
       timer = setInterval(() => {
-        const word = words[sent % words.length] ?? "";
         emit({
           type: "update",
           update: {
             sessionUpdate: "agent_message_chunk",
-            content: { type: "text", text: sent > 0 && sent % 60 === 0 ? `\n\n${word}` : word },
+            content: { type: "text", text: chunks[sent] ?? "" },
             messageId,
           },
         });
-        if (++sent < 240) return;
+        if (++sent < chunks.length) return;
         stopTimer();
         emit({ type: "turnEnded", sessionId, stopReason: "end_turn" });
       }, 30);

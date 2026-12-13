@@ -49,3 +49,16 @@ test("a block inside a list is tracked too", () => {
   expect(render("- item\n\n  ```html\n  <p>", true)).toContain("Writing HTML…");
   expect(render("- item\n\n  ```html\n  <p>\n  ```", true)).toContain("<iframe");
 });
+
+test("source remains one escaped text run even in a large finished block", () => {
+  const code = 'const element = "<button>";\n'.repeat(600);
+  const page = render(`\`\`\`js\n${code}\`\`\``, false);
+  expect(page).toContain("const element = &quot;&lt;button&gt;&quot;;\n".repeat(600));
+  expect(page).not.toContain("<button>");
+});
+
+test("raw HTML is still sanitized alongside ordinary Markdown", () => {
+  const page = render('**safe** <b onclick="alert(1)">text</b><script>alert(2)</script>', false);
+  expect(page).toContain("<strong>safe</strong> <b>text</b>");
+  expect(page).not.toContain("alert");
+});

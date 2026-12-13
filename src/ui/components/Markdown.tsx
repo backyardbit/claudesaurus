@@ -13,7 +13,6 @@ import {
   useState,
 } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
-import rehypeHighlight from "rehype-highlight";
 import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
@@ -24,6 +23,7 @@ import { normalizeMath } from "../math";
 import { useActions, useAppState } from "../store";
 import { isVideo, videoName, videoUrl } from "../video";
 import { CodeBlock } from "./CodeBlock";
+import { Source } from "./Source";
 
 const CONVERT = "Convert it to MP4 with H.264 video, or to WebM.";
 const sanitizeSchema = {
@@ -112,13 +112,12 @@ function codeLanguage(node: Element | undefined) {
 
 function Pre({ node, children }: ComponentProps<"pre"> & { node?: Element }) {
   const streaming = useContext(StreamingContext);
+  const language = codeLanguage(node);
+  const source = textOf(children);
+  const writing = streaming && node?.properties.dataFence === "open";
   return (
-    <CodeBlock
-      language={codeLanguage(node)}
-      source={textOf(children).replace(/\n$/, "")}
-      writing={streaming && node?.properties.dataFence === "open"}
-    >
-      {children}
+    <CodeBlock language={language} source={source.replace(/\n$/, "")} writing={writing}>
+      {language ? <Source language={language} source={source} writing={writing} /> : children}
     </CodeBlock>
   );
 }
@@ -152,13 +151,13 @@ const components = {
 };
 
 const remarkPlugins = [remarkGfm, remarkMath];
-const rehypePlugins: ComponentProps<typeof ReactMarkdown>["rehypePlugins"] = [
-  markOpenFence,
-  rehypeRaw,
+const transforms: ComponentProps<typeof ReactMarkdown>["rehypePlugins"] = [
   [rehypeSanitize, sanitizeSchema],
   rehypeKatex,
-  [rehypeHighlight, { detect: false }],
 ];
+
+const rehypePlugins = [markOpenFence, ...transforms];
+const htmlPlugins = [markOpenFence, rehypeRaw, ...transforms];
 
 export const Markdown = memo(function Markdown({
   text,
@@ -172,7 +171,7 @@ export const Markdown = memo(function Markdown({
       <div className="markdown">
         <ReactMarkdown
           remarkPlugins={remarkPlugins}
-          rehypePlugins={rehypePlugins}
+          rehypePlugins={text.includes("<") ? htmlPlugins : rehypePlugins}
           components={components}
           urlTransform={(url, key) =>
             key === "src" && /^file:\/\//i.test(url) ? url : defaultUrlTransform(url)
