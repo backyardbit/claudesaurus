@@ -78,3 +78,20 @@ The first replay runs offscreen without Rex. The other two launch temporary Rex 
 - Press **Load video** to transfer a host clip to WebKit in chunks. A clip must be a regular MP4, M4V, MOV or WebM file up to 128 MiB. The transfer is cancelled if the component closes. Codec support depends on macOS.
 - Projects and pull request handoffs start a native tab on the same host. Their replay tests avoid external writes. Agent activity, viewers and subagent tabs require the Mac launcher.
 - The updater prepares the next version on the Mac. Use `/restart` to load the newest installed helper and host bundle in the same pane and resume the conversation. Wait for active work to finish first. The agent must support resuming an existing conversation.
+
+## Offscreen WebKit prototype
+
+From the Mac checkout, run `pnpm prototype --demo` in a fresh Rex pane. The demo uses a recorded chat and simulated replies. Scroll up, press Cmd+D, then close the new split and type a draft. Return starts a simulated reply. Ctrl+C cancels a reply, Ctrl+L repaints the pane and Ctrl+Q quits.
+
+| Command                         | Chat                  |
+| ------------------------------- | --------------------- |
+| `pnpm prototype --demo`         | Local demo            |
+| `pnpm prototype odyssey --demo` | Demo through Odyssey  |
+| `pnpm prototype`                | Live local agent      |
+| `pnpm prototype odyssey`        | Live agent on Odyssey |
+
+With an explicit host, keep the launcher running and select the new session under that host. The default `pnpm native` renderer remains unchanged.
+
+WebKit runs on the Mac without showing its panel. Rex owns the visible surface and handles shortcuts. The renderer snapshots an opaque chat, compares rows with the previous frame, repositions identical Kitty images and encodes the rest as PNG. A terminal resize starts a new frame generation. The old image stays inside the terminal until the replacement arrives.
+
+This experiment supports basic typing, paste, clicks and scrolling. Input uses terminal cell coordinates. Native text selection, IME composition, smooth video and full browser interaction are outside the prototype. Remote frames pass through the agent host and can lag. For frame sizes and row reuse, run `CHAT_OFFSCREEN_TRACE=1 pnpm prototype local --demo` from a separate terminal.

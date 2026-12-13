@@ -49,15 +49,27 @@ export function touch(input: PhoneInput) {
       : document.querySelector<HTMLTextAreaElement>(".composer textarea");
   if (!field || field.disabled || field.readOnly) return;
   field.focus({ preventScroll: true });
-  if ("key" in input && input.key === "Enter") {
-    field.dispatchEvent(
+  if ("key" in input && input.key !== "Backspace") {
+    const handled = !field.dispatchEvent(
       new KeyboardEvent("keydown", {
-        key: "Enter",
-        code: "Enter",
+        key: input.key,
+        code: input.key,
         bubbles: true,
         cancelable: true,
       }),
     );
+    if (!handled && (input.key === "ArrowLeft" || input.key === "ArrowRight")) {
+      const pos = field.selectionStart ?? 0;
+      const boundaries = Array.from(
+        new Intl.Segmenter().segment(field.value),
+        (segment) => segment.index,
+      );
+      const next =
+        input.key === "ArrowLeft"
+          ? (boundaries.findLast((i) => i < pos) ?? 0)
+          : (boundaries.find((i) => i > pos) ?? field.value.length);
+      field.setSelectionRange(next, next);
+    }
     return;
   }
   let start = field.selectionStart ?? field.value.length;

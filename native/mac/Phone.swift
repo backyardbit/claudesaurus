@@ -4,6 +4,8 @@ import WebKit
 final class Phone {
   unowned let client: Client
   var size: NSSize?
+  private var rows = 0
+  private var previous: CGImage?
   private var epoch = 0
   private var pending = false
   private var dirty = false
@@ -11,9 +13,13 @@ final class Phone {
   init(_ client: Client) { self.client = client }
 
   func configure(_ packet: [String: Any]) {
+    let prototype = OffscreenPrototype.enabled
     guard let id = packet["epoch"] as? Int, let width = packet["width"] as? Int,
-      let height = packet["height"] as? Int, (0...900).contains(width), (0...1400).contains(height)
+      let height = packet["height"] as? Int, (0...(prototype ? 2400 : 900)).contains(width),
+      (0...(prototype ? 1600 : 1400)).contains(height)
     else { return }
+    previous = nil
+    rows = prototype ? packet["rows"] as? Int ?? 0 : 0
     epoch = id
     pending = false
     dirty = false
@@ -37,7 +43,7 @@ final class Phone {
     if pending { return }
     pending = true
     let id = epoch
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.055) { [weak self] in
+    DispatchQueue.main.asyncAfter(deadline: .now() + (rows > 0 ? 0 : 0.055)) { [weak self] in
       guard let self, self.active, self.epoch == id else { return }
       if self.client.panel.reconnecting {
         self.pending = false
@@ -46,6 +52,8 @@ final class Phone {
       self.dirty = false
       let config = WKSnapshotConfiguration()
       config.snapshotWidth = NSNumber(value: Double(self.client.web.bounds.width))
+      let rows = self.rows
+      let previous = self.previous
       self.client.web.takeSnapshot(with: config) { image, _ in
         guard self.active, self.epoch == id else { return }
         guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
@@ -54,6 +62,23 @@ final class Phone {
           return
         }
         DispatchQueue.global(qos: .userInitiated).async {
+          if rows > 0 {
+            let bands = OffscreenPrototype.encode(cg, previous: previous, rows: rows)
+            DispatchQueue.main.async {
+              guard self.active, self.epoch == id else { return }
+              guard let bands else { fail("Could not encode offscreen rows") }
+              if ProcessInfo.processInfo.environment["CHAT_OFFSCREEN_TRACE"] == "1" {
+                let moved = bands.enumerated().filter { pair in (pair.element as? Int).map { $0 != pair.offset } == true }
+                let sent = bands.compactMap { $0 as? String }
+                let bytes = sent.reduce(0) { $0 + $1.utf8.count }
+                let trace = "frame \(id) \(cg.width)x\(cg.height) rows \(rows) moved \(moved.count) sent \(sent.count) bytes \(bytes)\n"
+                FileHandle.standardError.write(Data(trace.utf8))
+              }
+              self.previous = cg
+              self.client.write(["kind": "bands", "epoch": id, "bands": bands])
+            }
+            return
+          }
           let encoded = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?
             .base64EncodedString()
           DispatchQueue.main.async {

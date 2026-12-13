@@ -112,6 +112,7 @@ def launch(listener, peer, folder, digest, size, flags, local_modules):
         NATIVE_PEER=str(peer.fileno()),
         NATIVE_LISTENER=str(listener.fileno()),
         NATIVE_THEME=package["theme"],
+        NATIVE_OFFSCREEN="1" if package.get("offscreen") else "0",
         CLAUDESAURUS_COMMAND='["claudesaurus"]',
         CLAUDESAURUS_VERSION=package["version"],
     )
