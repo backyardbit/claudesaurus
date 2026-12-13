@@ -130,9 +130,22 @@ export function createRexView(
   const uncover = "\x1b[?1049l\x1b[?25l";
   let shown = false;
   let cursor = 0;
+  let caret: { x: number; y: number } | null = null;
+  let position = "";
+  function moveCaret(point: typeof caret) {
+    if (shown) return;
+    caret = point;
+    const cell = (fraction: number, size: number) =>
+      Math.max(1, Math.min(size, Math.floor(fraction * size) + 1));
+    const next = point ? `\x1b[${cell(point.y, rows())};${cell(point.x, columns())}H` : "";
+    if (position === next) return;
+    write(next ? next + (position ? "" : "\x1b[?25h") : "\x1b[?25l");
+    position = next;
+  }
   write(cover);
   function showRex(visible: boolean) {
     if (visible === shown) return;
+    if (visible) moveCaret(null);
     shown = visible;
     const messages = history();
     if (!shown) {
@@ -150,5 +163,5 @@ export function createRexView(
   function stop() {
     if (!shown) write(`${uncover}\x1b[3J\x1b[2J\x1b[H`);
   }
-  return { showRex, observe, stop };
+  return { showRex, observe, stop, moveCaret, resize: () => moveCaret(caret) };
 }

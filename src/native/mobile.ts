@@ -211,6 +211,9 @@ export function phoneDisplay(
     }
   }
   return {
+    get active() {
+      return active;
+    },
     refresh,
     stop() {
       clearTimeout(resize);

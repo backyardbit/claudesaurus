@@ -30,6 +30,16 @@ final class Client: NSObject, WKScriptMessageHandler {
   var zoom = ChatZoom()
   lazy var tracker = RexPanelTracker(title: title) { [weak self] in self?.track($0) }
   var supportsViews = false
+  private var supportsCursor = false
+  private var cursorEnabled = false
+  private func syncCursor() {
+    let enabled = supportsCursor && rich && !phone.active && !standalone && !panel.reconnecting
+    guard enabled != cursorEnabled else { return }
+    cursorEnabled = enabled
+    web.setValue(!enabled, forKey: "drawsBackground")
+    web.underPageBackgroundColor = enabled ? .clear : composer.palette.background
+    deliver(["kind": "rexCursor", "enabled": enabled])
+  }
   let backup = DraftBackup()
   let control = ProcessInfo.processInfo.environment["CHAT_CONTROL"].flatMap(Int32.init)
   let notice = ReconnectingView()
@@ -159,9 +169,11 @@ final class Client: NSObject, WKScriptMessageHandler {
             composer.desiredHeight(for: frame.width))))
     if panel.frame != rect { panel.setFrame(rect, display: false) }
     notice.frame = NSRect(x: (rect.width - 172) / 2, y: rect.height - 52, width: 172, height: 36)
-    if panel.isOpaque != rich {
-      panel.isOpaque = rich
-      panel.backgroundColor = rich ? composer.palette.background : .clear
+    syncCursor()
+    let opaque = rich && !cursorEnabled
+    if panel.isOpaque != opaque {
+      panel.isOpaque = opaque
+      panel.backgroundColor = opaque ? composer.palette.background : .clear
     }
     composer.isHidden = rich
     web.isHidden = !rich
@@ -263,7 +275,11 @@ final class Client: NSObject, WKScriptMessageHandler {
     case "rexFocus":
       guard !standalone, !phone.active, !panel.reconnecting, panel.focusPane?() == true else { return }
       if !check { tracker.refresh() }
-    case "views": supportsViews = true
+    case "views":
+      supportsViews = true
+      supportsCursor = packet["cursor"] as? Bool == true &&
+        (check || UserDefaults(suiteName: "com.superlogical.rex")?.bool(forKey: "Workspace.cursorShadersEnabled") == true)
+      layout()
     case "toggle": if !resources.viewer { open() }
     case "copy":
       if let text = packet["text"] as? String, !check, panel.isCurrent?() == true {
@@ -291,6 +307,7 @@ final class Client: NSObject, WKScriptMessageHandler {
         self.backup?.flush()
         self.phone.clear()
         self.panel.reconnecting = true
+        self.layout()
         self.notice.isHidden = false
         self.deliver(["kind": "disconnected"])
         return true
@@ -386,12 +403,14 @@ final class Client: NSObject, WKScriptMessageHandler {
     case "recovered":
       phone.invalidate()
       panel.reconnecting = false
+      layout()
       notice.isHidden = true
       write(["kind": "focus", "focused": panel.paneFocused])
       if supportsViews { write(["kind": "view", "view": rich ? "chat" : "rex"]) }
       if panel.paneFocused { panel.makeFirstResponder(rich ? web : composer.editor) }
       if check && resources.viewer { checkViewer() }
       testing?.recovered()
+    case "caret": if cursorEnabled { write(packet) }
     case "ui", "pr":
       if testing?.outgoing(packet) == true { return }
       write(packet)

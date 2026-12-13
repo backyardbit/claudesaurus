@@ -123,3 +123,35 @@ test("Chat has no terminal copy and Rex scroll catches up once on demand", () =>
   expect(output).toContain("\x1b[?1049l");
   expect(stripVTControlCharacters(output)).toBe("");
 });
+
+test("Rex tracks the chat caret across grid changes and releases it for scrollback", () => {
+  const writes: string[] = [];
+  let width = 80;
+  const pane = createRexView(
+    (data) => writes.push(data),
+    () => width,
+    () => 20,
+    () => [],
+  );
+  writes.length = 0;
+  pane.moveCaret({ x: 0.25, y: 0.75 });
+  pane.moveCaret({ x: 0.251, y: 0.75 });
+  expect(writes).toEqual(["\x1b[16;21H\x1b[?25h"]);
+  width = 40;
+  pane.resize();
+  expect(writes.at(-1)).toBe("\x1b[16;11H");
+  pane.moveCaret({ x: 1, y: 0 });
+  expect(writes.at(-1)).toBe("\x1b[1;40H");
+  pane.showRex(true);
+  expect(writes.at(-2)).toBe("\x1b[?25l");
+  writes.length = 0;
+  pane.moveCaret({ x: 1, y: 1 });
+  pane.resize();
+  expect(writes).toEqual([]);
+  pane.showRex(false);
+  pane.moveCaret({ x: 0, y: 1 });
+  expect(writes.at(-1)).toBe("\x1b[20;1H\x1b[?25h");
+  pane.moveCaret(null);
+  pane.resize();
+  expect(writes.at(-1)).toBe("\x1b[?25l");
+});

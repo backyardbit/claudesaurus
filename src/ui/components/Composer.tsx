@@ -13,6 +13,7 @@ import { PROJECTS_AGENT_ID, type ProjectChoice } from "../../shared/projectIcons
 import type { AgentChoice, PastSession, PromptImage } from "../../shared/protocol";
 import { formatAge, shortPath } from "../format";
 import type { NativeDraft } from "../native";
+import { trackRexCaret } from "../rexCaret";
 import { useActions, useAppState } from "../store";
 import {
   type Choice,
@@ -191,6 +192,10 @@ export function Composer({ native }: { native?: NativeDraft } = {}) {
   const [selected, setSelected] = useState(0);
   const [menuDismissed, setMenuDismissed] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const caret = native?.caret;
+  useLayoutEffect(() => {
+    if (input.current && caret) return trackRexCaret(input.current, caret);
+  }, [caret]);
   const consumedKeyAt = useRef(Number.NEGATIVE_INFINITY);
 
   useEffect(() => {
