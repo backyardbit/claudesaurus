@@ -1,0 +1,17 @@
+[
+  "bin/runtime-files.json",
+  "dist/native/host-check.cjs",
+  "dist/native/host.cjs",
+  "dist/native/mcp.cjs",
+  "dist/native/pr.cjs",
+  "dist/native/pr/index.html",
+  "dist/native/projects.cjs",
+  "dist/native/projects/index.html",
+  "dist/native/theme.cjs",
+  "dist/native/ui/index.html",
+  "dist/native/updater.cjs",
+  "native/boot.py",
+  "node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
+  "scripts/native.py",
+  "scripts/rex_forward.py"
+]
