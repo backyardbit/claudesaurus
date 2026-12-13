@@ -7,6 +7,12 @@ func fail(_ reason: String) -> Never {
   exit(1)
 }
 
+#if SWIFT_PACKAGE
+let standalone = true
+#else
+let standalone = false
+#endif
+
 final class Client: NSObject, WKScriptMessageHandler {
   let panel = Panel(
     contentRect: .init(x: 0, y: 0, width: 800, height: 600),
@@ -91,7 +97,7 @@ final class Client: NSObject, WKScriptMessageHandler {
     composer.onEdit = { [weak self] text, images in self?.backup?.edit(text, images) }
     panel.isCurrent = { [weak self] in
       guard let self else { return false }
-      return self.check || target(self.title)?.pane.focused == true
+      return standalone || self.check || target(self.title)?.pane.focused == true
     }
     panel.focusPane = { [weak self] in
       guard let self else { return false }
@@ -236,9 +242,9 @@ final class Client: NSObject, WKScriptMessageHandler {
     case "phone": phone.configure(packet)
     case "touch": if phone.active { deliver(packet) }
     case "painted": if let id = packet["epoch"] as? Int { phone.painted(id) }
-    case "rexResize": tracker.terminalResized()
+    case "rexResize": if !standalone { tracker.terminalResized() }
     case "rexFocus":
-      guard !phone.active, !panel.reconnecting, panel.focusPane?() == true else { return }
+      guard !standalone, !phone.active, !panel.reconnecting, panel.focusPane?() == true else { return }
       if !check { tracker.refresh() }
     case "views": supportsViews = true
     case "toggle": if !resources.viewer { open() }
@@ -343,7 +349,11 @@ final class Client: NSObject, WKScriptMessageHandler {
             self?.checkUpdate(file)
           }
         }
+        #if SWIFT_PACKAGE
+        workspace.show()
+        #else
         if !OffscreenPrototype.enabled { tracker.start() }
+        #endif
       }
       DispatchQueue.global(qos: .userInitiated).async { self.readHost() }
     case "edit":
@@ -388,6 +398,10 @@ final class Client: NSObject, WKScriptMessageHandler {
       guard let text = packet["text"] as? String,
         let images = packet["images"] as? [[String: String]]
       else { return }
+      if standalone {
+        deliver(["kind": "open", "text": text, "images": images])
+        return
+      }
       if supportsViews { write(["kind": "view", "view": "rex"]) }
       rich = false
       composer.restore(text, images)
@@ -400,16 +414,19 @@ final class Client: NSObject, WKScriptMessageHandler {
 }
 
 let check = CommandLine.arguments.contains("--check")
-guard check || OffscreenPrototype.enabled || AXIsProcessTrusted() else {
+guard standalone || check || OffscreenPrototype.enabled || AXIsProcessTrusted() else {
   fail("The Mac launcher needs Accessibility permission to follow the Rex pane.")
 }
 if CommandLine.arguments.contains("--preflight") { exit(0) }
 signal(SIGPIPE, SIG_IGN)
 let app = NSApplication.shared
-app.setActivationPolicy(.accessory)
+app.setActivationPolicy(standalone ? .regular : .accessory)
 let client = Client(
   title: CommandLine.arguments.last!,
   theme: ProcessInfo.processInfo.environment["CHAT_THEME"] ?? "null", check: check)
+#if SWIFT_PACKAGE
+let workspace = Workspace(client)
+#else
 if !check && !OffscreenPrototype.enabled { client.panel.loadShortcuts() }
 // Catch equivalents before AppKit dispatches them to menus, WebKit or the compact editor.
 let shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
@@ -420,6 +437,7 @@ let shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .key
   if event.type == .keyDown && !event.isARepeat { client.tracker.followResize() }
   return nil
 }
+#endif
 client.web.load(URLRequest(url: client.resources.home))
 DispatchQueue.main.asyncAfter(deadline: .now() + 25) {
   if !client.mounted || check { fail("Native startup or self-check timed out.") }

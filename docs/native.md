@@ -44,6 +44,26 @@ Keep the launcher running and select **Claudesaurus → Claudesaurus** under the
 - The Mac caches drafts, attachments and queued messages encrypted under `~/Library/Caches/Claudesaurus/Drafts`. Keep the attach token private. It also protects this backup. The cache updates after a short typing pause, so a sudden crash can lose the last edits. Emptying the draft and queue or quitting the host through the UI clears the backup. Recovery requires the same token and a running host.
 - Restored messages wait for you to choose **Send now** or **Remove**. If you see **Check delivery**, look for the message in the conversation first. The host may have received it just before the connection dropped.
 
+## Standalone Mac workspace (experimental)
+
+Run `pnpm workspace --demo` to try recorded chat with **real local shells**. Run `pnpm workspace` for live chat, optionally with `--cwd /path/to/project`. The first build resolves SwiftTerm through Swift Package Manager. Use a Mac with Xcode 26 or newer, Node 22+, and a local Rex server on its default socket. The regular launcher and released app still use the panel.
+
+Each launch creates a fresh Rex session. WebKit and SwiftTerm share an AppKit window. Drag a divider to resize both panes and release it to save the ratio to Rex. Other clients see the chat's backing terminal, not this window's WebKit view.
+
+| Shortcut                   | Action                                                                |
+| -------------------------- | --------------------------------------------------------------------- |
+| Cmd+D or Cmd+Shift+D       | Split right or below                                                  |
+| Cmd+T                      | New terminal tab                                                      |
+| Cmd+1 through Cmd+9        | Select tab                                                            |
+| Cmd+Shift+[ or Cmd+Shift+] | Previous or next tab                                                  |
+| Cmd+[ or Cmd+]             | Previous or next pane                                                 |
+| Cmd+W                      | Close the focused terminal, or quit the workspace when chat has focus |
+| Cmd+Q                      | Quit chat and detach from remaining shells                            |
+
+Shells left open when the window closes stay in Rex. Close them with `exit` or through Rex. This client currently supports tiled panes in its own local session. It doesn't implement Rex's full keymap, session browser, floating panes, remote hosts, or terminal graphics. The terminal bridge uses a one-time VT capture for initial contents and then streams live bytes. Output during the handoff can repeat, and an already running full-screen terminal program may need a redraw.
+
+Run `CHAT_WORKSPACE_TEST=1 pnpm workspace --demo` for a hidden integration check. It creates a disposable session, checks splits, terminal input and output, tab switching, and a divider resize, then removes that session.
+
 ## Rex mobile
 
 Keep the Mac awake with the launcher connected. Open the same Chat tab in Rex on your phone through your usual host connection. For example, select Odyssey for a Linux chat. When the phone controls the pane, you can scroll the graphical timeline, tap controls and type in the shared draft. Tap **Send** or press Return. Switch focus back to Rex on the Mac to resume the desktop layout. Ctrl+G in the terminal toggles the feed manually if device detection fails. Toggle it off when done if you enabled it manually.
