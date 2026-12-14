@@ -109,7 +109,7 @@ describe("patched PageInput precise trackpad scrolling", () => {
 
     input.wheel({ x: 800, y: 480, deltaX: 0, deltaY: -1400, precise: true, mods: MODS });
     expect(sent).toHaveLength(2);
-    expect(sent[1]?.deltaY).toBe(225);
+    expect(sent[1]?.deltaY).toBe(194);
 
     input.wheel({ x: 800, y: 480, deltaX: 0, deltaY: -600, precise: true, mods: MODS });
     expect(sent).toHaveLength(2);
@@ -118,10 +118,12 @@ describe("patched PageInput precise trackpad scrolling", () => {
     input.onFramePresented(false);
     expect(sent).toHaveLength(2);
 
-    vi.advanceTimersByTime(6);
     input.onFramePresented(true);
+    expect(sent).toHaveLength(2);
+
+    vi.advanceTimersByTime(6);
     expect(sent).toHaveLength(3);
-    expect(sent[2]?.deltaY).toBe(225);
+    expect(sent[2]?.deltaY).toBe(194);
 
     input.stop();
   });
@@ -131,7 +133,7 @@ describe("patched PageInput precise trackpad scrolling", () => {
 
     input.wheel({ x: 600, y: 400, deltaX: 0, deltaY: -2000, precise: true, mods: MODS });
     expect(sent).toHaveLength(1);
-    expect(sent[0]?.deltaY).toBe(288);
+    expect(sent[0]?.deltaY).toBe(263);
 
     input.wheel({ x: 600, y: 400, deltaX: 0, deltaY: 200, precise: true, mods: MODS });
     vi.advanceTimersByTime(8);

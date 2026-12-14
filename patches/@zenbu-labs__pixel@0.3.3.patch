@@ -153,7 +153,7 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..5ce0511ccde71ac19f939d11e58cce21
              popup.close();
          this.devtools?.close();
 diff --git a/dist/web/input.js b/dist/web/input.js
-index 370a7fa125a73dd854c25c864758abb4dde1d277..8aa8748e6dfc7495b6e8a1c90a6d140b19179003 100644
+index 370a7fa125a73dd854c25c864758abb4dde1d277..6f28c759a1b37f393c2481a276451f9f7abc060a 100644
 --- a/dist/web/input.js
 +++ b/dist/web/input.js
 @@ -14,6 +14,20 @@ class PageInput {
@@ -285,7 +285,7 @@ index 370a7fa125a73dd854c25c864758abb4dde1d277..8aa8748e6dfc7495b6e8a1c90a6d140b
 +        if (scrolled === false)
 +            return;
 +        const frameMs = this.target.frameMs?.() ?? 8.33;
-+        const minGap = scrolled === true ? frameMs * 0.3 : frameMs * 0.85;
++        const minGap = scrolled === true ? frameMs * 0.78 : frameMs * 0.85;
 +        const elapsed = performance.now() - this.preciseSentAt;
 +        if (elapsed < minGap) {
 +            clearTimeout(this.preciseTimer);
@@ -419,7 +419,7 @@ index 370a7fa125a73dd854c25c864758abb4dde1d277..8aa8748e6dfc7495b6e8a1c90a6d140b
 +const SLOW_TICK_MS = 200;
 +// Patched by claudesaurus: per-frame scroll travel budget that keeps PixelGUI below its
 +// ~2M px present.web_held threshold while sustaining full refresh-rate motion.
-+const PRECISE_MAX_NEW_PIXELS = 1_100_000;
++const PRECISE_MAX_NEW_PIXELS = 950_000;
 +const PRECISE_MAX_VIEWPORT_SHARE = 0.4;
 +const PRECISE_MIN_STEP_PX = 96;
 +const PRECISE_MAX_BACKLOG_VIEWPORTS = 8;
