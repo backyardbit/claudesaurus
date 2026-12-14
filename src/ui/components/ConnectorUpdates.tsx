@@ -1,5 +1,5 @@
 import { Download, RefreshCw, X } from "lucide-react";
-import { useState } from "react";
+import { memo, useState } from "react";
 import type { Connector } from "../../shared/protocol";
 import { useActions, useAppState } from "../store";
 import { AgentMark } from "./Subagents";
@@ -47,7 +47,13 @@ function ConnectorRow({ connector }: { connector: Connector }) {
   );
 }
 
-export function ConnectorUpdates({ menu, hidden }: { menu: boolean; hidden?: boolean }) {
+export const ConnectorUpdates = memo(function ConnectorUpdates({
+  menu,
+  hidden,
+}: {
+  menu: boolean;
+  hidden?: boolean;
+}) {
   const actions = useActions();
   const { connectors, checking, problem } = useAppState((s) => s.connectors);
   const [dismissed, setDismissed] = useState("");
@@ -92,4 +98,4 @@ export function ConnectorUpdates({ menu, hidden }: { menu: boolean; hidden?: boo
       )}
     </section>
   );
-}
+});

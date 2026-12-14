@@ -3,6 +3,8 @@ import { ArrowUp, CornerDownLeft, Square, X } from "lucide-react";
 import {
   type ClipboardEvent,
   type KeyboardEvent,
+  memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -10,7 +12,13 @@ import {
   useState,
 } from "react";
 import { PROJECTS_AGENT_ID, type ProjectChoice } from "../../shared/projectIcons";
-import type { AgentChoice, PastSession, PromptImage } from "../../shared/protocol";
+import type {
+  AgentChoice,
+  AgentIdentity,
+  PastSession,
+  PromptImage,
+  SessionInfo,
+} from "../../shared/protocol";
 import { formatAge, shortPath } from "../format";
 
 import { trackRexCaret } from "../rexCaret";
@@ -30,6 +38,8 @@ import { AgentMark } from "./Subagents";
 const MAX_ITEMS = 10;
 const AGENT_COLUMNS = 3;
 const CONSUMED_KEY_WINDOW_MS = 100;
+const EDIT_BACKUP_MS = 250;
+const EMPTY_COMMANDS: AvailableCommand[] = [];
 const TYPED_INPUT = new Set(["insertText", "insertLineBreak", "insertParagraph"]);
 const RESUME_PATTERN = /^\/resume\s+(.*)$/s;
 const AGENT_PATTERN = /^\/agent\s+(.*)$/s;
@@ -154,7 +164,49 @@ function readImage(file: File) {
   });
 }
 
-export function Composer({ toggleTranscript }: { toggleTranscript: () => void }) {
+const ComposerStatus = memo(function ComposerStatus({
+  agent,
+  models,
+  configOptions,
+  session,
+  onSwitchAgent,
+}: {
+  agent: AgentIdentity | null;
+  models: ReturnType<typeof modelOptions>;
+  configOptions: Parameters<typeof ConfigChips>[0]["options"];
+  session: SessionInfo | null;
+  onSwitchAgent: () => void;
+}) {
+  return (
+    <div className="composer-status">
+      {agent && (
+        <button
+          type="button"
+          className="status-button"
+          title={`${agent.name}: switch agent (/agent)`}
+          aria-label="Switch agent"
+          onClick={onSwitchAgent}
+        >
+          <AgentMark agentId={agent.id} name={agent.name} />
+        </button>
+      )}
+      {models.map((option) => (
+        <SelectChip key={option.id} option={option} />
+      ))}
+      <ConfigChips options={configOptions} />
+      <span className="status-cwd mono" title={session?.cwd}>
+        {session && shortPath(session.cwd)}
+      </span>
+      <ContextChip />
+    </div>
+  );
+});
+
+export const Composer = memo(function Composer({
+  toggleTranscript,
+}: {
+  toggleTranscript: () => void;
+}) {
   const actions = useActions();
   const phase = useAppState((s) => s.phase);
   const running = useAppState((s) => s.running);
@@ -175,21 +227,65 @@ export function Composer({ toggleTranscript }: { toggleTranscript: () => void })
   const suggestion = useAppState((s) => (s.running ? null : s.suggestion));
   const canResume = session?.features.resume ?? false;
   const agentName = agent?.name ?? "the agent";
-  const models = modelOptions(configOptions);
+  const models = useMemo(() => modelOptions(configOptions), [configOptions]);
   const model = models[0];
   const canPickModel = model !== undefined;
 
   const [text, setText] = useState("");
   const [images, setImages] = useState<PromptImage[]>([]);
   const savedImages = useRef<PromptImage[]>(images);
-  useLayoutEffect(() => {
-    window.claudesaurus?.send({
-      type: "edit",
-      text,
-      images: savedImages.current === images ? undefined : images,
-    });
-    savedImages.current = images;
+  const latestDraft = useRef({ text, images });
+  latestDraft.current = { text, images };
+  const editTimer = useRef<number | null>(null);
+  useEffect(() => {
+    const flush = () => {
+      if (editTimer.current !== null) {
+        window.clearTimeout(editTimer.current);
+        editTimer.current = null;
+      }
+      const current = latestDraft.current;
+      const imagesChanged = savedImages.current !== current.images;
+      savedImages.current = current.images;
+      window.claudesaurus?.send({
+        type: "edit",
+        text: current.text,
+        images: imagesChanged ? current.images : undefined,
+      });
+    };
+    const imagesChanged = savedImages.current !== images;
+    if (imagesChanged || text === "") {
+      flush();
+    } else if (editTimer.current === null) {
+      editTimer.current = window.setTimeout(flush, EDIT_BACKUP_MS);
+    }
+    return () => {
+      if (editTimer.current !== null) {
+        window.clearTimeout(editTimer.current);
+        editTimer.current = null;
+      }
+    };
   }, [text, images]);
+  useEffect(() => {
+    const flushOnHide = () => {
+      if (editTimer.current === null) return;
+      window.clearTimeout(editTimer.current);
+      editTimer.current = null;
+      const current = latestDraft.current;
+      const imagesChanged = savedImages.current !== current.images;
+      savedImages.current = current.images;
+      window.claudesaurus?.send({
+        type: "edit",
+        text: current.text,
+        images: imagesChanged ? current.images : undefined,
+      });
+    };
+    window.addEventListener("pagehide", flushOnHide);
+    document.addEventListener("visibilitychange", flushOnHide);
+    return () => {
+      window.removeEventListener("pagehide", flushOnHide);
+      document.removeEventListener("visibilitychange", flushOnHide);
+    };
+  }, []);
   const [selected, setSelected] = useState(0);
   const [menuDismissed, setMenuDismissed] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -207,22 +303,24 @@ export function Composer({ toggleTranscript }: { toggleTranscript: () => void })
     input.current?.focus();
   }, [draft, actions]);
 
-  const resumeQuery = canResume ? (RESUME_PATTERN.exec(text)?.[1] ?? null) : null;
+  const slash = text.startsWith("/");
+  const resumeQuery = slash && canResume ? (RESUME_PATTERN.exec(text)?.[1] ?? null) : null;
   const resuming = resumeQuery !== null;
-  const agentQuery = AGENT_PATTERN.exec(text)?.[1] ?? null;
+  const agentQuery = slash ? (AGENT_PATTERN.exec(text)?.[1] ?? null) : null;
   const choosingAgent = agentQuery !== null;
-  const modelQuery = canPickModel ? (MODEL_PATTERN.exec(text)?.[1] ?? null) : null;
+  const modelQuery = slash && canPickModel ? (MODEL_PATTERN.exec(text)?.[1] ?? null) : null;
   const choosingModel = modelQuery !== null;
-  const projectQuery = canOpenProjects ? (PROJECT_PATTERN.exec(text)?.[1] ?? null) : null;
+  const projectQuery = slash && canOpenProjects ? (PROJECT_PATTERN.exec(text)?.[1] ?? null) : null;
   const choosingProject = projectQuery !== null;
   const picking = resuming || choosingAgent || choosingModel || choosingProject;
 
   const matches = useMemo(
     () =>
-      menuDismissed || picking
-        ? []
+      !slash || menuDismissed || picking
+        ? EMPTY_COMMANDS
         : matchCommands(commands, text, canResume, updateVersion, canPickModel, canOpenProjects),
     [
+      slash,
       commands,
       text,
       menuDismissed,
@@ -531,6 +629,12 @@ export function Composer({ toggleTranscript }: { toggleTranscript: () => void })
     setImages((current) => [...current, ...pasted]);
   }
 
+  const openAgentMenu = useCallback(() => {
+    setText("/agent ");
+    setMenuDismissed(false);
+    input.current?.focus();
+  }, []);
+
   return (
     <div className="composer-wrap">
       <ConnectorUpdates menu={false} hidden={menuOpen} />
@@ -691,30 +795,13 @@ export function Composer({ toggleTranscript }: { toggleTranscript: () => void })
           )}
         </div>
       </div>
-      <div className="composer-status">
-        {agent && (
-          <button
-            type="button"
-            className="status-button"
-            title={`${agent.name}: switch agent (/agent)`}
-            aria-label="Switch agent"
-            onClick={() => {
-              openMenu("/agent ");
-              input.current?.focus();
-            }}
-          >
-            <AgentMark agentId={agent.id} name={agent.name} />
-          </button>
-        )}
-        {models.map((option) => (
-          <SelectChip key={option.id} option={option} />
-        ))}
-        <ConfigChips options={configOptions} />
-        <span className="status-cwd mono" title={session?.cwd}>
-          {session && shortPath(session.cwd)}
-        </span>
-        <ContextChip />
-      </div>
+      <ComposerStatus
+        agent={agent}
+        models={models}
+        configOptions={configOptions}
+        session={session}
+        onSwitchAgent={openAgentMenu}
+      />
     </div>
   );
-}
+});

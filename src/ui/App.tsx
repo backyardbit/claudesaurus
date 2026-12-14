@@ -9,7 +9,7 @@ import {
   RotateCw,
   X,
 } from "lucide-react";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { AuthRequest } from "../shared/protocol";
 import { Celebration } from "./components/Celebration";
 import { CopyButton } from "./components/CodeBlock";
@@ -86,7 +86,7 @@ const planIcon = (status: PlanEntry["status"]) =>
     <Circle size={14} className="dim" />
   );
 
-function PlanPill({ plan }: { plan: PlanEntry[] }) {
+const PlanPill = memo(function PlanPill({ plan }: { plan: PlanEntry[] }) {
   const done = plan.filter((e) => e.status === "completed").length;
   if (done === plan.length) return null;
   const current =
@@ -120,7 +120,7 @@ function PlanPill({ plan }: { plan: PlanEntry[] }) {
       </Popover>
     </div>
   );
-}
+});
 
 export function App() {
   const phase = useAppState((s) => s.phase);
@@ -156,6 +156,7 @@ export function App() {
   const sentMessage = useRef<string | null>(null);
   const [transcript, setTranscript] = useState(false);
   const [away, setAway] = useState(false);
+  const toggleTranscript = useCallback(() => setTranscript((v) => !v), []);
 
   const follow = useCallback(() => {
     const view = scroller.current;
@@ -271,7 +272,7 @@ export function App() {
             </button>
           )}
           <PlanPill plan={plan} />
-          <Composer toggleTranscript={() => setTranscript((v) => !v)} />
+          <Composer toggleTranscript={toggleTranscript} />
         </div>
         {toast && <div className="toast">{toast}</div>}
         {hasTopCorner && (
