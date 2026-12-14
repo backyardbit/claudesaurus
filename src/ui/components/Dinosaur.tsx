@@ -116,6 +116,9 @@ function pose(u: number) {
 const EGG =
   "M32 5.5C40 5.5 45.5 17 45.5 25.5C45.5 32.5 39.5 37 32 37C24.5 37 18.5 32.5 18.5 25.5C18.5 17 24 5.5 32 5.5Z";
 const CRACK = "21,21 24,18.3 27,21.6 30,18.3 33,21.6 36,18.3 39,21.6 42,18.3 47,21";
+const CRACK_TOP = `0,0 64,0 64,21 ${CRACK.split(" ").reverse().join(" ")} 0,21`;
+const CRACK_BOTTOM = `0,21 ${CRACK} 64,21 64,40 0,40`;
+const EGG_SCALE = scaleAbout(0.8, 32, 37);
 const SPOTS = [
   [27, 12, 1.6],
   [37.5, 13.5, 1.2],
@@ -246,18 +249,18 @@ export function Dinosaur({ seconds }: { seconds: number }) {
     <svg className="dino working-dino" viewBox="0 0 64 40" aria-hidden="true">
       <defs>
         <clipPath id={top}>
-          <polygon points={`0,0 64,0 64,21 ${CRACK.split(" ").reverse().join(" ")} 0,21`} />
+          <polygon points={CRACK_TOP} />
         </clipPath>
         <clipPath id={inside}>
           <path d={EGG} />
           <rect width="64" height="21" />
         </clipPath>
         <clipPath id={bottom}>
-          <polygon points={`0,21 ${CRACK} 64,21 64,40 0,40`} />
+          <polygon points={CRACK_BOTTOM} />
         </clipPath>
       </defs>
       {at.eggShown && (
-        <g transform={scaleAbout(0.8, 32, 37)}>
+        <g transform={EGG_SCALE}>
           <g transform={at.eggPop}>
             <ellipse cx="32" cy="37.3" rx="12" ry="1.5" className="shadow" />
             <g transform={at.egg}>
