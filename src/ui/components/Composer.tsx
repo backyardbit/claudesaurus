@@ -40,6 +40,7 @@ const AGENT_COLUMNS = 3;
 const CONSUMED_KEY_WINDOW_MS = 100;
 const EDIT_BACKUP_MS = 250;
 const EMPTY_COMMANDS: AvailableCommand[] = [];
+const EMPTY_ENTRIES: MenuEntry[] = [];
 const TYPED_INPUT = new Set(["insertText", "insertLineBreak", "insertParagraph"]);
 const RESUME_PATTERN = /^\/resume\s+(.*)$/s;
 const AGENT_PATTERN = /^\/agent\s+(.*)$/s;
@@ -231,64 +232,92 @@ export const Composer = memo(function Composer({
   const model = models[0];
   const canPickModel = model !== undefined;
 
-  const [text, setText] = useState("");
+  const [hasText, setHasText] = useState(false);
+  const [slashText, setSlashText] = useState("");
   const [images, setImages] = useState<PromptImage[]>([]);
+  const textRef = useRef("");
+  const hasTextRef = useRef(false);
+  const slashTextRef = useRef("");
+  const imagesRef = useRef<PromptImage[]>(images);
+  imagesRef.current = images;
   const savedImages = useRef<PromptImage[]>(images);
-  const latestDraft = useRef({ text, images });
-  latestDraft.current = { text, images };
   const editTimer = useRef<number | null>(null);
-  useEffect(() => {
-    const flush = () => {
-      if (editTimer.current !== null) {
-        window.clearTimeout(editTimer.current);
-        editTimer.current = null;
-      }
-      const current = latestDraft.current;
-      const imagesChanged = savedImages.current !== current.images;
-      savedImages.current = current.images;
-      window.claudesaurus?.send({
-        type: "edit",
-        text: current.text,
-        images: imagesChanged ? current.images : undefined,
-      });
-    };
-    const imagesChanged = savedImages.current !== images;
-    if (imagesChanged || text === "") {
-      flush();
-    } else if (editTimer.current === null) {
-      editTimer.current = window.setTimeout(flush, EDIT_BACKUP_MS);
-    }
-    return () => {
-      if (editTimer.current !== null) {
-        window.clearTimeout(editTimer.current);
-        editTimer.current = null;
-      }
-    };
-  }, [text, images]);
-  useEffect(() => {
-    const flushOnHide = () => {
-      if (editTimer.current === null) return;
+  const input = useRef<HTMLTextAreaElement>(null);
+
+  const flushEdit = useCallback(() => {
+    if (editTimer.current !== null) {
       window.clearTimeout(editTimer.current);
       editTimer.current = null;
-      const current = latestDraft.current;
-      const imagesChanged = savedImages.current !== current.images;
-      savedImages.current = current.images;
-      window.claudesaurus?.send({
-        type: "edit",
-        text: current.text,
-        images: imagesChanged ? current.images : undefined,
-      });
+    }
+    const currentImages = imagesRef.current;
+    const imagesChanged = savedImages.current !== currentImages;
+    savedImages.current = currentImages;
+    window.claudesaurus?.send({
+      type: "edit",
+      text: textRef.current,
+      images: imagesChanged ? currentImages : undefined,
+    });
+  }, []);
+
+  const scheduleEdit = useCallback(
+    (immediate: boolean) => {
+      if (immediate) {
+        flushEdit();
+        return;
+      }
+      if (editTimer.current === null) {
+        editTimer.current = window.setTimeout(flushEdit, EDIT_BACKUP_MS);
+      }
+    },
+    [flushEdit],
+  );
+
+  const syncText = useCallback(
+    (next: string, updateDom: boolean) => {
+      textRef.current = next;
+      if (updateDom) {
+        const el = input.current;
+        if (el && el.value !== next) {
+          el.value = next;
+          el.dispatchEvent(new Event("input", { bubbles: false }));
+        }
+      }
+      const nonEmpty = next.trim() !== "";
+      if (nonEmpty !== hasTextRef.current) {
+        hasTextRef.current = nonEmpty;
+        setHasText(nonEmpty);
+      }
+      const nextSlash = next.startsWith("/") ? next : "";
+      if (nextSlash !== slashTextRef.current) {
+        slashTextRef.current = nextSlash;
+        setSlashText(nextSlash);
+      }
+      scheduleEdit(next === "");
+    },
+    [scheduleEdit],
+  );
+
+  useEffect(() => {
+    if (savedImages.current !== images) flushEdit();
+  }, [images, flushEdit]);
+
+  useEffect(() => {
+    const flushOnHide = () => {
+      if (editTimer.current !== null) flushEdit();
     };
     window.addEventListener("pagehide", flushOnHide);
     document.addEventListener("visibilitychange", flushOnHide);
     return () => {
+      if (editTimer.current !== null) {
+        window.clearTimeout(editTimer.current);
+        editTimer.current = null;
+      }
       window.removeEventListener("pagehide", flushOnHide);
       document.removeEventListener("visibilitychange", flushOnHide);
     };
-  }, []);
+  }, [flushEdit]);
   const [selected, setSelected] = useState(0);
   const [menuDismissed, setMenuDismissed] = useState(false);
-  const input = useRef<HTMLTextAreaElement>(null);
   const caret = window.claudesaurus?.caret;
   useLayoutEffect(() => {
     if (input.current && caret) return trackRexCaret(input.current, caret);
@@ -299,18 +328,20 @@ export const Composer = memo(function Composer({
     if (draft === null) return;
     const taken = actions.takeDraft();
     if (taken === null) return;
-    setText((typed) => (typed.trim() === "" ? taken : `${typed.trimEnd()}\n\n${taken}`));
+    const typed = textRef.current;
+    syncText(typed.trim() === "" ? taken : `${typed.trimEnd()}\n\n${taken}`, true);
     input.current?.focus();
-  }, [draft, actions]);
+  }, [draft, actions, syncText]);
 
-  const slash = text.startsWith("/");
-  const resumeQuery = slash && canResume ? (RESUME_PATTERN.exec(text)?.[1] ?? null) : null;
+  const slash = slashText !== "";
+  const resumeQuery = slash && canResume ? (RESUME_PATTERN.exec(slashText)?.[1] ?? null) : null;
   const resuming = resumeQuery !== null;
-  const agentQuery = slash ? (AGENT_PATTERN.exec(text)?.[1] ?? null) : null;
+  const agentQuery = slash ? (AGENT_PATTERN.exec(slashText)?.[1] ?? null) : null;
   const choosingAgent = agentQuery !== null;
-  const modelQuery = slash && canPickModel ? (MODEL_PATTERN.exec(text)?.[1] ?? null) : null;
+  const modelQuery = slash && canPickModel ? (MODEL_PATTERN.exec(slashText)?.[1] ?? null) : null;
   const choosingModel = modelQuery !== null;
-  const projectQuery = slash && canOpenProjects ? (PROJECT_PATTERN.exec(text)?.[1] ?? null) : null;
+  const projectQuery =
+    slash && canOpenProjects ? (PROJECT_PATTERN.exec(slashText)?.[1] ?? null) : null;
   const choosingProject = projectQuery !== null;
   const picking = resuming || choosingAgent || choosingModel || choosingProject;
 
@@ -318,11 +349,18 @@ export const Composer = memo(function Composer({
     () =>
       !slash || menuDismissed || picking
         ? EMPTY_COMMANDS
-        : matchCommands(commands, text, canResume, updateVersion, canPickModel, canOpenProjects),
+        : matchCommands(
+            commands,
+            slashText,
+            canResume,
+            updateVersion,
+            canPickModel,
+            canOpenProjects,
+          ),
     [
       slash,
       commands,
-      text,
+      slashText,
       menuDismissed,
       picking,
       canResume,
@@ -402,15 +440,17 @@ export const Composer = memo(function Composer({
               pick: () => pickWith(() => actions.resume(p.sessionId)),
               fill: () => pickWith(() => actions.resume(p.sessionId)),
             }))
-          : matches.map((c) => ({
-              key: c.name,
-              name: `/${c.name}`,
-              detail: c.description ?? "",
-              mono: true,
-              typed: `/${c.name}`.toLowerCase().startsWith(text.toLowerCase()),
-              pick: () => (c.input ? complete(c) : submit(false, `/${c.name}`)),
-              fill: () => complete(c),
-            }));
+          : matches.length === 0
+            ? EMPTY_ENTRIES
+            : matches.map((c) => ({
+                key: c.name,
+                name: `/${c.name}`,
+                detail: c.description ?? "",
+                mono: true,
+                typed: `/${c.name}`.toLowerCase().startsWith(slashText.toLowerCase()),
+                pick: () => (c.input ? complete(c) : submit(false, `/${c.name}`)),
+                fill: () => complete(c),
+              }));
 
   const active = entries[Math.min(selected, entries.length - 1)];
   const menuTitle = menuDismissed
@@ -445,7 +485,7 @@ export const Composer = memo(function Composer({
                     : "You have no Claude Code Projects yet"
             : null;
   const menuOpen = entries.length > 0 || menuTitle !== null;
-  const canSend = phase === "ready" && (text.trim() !== "" || images.length > 0);
+  const canSend = phase === "ready" && (hasText || images.length > 0);
 
   useEffect(() => {
     const el = input.current;
@@ -502,21 +542,21 @@ export const Composer = memo(function Composer({
 
   function pickWith(fn: () => void) {
     fn();
-    setText("");
+    syncText("", true);
     setSelected(0);
   }
 
   function complete(command: AvailableCommand) {
-    setText(`/${command.name} `);
+    syncText(`/${command.name} `, true);
     setSelected(0);
   }
 
   function openMenu(prefix: string) {
-    setText(prefix);
+    syncText(prefix, true);
     setMenuDismissed(false);
   }
 
-  function submit(now = false, value = text) {
+  function submit(now = false, value = textRef.current) {
     const command = value.trim();
     if (command === "/agent") return openMenu("/agent ");
     if (choosingAgent) return;
@@ -538,12 +578,13 @@ export const Composer = memo(function Composer({
     else {
       actions.send({ text: command, images }, { now });
     }
-    setText("");
+    syncText("", true);
     setImages([]);
   }
 
   function handleKey(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (text === "" && /^[1-9]$/.test(e.key)) {
+    const currentText = textRef.current;
+    if (currentText === "" && /^[1-9]$/.test(e.key)) {
       const idx = Number(e.key) - 1;
       const method = auth?.methods[idx];
       if (method) {
@@ -556,9 +597,9 @@ export const Composer = memo(function Composer({
         return actions.answerPermission(pendingPermission.requestId, option.optionId);
       }
     }
-    if (suggestion && text === "" && e.key === "Tab" && !e.shiftKey) {
+    if (suggestion && currentText === "" && e.key === "Tab" && !e.shiftKey) {
       e.preventDefault();
-      return setText(suggestion);
+      return syncText(suggestion, true);
     }
     if (menuOpen) {
       if (choosingAgent && e.key.startsWith("Arrow") && entries.length > 0) {
@@ -612,10 +653,10 @@ export const Composer = memo(function Composer({
       e.preventDefault();
       if (picked) actions.copy(picked);
       else if (running) actions.cancel();
-      else setText("");
+      else syncText("", true);
       return;
     }
-    if (e.ctrlKey && e.key === "d" && text === "") {
+    if (e.ctrlKey && e.key === "d" && currentText === "") {
       e.preventDefault();
       actions.quit();
     }
@@ -630,10 +671,10 @@ export const Composer = memo(function Composer({
   }
 
   const openAgentMenu = useCallback(() => {
-    setText("/agent ");
+    syncText("/agent ", true);
     setMenuDismissed(false);
     input.current?.focus();
-  }, []);
+  }, [syncText]);
 
   return (
     <div className="composer-wrap">
@@ -757,7 +798,7 @@ export const Composer = memo(function Composer({
             // biome-ignore lint/a11y/noAutofocus: the composer is the page's one input
             autoFocus
             rows={1}
-            value={text}
+            defaultValue=""
             placeholder={
               phase === "connecting"
                 ? `Starting ${agentName}…`
@@ -768,9 +809,13 @@ export const Composer = memo(function Composer({
                     : `Ask ${agentName} anything`
             }
             onChange={(e) => {
-              setText(e.target.value);
-              setSelected(0);
-              setMenuDismissed(false);
+              const value = e.target.value;
+              const wasSlash = slashTextRef.current !== "";
+              syncText(value, false);
+              if (wasSlash || value.startsWith("/")) {
+                setSelected(0);
+                setMenuDismissed(false);
+              }
             }}
             onKeyDown={(e) => {
               handleKey(e);
