@@ -40,3 +40,16 @@ test("the composer owns the visible caret while Rex tracks its cell", async () =
   frames.end(begin + tile + end);
   expect(await text(frames)).toBe(`${hide}\x1b[13;21H\x1b[21;31H${begin}${tile}\x1b[21;31H${end}`);
 });
+
+test("coalesces a synchronized frame chunk into a single write", async () => {
+  const frames = new CursorFrames();
+  const chunks: Buffer[] = [];
+  frames.on("data", (chunk: Buffer) => chunks.push(chunk));
+  frames.move(0.5, 0.75, 80, 24);
+  chunks.length = 0;
+  frames.write(begin + tile + end);
+  frames.end();
+  await new Promise((resolve) => frames.once("end", resolve));
+  expect(chunks).toHaveLength(1);
+  expect(chunks[0]?.toString("utf8")).toBe(`${begin}${tile}\x1b[19;41H${end}`);
+});
