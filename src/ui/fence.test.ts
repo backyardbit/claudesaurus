@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { Markdown } from "./components/Markdown";
+import { Markdown, splitStreamingBlocks } from "./components/Markdown";
 import { fenceIsOpen } from "./fence";
 import { createStore, installStore } from "./store";
 
@@ -95,4 +95,31 @@ test("streaming code retains the Markdown parser's whitespace and escaping", () 
     const message = `\`\`\`ts\n${code}`;
     expect(render(message, true)).toBe(render(message, false));
   }
+});
+
+test("streaming mixed Markdown splits headings, lists, links and code blocks without changing HTML", () => {
+  const rich = [
+    "## Summary",
+    "",
+    "Updated [the module](https://example.com) with **two changes**:",
+    "",
+    "- First item with `code`",
+    "- Second item",
+    "",
+    "```ts",
+    "export const x = 1;",
+    "```",
+    "",
+    "### Follow-up",
+    "",
+    "A concluding paragraph with $x^2$ math.",
+  ].join("\n");
+  expect(splitStreamingBlocks(rich)?.length).toBeGreaterThanOrEqual(5);
+  expect(render(rich, true)).toBe(render(rich, false));
+
+  const trailingOpen = `${rich}\n\n\`\`\`ts\nconst y = 2;\n`;
+  expect(render(trailingOpen, true)).toBe(render(trailingOpen, false));
+
+  const looseList = "1. First\n\n   continued paragraph\n\n2. Second\n\nAfter list.";
+  expect(render(looseList, true)).toBe(render(looseList, false));
 });

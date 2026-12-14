@@ -19,7 +19,12 @@ function normalizeProse(prose: string) {
     .replace(/^[ \t]*\$\$(.+?)\$\$[ \t]*$/gm, (_, body: string) => displayBlock(body));
 }
 
+export function hasMath(text: string) {
+  return text.includes("$") || text.includes("\\[") || text.includes("\\(");
+}
+
 export function normalizeMath(text: string) {
+  if (!hasMath(text)) return text;
   return text
     .split(CODE)
     .map((part, i) => (i % 2 === 1 ? part : normalizeProse(part)))
