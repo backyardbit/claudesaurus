@@ -8,6 +8,7 @@ const WORDS =
   );
 
 const FRAME_MS = 1000 / 12;
+const SCROLL_RESUME_MS = 180;
 const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export const Working = memo(function Working({ since }: { since: number }) {
@@ -15,20 +16,50 @@ export const Working = memo(function Working({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now());
   const [firstWord] = useState(() => Math.floor(Math.random() * WORDS.length));
   useEffect(() => {
-    if (!root.current) return;
+    const el = root.current;
+    if (!el) return;
+    const scroller = el.closest(".scroller");
     const tick = () => setNow(Date.now());
     let timer: number | undefined;
-    const observer = new IntersectionObserver((entries) => {
+    let resume: number | undefined;
+    let visible = false;
+    let scrolling = false;
+
+    const sync = () => {
       window.clearInterval(timer);
-      if (entries.at(-1)?.isIntersecting) {
+      timer = undefined;
+      if (visible && !scrolling && !document.hidden) {
         tick();
         timer = window.setInterval(tick, still ? 1000 : FRAME_MS);
       }
+    };
+
+    const onScroll = () => {
+      if (!visible) return;
+      if (!scrolling) {
+        scrolling = true;
+        sync();
+      }
+      window.clearTimeout(resume);
+      resume = window.setTimeout(() => {
+        scrolling = false;
+        sync();
+      }, SCROLL_RESUME_MS);
+    };
+
+    const observer = new IntersectionObserver((entries) => {
+      visible = entries.at(-1)?.isIntersecting ?? false;
+      sync();
     });
-    observer.observe(root.current);
+    observer.observe(el);
+    document.addEventListener("visibilitychange", sync);
+    scroller?.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       observer.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+      scroller?.removeEventListener("scroll", onScroll);
       window.clearInterval(timer);
+      window.clearTimeout(resume);
     };
   }, []);
   const elapsed = Math.max(0, now - since);

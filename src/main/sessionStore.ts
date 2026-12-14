@@ -30,17 +30,37 @@ function read(file: string): Stored {
 export function createSessionStore(file = statePath(["sessions.json"])) {
   const mine: Stored = {};
   let timer: NodeJS.Timeout | null = null;
+  let cached: Stored = {};
+  let cachedStamp: string | null = null;
+
+  function disk(): Stored {
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    if (!stat) {
+      cached = {};
+      cachedStamp = null;
+      return cached;
+    }
+    const stamp = `${stat.ino}:${stat.mtimeMs}:${stat.size}`;
+    if (stamp === cachedStamp) return cached;
+    cached = read(file);
+    cachedStamp = stamp;
+    return cached;
+  }
 
   function save() {
     timer = null;
-    const newest = Object.entries({ ...read(file), ...mine })
+    const newest = Object.entries({ ...disk(), ...mine })
       .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
       .slice(0, MAX_SESSIONS);
-    writeAtomic(file, JSON.stringify(Object.fromEntries(newest)));
+    const merged = Object.fromEntries(newest);
+    writeAtomic(file, JSON.stringify(merged));
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    cached = merged;
+    cachedStamp = stat ? `${stat.ino}:${stat.mtimeMs}:${stat.size}` : null;
   }
 
   const get = (sessionId: string): StoredSession | null =>
-    mine[sessionId] ?? read(file)[sessionId] ?? null;
+    mine[sessionId] ?? disk()[sessionId] ?? null;
 
   return {
     get,

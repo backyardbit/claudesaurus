@@ -55,3 +55,17 @@ test("an update keeps what another copy saved about the session", () => {
     used: 5,
   });
 });
+
+test("re-reads when another copy updates the file and keeps cached reads consistent", () => {
+  const file = temporaryFile();
+  const one = createSessionStore(file);
+  const two = createSessionStore(file);
+  expect(one.get("a")).toBeNull();
+  two.update("a", { agent: "claude-acp", title: "First" });
+  two.flush();
+  expect(one.get("a")?.title).toBe("First");
+  expect(one.get("a")?.title).toBe("First");
+  two.update("a", { title: "Second" });
+  two.flush();
+  expect(one.get("a")?.title).toBe("Second");
+});
