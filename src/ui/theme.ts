@@ -27,6 +27,7 @@ const ANSI: [number, string][] = [
   [2, "--green"],
   [3, "--yellow"],
   [4, "--blue"],
+  [5, "--magenta"],
 ];
 
 function apply(theme: TerminalTheme) {

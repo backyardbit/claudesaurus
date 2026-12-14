@@ -307,8 +307,12 @@ kbd {
   white-space: nowrap;
 }
 .effort-panel {
-  width: 19rem;
-  padding: 0.6rem 0.8rem 0.5rem;
+  width: min(19rem, 100%);
+  min-width: min(19rem, 75vw);
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--effort-color) 53%, var(--bg));
+  padding: 0.85rem 0.65rem 0.7rem;
+  background: linear-gradient(var(--bg), color-mix(in srgb, var(--effort-color) 9%, var(--bg)));
 }
 :is(.effort-heading, .context-heading) {
   display: flex;
@@ -320,11 +324,25 @@ kbd {
   color: color-mix(in oklab, var(--effort-color) 70%, var(--fg));
   font-weight: 600;
 }
+.effort-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  & i {
+    width: 3px;
+    background: currentColor;
+    border-radius: 2px;
+  }
+}
 .effort-slider {
-  --thumb: 20px;
+  container-type: inline-size;
+  --thumb: 37px;
+  --offset: calc((100% - var(--thumb)) * var(--effort-fraction));
   position: relative;
-  height: 2.1rem;
-  margin-top: 0.15rem;
+  height: var(--thumb);
+  margin-top: 0.75rem;
+  background: var(--line);
+  border-radius: 12px;
   & input {
     appearance: none;
     position: absolute;
@@ -332,52 +350,67 @@ kbd {
     width: 100%;
     height: 100%;
     margin: 0;
-    background: transparent;
-    cursor: pointer;
-    outline: none;
-    &::-webkit-slider-runnable-track {
-      height: var(--thumb);
-      background: transparent;
+    opacity: 0;
+    cursor: grab;
+    touch-action: none;
+    &:active {
+      cursor: grabbing;
     }
-    &::-webkit-slider-thumb {
-      appearance: none;
-      width: var(--thumb);
-      height: var(--thumb);
-      border: 3px solid var(--well);
-      border-radius: 50%;
-      background: var(--effort-color);
-      box-shadow: 0 0 0 1px var(--effort-color);
-    }
-    &:focus-visible::-webkit-slider-thumb {
-      box-shadow: 0 0 0 3px color-mix(in oklab, var(--effort-color) 40%, transparent);
+  }
+  &:has(input:focus-visible) .effort-thumb {
+    outline: 2px solid var(--effort-color);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &[data-dragging="false"] {
+      & .effort-thumb {
+        transition: left 160ms ease-out;
+      }
+      & .effort-fill {
+        transition: width 160ms ease-out;
+      }
     }
   }
 }
-.effort-rail {
+.effort-thumb {
   position: absolute;
-  inset: 50% 0 auto;
-  height: 12px;
-  transform: translateY(-50%);
-  border-radius: 6px;
-  background: var(--line);
-  overflow: hidden;
+  left: var(--offset);
+  width: var(--thumb);
+  height: 100%;
+  background: linear-gradient(
+    150deg,
+    white 55%,
+    color-mix(in srgb, white 95%, var(--effort-color))
+  );
+  border-radius: 12px;
+  box-shadow:
+    0 2px 5px #0003,
+    0 0 10px #0002;
 }
 .effort-fill {
+  --shade: black;
+  :root[data-scheme="dark"] & {
+    --shade: var(--bg);
+  }
   height: 100%;
-  width: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--effort-fraction));
-  background: var(--effort-color);
-}
-.effort-dot {
-  position: absolute;
-  top: 50%;
-  left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--stop));
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  background: var(--faint);
-  &.passed {
-    background: color-mix(in oklab, var(--well) 80%, transparent);
+  width: calc(var(--offset) + var(--thumb));
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 0 15px color-mix(in srgb, var(--effort-color) 33%, transparent);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--effort-color), var(--shade) 56%),
+    color-mix(in srgb, var(--effort-color), black 9%),
+    color-mix(in srgb, var(--effort-color), white 30%)
+  );
+  & canvas {
+    display: block;
+    width: 100cqw;
+    height: 350%;
+    transform: translateY(-70%);
+    @media (prefers-reduced-motion: no-preference) {
+      transition: transform 3.5s ease-out;
+    }
   }
 }
 .badge {
