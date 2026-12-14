@@ -97,5 +97,5 @@ try {
   }
 } finally {
   fs.unlinkSync(file);
-  rex("block", "close", "-s", block, block);
+  rex("session", "kill", session.session_id);
 }

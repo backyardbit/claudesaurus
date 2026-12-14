@@ -4,6 +4,7 @@ import {
   Children,
   type ComponentProps,
   createContext,
+  Fragment,
   isValidElement,
   memo,
   type ReactNode,
@@ -159,6 +160,55 @@ const transforms: ComponentProps<typeof ReactMarkdown>["rehypePlugins"] = [
 const rehypePlugins = [markOpenFence, ...transforms];
 const htmlPlugins = [markOpenFence, rehypeRaw, ...transforms];
 
+const Body = memo(function Body({ text }: { text: string }) {
+  return (
+    <ReactMarkdown
+      remarkPlugins={remarkPlugins}
+      rehypePlugins={text.includes("<") ? htmlPlugins : rehypePlugins}
+      components={components}
+      urlTransform={(url, key) =>
+        key === "src" && /^file:\/\//i.test(url) ? url : defaultUrlTransform(url)
+      }
+    >
+      {normalizeMath(text)}
+    </ReactMarkdown>
+  );
+});
+
+function streamingBody(text: string) {
+  const opener = /^`{3}([a-zA-Z0-9_+-]+)\n/.exec(text);
+  const language = opener?.[1];
+  if (
+    opener &&
+    language &&
+    language !== "math" &&
+    !/[\r\0]/.test(text) &&
+    !text.includes("```", 3)
+  ) {
+    const code = text.slice(opener[0].length).replace(/\n$/, "");
+    const source = code ? `${code}\n` : "";
+    return (
+      <CodeBlock language={language} source={code} writing>
+        <Source language={language} source={source} writing />
+      </CodeBlock>
+    );
+  }
+
+  if (text.length < 1024 || text.includes("\n\n\n") || /[<[$\\\r]|^[^a-zA-Z\n]/m.test(text))
+    return <Body text={text} />;
+  const paragraphs = text.replace(/\n+$/, "").split("\n\n");
+  const groups: ReactNode[] = [];
+  for (let start = 0; start < paragraphs.length; start += 8) {
+    groups.push(
+      <Fragment key={start}>
+        {start > 0 && "\n"}
+        <Body text={paragraphs.slice(start, start + 8).join("\n\n")} />
+      </Fragment>,
+    );
+  }
+  return groups;
+}
+
 export const Markdown = memo(function Markdown({
   text,
   streaming = false,
@@ -168,18 +218,7 @@ export const Markdown = memo(function Markdown({
 }) {
   return (
     <StreamingContext.Provider value={streaming}>
-      <div className="markdown">
-        <ReactMarkdown
-          remarkPlugins={remarkPlugins}
-          rehypePlugins={text.includes("<") ? htmlPlugins : rehypePlugins}
-          components={components}
-          urlTransform={(url, key) =>
-            key === "src" && /^file:\/\//i.test(url) ? url : defaultUrlTransform(url)
-          }
-        >
-          {normalizeMath(text)}
-        </ReactMarkdown>
-      </div>
+      <div className="markdown">{streaming ? streamingBody(text) : <Body text={text} />}</div>
     </StreamingContext.Provider>
   );
 });

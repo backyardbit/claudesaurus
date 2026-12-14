@@ -1,6 +1,36 @@
-function caretPoint(input: HTMLTextAreaElement) {
+type TextInput = HTMLTextAreaElement & {
+  createValueRange?: (
+    start: number,
+    end: number,
+  ) => {
+    getBoundingClientRect(): DOMRect;
+    disconnect(): void;
+  };
+};
+
+function caretPoint(input: TextInput) {
   const box = input.getBoundingClientRect();
   if (!input.value) return { x: box.left, y: box.top + box.height / 2 };
+  const offset =
+    input.selectionDirection === "backward" ? input.selectionStart : input.selectionEnd;
+  if (
+    input.createValueRange &&
+    input.value[offset] !== "\n" &&
+    !(offset === input.value.length && input.value.endsWith("\n"))
+  ) {
+    const range = input.createValueRange(offset, offset);
+    try {
+      const rect = range.getBoundingClientRect();
+      if (rect.height > 0) {
+        return {
+          x: rect.left,
+          y: Math.max(box.top, Math.min(box.bottom, rect.top + rect.height / 2)),
+        };
+      }
+    } finally {
+      range.disconnect();
+    }
+  }
   const style = getComputedStyle(input);
   const mirror = document.createElement("div");
   Object.assign(mirror.style, {
@@ -23,10 +53,7 @@ function caretPoint(input: HTMLTextAreaElement) {
   mirror.append(text);
   document.body.append(mirror);
   const range = document.createRange();
-  range.setStart(
-    text,
-    input.selectionDirection === "backward" ? input.selectionStart : input.selectionEnd,
-  );
+  range.setStart(text, offset);
   range.collapse(true);
   const rect = range.getBoundingClientRect();
   mirror.remove();
