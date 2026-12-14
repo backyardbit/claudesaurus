@@ -7,7 +7,7 @@ import {
   Info,
   TriangleAlert,
 } from "lucide-react";
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { formatDuration } from "../format";
 import { isMessageCall, isSpawnCall } from "../spawnCalls";
 import {
@@ -227,7 +227,8 @@ function holdsPrompt(item: Item, permissions: PermissionRequest[]) {
   return permissions.some((r) => calls.has(r.toolCall.toolCallId));
 }
 
-const sameItems = (a: Run, b: Run) => a.length === b.length && a.every((item, i) => item === b[i]);
+const sameItems = (a: Run, b: Run) =>
+  a === b || (a.length === b.length && a.every((item, i) => item === b[i]));
 
 type ToolRunProps = { items: Run; permissions: PermissionRequest[]; streaming: boolean };
 
@@ -358,8 +359,12 @@ type TurnProps = {
 const Turn = memo(
   function Turn({ items, permissions, background, time, running }: TurnProps) {
     const [open, setOpen] = useState(false);
-    const folded = running ? new Set<string>() : foldedItems(items, permissions, background);
-    const fold = items.findIndex((item) => folded.has(item.id));
+    const folded = useMemo(
+      () => (running ? new Set<string>() : foldedItems(items, permissions, background)),
+      [running, items, permissions, background],
+    );
+    const fold = useMemo(() => items.findIndex((item) => folded.has(item.id)), [items, folded]);
+    const edits = useMemo(() => (fold === -1 ? null : turnEdits(items)), [fold, items]);
     if (fold === -1) {
       return (
         <div className="turn">
@@ -373,7 +378,6 @@ const Turn = memo(
       );
     }
     const after = items.slice(fold);
-    const edits = turnEdits(items);
     return (
       <div className="turn">
         <Runs
@@ -394,7 +398,7 @@ const Turn = memo(
           background={background}
           streaming={false}
         />
-        {edits.files > 0 && (
+        {edits && edits.files > 0 && (
           <div className="turn-edits">
             <FileDiff size={13} />
             {edits.files} {edits.files === 1 ? "file" : "files"} changed
@@ -431,9 +435,21 @@ export function Timeline({
   const commands = useAppState((s) => s.background);
   const times = useAppState((s) => s.turns);
   const background = useMemo(() => new Set(commands.map((c) => c.id)), [commands]);
+  const prevTurns = useRef<Run[]>([]);
+  const turns = useMemo(() => {
+    const next = splitTurns(items);
+    const prev = prevTurns.current;
+    for (let i = 0; i < next.length; i += 1) {
+      const prior = prev[i];
+      const current = next[i];
+      if (prior && current && sameItems(prior, current)) next[i] = prior;
+    }
+    prevTurns.current = next;
+    return next;
+  }, [items]);
   return (
     <>
-      {splitTurns(items).map((turn, i, turns) => (
+      {turns.map((turn, i) => (
         <Turn
           key={turn[0].id}
           items={turn}

@@ -31,6 +31,12 @@ export const McpInputSchema = z
 
 function isClaudesaurusCall(tool: ToolState, pattern: RegExp, toolName: string) {
   if (pattern.test(tool.toolName ?? "") || pattern.test(tool.title)) return true;
+  if (
+    !(tool.rawInput instanceof Object) ||
+    (!("ServerName" in tool.rawInput) && !("serverName" in tool.rawInput))
+  ) {
+    return false;
+  }
   const wrapped = McpCallWrapperSchema.parse(tool.rawInput);
   return (
     (wrapped.ServerName ?? wrapped.serverName) === "claudesaurus" &&

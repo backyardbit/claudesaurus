@@ -471,3 +471,23 @@ test("ending a turn keeps settled tool branches intact while closing unfinished 
   });
   expect(play([end], done).items).toBe(done.items);
 });
+
+test("swarmItems keeps its reference across streamed text chunks and updates on tool or prompt changes", () => {
+  const started = play([
+    session(false),
+    { type: "userMessage", text: "hi", images: [] },
+    update({ sessionUpdate: "tool_call", toolCallId: "t1", title: "Read", status: "in_progress" }),
+  ]);
+  const streamed = play(
+    [text("agent_message_chunk", "Hel"), text("agent_message_chunk", "lo")],
+    started,
+  );
+  expect(streamed.items).not.toBe(started.items);
+  expect(streamed.swarmItems).toBe(started.swarmItems);
+
+  const updated = play(
+    [update({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed" })],
+    streamed,
+  );
+  expect(updated.swarmItems).toBe(updated.items);
+});
