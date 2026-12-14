@@ -14,6 +14,8 @@
   --sans: "Inter Variable", system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, monospace;
   --column: 54rem;
+  --dock-gutter: 1.5rem;
+  --composer-inset: 1.1rem;
   font-size: 15px;
   color-scheme: light;
 }
@@ -200,7 +202,8 @@ kbd {
 .column {
   max-width: var(--column);
   margin: 0 auto;
-  padding: 1rem 1.5rem 2rem;
+  /* Stay inside the composer pill's text field so the dock below never clips text at the edges. */
+  padding: 1rem calc(var(--dock-gutter) + var(--composer-inset)) 2rem;
   gap: 0.9rem;
   min-height: 100%;
   &.reserve {
@@ -225,7 +228,7 @@ kbd {
   max-width: var(--column);
   width: 100%;
   margin: 0 auto;
-  padding: 0 1.5rem 0.9rem;
+  padding: 0 var(--dock-gutter) 0.9rem;
 }
 
 /* The dock sits below the chat rather than over it. Rex draws the chat as images, and while the
@@ -1138,7 +1141,7 @@ kbd {
   border: 1px solid var(--line);
   border-radius: 1.5rem;
   background: var(--well);
-  padding: 0.4rem 0.4rem 0.4rem 1.1rem;
+  padding: 0.4rem 0.4rem 0.4rem var(--composer-inset);
   & textarea {
     flex: 1;
     min-width: 0;
@@ -2273,6 +2276,9 @@ kbd {
   background: var(--claude);
 }
 @media (pointer: coarse), (max-width: 480px) {
+  :root {
+    --dock-gutter: 0.5rem;
+  }
   & .send {
     width: 44px;
     height: 44px;
@@ -2280,9 +2286,6 @@ kbd {
   & .status-button,
   & .permission-options button {
     min-height: 36px;
-  }
-  & .column {
-    padding-inline: 0.85rem;
   }
   & .composer textarea {
     max-height: 24vh;
