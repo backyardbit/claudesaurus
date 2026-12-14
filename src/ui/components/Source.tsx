@@ -1,11 +1,66 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import type { Token } from "../syntax";
 import type { Request } from "../syntax.worker";
 import SyntaxWorker from "../syntax.worker?worker&inline";
 
+const MAX_CACHE = 256;
+const MAX_CACHED_SOURCE = 65_536;
+
+type ObserverBucket = {
+  observer: IntersectionObserver;
+  callbacks: WeakMap<Element, (visible: boolean) => void>;
+};
+
 let worker: Worker | undefined;
 let nextId = 0;
 const pending = new Map<number, (ranges: Token[]) => void>();
+const tokenCache = new Map<string, Token[]>();
+const observers = new WeakMap<Element | Document, ObserverBucket>();
+
+function readCache(key: string) {
+  const hit = tokenCache.get(key);
+  if (hit === undefined) return undefined;
+  tokenCache.delete(key);
+  tokenCache.set(key, hit);
+  return hit;
+}
+
+function writeCache(key: string, ranges: Token[]) {
+  if (tokenCache.has(key)) tokenCache.delete(key);
+  else if (tokenCache.size >= MAX_CACHE) {
+    const oldest = tokenCache.keys().next().value;
+    if (oldest !== undefined) tokenCache.delete(oldest);
+  }
+  tokenCache.set(key, ranges);
+}
+
+function observeVisibility(
+  element: Element,
+  root: Element | null,
+  onChange: (visible: boolean) => void,
+) {
+  const key: Element | Document = root ?? document;
+  let bucket = observers.get(key);
+  if (!bucket) {
+    const callbacks = new WeakMap<Element, (visible: boolean) => void>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          callbacks.get(entry.target)?.(entry.isIntersecting);
+        }
+      },
+      { root, rootMargin: "600px" },
+    );
+    bucket = { observer, callbacks };
+    observers.set(key, bucket);
+  }
+  bucket.callbacks.set(element, onChange);
+  bucket.observer.observe(element);
+  return () => {
+    bucket.callbacks.delete(element);
+    bucket.observer.unobserve(element);
+  };
+}
 
 function highlight(request: Request, apply: (ranges: Token[]) => void) {
   if (!worker) {
@@ -26,7 +81,29 @@ function highlight(request: Request, apply: (ranges: Token[]) => void) {
   worker.postMessage(request);
 }
 
-export function Source({
+function buildRanges(text: ChildNode, ranges: Token[]) {
+  const pairs: [Highlight, StaticRange][] = [];
+  for (const [startOffset, endOffset, color] of ranges) {
+    const key = `syntax-${color}`;
+    let group = CSS.highlights.get(key);
+    if (!group) {
+      group = new Highlight();
+      CSS.highlights.set(key, group);
+    }
+    pairs.push([
+      group,
+      new StaticRange({
+        startContainer: text,
+        endContainer: text,
+        startOffset,
+        endOffset,
+      }),
+    ]);
+  }
+  return pairs;
+}
+
+export const Source = memo(function Source({
   source,
   language,
   writing,
@@ -40,43 +117,55 @@ export function Source({
     const element = code.current;
     const text = element?.firstChild;
     if (writing || !element || !text || !CSS.highlights) return;
+    const cacheKey = `${language}\0${source}`;
     let id = 0;
-    const painted: [Highlight, StaticRange][] = [];
-    const clear = () => {
-      pending.delete(id);
-      for (const [group, range] of painted) group.delete(range);
-      painted.length = 0;
+    let visible = false;
+    let active = false;
+    let disposed = false;
+    let built: [Highlight, StaticRange][] | null = null;
+
+    const paint = (pairs: [Highlight, StaticRange][]) => {
+      if (active) return;
+      for (const [group, range] of pairs) group.add(range);
+      active = true;
     };
-    const observer = new IntersectionObserver(
-      (entries) => {
-        clear();
-        if (!entries.at(-1)?.isIntersecting) return;
-        id = ++nextId;
-        highlight({ id, language, source }, (ranges) => {
-          for (const [startOffset, endOffset, color] of ranges) {
-            const key = `syntax-${color}`;
-            let group = CSS.highlights.get(key);
-            if (!group) {
-              group = new Highlight();
-              CSS.highlights.set(key, group);
-            }
-            const range = new StaticRange({
-              startContainer: text,
-              endContainer: text,
-              startOffset,
-              endOffset,
-            });
-            group.add(range);
-            painted.push([group, range]);
-          }
-        });
-      },
-      { root: element.closest(".scroller"), rootMargin: "600px" },
-    );
-    observer.observe(element);
+    const hide = () => {
+      pending.delete(id);
+      if (!active || !built) return;
+      for (const [group, range] of built) group.delete(range);
+      active = false;
+    };
+
+    const unobserve = observeVisibility(element, element.closest(".scroller"), (isIntersecting) => {
+      if (isIntersecting === visible) return;
+      visible = isIntersecting;
+      if (!visible) {
+        hide();
+        return;
+      }
+      if (built) {
+        paint(built);
+        return;
+      }
+      const cached = source.length <= MAX_CACHED_SOURCE ? readCache(cacheKey) : undefined;
+      if (cached) {
+        built = buildRanges(text, cached);
+        paint(built);
+        return;
+      }
+      id = ++nextId;
+      highlight({ id, language, source }, (ranges) => {
+        if (source.length <= MAX_CACHED_SOURCE) writeCache(cacheKey, ranges);
+        if (disposed || !visible) return;
+        built = buildRanges(text, ranges);
+        paint(built);
+      });
+    });
+
     return () => {
-      observer.disconnect();
-      clear();
+      disposed = true;
+      unobserve();
+      hide();
     };
   }, [language, source, writing]);
   return (
@@ -84,4 +173,4 @@ export function Source({
       {source}
     </code>
   );
-}
+});
