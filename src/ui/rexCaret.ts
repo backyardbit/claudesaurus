@@ -102,15 +102,17 @@ function caretPoint(input: TextInput, mirror: ReturnType<typeof createMirror>) {
   };
 }
 
+const CARET_COALESCE_MS = 50;
+
 export function trackRexCaret(input: HTMLTextAreaElement, report: (x: number, y: number) => void) {
   const dock = input.closest(".dock");
   const mirror = createMirror();
   let last = "";
-  let scheduled = false;
+  let timer: number | null = null;
   let disposed = false;
 
   function measure() {
-    scheduled = false;
+    timer = null;
     if (disposed || !input.clientWidth || !innerWidth || !innerHeight) return;
     const { x, y } = caretPoint(input, mirror);
     const key = `${x},${y},${innerWidth},${innerHeight}`;
@@ -122,9 +124,8 @@ export function trackRexCaret(input: HTMLTextAreaElement, report: (x: number, y:
   }
 
   function schedule() {
-    if (scheduled || disposed) return;
-    scheduled = true;
-    queueMicrotask(measure);
+    if (timer !== null || disposed) return;
+    timer = window.setTimeout(measure, CARET_COALESCE_MS);
   }
 
   function onResize() {
@@ -146,6 +147,7 @@ export function trackRexCaret(input: HTMLTextAreaElement, report: (x: number, y:
   measure();
   return () => {
     disposed = true;
+    if (timer !== null) window.clearTimeout(timer);
     resize.disconnect();
     window.removeEventListener("resize", onResize);
     document.removeEventListener("selectionchange", onSelection);
