@@ -516,3 +516,20 @@ test("PixelGUI replay restores queued drafts for review without automatic delive
     vi.useRealTimers();
   }
 });
+
+test("local actions flush pending updates immediately without a second notification", () => {
+  const { store, deliver } = withStore(true);
+  try {
+    const changed = vi.fn();
+    store.subscribe(changed);
+    deliver(turnStarted);
+    expect(changed).not.toHaveBeenCalled();
+    store.actions.dismissUpdate();
+    expect(changed).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(100);
+    expect(changed).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});

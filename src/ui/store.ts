@@ -698,16 +698,18 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
     notifyTimer = null;
     for (const listener of listeners) listener();
   };
-  const set = (next: State) => {
+  const set = (next: State, immediate = false) => {
     if (next === state) return;
     const changed = state.queue !== next.queue;
     state = next;
     if (changed) saveDrafts();
+    if (parked) return;
+    if (immediate) return notify();
     if (notifyTimer === null) {
       notifyTimer = window.setTimeout(notify, NOTIFY_INTERVAL_MS);
     }
   };
-  const patch = (p: Partial<State>) => set({ ...state, ...p });
+  const patch = (p: Partial<State>) => set({ ...state, ...p }, true);
 
   function showToast(toast: string) {
     patch({ toast });
@@ -940,7 +942,6 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
       }
       set(restored);
       showToast(recoveryNotice(queue));
-      notify();
     },
     getState: () => state,
     view: () => parked ?? state,

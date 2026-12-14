@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { formatDuration } from "../format";
 import { Dinosaur } from "./Dinosaur";
 
@@ -10,20 +10,34 @@ const WORDS =
 const FRAME_MS = 1000 / 12;
 const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function Working({ since }: { since: number }) {
+export const Working = memo(function Working({ since }: { since: number }) {
+  const root = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(Date.now());
   const [firstWord] = useState(() => Math.floor(Math.random() * WORDS.length));
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), still ? 1000 : FRAME_MS);
-    return () => window.clearInterval(timer);
+    if (!root.current) return;
+    const tick = () => setNow(Date.now());
+    let timer: number | undefined;
+    const observer = new IntersectionObserver((entries) => {
+      window.clearInterval(timer);
+      if (entries.at(-1)?.isIntersecting) {
+        tick();
+        timer = window.setInterval(tick, still ? 1000 : FRAME_MS);
+      }
+    });
+    observer.observe(root.current);
+    return () => {
+      observer.disconnect();
+      window.clearInterval(timer);
+    };
   }, []);
   const elapsed = Math.max(0, now - since);
   const seconds = Math.floor(elapsed / 1000);
   const word = WORDS[(firstWord + Math.floor(seconds / 12)) % WORDS.length];
   return (
-    <div className="working">
+    <div ref={root} className="working">
       <Dinosaur seconds={still ? 9 : (Math.floor(elapsed / FRAME_MS) * FRAME_MS) / 1000} />
       {word}… <span className="dim">{formatDuration(seconds * 1000)} · esc to stop</span>
     </div>
   );
-}
+});

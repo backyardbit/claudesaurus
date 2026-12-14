@@ -75,3 +75,24 @@ test("inline HTML has no code card or permanent toolbar and keeps scripts isolat
   expect(page).toContain("<p>After</p>");
   expect(render("```js\nconst a = 1;\n```", false)).toContain('class="code-header"');
 });
+
+test("streaming prose matches the complete document across paragraph boundaries", () => {
+  const prose =
+    "With **emphasis** and `inline code` plus a second line.\nMore words here. \n\n".repeat(25);
+  for (const message of [
+    prose,
+    `${prose}Partial **last`,
+    `${prose}# Heading`,
+    `[link][ref]\n\n${prose}[ref]: https://example.org`,
+    `${prose}$x$`,
+  ]) {
+    expect(render(message, true)).toBe(render(message, false));
+  }
+});
+
+test("streaming code retains the Markdown parser's whitespace and escaping", () => {
+  for (const code of ["", "\n", "x", "x\n", "x\n\n", "\tif (a < b) return '&';", "x\n```\nmore"]) {
+    const message = `\`\`\`ts\n${code}`;
+    expect(render(message, true)).toBe(render(message, false));
+  }
+});
