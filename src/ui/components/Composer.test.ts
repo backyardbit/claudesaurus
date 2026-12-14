@@ -2,7 +2,13 @@ import type { SessionConfigOption } from "@agentclientprotocol/sdk";
 import { expect, test } from "vitest";
 import type { AgentChoice, PastSession } from "../../shared/protocol";
 import { formatAge } from "../format";
-import { matchAgents, matchCommands, matchModels, matchSessions, moveInGrid } from "./Composer";
+import {
+  matchAgents,
+  matchCommands,
+  matchConfigChoices,
+  matchSessions,
+  moveInGrid,
+} from "./Composer";
 import { choices, modelOptions } from "./ConfigChips";
 
 const sessions: PastSession[] = [
@@ -64,7 +70,7 @@ const modelOption: SessionConfigOption = {
 };
 
 function models(query: string) {
-  return matchModels(choices(modelOption), query).map((model) => model.value);
+  return matchConfigChoices(choices(modelOption), query).map((model) => model.value);
 }
 
 test("lists every model when nothing is typed", () => {
@@ -124,4 +130,23 @@ test("offers /restart and puts it first with the version when an update is ready
   const withUpdate = matchCommands([], "/", true, "0.4.0");
   expect(withUpdate[0]?.name).toBe("restart");
   expect(withUpdate[0]?.description).toContain("0.4.0");
+});
+
+test("offers local /effort when supported and preserves a native command otherwise", () => {
+  const native = { name: "effort", description: "Agent effort" };
+  expect(matchCommands([], "/eff", true)).toEqual([]);
+  expect(matchCommands([native], "/eff", true)).toEqual([native]);
+  expect(matchCommands([native], "/eff", true, null, false, false, true)).toEqual([
+    { name: "effort", description: "Choose the reasoning effort" },
+  ]);
+});
+
+test("prefers an exact effort level over a partial name or description", () => {
+  const levels = [
+    { name: "Extra High", value: "xhigh", description: null },
+    { name: "High", value: "high", description: null },
+  ];
+  expect(matchConfigChoices(levels, " HIGH ")[0]?.value).toBe("high");
+  expect(matchConfigChoices(levels, "xhigh")).toEqual([levels[0]]);
+  expect(matchConfigChoices(levels, "unknown")).toEqual([]);
 });
