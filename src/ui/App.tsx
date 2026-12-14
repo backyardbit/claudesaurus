@@ -122,11 +122,31 @@ const PlanPill = memo(function PlanPill({ plan }: { plan: PlanEntry[] }) {
   );
 });
 
+const Conversation = memo(function Conversation({
+  transcript,
+  agentName,
+}: {
+  transcript: boolean;
+  agentName: string;
+}) {
+  const items = useAppState((s) => s.items);
+  const permissions = useAppState((s) => s.permissions);
+  const running = useAppState((s) => s.running);
+  return transcript ? (
+    <Transcript items={items} permissions={permissions} agent={agentName} />
+  ) : (
+    <Timeline items={items} permissions={permissions} running={running} />
+  );
+});
+
 export function App() {
   const phase = useAppState((s) => s.phase);
   const failure = useAppState((s) => s.failure);
-  const items = useAppState((s) => s.items);
-  const permissions = useAppState((s) => s.permissions);
+  const hasItems = useAppState((s) => s.items.length > 0);
+  const lastUserId = useAppState((s) => {
+    const last = s.items.at(-1);
+    return last?.kind === "user" ? last.id : null;
+  });
   const questions = useAppState((s) => s.questions);
   const running = useAppState((s) => s.running);
   const turnStartedAt = useAppState((s) => s.turnStartedAt);
@@ -153,36 +173,43 @@ export function App() {
   const column = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const following = useRef(true);
+  const awayRef = useRef(false);
   const sentMessage = useRef<string | null>(null);
   const [transcript, setTranscript] = useState(false);
   const [away, setAway] = useState(false);
   const toggleTranscript = useCallback(() => setTranscript((v) => !v), []);
+
+  const setAwayState = useCallback((next: boolean) => {
+    if (awayRef.current === next) return;
+    awayRef.current = next;
+    setAway(next);
+  }, []);
 
   const follow = useCallback(() => {
     const view = scroller.current;
     const marker = end.current;
     if (!view || !marker || !following.current) return;
     const height = view.clientHeight;
-    if (marker.offsetTop <= view.scrollTop + height - FOLLOW_MARGIN) return;
-    view.scrollTop = marker.offsetTop - height + FOLLOW_MARGIN;
+    const bottom = marker.offsetTop;
+    if (bottom <= view.scrollTop + height - FOLLOW_MARGIN) return;
+    view.scrollTop = bottom - height + FOLLOW_MARGIN;
   }, []);
 
   useLayoutEffect(() => {
     const view = scroller.current;
-    const last = items.at(-1);
-    const justSent = running && last?.kind === "user" && last.id !== sentMessage.current;
-    if (last?.kind === "user") sentMessage.current = last.id;
+    const justSent = running && lastUserId !== null && lastUserId !== sentMessage.current;
+    if (lastUserId !== null) sentMessage.current = lastUserId;
     if (justSent && view) {
       const users = view.querySelectorAll<HTMLElement>(".user");
       const sent = users.item(users.length - 1);
       following.current = true;
-      setAway(false);
+      setAwayState(false);
       if (sent) {
         const top = sent.getBoundingClientRect().top - view.getBoundingClientRect().top;
         view.scrollTop = view.scrollTop + top - SENT_MARGIN;
       }
     }
-  }, [items, running]);
+  }, [lastUserId, running, setAwayState]);
 
   useLayoutEffect(() => {
     const view = scroller.current;
@@ -205,7 +232,7 @@ export function App() {
     if (!view || !marker) return;
     const height = view.clientHeight;
     following.current = marker.offsetTop <= view.scrollTop + height + FOLLOW_MARGIN;
-    setAway(!following.current);
+    setAwayState(!following.current);
   }
 
   return (
@@ -216,8 +243,8 @@ export function App() {
         data-has-top-corner={hasTopCorner ? "" : undefined}
       >
         <div className="scroller" ref={scroller} onScroll={onScroll}>
-          <div className={running && items.length > 0 ? "column reserve" : "column"} ref={column}>
-            {items.length === 0 && phase !== "failed" && (
+          <div className={running && hasItems ? "column reserve" : "column"} ref={column}>
+            {!hasItems && phase !== "failed" && (
               <div className="welcome">
                 <StandingDinosaur />
                 <h1>Claudesaurus</h1>
@@ -232,11 +259,7 @@ export function App() {
                 </p>
               </div>
             )}
-            {transcript ? (
-              <Transcript items={items} permissions={permissions} agent={agentName} />
-            ) : (
-              <Timeline items={items} permissions={permissions} running={running} />
-            )}
+            <Conversation transcript={transcript} agentName={agentName} />
             {questions.map((q) => (
               <Question key={q.requestId} question={q} />
             ))}
@@ -264,7 +287,7 @@ export function App() {
               className="chip jump"
               onClick={() => {
                 following.current = true;
-                setAway(false);
+                setAwayState(false);
                 follow();
               }}
             >

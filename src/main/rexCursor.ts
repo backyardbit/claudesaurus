@@ -7,9 +7,10 @@ import { Transform } from "node:stream";
 
 const begin = Buffer.from("\x1b[?2026h");
 const end = Buffer.from("\x1b[?2026l");
+const EMPTY = Buffer.alloc(0);
 
 export class CursorFrames extends Transform {
-  private tail = Buffer.alloc(0);
+  private tail = EMPTY;
   private drawing = false;
   private position = "";
 
@@ -35,7 +36,7 @@ export class CursorFrames extends Transform {
       const marker = this.drawing ? end : begin;
       const at = data.indexOf(marker, start);
       if (at === -1) break;
-      this.push(data.subarray(start, at));
+      if (at > start) this.push(data.subarray(start, at));
       if (this.drawing) this.restorePosition();
       this.push(marker);
       this.drawing = !this.drawing;
@@ -49,12 +50,12 @@ export class CursorFrames extends Transform {
       marker.subarray(0, data.length - esc).equals(data.subarray(esc))
         ? esc
         : data.length;
-    this.push(data.subarray(start, cut));
-    this.tail = Buffer.from(data.subarray(cut));
+    if (cut > start) this.push(data.subarray(start, cut));
+    this.tail = cut < data.length ? Buffer.from(data.subarray(cut)) : EMPTY;
     done();
   }
   override _flush(done: () => void) {
-    this.push(this.tail);
+    if (this.tail.length) this.push(this.tail);
     done();
   }
 }

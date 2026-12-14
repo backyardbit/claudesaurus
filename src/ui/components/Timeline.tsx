@@ -32,7 +32,14 @@ import {
   SubagentUpdate,
 } from "./Subagents";
 import { WorkflowCard } from "./Swarms";
-import { editStats, showsChildren, ToolCall, toolFile, writtenPage } from "./ToolCall";
+import {
+  BackgroundContext,
+  editStats,
+  showsChildren,
+  ToolCall,
+  toolFile,
+  writtenPage,
+} from "./ToolCall";
 
 const COMPACTION_LABELS = new Map([
   ["in_progress", "Compacting the conversation…"],
@@ -435,6 +442,10 @@ export function Timeline({
   const commands = useAppState((s) => s.background);
   const times = useAppState((s) => s.turns);
   const background = useMemo(() => new Set(commands.map((c) => c.id)), [commands]);
+  const backgroundById = useMemo(
+    () => new Map(commands.map((command) => [command.id, command])),
+    [commands],
+  );
   const prevTurns = useRef<Run[]>([]);
   const turns = useMemo(() => {
     const next = splitTurns(items);
@@ -448,7 +459,7 @@ export function Timeline({
     return next;
   }, [items]);
   return (
-    <>
+    <BackgroundContext.Provider value={backgroundById}>
       {turns.map((turn, i) => (
         <Turn
           key={turn[0].id}
@@ -462,6 +473,6 @@ export function Timeline({
       {loosePermissions(items, permissions).map((r) => (
         <Permission key={r.requestId} request={r} />
       ))}
-    </>
+    </BackgroundContext.Provider>
   );
 }
