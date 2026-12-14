@@ -10,8 +10,8 @@ test("reserves neutral bars for default and follows the terminal spectrum", () =
     "var(--faint)",
     "var(--green)",
     "var(--blue)",
-    "color-mix(in srgb, var(--blue), var(--magenta, #9860fa) 50%)",
-    "var(--magenta, #9860fa)",
+    "color-mix(in srgb, var(--blue), var(--magenta) 50%)",
+    "var(--magenta)",
     "var(--red)",
   ]);
 });

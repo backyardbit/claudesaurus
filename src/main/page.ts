@@ -2,9 +2,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRoot, type RootOptions, type WebViewProps } from "@zenbu-labs/pixel";
 import { nativeTheme } from "electron";
+import { SELECTION_CHANNEL } from "../shared/protocol";
 import { rexBlock, setBlockTheme } from "./rexPanes";
 import {
   hexColor,
+  readRexSelection,
   resolveInitialTheme,
   saveCachedTheme,
   type TerminalTheme,
@@ -26,6 +28,10 @@ export function openPage(
   },
 ) {
   let currentTheme: TerminalTheme | null = null;
+  let sendSelection = (_theme: TerminalTheme) => {};
+  const inRex = Boolean(rexBlock);
+  const withSelection = (theme: TerminalTheme): TerminalTheme =>
+    inRex && !theme.selection ? { ...theme, selection: readRexSelection(theme) } : theme;
   const root = createRoot({
     name: options.name,
     stream: options.stream,
@@ -36,11 +42,13 @@ export function openPage(
     onResize: options.onResize,
     onFocus: options.onFocus,
     onColors(colors) {
-      const updated = themeFromEngineColors(colors);
-      if (!updated) return;
+      const fromEngine = themeFromEngineColors(colors);
+      if (!fromEngine) return;
+      const updated = withSelection(fromEngine);
       currentTheme = updated;
       saveCachedTheme(updated);
       options.onTheme?.(updated);
+      sendSelection(updated);
     },
     onKey(event) {
       if (event.kind !== "press" || !event.mods.ctrl) return;
@@ -56,15 +64,15 @@ export function openPage(
     },
   });
 
-  const inRex = Boolean(rexBlock);
   if (inRex) root.setClearColor([0, 0, 0, 0]);
   const fromEngine = themeFromEngineColors(root.info.colors);
-  if (fromEngine) saveCachedTheme(fromEngine);
-  const initialTheme = resolveInitialTheme({
+  const resolved = resolveInitialTheme({
     engineColors: root.info.colors,
     inRex,
     shouldUseDarkColors: nativeTheme.shouldUseDarkColors,
   });
+  const initialTheme = resolved && withSelection(resolved);
+  if (fromEngine && initialTheme) saveCachedTheme(initialTheme);
   currentTheme = initialTheme;
   if (rexBlock && !fromEngine && initialTheme) void setBlockTheme(rexBlock, initialTheme);
 
@@ -84,5 +92,6 @@ export function openPage(
   view.webContents.on("did-finish-load", () => {
     view.webContents.setZoomFactor(root.info.basePx / root.displayScale / 13);
   });
+  sendSelection = (theme) => view.webContents.send(SELECTION_CHANNEL, theme);
   return { root, view, theme: () => currentTheme };
 }

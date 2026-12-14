@@ -4,6 +4,7 @@ export type TerminalTheme = {
   background: number[];
   foreground: number[];
   ansi: (number[] | null)[];
+  selection?: number[] | null;
 };
 
 declare global {
@@ -28,6 +29,7 @@ const ANSI: [number, string][] = [
   [3, "--yellow"],
   [4, "--blue"],
   [5, "--magenta"],
+  [6, "--cyan"],
 ];
 
 function apply(theme: TerminalTheme) {
@@ -39,6 +41,8 @@ function apply(theme: TerminalTheme) {
     if (color) style.setProperty(variable, css(color));
     else style.removeProperty(variable);
   }
+  if (theme.selection) style.setProperty("--selection", css(theme.selection));
+  else style.removeProperty("--selection");
   const [r = 0, g = 0, b = 0] = theme.background;
   const scheme = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5 ? "dark" : "light";
   dataset.scheme = scheme;

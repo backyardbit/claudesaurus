@@ -8,7 +8,6 @@
   --green: #1a7f37;
   --yellow: #9a6700;
   --blue: #0969da;
-  --accent: var(--claude);
   --muted: color-mix(in oklab, var(--fg) 62%, var(--bg));
   --faint: color-mix(in oklab, var(--fg) 40%, var(--bg));
   --sans: "Inter Variable", system-ui, sans-serif;
@@ -77,9 +76,6 @@ kbd {
   border-radius: 5px;
   border: 2px solid transparent;
   background-clip: content-box;
-}
-::selection {
-  background: color-mix(in oklab, var(--blue) 28%, transparent);
 }
 
 :is(.chat-main, .column, .turn, .tool, .run, .nested, .compaction, .queue, .settings, .plan-list) {
@@ -453,7 +449,6 @@ kbd {
   padding: 0.55rem 1rem;
   border-radius: 1.15rem;
   background: var(--mine);
-  color: var(--mine-fg);
   white-space: pre-wrap;
   & img {
     display: block;
@@ -815,7 +810,7 @@ kbd {
 .dino {
   --skin-light: color-mix(in oklab, var(--accent) 62%, white);
   --skin-dark: color-mix(in oklab, var(--accent) 72%, black);
-  --eye: #2b1f1a;
+  --eye: color-mix(in oklab, var(--accent) 25%, black);
   --eggshell: #f4e8d6;
   & .skin {
     fill: var(--accent);
@@ -1154,7 +1149,10 @@ kbd {
   color: var(--faint);
 }
 ::highlight(syntax-keyword) {
-  color: var(--blue);
+  color: var(--magenta);
+}
+::highlight(syntax-type) {
+  color: var(--cyan);
 }
 ::highlight(syntax-string) {
   color: var(--green);
@@ -1163,7 +1161,7 @@ kbd {
   color: var(--yellow);
 }
 ::highlight(syntax-title) {
-  color: var(--accent);
+  color: var(--blue);
 }
 ::highlight(syntax-deletion) {
   color: var(--red);
@@ -1208,10 +1206,10 @@ kbd {
   height: 2rem;
   border-radius: 50%;
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   &:disabled {
     background: var(--mine);
-    color: var(--mine-fg);
+    color: var(--fg);
   }
   &.stop {
     background: var(--fg);
@@ -2308,7 +2306,7 @@ kbd {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--claude);
+  background: var(--accent);
 }
 @media (pointer: coarse), (max-width: 480px) {
   :root {

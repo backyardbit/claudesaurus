@@ -95,6 +95,7 @@ export const TerminalThemeSchema = z.object({
   background: z.array(z.number()),
   foreground: z.array(z.number()),
   ansi: z.array(z.array(z.number()).nullable()),
+  selection: z.array(z.number()).nullable().optional(),
 });
 
 export const PrThemeEventSchema = z.object({

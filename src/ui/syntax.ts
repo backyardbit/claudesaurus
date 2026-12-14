@@ -5,7 +5,8 @@ const parser = createLowlight(common);
 const colors = new Map<string, string>();
 for (const [color, names] of Object.entries({
   comment: "comment quote",
-  keyword: "keyword selector-tag literal type built_in",
+  keyword: "keyword selector-tag literal",
+  type: "type built_in",
   string: "string regexp addition attr",
   number: "number symbol meta variable template-variable",
   title: "title section name selector-id selector-class",
