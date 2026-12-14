@@ -10,8 +10,9 @@ export function fenceIsOpen(block: string) {
 }
 
 function lastPre(children: RootContent[]): Element | undefined {
-  for (const child of children.toReversed()) {
-    if (child.type !== "element") continue;
+  for (let i = children.length - 1; i >= 0; i -= 1) {
+    const child = children[i];
+    if (child?.type !== "element") continue;
     if (child.tagName === "pre") return child;
     const inner = lastPre(child.children);
     if (inner) return inner;
