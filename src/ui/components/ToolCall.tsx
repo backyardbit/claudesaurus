@@ -15,15 +15,19 @@ import {
   SquareTerminal,
   Wrench,
 } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { guardianReview } from "../../shared/guardian";
 import type { ToolResponse } from "../../shared/meta";
 import type { BackgroundCommand } from "../../shared/protocol";
 import { basename, formatDuration } from "../format";
-import { type Item, type ToolState, useAppState } from "../store";
+import type { Item, ToolState } from "../store";
 import { CopyButton } from "./CodeBlock";
 import { HtmlPreview } from "./HtmlPreview";
 import { Markdown } from "./Markdown";
+
+const EMPTY_BACKGROUND: ReadonlyMap<string, BackgroundCommand> = new Map();
+export const BackgroundContext =
+  createContext<ReadonlyMap<string, BackgroundCommand>>(EMPTY_BACKGROUND);
 
 type DiffRow = {
   type: "add" | "remove" | "context";
@@ -133,8 +137,8 @@ function DiffView({ rows }: { rows: DiffRow[] }) {
 
 function Output({ text, tone = "normal" }: { text: string; tone?: "normal" | "error" }) {
   const [expanded, setExpanded] = useState(false);
-  const lines = text.replace(COLOR_CODES, "").replace(/\n$/, "").split("\n");
-  const visible = expanded ? lines : lines.slice(0, 8);
+  const lines = useMemo(() => text.replace(COLOR_CODES, "").replace(/\n$/, "").split("\n"), [text]);
+  const visible = useMemo(() => (expanded ? lines : lines.slice(0, 8)), [lines, expanded]);
   return (
     <div className={`card output ${tone}`}>
       <pre>{visible.join("\n")}</pre>
@@ -303,7 +307,7 @@ export function ToolCall({
   const failed = tool.status === "failed";
   const isEdit = isEditCall(tool);
   const isBash = isCommand(tool);
-  const background = useAppState((s) => s.background.find((c) => c.id === tool.toolCallId) ?? null);
+  const background = useContext(BackgroundContext).get(tool.toolCallId) ?? null;
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState(false);
   const { response, content } = tool;

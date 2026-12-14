@@ -420,6 +420,37 @@ function reportResume() {
   resume.update(state);
 }
 
+function recordHistory(message: MainMessage) {
+  if (message.type === "update") {
+    const last = history.at(-1);
+    const next = message.update;
+    if (
+      last?.type === "update" &&
+      last.update._meta === undefined &&
+      next._meta === undefined &&
+      ((last.update.sessionUpdate === "agent_message_chunk" &&
+        next.sessionUpdate === "agent_message_chunk" &&
+        last.update.messageId === next.messageId &&
+        last.update.content.type === "text" &&
+        next.content.type === "text") ||
+        (last.update.sessionUpdate === "agent_thought_chunk" &&
+          next.sessionUpdate === "agent_thought_chunk" &&
+          last.update.content.type === "text" &&
+          next.content.type === "text"))
+    ) {
+      history[history.length - 1] = {
+        type: "update",
+        update: {
+          ...last.update,
+          content: { type: "text", text: last.update.content.text + next.content.text },
+        },
+      };
+      return;
+    }
+  }
+  history.push(message);
+}
+
 function emit(original: MainMessage) {
   const message: MainMessage =
     original.type === "sessions"
@@ -473,7 +504,7 @@ function emit(original: MainMessage) {
     }
   }
 
-  if (!TRANSIENT.has(message.type)) history.push(message);
+  if (!TRANSIENT.has(message.type)) recordHistory(message);
   background.observe(message);
   workflowRuns.observe(message);
   if (pageReady) send(message);
