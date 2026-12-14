@@ -1,5 +1,5 @@
 diff --git a/dist/web/host.js b/dist/web/host.js
-index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..672291335922fe5400c0ebfd35b73b5fcde82063 100644
+index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..5ce0511ccde71ac19f939d11e58cce21873cbf72 100644
 --- a/dist/web/host.js
 +++ b/dist/web/host.js
 @@ -52,6 +52,7 @@ function windowOptions(passthrough, size, offscreen) {
@@ -10,16 +10,28 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..672291335922fe5400c0ebfd35b73b5f
  class PageHost {
      surface;
      popupSurface;
-@@ -125,6 +126,8 @@ class PageHost {
+@@ -83,6 +84,8 @@ class PageHost {
+     wholeSurfaceNext = true;
+     bitmaps;
+     lastFrameSize = null;
++    lastScrollX = 0;
++    lastScrollY = 0;
+     onFrameSubmitted = null;
+     cursorShape = "default";
+     onCursorChange = null;
+@@ -125,6 +128,11 @@ class PageHost {
          this.input = new input_1.PageInput({
              contents: () => this.window.webContents,
              scale: () => this.layout.scale,
 +            // Patched by claudesaurus: one terminal row in the page's pixels.
 +            rowHeight: () => (this.rowPixels?.() ?? 0) / this.layout.scale,
++            // Patched by claudesaurus: viewport size in pixels and frame period for smooth scroll pacing.
++            viewport: () => ({ width: this.layout.width, height: this.layout.height }),
++            frameMs: () => 1000 / Math.max(30, (0, frame_rate_1.frameRate)()),
              focus: () => this.focusContent(),
              cdp: async (method, params) => {
                  await this.attachCdp();
-@@ -143,6 +146,28 @@ class PageHost {
+@@ -143,6 +151,29 @@ class PageHost {
          electron_1.screen.on("display-metrics-changed", this.onDisplayChange);
          this.window.webContents.on("paint", (event, dirtyRect, image) => {
              const shmFrame = event.softwareFrame;
@@ -41,6 +53,7 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..672291335922fe5400c0ebfd35b73b5f
 +                        return;
 +                    this.wholeSurfaceNext = false;
 +                    this.lastFrameSize = image.getSize();
++                    this.input.onFramePresented(null);
 +                    this.onFrameSubmitted?.();
 +                }, 150);
 +                return;
@@ -48,7 +61,7 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..672291335922fe5400c0ebfd35b73b5f
              const size = event.texture
                  ? {
                      width: event.texture.textureInfo.codedSize.width,
-@@ -154,6 +179,7 @@ class PageHost {
+@@ -154,6 +185,7 @@ class PageHost {
                          height: shmFrame.frameInfo.contentRect.height,
                      }
                      : image.getSize();
@@ -56,7 +69,15 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..672291335922fe5400c0ebfd35b73b5f
              const presented = event.texture || shmFrame
                  ? (0, paint_1.presentPaint)(this.surface, event.texture, shmFrame, image, dirtyRect, this.wholeSurfaceNext)
                  : this.bitmaps.push(image, dirtyRect, this.wholeSurfaceNext);
-@@ -225,6 +251,36 @@ class PageHost {
+@@ -161,6 +193,7 @@ class PageHost {
+                 return;
+             this.wholeSurfaceNext = false;
+             this.lastFrameSize = size;
++            this.input.onFramePresented(this.scrollChanged(event.texture, shmFrame));
+             this.onFrameSubmitted?.();
+         });
+         this.window.webContents.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
+@@ -225,6 +258,54 @@ class PageHost {
          this.window.webContents.setAudioMuted(muted);
          this.updateState({ muted });
      }
@@ -90,10 +111,28 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..672291335922fe5400c0ebfd35b73b5f
 +            return;
 +        this.onFrameSize?.(size);
 +    }
++    scrollChanged(texture, shmFrame) {
++        const tree = texture?.textureInfo?.metadata?.scrollTree ?? shmFrame?.frameInfo?.metadata?.scrollTree;
++        if (!Array.isArray(tree))
++            return null;
++        let sx = 0;
++        let sy = 0;
++        for (let i = 0; i < tree.length; i++) {
++            const offset = tree[i]?.scrollOffset;
++            if (!offset)
++                continue;
++            sx += offset.x;
++            sy += offset.y;
++        }
++        const changed = sx !== this.lastScrollX || sy !== this.lastScrollY;
++        this.lastScrollX = sx;
++        this.lastScrollY = sy;
++        return changed;
++    }
      resize(layout, options) {
          if (this.stopped)
              return;
-@@ -244,8 +300,7 @@ class PageHost {
+@@ -244,8 +325,7 @@ class PageHost {
              return;
          if (!options?.keepFrame)
              this.surface.clear();
@@ -103,22 +142,30 @@ index ec7ad4c629b02d984fed528ea9a56b955c7bee5b..672291335922fe5400c0ebfd35b73b5f
      }
      navigate(url) {
          void this.window.webContents.loadURL(url);
-@@ -445,6 +500,7 @@ class PageHost {
+@@ -445,6 +525,9 @@ class PageHost {
          this.window.destroy();
      }
      teardown() {
 +        clearTimeout(this.resizeTimer);
++        clearTimeout(this.heldBitmap);
++        this.input.stop();
          for (const popup of [...this.popups])
              popup.close();
          this.devtools?.close();
 diff --git a/dist/web/input.js b/dist/web/input.js
-index 370a7fa125a73dd854c25c864758abb4dde1d277..499f2231aab8848008f1a7b23a0367fa208a126e 100644
+index 370a7fa125a73dd854c25c864758abb4dde1d277..8aa8748e6dfc7495b6e8a1c90a6d140b19179003 100644
 --- a/dist/web/input.js
 +++ b/dist/web/input.js
-@@ -14,6 +14,14 @@ class PageInput {
+@@ -14,6 +14,20 @@ class PageInput {
      activeClickCount = 1;
      wheelRemainderX = 0;
      wheelRemainderY = 0;
++    preciseAt = null;
++    preciseMods = null;
++    preciseInFlight = false;
++    preciseSentAt = 0;
++    preciseLastEventAt = 0;
++    preciseTimer = null;
 +    glideX = 0;
 +    glideY = 0;
 +    glideAt = null;
@@ -130,7 +177,148 @@ index 370a7fa125a73dd854c25c864758abb4dde1d277..499f2231aab8848008f1a7b23a0367fa
      sentKeys = new Set();
      superHeld = false;
      focusGate = null;
-@@ -122,19 +130,67 @@ class PageInput {
+@@ -60,6 +74,7 @@ class PageInput {
+         this.lastY = y;
+         const button = event.button === "none" ? undefined : event.button;
+         if (event.kind === "down" && button) {
++            this.cancelPreciseWheel();
+             this.pressed.add(button);
+             this.activeClickCount = this.nextClickCount(button, x, y);
+         }
+@@ -95,46 +110,192 @@ class PageInput {
+             this.wheelTick(event);
+             return;
+         }
++        // Patched by claudesaurus. On big trackpad flicks, sending uncapped or bursty wheel
++        // events lets Chromium jump more pixels in one frame than PixelGUI's single-frame
++        // stripe budget (~2M px), which triggers present.web_held and freezes the pane for
++        // 40-55 ms (~24 FPS). Pace dispatches one per presented frame and cap each frame's
++        // travel so PixelGUI stays in its fast incremental stripe path at full refresh rate.
+         const scale = this.target.scale();
+-        this.wheelRemainderX += -event.deltaX / scale;
+-        this.wheelRemainderY += -event.deltaY / scale;
+-        const deltaX = wholeDelta(this.wheelRemainderX);
+-        const deltaY = wholeDelta(this.wheelRemainderY);
++        const dx = -event.deltaX / scale;
++        const dy = -event.deltaY / scale;
++        if (dx === 0 && dy === 0)
++            return;
++        this.preciseLastEventAt = performance.now();
++        this.preciseAt = Number.isFinite(event.x) && Number.isFinite(event.y)
++            ? { x: Math.max(0, Math.round(event.x / scale)), y: Math.max(0, Math.round(event.y / scale)) }
++            : { x: this.lastX, y: this.lastY };
++        this.preciseMods = event.mods;
++        if (dx !== 0 && this.wheelRemainderX !== 0 && Math.sign(dx) !== Math.sign(this.wheelRemainderX))
++            this.wheelRemainderX = 0;
++        if (dy !== 0 && this.wheelRemainderY !== 0 && Math.sign(dy) !== Math.sign(this.wheelRemainderY))
++            this.wheelRemainderY = 0;
++        const vp = this.target.viewport?.();
++        const maxBacklog = vp && vp.height > 0
++            ? (vp.height * PRECISE_MAX_BACKLOG_VIEWPORTS) / Math.max(1, scale)
++            : 4800;
++        this.wheelRemainderX = clampAbs(this.wheelRemainderX + dx, maxBacklog);
++        this.wheelRemainderY = clampAbs(this.wheelRemainderY + dy, maxBacklog);
++        if (!this.preciseInFlight)
++            this.flushPreciseWheel();
++    }
++    maxScrollStepDip() {
++        const scale = Math.max(1, this.target.scale());
++        const vp = this.target.viewport?.();
++        if (!vp || vp.width <= 0 || vp.height <= 0)
++            return 240;
++        const byPixels = PRECISE_MAX_NEW_PIXELS / vp.width;
++        const byHeight = vp.height * PRECISE_MAX_VIEWPORT_SHARE;
++        const maxPx = Math.max(PRECISE_MIN_STEP_PX, Math.min(byPixels, byHeight));
++        return Math.max(1, Math.floor(maxPx / scale));
++    }
++    flushPreciseWheel() {
++        clearTimeout(this.preciseTimer);
++        this.preciseTimer = null;
++        const rawX = wholeDelta(this.wheelRemainderX);
++        const rawY = wholeDelta(this.wheelRemainderY);
++        if (rawX === 0 && rawY === 0) {
++            this.preciseInFlight = false;
++            return;
++        }
++        const maxStep = this.maxScrollStepDip();
++        const deltaX = clampAbs(rawX, maxStep);
++        const deltaY = clampAbs(rawY, maxStep);
+         this.wheelRemainderX -= deltaX;
+         this.wheelRemainderY -= deltaY;
+-        if (deltaX === 0 && deltaY === 0)
+-            return;
++        const at = this.preciseAt ?? { x: this.lastX, y: this.lastY };
++        const mods = this.preciseMods ?? { shift: false, alt: false, ctrl: false, super: false };
++        this.preciseInFlight = true;
++        this.preciseSentAt = performance.now();
+         this.send({
+             type: "mouseWheel",
+-            x: this.lastX,
+-            y: this.lastY,
++            x: at.x,
++            y: at.y,
+             deltaX,
+             deltaY,
+             wheelTicksX: deltaX / 40,
+             wheelTicksY: deltaY / 40,
+             hasPreciseScrollingDeltas: true,
+             canScroll: true,
+-            modifiers: this.pointerModifiers(event.mods),
++            modifiers: this.pointerModifiers(mods),
+         });
++        const frameMs = this.target.frameMs?.() ?? 8.33;
++        this.preciseTimer = setTimeout(() => {
++            this.preciseTimer = null;
++            this.preciseInFlight = false;
++            if (performance.now() - this.preciseLastEventAt > frameMs * 2) {
++                this.wheelRemainderX = 0;
++                this.wheelRemainderY = 0;
++                return;
++            }
++            if (wholeDelta(this.wheelRemainderX) !== 0 || wholeDelta(this.wheelRemainderY) !== 0)
++                this.flushPreciseWheel();
++        }, Math.max(12, Math.ceil(frameMs * 2)));
++    }
++    onFramePresented(scrolled = null) {
++        if (!this.preciseInFlight)
++            return;
++        if (scrolled === false)
++            return;
++        const frameMs = this.target.frameMs?.() ?? 8.33;
++        const minGap = scrolled === true ? frameMs * 0.3 : frameMs * 0.85;
++        const elapsed = performance.now() - this.preciseSentAt;
++        if (elapsed < minGap) {
++            clearTimeout(this.preciseTimer);
++            this.preciseTimer = setTimeout(() => {
++                this.preciseTimer = null;
++                this.preciseInFlight = false;
++                if (wholeDelta(this.wheelRemainderX) !== 0 || wholeDelta(this.wheelRemainderY) !== 0)
++                    this.flushPreciseWheel();
++            }, Math.ceil(minGap - elapsed));
++            return;
++        }
++        clearTimeout(this.preciseTimer);
++        this.preciseTimer = null;
++        this.preciseInFlight = false;
++        if (wholeDelta(this.wheelRemainderX) !== 0 || wholeDelta(this.wheelRemainderY) !== 0)
++            this.flushPreciseWheel();
++    }
++    cancelPreciseWheel() {
++        clearTimeout(this.preciseTimer);
++        this.preciseTimer = null;
++        this.preciseInFlight = false;
++        this.wheelRemainderX = 0;
++        this.wheelRemainderY = 0;
++    }
++    stop() {
++        this.cancelPreciseWheel();
++        clearTimeout(this.glideTimer);
++        this.glideTimer = null;
++        this.glideX = 0;
++        this.glideY = 0;
+     }
+     wheelTick(event) {
+         const ticksX = -Math.sign(event.deltaX);
          const ticksY = -Math.sign(event.deltaY);
          if (ticksX === 0 && ticksY === 0)
              return;
@@ -175,13 +363,14 @@ index 370a7fa125a73dd854c25c864758abb4dde1d277..499f2231aab8848008f1a7b23a0367fa
 +        this.glideTimer = null;
 +        const part = (left, floor) => Math.abs(left) <= floor ? left : Math.sign(left) * Math.max(floor, Math.round(Math.abs(left) * GLIDE_SHARE));
 +        const floor = Math.max(1, Math.round(((this.target.rowHeight?.() || WHEEL_DETENT_PX) * this.target.scale()) / 3));
-+        const moveX = part(this.glideX, floor);
-+        const moveY = part(this.glideY, floor);
++        const scale = this.target.scale();
++        const maxStepPx = Math.max(1, Math.round(this.maxScrollStepDip() * scale));
++        const moveX = clampAbs(part(this.glideX, floor), maxStepPx);
++        const moveY = clampAbs(part(this.glideY, floor), maxStepPx);
 +        this.glideX -= moveX;
 +        this.glideY -= moveY;
 +        if (moveX === 0 && moveY === 0)
 +            return;
-+        const scale = this.target.scale();
          this.send({
              type: "mouseWheel",
 -            x: this.lastX,
@@ -207,7 +396,16 @@ index 370a7fa125a73dd854c25c864758abb4dde1d277..499f2231aab8848008f1a7b23a0367fa
      }
      pinch(event) {
          const pinchScale = 1 - event.deltaY / 100;
-@@ -352,6 +408,14 @@ const SELECTION_SNIPPET = `(() => {
+@@ -155,6 +316,8 @@ class PageInput {
+     }
+     key(event) {
+         this.rememberModifiers(event);
++        if (event.kind === "press")
++            this.cancelPreciseWheel();
+         if (event.key === "enter") {
+             void this.dispatchEnter(event).catch(() => { });
+             return;
+@@ -352,6 +515,23 @@ const SELECTION_SNIPPET = `(() => {
    return String(getSelection() ?? "");
  })()`;
  const WHEEL_DETENT_PX = process.platform === "darwin" ? 40 : 120;
@@ -219,6 +417,15 @@ index 370a7fa125a73dd854c25c864758abb4dde1d277..499f2231aab8848008f1a7b23a0367fa
 +const FLICK_TICK_MS = 40;
 +const FLICK_BOOST = 2.5;
 +const SLOW_TICK_MS = 200;
++// Patched by claudesaurus: per-frame scroll travel budget that keeps PixelGUI below its
++// ~2M px present.web_held threshold while sustaining full refresh-rate motion.
++const PRECISE_MAX_NEW_PIXELS = 1_100_000;
++const PRECISE_MAX_VIEWPORT_SHARE = 0.4;
++const PRECISE_MIN_STEP_PX = 96;
++const PRECISE_MAX_BACKLOG_VIEWPORTS = 8;
++function clampAbs(value, max) {
++    return Math.abs(value) <= max ? value : Math.sign(value) * max;
++}
  function wholeDelta(value) {
      return value < 0 ? Math.ceil(value) : Math.floor(value);
  }
