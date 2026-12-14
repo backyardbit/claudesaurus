@@ -104,6 +104,7 @@ export type State = {
   account: AccountInfo | null;
   configOptions: SessionConfigOption[];
   items: Item[];
+  swarmItems: Item[];
   turns: Record<string, TurnTime>;
   running: boolean;
   turnStartedAt: number | null;
@@ -147,6 +148,7 @@ export const initialState: State = {
   account: null,
   configOptions: [],
   items: [],
+  swarmItems: [],
   turns: {},
   running: false,
   turnStartedAt: null,
@@ -258,9 +260,23 @@ export function rootOf(items: Item[], toolCallId: string): string | null {
   return null;
 }
 
+function parseClaudeMeta(meta: SessionUpdate["_meta"]) {
+  return meta instanceof Object && "claudeCode" in meta ? ClaudeCodeMetaSchema.parse(meta) : {};
+}
+
+function parseTerminalMeta(meta: ToolCallUpdate["_meta"]) {
+  return meta instanceof Object &&
+    ("terminal_info" in meta ||
+      "terminal_output" in meta ||
+      "terminal_output_delta" in meta ||
+      "terminal_exit" in meta)
+    ? TerminalMetaSchema.parse(meta)
+    : {};
+}
+
 function mergeTool(tool: ToolState, update: ToolCallUpdate, now: number): ToolState {
-  const meta = ClaudeCodeMetaSchema.parse(update._meta);
-  const term = TerminalMetaSchema.parse(update._meta);
+  const meta = parseClaudeMeta(update._meta);
+  const term = parseTerminalMeta(update._meta);
   const status = term.terminal_exit?.exit_code ? "failed" : (update.status ?? tool.status);
   const rawInput = update.rawInput ?? tool.rawInput;
   const raw = update.rawOutput == null ? null : ToolOutputSchema.parse(update.rawOutput);
@@ -275,7 +291,7 @@ function mergeTool(tool: ToolState, update: ToolCallUpdate, now: number): ToolSt
     content: update.content ?? tool.content,
     locations: update.locations ?? tool.locations,
     rawInput,
-    input: ToolInputSchema.parse(rawInput),
+    input: update.rawInput === undefined ? tool.input : ToolInputSchema.parse(rawInput),
     output,
     response: meta.toolResponse ?? tool.response,
     endedAt: tool.endedAt ?? (isSettled(status) ? now : null),
@@ -322,15 +338,18 @@ function mapTool(
   toolCallId: string,
   change: (tool: ToolState) => ToolState,
 ): Item[] {
-  return updateItems(items, (item) => {
-    if (item.kind !== "tool") return item;
+  for (let i = items.length - 1; i >= 0; i -= 1) {
+    const item = items[i];
+    if (item?.kind !== "tool") continue;
     if (item.tool.toolCallId === toolCallId) {
-      return { ...item, tool: change(item.tool) };
+      return items.with(i, { ...item, tool: change(item.tool) });
     }
     const children = mapTool(item.tool.children, toolCallId, change);
-    if (children === item.tool.children) return item;
-    return { ...item, tool: { ...item.tool, children } };
-  });
+    if (children !== item.tool.children) {
+      return items.with(i, { ...item, tool: { ...item.tool, children } });
+    }
+  }
+  return items;
 }
 
 type Compaction = Extract<Item, { kind: "compaction" }>;
@@ -403,7 +422,7 @@ function applyItems(items: Item[], update: SessionUpdate, moment: Moment): Item[
     const merged = mapTool(items, update.toolCallId, (tool) => mergeTool(tool, update, moment.now));
     if (merged !== items) return merged;
   }
-  const parent = ClaudeCodeMetaSchema.parse(update._meta).parentToolUseId;
+  const parent = parseClaudeMeta(update._meta).parentToolUseId;
   if (parent) {
     const nested = mapTool(items, parent, (tool) => ({
       ...tool,
@@ -428,8 +447,9 @@ function settleTools(items: Item[], now: number, background: ReadonlySet<string>
 }
 
 function findTool(items: Item[], toolCallId: string): ToolState | null {
-  for (const item of items) {
-    if (item.kind !== "tool") continue;
+  for (let i = items.length - 1; i >= 0; i -= 1) {
+    const item = items[i];
+    if (item?.kind !== "tool") continue;
     if (item.tool.toolCallId === toolCallId) return item.tool;
     const nested = findTool(item.tool.children, toolCallId);
     if (nested) return nested;
@@ -474,7 +494,12 @@ function applyUpdate(state: State, update: SessionUpdate, now: number): State {
     default: {
       const items = applyItems(state.items, update, { now, timed: !state.replaying });
       if (items === state.items) return state;
-      const next = { ...state, items };
+      const affectsSwarms =
+        update.sessionUpdate === "user_message_chunk" ||
+        update.sessionUpdate === "tool_call" ||
+        update.sessionUpdate === "tool_call_update" ||
+        parseClaudeMeta(update._meta).parentToolUseId !== undefined;
+      const next = { ...state, items, swarmItems: affectsSwarms ? items : state.swarmItems };
       return update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update"
         ? trackWorkflow(next, update.toolCallId, now)
         : next;
@@ -487,7 +512,7 @@ const TAB_ORDER: SidePanelTab[] = ["activity", "swarms", "pr"];
 export function availableTabs(state: State) {
   return {
     activity: state.subagents.length > 0 || state.background.some((c) => c.endedAt === null),
-    swarms: hasSwarms(state.items, state.subagents, state.workflows),
+    swarms: hasSwarms(state.swarmItems, state.subagents, state.workflows),
     pr: state.openPrs.length > 0,
   } satisfies Record<SidePanelTab, boolean>;
 }
@@ -571,16 +596,18 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       return { ...state, configOptions: message.configOptions };
     case "userMessage": {
       const id = localId("user");
+      const items: Item[] = [
+        ...closeThoughts(state.items, now),
+        { kind: "user", id, messageId: null, text: message.text, images: message.images },
+      ];
       return {
         ...state,
         turns: {
           ...endTurn(state, now, false),
           [id]: { startedAt: now, endedAt: null, stopped: false },
         },
-        items: [
-          ...closeThoughts(state.items, now),
-          { kind: "user", id, messageId: null, text: message.text, images: message.images },
-        ],
+        items,
+        swarmItems: items,
       };
     }
     case "update":
@@ -596,12 +623,14 @@ export function reduce(state: State, message: MainMessage, now: number): State {
     case "permissionClosed": {
       const closed = state.permissions.find((request) => request.requestId === message.requestId);
       if (!closed) return state;
+      const items = mapTool(state.items, closed.toolCall.toolCallId, (tool) =>
+        tool.endedAt === null ? { ...tool, startedAt: now } : tool,
+      );
       return {
         ...state,
         permissions: state.permissions.filter((request) => request !== closed),
-        items: mapTool(state.items, closed.toolCall.toolCallId, (tool) =>
-          tool.endedAt === null ? { ...tool, startedAt: now } : tool,
-        ),
+        items,
+        swarmItems: items === state.items ? state.swarmItems : items,
       };
     }
     case "question":
@@ -619,16 +648,18 @@ export function reduce(state: State, message: MainMessage, now: number): State {
             turnStartedAt: state.running ? state.turnStartedAt : now,
             suggestion: null,
           };
-    case "turnEnded":
-      return message.sessionId !== state.session?.sessionId
-        ? state
-        : {
-            ...state,
-            running: false,
-            turnStartedAt: null,
-            turns: endTurn(state, now, message.stopReason === "cancelled"),
-            items: settleTools(state.items, now, new Set(state.background.map((c) => c.id))),
-          };
+    case "turnEnded": {
+      if (message.sessionId !== state.session?.sessionId) return state;
+      const items = settleTools(state.items, now, new Set(state.background.map((c) => c.id)));
+      return {
+        ...state,
+        running: false,
+        turnStartedAt: null,
+        turns: endTurn(state, now, message.stopReason === "cancelled"),
+        items,
+        swarmItems: items === state.items ? state.swarmItems : items,
+      };
+    }
     case "error":
       return message.fatal
         ? {

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   type CSSProperties,
+  memo,
   type PointerEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   useCallback,
@@ -540,7 +541,7 @@ function PrFrame({ reference, onEscape }: { reference: PullRequestRef; onEscape:
 }
 
 function useSwarms() {
-  const items = useAppState((s) => s.items);
+  const items = useAppState((s) => s.swarmItems);
   const subagents = useAppState((s) => s.subagents);
   const workflows = useAppState((s) => s.workflows);
   const agent = useAppState((s) => s.agent);
@@ -550,7 +551,7 @@ function useSwarms() {
   );
 }
 
-export function SidePanelToggle() {
+export const SidePanelToggle = memo(function SidePanelToggle() {
   const subagents = useAppState((s) => s.subagents);
   const background = useAppState((s) => s.background);
   const openPrs = useAppState((s) => s.openPrs);
@@ -602,12 +603,12 @@ export function SidePanelToggle() {
       {derived.toggleMode === "active" && <span className="status-dot" />}
     </button>
   );
-}
+});
 
-export function SidePanel() {
+export const SidePanel = memo(function SidePanel() {
   const subagents = useAppState((s) => s.subagents);
   const background = useAppState((s) => s.background);
-  const items = useAppState((s) => s.items);
+  const items = useAppState((s) => s.swarmItems);
   const openPrs = useAppState((s) => s.openPrs);
   const openPr = useAppState((s) => s.openPr);
   const prStates = useAppState((s) => s.prStates);
@@ -941,4 +942,4 @@ export function SidePanel() {
       </aside>
     </>
   );
-}
+});

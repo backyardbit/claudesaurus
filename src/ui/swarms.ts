@@ -81,6 +81,12 @@ const AGENT_TITLES = /^(?:Task: |invoke_subagent\b)/;
 
 function isAgentCall(tool: ToolState) {
   if (AGENT_TOOLS.has(tool.toolName ?? "") || AGENT_TITLES.test(tool.title)) return true;
+  if (
+    !(tool.rawInput instanceof Object) ||
+    (!("_toolName" in tool.rawInput) && tool.kind !== "think")
+  ) {
+    return false;
+  }
   const input = AgentInputSchema.parse(tool.rawInput);
   if (input._toolName === "task") return true;
   return tool.kind === "think" && input.agent !== undefined && input.prompt !== undefined;
