@@ -374,7 +374,7 @@ const Turn = memo(
     const edits = useMemo(() => (fold === -1 ? null : turnEdits(items)), [fold, items]);
     if (fold === -1) {
       return (
-        <div className="turn">
+        <div className={running ? "turn streaming" : "turn"}>
           <Runs
             items={items}
             permissions={permissions}

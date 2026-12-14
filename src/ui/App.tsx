@@ -170,10 +170,13 @@ export function App() {
   const actions = useActions();
 
   const scroller = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const awayRef = useRef(false);
+  const endTopRef = useRef(0);
+  const viewHeightRef = useRef(0);
   const sentMessage = useRef<string | null>(null);
   const [transcript, setTranscript] = useState(false);
   const [away, setAway] = useState(false);
@@ -188,9 +191,12 @@ export function App() {
   const follow = useCallback(() => {
     const view = scroller.current;
     const marker = end.current;
-    if (!view || !marker || !following.current) return;
+    if (!view || !marker) return;
     const height = view.clientHeight;
     const bottom = marker.offsetTop;
+    viewHeightRef.current = height;
+    endTopRef.current = bottom;
+    if (!following.current) return;
     if (bottom <= view.scrollTop + height - FOLLOW_MARGIN) return;
     view.scrollTop = bottom - height + FOLLOW_MARGIN;
   }, []);
@@ -213,27 +219,29 @@ export function App() {
 
   useLayoutEffect(() => {
     const view = scroller.current;
+    const dockEl = dock.current;
     if (!column.current || !view) return;
+    follow();
     const observer = new ResizeObserver(follow);
-    observer.observe(column.current);
+    observer.observe(column.current, { box: "border-box" });
     observer.observe(view, { box: "border-box" });
-    return () => observer.disconnect();
-  }, [follow]);
-
-  function onDockWheel(event: React.WheelEvent) {
-    const view = scroller.current;
-    if (!view || scrollsItself(event.target, event.deltaY, event.currentTarget)) return;
-    view.scrollTop += event.deltaY;
-  }
-
-  function onScroll() {
-    const view = scroller.current;
-    const marker = end.current;
-    if (!view || !marker) return;
-    const height = view.clientHeight;
-    following.current = marker.offsetTop <= view.scrollTop + height + FOLLOW_MARGIN;
-    setAwayState(!following.current);
-  }
+    const onScroll = () => {
+      following.current =
+        endTopRef.current <= view.scrollTop + viewHeightRef.current + FOLLOW_MARGIN;
+      setAwayState(!following.current);
+    };
+    const onDockWheel = (event: WheelEvent) => {
+      if (!dockEl || !event.target || scrollsItself(event.target, event.deltaY, dockEl)) return;
+      view.scrollTop += event.deltaY;
+    };
+    view.addEventListener("scroll", onScroll, { passive: true });
+    dockEl?.addEventListener("wheel", onDockWheel, { passive: true });
+    return () => {
+      observer.disconnect();
+      view.removeEventListener("scroll", onScroll);
+      dockEl?.removeEventListener("wheel", onDockWheel);
+    };
+  }, [follow, setAwayState]);
 
   return (
     <div className="app">
@@ -242,7 +250,7 @@ export function App() {
         data-transcript={transcript || undefined}
         data-has-top-corner={hasTopCorner ? "" : undefined}
       >
-        <div className="scroller" ref={scroller} onScroll={onScroll}>
+        <div className="scroller" ref={scroller}>
           <div className={running && hasItems ? "column reserve" : "column"} ref={column}>
             {!hasItems && phase !== "failed" && (
               <div className="welcome">
@@ -280,7 +288,7 @@ export function App() {
             <div ref={end} />
           </div>
         </div>
-        <div className="dock" onWheel={onDockWheel}>
+        <div className="dock" ref={dock}>
           {away && (
             <button
               type="button"

@@ -209,6 +209,9 @@ kbd {
 }
 .turn {
   gap: 0.9rem;
+  contain: layout style;
+}
+.turn.streaming {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 240px;
 }
