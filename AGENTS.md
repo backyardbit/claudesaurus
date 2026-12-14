@@ -6,6 +6,8 @@ user's own pane on it.
 After verifying that a change works and `pnpm check` passes, open a PR and merge it with
 `gh pr merge --rebase --delete-branch` without waiting for another user prompt, unless the user
 explicitly asks you to hold off. If a PR already exists for the change, use it.
+Include the next version in the PR. After merging, publish a release from the merged commit
+and update the Homebrew tap as described in the README, unless the user asks you to hold off.
 
 ## Worktrees
 
