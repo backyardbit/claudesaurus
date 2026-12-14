@@ -166,7 +166,6 @@ export function App() {
     view.scrollTop = marker.offsetTop - height + FOLLOW_MARGIN;
   }, []);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: new content is what moves the end
   useLayoutEffect(() => {
     const view = scroller.current;
     const last = items.at(-1);
@@ -176,11 +175,13 @@ export function App() {
       const users = view.querySelectorAll<HTMLElement>(".user");
       const sent = users.item(users.length - 1);
       following.current = true;
-      if (sent) view.scrollTop = sent.offsetTop - SENT_MARGIN;
-      return;
+      setAway(false);
+      if (sent) {
+        const top = sent.getBoundingClientRect().top - view.getBoundingClientRect().top;
+        view.scrollTop = view.scrollTop + top - SENT_MARGIN;
+      }
     }
-    follow();
-  }, [items, permissions, questions, running]);
+  }, [items, running]);
 
   useLayoutEffect(() => {
     const view = scroller.current;
