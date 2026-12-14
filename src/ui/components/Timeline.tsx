@@ -362,13 +362,20 @@ const Turn = memo(
     const fold = items.findIndex((item) => folded.has(item.id));
     if (fold === -1) {
       return (
-        <Runs items={items} permissions={permissions} background={background} streaming={running} />
+        <div className="turn">
+          <Runs
+            items={items}
+            permissions={permissions}
+            background={background}
+            streaming={running}
+          />
+        </div>
       );
     }
     const after = items.slice(fold);
     const edits = turnEdits(items);
     return (
-      <>
+      <div className="turn">
         <Runs
           items={items.slice(0, fold)}
           permissions={permissions}
@@ -395,7 +402,7 @@ const Turn = memo(
             <span className="removed">−{edits.removed}</span>
           </div>
         )}
-      </>
+      </div>
     );
   },
   (a, b) =>
