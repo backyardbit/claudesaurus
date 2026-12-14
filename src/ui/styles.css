@@ -373,6 +373,7 @@ kbd {
   }
 }
 .effort-thumb {
+  top: 0;
   position: absolute;
   left: var(--offset);
   width: var(--thumb);
