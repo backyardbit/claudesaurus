@@ -90,6 +90,7 @@ export function createAgent(options: {
   systemPromptAppend: string;
   mcpServers: McpServer[];
   firstPrompt: string | null;
+  handoff: string | null;
   modeCeiling: number | null;
   approvesEverything(): boolean;
   openTerminal(command: LaunchCommand, label: string): Promise<boolean> | null;
@@ -126,6 +127,7 @@ export function createAgent(options: {
   const openedLinkRequests = new Map<string, string>();
   let turns = Promise.resolve();
   let firstPrompt = options.firstPrompt;
+  let handoff = options.handoff;
 
   function cancelPendingPrompts() {
     for (const [requestId, resolve] of pendingPermissions) {
@@ -395,7 +397,9 @@ export function createAgent(options: {
 
   function promptBlocks(text: string, images: PromptImage[]) {
     const blocks: ContentBlock[] = images.map((image) => ({ type: "image", ...image }));
-    if (text) blocks.push({ type: "text", text });
+    const carried = handoff !== null && !text.startsWith("/") ? handoff : "";
+    if (carried) handoff = null;
+    if (carried || text) blocks.push({ type: "text", text: carried + text });
     if (contextPending) {
       contextPending = false;
       const guide = options.systemPromptAppend;
@@ -565,6 +569,7 @@ export function createAgent(options: {
     setConfig,
     async newSession() {
       if (!connection) return;
+      handoff = null;
       cancelPendingPrompts();
       try {
         await openSession(connection);
@@ -583,6 +588,7 @@ export function createAgent(options: {
     },
     async resume(id: string) {
       if (!connection) return;
+      handoff = null;
       cancelPendingPrompts();
       try {
         await openSession(connection, id);

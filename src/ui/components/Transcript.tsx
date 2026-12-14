@@ -15,6 +15,8 @@ function line(item: Item, agent: string) {
       return [item.status, item.error || item.summary];
     case "error":
       return ["Error", item.message];
+    case "fork":
+      return ["Forked", `from ${item.from}`];
     case "thought":
       return ["Thinking", item.text];
   }

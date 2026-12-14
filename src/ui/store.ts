@@ -43,6 +43,7 @@ import type {
   UiMessage,
 } from "../shared/protocol";
 import { loadProjectIconFont } from "./components/ProjectLogo";
+import { canFork, handoffText, stripHandoff } from "./fork";
 import { hasSwarms } from "./swarms";
 import { advanceWorkflow, applyReport, isWorkflowCall, type WorkflowRun } from "./workflow";
 
@@ -80,6 +81,7 @@ export type Item =
   | { kind: "tool"; id: string; tool: ToolState }
   | { kind: "notice"; id: string; severity: string; title: string; description: string | null }
   | { kind: "compaction"; id: string; status: string; summary: string; error: string | null }
+  | { kind: "fork"; id: string; from: string }
   | { kind: "error"; id: string; message: string };
 
 export type TurnTime = { startedAt: number; endedAt: number | null; stopped: boolean };
@@ -229,15 +231,15 @@ function appendUserChunk(
   now: number,
 ) {
   const image = block.type === "image" ? { data: block.data, mimeType: block.mimeType } : null;
-  const text = blockText(block);
   const last = items.at(-1);
   if (last?.kind === "user" && last.messageId === messageId && messageId !== null) {
     return items.with(-1, {
       ...last,
-      text: last.text + text,
+      text: stripHandoff(last.text + blockText(block)),
       images: image ? [...last.images, image] : last.images,
     });
   }
+  const text = stripHandoff(blockText(block));
   if (!image && !text.trim()) return items;
   return [
     ...closeThoughts(items, now),
@@ -507,6 +509,24 @@ function applyUpdate(state: State, update: SessionUpdate, now: number): State {
   }
 }
 
+function inheritedItems(messages: MainMessage[], from: string, now: number): Item[] {
+  let items: Item[] = [];
+  for (const message of messages) {
+    if (message.type === "userMessage") {
+      const { text, images } = message;
+      items = [
+        ...closeThoughts(items, now),
+        { kind: "user", id: localId("user"), messageId: null, text, images },
+      ];
+    } else if (message.type === "update") {
+      items = applyItems(items, message.update, { now, timed: false });
+    } else if (message.type === "inherited") {
+      items = [...items, ...inheritedItems(message.messages, message.from.name, now)];
+    }
+  }
+  return [...settleTools(items, now, new Set()), { kind: "fork", id: localId("fork"), from }];
+}
+
 const TAB_ORDER: SidePanelTab[] = ["activity", "swarms", "pr"];
 
 export function availableTabs(state: State) {
@@ -570,6 +590,10 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       };
     case "historyLoaded":
       return { ...state, replaying: false };
+    case "inherited": {
+      const items = [...state.items, ...inheritedItems(message.messages, message.from.name, now)];
+      return { ...state, items, swarmItems: items };
+    }
     case "updateReady":
       return message.version === state.updateVersion
         ? state
@@ -853,6 +877,11 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
       send({ type: "listAgents" });
     },
     switchAgent: (agentId: string) => switchTo({ type: "switchAgent", agentId }),
+    fork(agentId: string) {
+      if (!canFork(state.items)) return showToast("Nothing to fork yet");
+      const handoff = handoffText(state.items, state.agent?.name ?? "the agent");
+      send({ type: "fork", agentId, handoff });
+    },
     authenticate: (methodId: string) => send({ type: "authenticate", methodId }),
     retryAuth: () => send({ type: "retryAuth" }),
     copy(text: string, label = "Copied") {

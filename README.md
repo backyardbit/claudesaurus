@@ -221,6 +221,8 @@ drawn again in the terminal.
 |                          | reopen the current chat                                    |
 | `/agent`                 | Switch to another agent, starting a new chat; type to      |
 |                          | filter. Kept for later runs                                |
+| `/fork`                  | Continue this chat with another agent, in a new pane       |
+|                          | beside it (see Forking a chat)                             |
 | `/project`               | With Claude only: pick one of your Claude Code Projects    |
 |                          | and open it in a pane beside the chat. Experimental: it    |
 |                          | uses an undocumented API of Claude's servers               |
@@ -314,6 +316,26 @@ What each agent can do differs, and the page follows what the agent says it supp
 
 `--model`, `--effort` and `--mode` apply to the agent the app starts with, matched to its own
 settings by id or kind; one it has no setting for is skipped with a note.
+
+### Forking a chat
+
+`/fork` shows the same tiles and continues the chat with the agent you pick, as forking a thread
+does in T3 Code. A new pane opens beside the chat, running that agent in the same folder. It shows
+the conversation so far above a "Forked from" mark, and the chat you forked carries on untouched.
+A fork needs Rex, since it opens a pane.
+
+The new agent did not have that conversation, so its first message from you carries a transcript
+of it, which the chat does not show (`src/ui/fork.ts`): what you and the agent said, the commands
+it ran with the end of their output, and the names of its other tool calls. Reasoning and
+attachments are left out. The transcript is capped at 64,000 characters. Over that, whole entries
+are dropped, tool calls first and then the oldest messages, keeping your first request and the
+latest exchange. A first message that is a slash command goes alone, and the transcript waits for
+the next one.
+
+Picking the agent you are already talking to makes a copy of the chat the same way, with the same
+model, effort and mode. Another agent starts with its own defaults. A fork can be forked again.
+The conversation a fork inherited is kept in `~/.local/state/claudesaurus/forks/`, for its last
+hundred forks, so `/restart` and `/resume` show it again.
 
 ## Status and notifications
 

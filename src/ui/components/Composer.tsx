@@ -35,7 +35,7 @@ import { ConnectorUpdates } from "./ConnectorUpdates";
 import { ProjectLogo } from "./ProjectLogo";
 import { AgentMark } from "./Subagents";
 
-const MAX_ITEMS = 10;
+const MAX_ITEMS = 11;
 const AGENT_COLUMNS = 3;
 const CONSUMED_KEY_WINDOW_MS = 100;
 const EDIT_BACKUP_MS = 250;
@@ -44,6 +44,7 @@ const EMPTY_ENTRIES: MenuEntry[] = [];
 const TYPED_INPUT = new Set(["insertText", "insertLineBreak", "insertParagraph"]);
 const RESUME_PATTERN = /^\/resume\s+(.*)$/s;
 const AGENT_PATTERN = /^\/agent\s+(.*)$/s;
+const FORK_PATTERN = /^\/fork\s+(.*)$/s;
 const MODEL_PATTERN = /^\/model\s+(.*)$/s;
 const PROJECT_PATTERN = /^\/project\s+(.*)$/s;
 const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -54,6 +55,7 @@ const LOCAL_COMMANDS: AvailableCommand[] = [
   { name: "resume", description: "Open a past chat from this folder" },
   { name: "restart", description: "Restart Claudesaurus and resume this chat" },
   { name: "agent", description: "Switch to another agent, such as Codex, Grok or Cursor" },
+  { name: "fork", description: "Continue this chat with another agent, in a new pane" },
   { name: "model", description: "Choose the model" },
   { name: "project", description: "Open one of your Claude Code Projects" },
   { name: "patches", description: "Draw only changed areas" },
@@ -336,8 +338,11 @@ export const Composer = memo(function Composer({
   const slash = slashText !== "";
   const resumeQuery = slash && canResume ? (RESUME_PATTERN.exec(slashText)?.[1] ?? null) : null;
   const resuming = resumeQuery !== null;
-  const agentQuery = slash ? (AGENT_PATTERN.exec(slashText)?.[1] ?? null) : null;
+  const forkQuery = slash ? (FORK_PATTERN.exec(slashText)?.[1] ?? null) : null;
+  const forking = forkQuery !== null;
+  const agentQuery = forkQuery ?? (slash ? (AGENT_PATTERN.exec(slashText)?.[1] ?? null) : null);
   const choosingAgent = agentQuery !== null;
+  const pickAgent = forking ? actions.fork : actions.switchAgent;
   const modelQuery = slash && canPickModel ? (MODEL_PATTERN.exec(slashText)?.[1] ?? null) : null;
   const choosingModel = modelQuery !== null;
   const projectQuery =
@@ -416,8 +421,8 @@ export const Composer = memo(function Composer({
           detail: "",
           mono: false,
           typed: true,
-          pick: () => pickWith(() => actions.switchAgent(c.id)),
-          fill: () => pickWith(() => actions.switchAgent(c.id)),
+          pick: () => pickWith(() => pickAgent(c.id)),
+          fill: () => pickWith(() => pickAgent(c.id)),
         }))
       : choosingModel && model
         ? modelMatches.map((c) => ({
@@ -467,7 +472,9 @@ export const Composer = memo(function Composer({
         ? agents === null
           ? "Listing agents…"
           : entries.length > 0
-            ? "Switch agent: a new chat starts on the one you pick"
+            ? forking
+              ? "Fork to an agent: it opens beside this chat and picks up the conversation"
+              : "Switch agent: a new chat starts on the one you pick"
             : "No agents match"
         : choosingModel
           ? entries.length > 0
@@ -558,7 +565,7 @@ export const Composer = memo(function Composer({
 
   function submit(now = false, value = textRef.current) {
     const command = value.trim();
-    if (command === "/agent") return openMenu("/agent ");
+    if (command === "/agent" || command === "/fork") return openMenu(`${command} `);
     if (choosingAgent) return;
     if (command === "/restart") return pickWith(actions.restart);
     if (command === "/quit" || command === "/exit") return actions.quit();
@@ -732,7 +739,7 @@ export const Composer = memo(function Composer({
                     key={choice.id}
                     className={`agent-tile ${entries[index] === active ? "selected" : ""}`}
                     onClick={() => {
-                      pickWith(() => actions.switchAgent(choice.id));
+                      pickWith(() => pickAgent(choice.id));
                       input.current?.focus();
                     }}
                   >
