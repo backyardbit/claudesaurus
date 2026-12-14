@@ -45,6 +45,7 @@ const TYPED_INPUT = new Set(["insertText", "insertLineBreak", "insertParagraph"]
 const RESUME_PATTERN = /^\/resume\s+(.*)$/s;
 const AGENT_PATTERN = /^\/agent\s+(.*)$/s;
 const FORK_PATTERN = /^\/fork\s+(.*)$/s;
+const EFFORT_PATTERN = /^\/effort\s+(.*)$/s;
 const MODEL_PATTERN = /^\/model\s+(.*)$/s;
 const PROJECT_PATTERN = /^\/project\s+(.*)$/s;
 const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -57,6 +58,7 @@ const LOCAL_COMMANDS: AvailableCommand[] = [
   { name: "agent", description: "Switch to another agent, such as Codex, Grok or Cursor" },
   { name: "fork", description: "Continue this chat with another agent, in a new pane" },
   { name: "model", description: "Choose the model" },
+  { name: "effort", description: "Choose the reasoning effort" },
   { name: "project", description: "Open one of your Claude Code Projects" },
   { name: "patches", description: "Draw only changed areas" },
   { name: "tiles", description: "Draw in PixelGUI tiles" },
@@ -92,6 +94,7 @@ export function matchCommands(
   updateVersion: string | null = null,
   canPickModel = false,
   canOpenProjects = false,
+  canPickEffort = false,
 ) {
   const match = /^\/(\S*)$/.exec(text);
   if (!match) return [];
@@ -99,6 +102,7 @@ export function matchCommands(
   const local = LOCAL_COMMANDS.filter(
     (c) =>
       (canResume || c.name !== "resume") &&
+      (canPickEffort || c.name !== "effort") &&
       (canPickModel || c.name !== "model") &&
       (canOpenProjects || c.name !== "project"),
   ).map((c) =>
@@ -109,7 +113,10 @@ export function matchCommands(
   const ordered = updateVersion
     ? [...local.filter((c) => c.name === "restart"), ...local.filter((c) => c.name !== "restart")]
     : local;
-  const all = [...ordered, ...commands.filter((c) => !LOCAL_NAMES.has(c.name))];
+  const all = [
+    ...ordered,
+    ...commands.filter((c) => !LOCAL_NAMES.has(c.name) || (c.name === "effort" && !canPickEffort)),
+  ];
   return [
     ...all.filter((c) => c.name.toLowerCase().startsWith(query)),
     ...all.filter(
@@ -142,8 +149,12 @@ export function matchAgents(agents: AgentChoice[], query: string) {
   return matchNamed(agents, query, (a) => a.id);
 }
 
-export function matchModels(models: Choice[], query: string) {
-  return matchNamed(models, query, (m) => m.value);
+export function matchConfigChoices(items: Choice[], query: string) {
+  const term = query.trim().toLowerCase();
+  const exact = (c: Choice) => c.value.toLowerCase() === term || c.name.toLowerCase() === term;
+  return matchNamed(items, query, (c) => c.value).sort(
+    (a, b) => Number(exact(b)) - Number(exact(a)),
+  );
 }
 
 export function moveInGrid(selected: number, key: string, count: number, columns: number) {
@@ -232,6 +243,8 @@ export const Composer = memo(function Composer({
   const agentName = agent?.name ?? "the agent";
   const models = useMemo(() => modelOptions(configOptions), [configOptions]);
   const model = models[0];
+  const effort = configOptions.find((o) => o.category === "thought_level" && choices(o).length > 0);
+  const canPickEffort = effort !== undefined;
   const canPickModel = model !== undefined;
 
   const bashRunning = useAppState((s) => s.bashRunning);
@@ -349,11 +362,14 @@ export const Composer = memo(function Composer({
   const choosingAgent = agentQuery !== null;
   const pickAgent = forking ? actions.fork : actions.switchAgent;
   const modelQuery = slash && canPickModel ? (MODEL_PATTERN.exec(slashText)?.[1] ?? null) : null;
-  const choosingModel = modelQuery !== null;
+  const effortQuery = slash && canPickEffort ? (EFFORT_PATTERN.exec(slashText)?.[1] ?? null) : null;
+  const configQuery = effortQuery ?? modelQuery;
+  const config = effortQuery !== null ? effort : model;
+  const choosingConfig = configQuery !== null;
   const projectQuery =
     slash && canOpenProjects ? (PROJECT_PATTERN.exec(slashText)?.[1] ?? null) : null;
   const choosingProject = projectQuery !== null;
-  const picking = resuming || choosingAgent || choosingModel || choosingProject;
+  const picking = resuming || choosingAgent || choosingConfig || choosingProject;
 
   const matches = useMemo(
     () =>
@@ -366,6 +382,7 @@ export const Composer = memo(function Composer({
             updateVersion,
             canPickModel,
             canOpenProjects,
+            canPickEffort,
           ),
     [
       slash,
@@ -376,6 +393,7 @@ export const Composer = memo(function Composer({
       canResume,
       updateVersion,
       canPickModel,
+      canPickEffort,
       canOpenProjects,
     ],
   );
@@ -390,10 +408,12 @@ export const Composer = memo(function Composer({
     () => (agentQuery === null || menuDismissed ? [] : matchAgents(agents ?? [], agentQuery)),
     [agents, agentQuery, menuDismissed],
   );
-  const modelMatches = useMemo(
+  const configMatches = useMemo(
     () =>
-      modelQuery === null || menuDismissed || !model ? [] : matchModels(choices(model), modelQuery),
-    [model, modelQuery, menuDismissed],
+      configQuery === null || menuDismissed || !config
+        ? []
+        : matchConfigChoices(choices(config), configQuery),
+    [config, configQuery, menuDismissed],
   );
   const sessionMatches = useMemo(
     () =>
@@ -429,16 +449,16 @@ export const Composer = memo(function Composer({
           pick: () => pickWith(() => pickAgent(c.id)),
           fill: () => pickWith(() => pickAgent(c.id)),
         }))
-      : choosingModel && model
-        ? modelMatches.map((c) => ({
+      : choosingConfig && config
+        ? configMatches.map((c) => ({
             key: c.value,
             name: c.name,
             detail: c.description ?? "",
             mono: false,
             typed: true,
-            current: c.value === model.currentValue,
-            pick: () => pickWith(() => actions.setConfig(model.id, c.value)),
-            fill: () => pickWith(() => actions.setConfig(model.id, c.value)),
+            current: c.value === config.currentValue,
+            pick: () => pickWith(() => actions.setConfig(config.id, c.value)),
+            fill: () => pickWith(() => actions.setConfig(config.id, c.value)),
           }))
         : resuming
           ? sessionMatches.map((p) => ({
@@ -481,10 +501,14 @@ export const Composer = memo(function Composer({
               ? "Fork to an agent: it opens beside this chat and picks up the conversation"
               : "Switch agent: a new chat starts on the one you pick"
             : "No agents match"
-        : choosingModel
+        : choosingConfig
           ? entries.length > 0
-            ? "Choose a model"
-            : "No models match"
+            ? effortQuery !== null
+              ? "Choose reasoning effort"
+              : "Choose a model"
+            : effortQuery !== null
+              ? "No effort levels match"
+              : "No models match"
           : choosingProject
             ? projects === null
               ? "Listing your projects…"
@@ -588,9 +612,10 @@ export const Composer = memo(function Composer({
     if (command === "/quit" || command === "/exit") return actions.quit();
     if (phase !== "ready" || (command === "" && images.length === 0)) return;
     if (command === "/resume" && canResume) return openMenu("/resume ");
+    if (command === "/effort" && canPickEffort) return openMenu("/effort ");
     if (command === "/model" && canPickModel) return openMenu("/model ");
     if (command === "/project" && canOpenProjects) return openMenu("/project ");
-    if (choosingModel || choosingProject) return;
+    if (choosingConfig || choosingProject) return;
     if (resuming) {
       const id = resumeQuery.trim();
       if (SESSION_ID_PATTERN.test(id)) pickWith(() => actions.resume(id));
