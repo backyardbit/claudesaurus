@@ -1,6 +1,8 @@
 import { CodeXml, Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { z } from "zod";
+import motion from "../previewMotion.js?raw";
+import { trackPreviewMotion } from "../previewVisibility";
 
 const report = z.object({
   claudesaurusFrame: z.string(),
@@ -15,10 +17,12 @@ html{background:var(--background);color:var(--foreground);font:15px/1.55 var(--f
 body{margin:0}
 code,kbd,pre,samp{font-family:var(--font-mono)}
 button,input,textarea,select{font:inherit}
+html[data-chat-paused],html[data-chat-paused] *,html[data-chat-paused] *::before,html[data-chat-paused] *::after{animation-play-state:paused!important}
 </style>`;
 
 function documentSource(id: string, html: string) {
-  return `${base}<script>(()=>{
+  return `${base}<script>${motion}
+(()=>{
     const root=document.documentElement;
     const send=data=>parent.postMessage({claudesaurusFrame:${JSON.stringify(id)},...data},"*");
     addEventListener("message",e=>{
@@ -90,6 +94,7 @@ export function HtmlPreview({
   useEffect(() => {
     const element = frame.current;
     if (!element) return;
+    const stopMotion = trackPreviewMotion(element);
     const message = (event: MessageEvent) => {
       if (event.source !== element.contentWindow) return;
       const parsed = report.safeParse(event.data);
@@ -108,6 +113,7 @@ export function HtmlPreview({
     });
     sendTheme(element);
     return () => {
+      stopMotion();
       theme.disconnect();
       window.removeEventListener("message", message);
     };

@@ -39,6 +39,9 @@ Rex pane  <-- Kitty graphics --  PixelGUI (Chromium, off screen)  -- chat page (
 - **`src/ui`** is the chat page. It renders Markdown with `react-markdown`, math with KaTeX, and
   `html` blocks directly in the reply. Each sandboxed frame follows the chat theme and fits its
   content. Hover or tab to the top-right controls to see the source or expand the frame.
+  On touch screens and narrow high-density panes, HTML previews run animation callbacks at
+  up to about 12 fps. They pause those callbacks and CSS animations during chat scrolling
+  and while offscreen so the terminal can prioritize the gesture.
 - **`src/pr`** is the pull request viewer's page, and `src/main/prViewer.ts` its main process,
   which reads GitHub with `gh` (`src/main/pr`).
 - **`src/main`** is the main process. It starts
