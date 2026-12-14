@@ -5,6 +5,7 @@ import SyntaxWorker from "../syntax.worker?worker&inline";
 
 const MAX_CACHE = 256;
 const MAX_CACHED_SOURCE = 65_536;
+const SCROLL_SETTLE_MS = 80;
 
 type ObserverBucket = {
   observer: IntersectionObserver;
@@ -122,27 +123,31 @@ export const Source = memo(function Source({
     let visible = false;
     let active = false;
     let disposed = false;
+    let initialized = false;
+    let settleTimer: number | null = null;
     let built: [Highlight, StaticRange][] | null = null;
 
+    const cancelSettle = () => {
+      if (settleTimer !== null) {
+        window.clearTimeout(settleTimer);
+        settleTimer = null;
+      }
+    };
     const paint = (pairs: [Highlight, StaticRange][]) => {
       if (active) return;
       for (const [group, range] of pairs) group.add(range);
       active = true;
     };
     const hide = () => {
+      cancelSettle();
       pending.delete(id);
       if (!active || !built) return;
       for (const [group, range] of built) group.delete(range);
       active = false;
     };
-
-    const unobserve = observeVisibility(element, element.closest(".scroller"), (isIntersecting) => {
-      if (isIntersecting === visible) return;
-      visible = isIntersecting;
-      if (!visible) {
-        hide();
-        return;
-      }
+    const show = () => {
+      settleTimer = null;
+      if (disposed || !visible) return;
       if (built) {
         paint(built);
         return;
@@ -160,6 +165,23 @@ export const Source = memo(function Source({
         built = buildRanges(text, ranges);
         paint(built);
       });
+    };
+
+    const unobserve = observeVisibility(element, element.closest(".scroller"), (isIntersecting) => {
+      const first = !initialized;
+      initialized = true;
+      if (isIntersecting === visible) return;
+      visible = isIntersecting;
+      if (!visible) {
+        hide();
+        return;
+      }
+      if (first) {
+        show();
+        return;
+      }
+      cancelSettle();
+      settleTimer = window.setTimeout(show, SCROLL_SETTLE_MS);
     });
 
     return () => {
