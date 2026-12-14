@@ -17,6 +17,7 @@ import { isLive, parentMessage } from "../shared/subagents";
 import { type Agent, createAgent, type ResumeTarget, verifyLaunch } from "./agent";
 import { createAutoClose } from "./autoClose";
 import { backgroundInfo, createBackgroundWork } from "./background";
+import { createBash } from "./bash";
 import {
   type ChatMessage,
   createChatSocket,
@@ -148,6 +149,7 @@ const folderMissing =
   folder !== null && !fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory();
 if (folder && !folderMissing) process.chdir(folder);
 const cwd = process.cwd();
+const bash = createBash(cwd, agentEnv(), emit);
 
 let draft = takeDraftFile(flags["draft-file"]);
 const firstPrompt = takeDraftFile(flags["prompt-file"]);
@@ -478,6 +480,7 @@ function emit(original: MainMessage) {
     original.type === "sessions"
       ? { ...original, sessions: describeSessions(original.sessions) }
       : original;
+  if (message.type === "session" || message.type === "connecting") bash.reset();
   debug?.record(message);
   recordReply(message);
   status.observe(message);
@@ -790,6 +793,7 @@ function quit(clearResume = true) {
   debug?.stop();
   if (rexBlock) unpublishSocket(rexBlock, chatSocket.path());
   chatSocket.close();
+  bash.reset();
   subagents.dispose();
   sessionStore.flush();
   status.clear();
@@ -887,15 +891,24 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       send({ type: "subagents", subagents: subagentList.map(info) });
       send({ type: "background", commands: background.list().map(backgroundInfo) });
       break;
+    case "runBash":
+      if (sessionId) {
+        autoClose?.userWrote();
+        bash.run(message.command);
+      }
+      break;
+    case "cancelBash":
+      bash.cancel();
+      break;
     case "prompt":
     case "steer":
       autoClose?.userWrote();
       emit({ type: "userMessage", text: message.text, images: message.images });
       if (message.type === "prompt" || background.inSelfTurn()) {
         background.promptStarting();
-        void agent.prompt(message.text, message.images);
+        void agent.prompt(bash.withContext(message.text), message.images);
       } else {
-        void agent.steer(message.text, message.images);
+        void agent.steer(bash.withContext(message.text), message.images);
       }
       break;
     case "cancel":

@@ -6,6 +6,7 @@ import {
   GitFork,
   GlobeCheck,
   Info,
+  Terminal,
   TriangleAlert,
 } from "lucide-react";
 import { memo, useMemo, useRef, useState } from "react";
@@ -177,6 +178,26 @@ const ItemView = memo(function ItemView({
         </div>
       );
     }
+    case "bash":
+      return (
+        <details className="bash-result" open={!!item.result}>
+          <summary>
+            <Terminal size={16} />
+            <strong>{item.result ? "You ran" : "Running"}</strong>
+            <code>{item.command}</code>
+            {item.result && (
+              <>
+                {item.result.status !== "Exit 0" && (
+                  <span className="removed">{item.result.status}</span>
+                )}
+                <span className="added">✓ Added to context</span>
+              </>
+            )}
+            <ChevronRight size={14} />
+          </summary>
+          {item.result && <pre>{item.result.output || "No output"}</pre>}
+        </details>
+      );
     case "notice":
       return (
         <div className={`notice ${item.severity}`}>
@@ -307,6 +328,7 @@ function staysInView(
   background: ReadonlySet<string>,
 ) {
   if (
+    item.kind === "bash" ||
     item.kind === "error" ||
     item.kind === "notice" ||
     item.kind === "compaction" ||
