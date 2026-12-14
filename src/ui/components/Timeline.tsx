@@ -3,6 +3,7 @@ import {
   ChevronRight,
   CircleAlert,
   FileDiff,
+  GitFork,
   GlobeCheck,
   Info,
   TriangleAlert,
@@ -192,6 +193,15 @@ const ItemView = memo(function ItemView({
           </div>
         </div>
       );
+    case "fork":
+      return (
+        <div className="compaction">
+          <div className="compaction-line">
+            <GitFork size={13} />
+            Forked from {item.from}
+          </div>
+        </div>
+      );
     case "compaction":
       return (
         <div className={item.status === "failed" ? "compaction failed" : "compaction"}>
@@ -296,7 +306,14 @@ function staysInView(
   permissions: PermissionRequest[],
   background: ReadonlySet<string>,
 ) {
-  if (item.kind === "error" || item.kind === "notice" || item.kind === "compaction") return true;
+  if (
+    item.kind === "error" ||
+    item.kind === "notice" ||
+    item.kind === "compaction" ||
+    item.kind === "fork"
+  ) {
+    return true;
+  }
   if (item.kind !== "tool") return false;
   return (
     isSpawnCall(item.tool) ||

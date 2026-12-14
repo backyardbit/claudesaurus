@@ -166,6 +166,7 @@ export type UiMessage =
   | { type: "listProjects" }
   | { type: "openProject"; projectId: string }
   | { type: "switchAgent"; agentId: string }
+  | { type: "fork"; agentId: string; handoff: string }
   | { type: "authenticate"; methodId: string }
   | { type: "retryAuth" }
   | { type: "setDrawing"; drawing: Drawing }
@@ -191,6 +192,7 @@ export type MainMessage =
   | { type: "session"; session: SessionInfo }
   | { type: "account"; account: AccountInfo }
   | { type: "historyLoaded" }
+  | { type: "inherited"; from: AgentIdentity; messages: MainMessage[] }
   | { type: "updateReady"; version: string }
   | { type: "draft"; text: string }
   | { type: "toast"; text: string }

@@ -491,3 +491,50 @@ test("swarmItems keeps its reference across streamed text chunks and updates on 
   );
   expect(updated.swarmItems).toBe(updated.items);
 });
+
+test("a fork shows the conversation it inherited above a mark, with nothing left running", () => {
+  const state = play([
+    session(false),
+    {
+      type: "inherited",
+      from: { id: "claude-acp", name: "Claude" },
+      messages: [
+        { type: "userMessage", text: "Fix the build", images: [] },
+        update({
+          sessionUpdate: "tool_call",
+          toolCallId: "t1",
+          title: "Read",
+          status: "in_progress",
+        }),
+        text("agent_message_chunk", "Fixed."),
+        update({ sessionUpdate: "usage_update", used: 9, size: 10 }),
+      ],
+    },
+    { type: "userMessage", text: "Now test it", images: [] },
+  ]);
+  expect(state.items).toMatchObject([
+    { kind: "user", text: "Fix the build" },
+    { kind: "tool", tool: { status: "failed" } },
+    { kind: "assistant", text: "Fixed." },
+    { kind: "fork", from: "Claude" },
+    { kind: "user", text: "Now test it" },
+  ]);
+  expect(state.usage).toBeNull();
+  expect(Object.keys(state.turns)).toHaveLength(1);
+});
+
+test("a reopened fork's first message comes back without the handoff sent before it", () => {
+  const chunk = (value: string) =>
+    update({
+      sessionUpdate: "user_message_chunk",
+      content: { type: "text", text: value },
+      messageId: "u1",
+    });
+  const state = play([
+    session(true),
+    chunk("<conversation-handoff>\n\nWhat was said"),
+    chunk(" before.\n\n</conversation-handoff>\n\nCarry "),
+    chunk("on"),
+  ]);
+  expect(state.items).toMatchObject([{ kind: "user", text: "Carry on" }]);
+});

@@ -182,6 +182,7 @@ test("every agent's way of asking reaches the chat and gets its answer back", as
     systemPromptAppend: "",
     mcpServers: [],
     firstPrompt: null,
+    handoff: null,
     modeCeiling: null,
     approvesEverything: () => false,
     openTerminal: () => null,

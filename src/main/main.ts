@@ -28,6 +28,14 @@ import {
 } from "./chatSocket";
 import { createConnectors } from "./connectors";
 import { startDebugCapture } from "./debug";
+import {
+  conversationOf,
+  type Fork,
+  loadFork,
+  saveFork,
+  takeForkFile,
+  writeForkFile,
+} from "./forks";
 import { createHostPreparer } from "./hosts";
 import { agentChoices, openRexPane, prepareLaunch, type Release } from "./launch";
 import { approvesEverything, modeOption, modeRank } from "./modes";
@@ -46,7 +54,13 @@ import {
   resumeCommand,
   takeResumeToken,
 } from "./resume";
-import { openInRexClient, openProjectsPane, rexBlock, takeDraftFile } from "./rexPanes";
+import {
+  openForkPane,
+  openInRexClient,
+  openProjectsPane,
+  rexBlock,
+  takeDraftFile,
+} from "./rexPanes";
 import { createSessionStore } from "./sessionStore";
 import { loadSettings, saveSettings } from "./settings";
 import { createStatusReporter } from "./status";
@@ -61,7 +75,7 @@ import {
 import { SUBAGENT_PROMPT_APPEND, SYSTEM_PROMPT_APPEND } from "./systemPrompt";
 import { THEME_ENV } from "./theme";
 import { type ReadyUpdate, startAutoUpdater } from "./updater";
-import { clip, writeToTerminal } from "./util";
+import { clip, ErrorMessageSchema, writeToTerminal } from "./util";
 import { createWorkflowRuns } from "./workflowRuns";
 
 const resumeToken = takeResumeToken();
@@ -89,6 +103,7 @@ const STRING_FLAGS = [
   "agent",
   "draft-file",
   "prompt-file",
+  "fork-file",
   "result-file",
   "parent-block",
   "parent-socket",
@@ -106,6 +121,7 @@ const FlagsSchema = z.object({
   agent: optionalString,
   "draft-file": optionalString,
   "prompt-file": optionalString,
+  "fork-file": optionalString,
   "result-file": optionalString,
   "parent-block": optionalString,
   "parent-socket": optionalString,
@@ -135,6 +151,7 @@ const cwd = process.cwd();
 
 let draft = takeDraftFile(flags["draft-file"]);
 const firstPrompt = takeDraftFile(flags["prompt-file"]);
+const forked = takeForkFile(flags["fork-file"]);
 
 const chatSocket = createChatSocket(
   (message) => {
@@ -451,6 +468,11 @@ function recordHistory(message: MainMessage) {
   history.push(message);
 }
 
+function emitInherited(id: string) {
+  const inherited = loadFork(id);
+  if (inherited) emit({ type: "inherited", ...inherited });
+}
+
 function emit(original: MainMessage) {
   const message: MainMessage =
     original.type === "sessions"
@@ -516,6 +538,7 @@ function emit(original: MainMessage) {
       updates = [];
       subagents.restore(loadSubagents(message.session.sessionId));
       rememberModel(message.session.configOptions);
+      emitInherited(message.session.sessionId);
       break;
     case "configOptions":
       rememberModel(message.configOptions);
@@ -597,8 +620,10 @@ function startAgent(
   target: ResumeTarget | null,
   config = new Map<string, string>(),
   prompt: string | null = null,
+  fork: Fork | null = null,
 ): Agent {
   let release: Release | undefined;
+  let adopting = fork;
   const started = createAgent({
     cwd,
     env: agentEnv(),
@@ -625,6 +650,7 @@ function startAgent(
       },
     ],
     firstPrompt: prompt,
+    handoff: fork?.handoff ?? null,
     modeCeiling: flags["mode-ceiling"] ?? null,
     approvesEverything: () => approvesEverything(agentId, currentMode),
     openTerminal: (command, label) => openRexPane(command, cwd, label),
@@ -633,6 +659,14 @@ function startAgent(
       if (release && (message.type === "session" || message.type === "auth")) {
         void connectors.connected(release);
         release = undefined;
+      }
+      if (message.type === "session") {
+        const { sessionId: id, loadingHistory } = message.session;
+        if (adopting && !loadingHistory) {
+          saveFork(id, adopting);
+          if (adopting.title) sessionStore.update(id, { title: adopting.title });
+        }
+        adopting = null;
       }
       emit(message);
     },
@@ -655,7 +689,13 @@ const initialResume: ResumeTarget | null =
 
 let agent: Agent = process.env.CLAUDESAURUS_REPLAY
   ? createReplayAgent(process.env.CLAUDESAURUS_REPLAY, emit)
-  : startAgent(firstAgentId, initialResume, startupConfig, folderMissing ? null : firstPrompt);
+  : startAgent(
+      firstAgentId,
+      initialResume,
+      startupConfig,
+      folderMissing ? null : firstPrompt,
+      forked,
+    );
 if (process.env.CLAUDESAURUS_REPLAY) void agent.start();
 
 const updateUrl = process.env.CLAUDESAURUS_UPDATE_URL;
@@ -719,6 +759,29 @@ function reconnect(resumeId: string | null) {
     pendingResumeId ? { kind: "session", sessionId: pendingResumeId } : null,
     config,
   );
+}
+
+async function forkTo(agentId: string, handoff: string) {
+  const session = history.find((earlier) => earlier.type === "session")?.session;
+  if (!session) return;
+  const file = writeForkFile({
+    from: session.agent,
+    title: sessionStore.get(session.sessionId)?.title ?? null,
+    handoff,
+    messages: conversationOf(history),
+  });
+  const kept = { "--model": currentModel, "--effort": currentEffort, "--mode": currentMode };
+  const config =
+    agentId === session.agent.id
+      ? Object.entries(kept).flatMap(([flag, value]) => (value ? [flag, value] : []))
+      : [];
+  try {
+    await openForkPane(cwd, ["--agent", agentId, "--fork-file", file, ...config], page.theme());
+  } catch (error) {
+    fs.rmSync(path.dirname(file), { recursive: true, force: true });
+    const reason = rexBlock ? ErrorMessageSchema.parse(error) : "A fork opens in a Rex pane.";
+    send({ type: "toast", text: `Could not fork: ${reason}` });
+  }
 }
 
 function quit(clearResume = true) {
@@ -909,6 +972,9 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       settings.agent = message.agentId;
       saveSettings(settings);
       agent = startAgent(message.agentId, null);
+      break;
+    case "fork":
+      void forkTo(message.agentId, message.handoff);
       break;
     case "authenticate":
       void agent.authenticate(message.methodId);
