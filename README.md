@@ -25,6 +25,11 @@ Suggestions and command menus get Tab first. Both views share the draft and appr
 controls. Rex handles pane focus, splits and the sidebar. The composer reports its
 insertion point to Rex for cursor shaders.
 
+Start a message with `!` to switch to Bash. Enter runs the command in a fresh, non-interactive
+Bash process in the chat directory. Esc leaves Bash mode or stops a running command. The command,
+exit status and last 16,000 characters of combined output go into the next regular message in
+this session. Running a command alone never asks the agent to respond.
+
 ## How it works
 
 ```

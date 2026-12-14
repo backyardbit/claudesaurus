@@ -1,5 +1,5 @@
 import type { AvailableCommand } from "@agentclientprotocol/sdk";
-import { ArrowUp, CornerDownLeft, Square, X } from "lucide-react";
+import { ArrowUp, CornerDownLeft, Play, Square, Terminal, X } from "lucide-react";
 import {
   type ClipboardEvent,
   type KeyboardEvent,
@@ -234,6 +234,8 @@ export const Composer = memo(function Composer({
   const model = models[0];
   const canPickModel = model !== undefined;
 
+  const bashRunning = useAppState((s) => s.bashRunning);
+  const [bash, setBash] = useState(false);
   const [hasText, setHasText] = useState(false);
   const [slashText, setSlashText] = useState("");
   const [images, setImages] = useState<PromptImage[]>([]);
@@ -277,14 +279,17 @@ export const Composer = memo(function Composer({
   const syncText = useCallback(
     (next: string, updateDom: boolean) => {
       textRef.current = next;
+      const shell = next.startsWith("!");
+      const displayed = shell ? next.slice(1) : next;
       if (updateDom) {
         const el = input.current;
-        if (el && el.value !== next) {
-          el.value = next;
+        if (el && el.value !== displayed) {
+          el.value = displayed;
           el.dispatchEvent(new Event("input", { bubbles: false }));
         }
       }
-      const nonEmpty = next.trim() !== "";
+      setBash(shell);
+      const nonEmpty = displayed.trim() !== "";
       if (nonEmpty !== hasTextRef.current) {
         hasTextRef.current = nonEmpty;
         setHasText(nonEmpty);
@@ -492,7 +497,10 @@ export const Composer = memo(function Composer({
                     : "You have no Claude Code Projects yet"
             : null;
   const menuOpen = entries.length > 0 || menuTitle !== null;
-  const canSend = phase === "ready" && (hasText || images.length > 0);
+  const canSend =
+    phase === "ready" &&
+    !bashRunning &&
+    (bash ? hasText && !images.length : hasText || images.length > 0);
 
   useEffect(() => {
     const el = input.current;
@@ -531,6 +539,8 @@ export const Composer = memo(function Composer({
       if (e.key === "Escape" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         if (menuOpen) setMenuDismissed(true);
+        else if (bash) syncText("", true);
+        else if (bashRunning) actions.cancelBash();
         else actions.cancel();
         return;
       }
@@ -545,7 +555,7 @@ export const Composer = memo(function Composer({
     };
     window.addEventListener("keydown", onWindowKey);
     return () => window.removeEventListener("keydown", onWindowKey);
-  }, [actions, menuOpen]);
+  }, [actions, menuOpen, bash, bashRunning, syncText]);
 
   function pickWith(fn: () => void) {
     fn();
@@ -564,6 +574,13 @@ export const Composer = memo(function Composer({
   }
 
   function submit(now = false, value = textRef.current) {
+    if (bashRunning) return;
+    if (value.startsWith("!")) {
+      if (!canSend || !bash || value.includes("\0")) return;
+      actions.runBash(value.slice(1).trimStart());
+      syncText("", true);
+      return;
+    }
     const command = value.trim();
     if (command === "/agent" || command === "/fork") return openMenu(`${command} `);
     if (choosingAgent) return;
@@ -591,6 +608,16 @@ export const Composer = memo(function Composer({
 
   function handleKey(e: KeyboardEvent<HTMLTextAreaElement>) {
     const currentText = textRef.current;
+    if (e.key === "Backspace" && currentText === "!") {
+      e.preventDefault();
+      return syncText("", true);
+    }
+    if (e.key === "Escape" && (bash || bashRunning)) {
+      e.preventDefault();
+      if (bash) syncText("", true);
+      else actions.cancelBash();
+      return;
+    }
     if (currentText === "" && /^[1-9]$/.test(e.key)) {
       const idx = Number(e.key) - 1;
       const method = auth?.methods[idx];
@@ -606,7 +633,7 @@ export const Composer = memo(function Composer({
     }
     if (suggestion && currentText === "" && e.key === "Tab" && !e.shiftKey) {
       e.preventDefault();
-      return syncText(suggestion, true);
+      return syncText(suggestion.startsWith("!") ? ` ${suggestion}` : suggestion, true);
     }
     if (menuOpen) {
       if (choosingAgent && e.key.startsWith("Arrow") && entries.length > 0) {
@@ -640,7 +667,7 @@ export const Composer = memo(function Composer({
       if (e.ctrlKey) {
         e.preventDefault();
         if (canSend) submit(true);
-        else if (queue.length > 0) actions.sendQueuedNow(0);
+        else if (!bash && !bashRunning && queue.length > 0) actions.sendQueuedNow(0);
         return;
       }
       if (!e.shiftKey) {
@@ -659,7 +686,8 @@ export const Composer = memo(function Composer({
         (window.getSelection()?.toString() ?? "");
       e.preventDefault();
       if (picked) actions.copy(picked);
-      else if (running) actions.cancel();
+      else if (bashRunning) actions.cancelBash();
+      else if (running && !bash) actions.cancel();
       else syncText("", true);
       return;
     }
@@ -781,7 +809,26 @@ export const Composer = memo(function Composer({
           )}
         </div>
       )}
-      <div className="composer">
+      {bash && (
+        <div className="bash-hint">
+          <strong>Enter runs locally</strong>
+          <span>
+            {images.length
+              ? "Remove attachments to run Bash"
+              : "Command and output go into context"}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              syncText("", true);
+              input.current?.focus();
+            }}
+          >
+            <kbd>Esc</kbd> Cancel
+          </button>
+        </div>
+      )}
+      <div className={bash ? "composer bash-mode" : "composer"}>
         {images.length > 0 && (
           <div className="attachments">
             {images.map((image, index) => (
@@ -800,6 +847,11 @@ export const Composer = memo(function Composer({
           </div>
         )}
         <div className="composer-input">
+          {bash && (
+            <span className="bash-label">
+              <Terminal size={16} /> Bash
+            </span>
+          )}
           <textarea
             ref={input}
             // biome-ignore lint/a11y/noAutofocus: the composer is the page's one input
@@ -807,18 +859,20 @@ export const Composer = memo(function Composer({
             rows={1}
             defaultValue=""
             placeholder={
-              phase === "connecting"
-                ? `Starting ${agentName}…`
-                : phase === "auth"
-                  ? `Sign in to ${agentName} above, or /agent to switch`
-                  : suggestion
-                    ? `${suggestion}   (Tab to use)`
-                    : `Ask ${agentName} anything`
+              bash
+                ? "Enter a command"
+                : phase === "connecting"
+                  ? `Starting ${agentName}…`
+                  : phase === "auth"
+                    ? `Sign in to ${agentName} above, or /agent to switch`
+                    : suggestion
+                      ? `${suggestion}   (Tab to use)`
+                      : `Ask ${agentName} anything`
             }
             onChange={(e) => {
-              const value = e.target.value;
+              const value = bash ? `!${e.target.value}` : e.target.value;
               const wasSlash = slashTextRef.current !== "";
-              syncText(value, false);
+              syncText(value, !bash && value.startsWith("!"));
               if (wasSlash || value.startsWith("/")) {
                 setSelected(0);
                 setMenuDismissed(false);
@@ -830,7 +884,26 @@ export const Composer = memo(function Composer({
             }}
             onPaste={onPaste}
           />
-          {running && !canSend ? (
+          {bashRunning ? (
+            <button
+              type="button"
+              className="send stop"
+              title="Stop Bash"
+              onClick={actions.cancelBash}
+            >
+              <Square size={13} fill="currentColor" />
+            </button>
+          ) : bash ? (
+            <button
+              type="button"
+              className="send bash-run"
+              disabled={!canSend}
+              onClick={() => submit()}
+            >
+              <Play size={12} fill="currentColor" />
+              Run
+            </button>
+          ) : running && !canSend ? (
             <button type="button" className="send stop" title="Stop (esc)" onClick={actions.cancel}>
               <Square size={13} fill="currentColor" />
             </button>

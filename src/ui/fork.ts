@@ -35,6 +35,13 @@ function entryOf(item: Item, speaker: string): Entry | null {
       return item.text.trim()
         ? { kind: "assistant", text: `## ${speaker}\n\n${item.text.trim()}` }
         : null;
+    case "bash":
+      return item.result
+        ? {
+            kind: "work",
+            text: `[User ran Bash, ${item.result.status}] ${item.command}\n${item.result.output}`,
+          }
+        : null;
     case "tool":
       return { kind: "work", text: toolEntry(item.tool) };
     case "compaction":

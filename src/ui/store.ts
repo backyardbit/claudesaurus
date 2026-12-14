@@ -12,6 +12,7 @@ import type {
 } from "@agentclientprotocol/sdk";
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import { useSyncExternalStore } from "react";
+import { z } from "zod";
 import {
   ClaudeCodeMetaSchema,
   TerminalMetaSchema,
@@ -29,6 +30,7 @@ import type {
   AgentIdentity,
   AuthRequest,
   BackgroundCommand,
+  BashResult,
   Bridge,
   ConnectorState,
   Draft,
@@ -68,6 +70,7 @@ export type ToolState = {
 type Moment = { now: number; timed: boolean };
 
 export type Item =
+  | { kind: "bash"; id: string; command: string; result: BashResult | null }
   | { kind: "user"; id: string; messageId: string | null; text: string; images: PromptImage[] }
   | { kind: "assistant"; id: string; messageId: string | null; text: string }
   | {
@@ -108,6 +111,7 @@ export type State = {
   items: Item[];
   swarmItems: Item[];
   turns: Record<string, TurnTime>;
+  bashRunning: boolean;
   running: boolean;
   turnStartedAt: number | null;
   queue: Draft[];
@@ -152,6 +156,7 @@ export const initialState: State = {
   items: [],
   swarmItems: [],
   turns: {},
+  bashRunning: false,
   running: false,
   turnStartedAt: null,
   queue: [],
@@ -224,6 +229,24 @@ function appendText(
   ];
 }
 
+const BashHistory = z.array(
+  z.object({ command: z.string(), status: z.string(), output: z.string() }),
+);
+
+function readBashHistory(text: string) {
+  const match =
+    /<local-bash>\nThe user ran these Bash commands locally\.[^\n]*\n([^\n]+)\n<\/local-bash>\s*/.exec(
+      text,
+    );
+  if (!match?.[1]) return { text, results: [] };
+  try {
+    const results = BashHistory.parse(JSON.parse(match[1]));
+    return { text: text.replace(match[0], ""), results };
+  } catch {
+    return { text, results: [] };
+  }
+}
+
 function appendUserChunk(
   items: Item[],
   block: ContentBlock,
@@ -232,17 +255,28 @@ function appendUserChunk(
 ) {
   const image = block.type === "image" ? { data: block.data, mimeType: block.mimeType } : null;
   const last = items.at(-1);
-  if (last?.kind === "user" && last.messageId === messageId && messageId !== null) {
-    return items.with(-1, {
-      ...last,
-      text: stripHandoff(last.text + blockText(block)),
-      images: image ? [...last.images, image] : last.images,
-    });
+  const previous =
+    last?.kind === "user" && last.messageId === messageId && messageId !== null ? last : null;
+  const history = readBashHistory((previous?.text ?? "") + blockText(block));
+  const text = stripHandoff(history.text);
+  const commands: Item[] = history.results.map((result) => ({
+    kind: "bash",
+    id: localId("bash"),
+    command: result.command,
+    result,
+  }));
+  if (previous) {
+    const user = {
+      ...previous,
+      text,
+      images: image ? [...previous.images, image] : previous.images,
+    };
+    return [...items.slice(0, -1), ...commands, user];
   }
-  const text = stripHandoff(blockText(block));
-  if (!image && !text.trim()) return items;
+  if (!image && !text.trim()) return commands.length ? [...items, ...commands] : items;
   return [
     ...closeThoughts(items, now),
+    ...commands,
     {
       kind: "user" as const,
       id: localId("user"),
@@ -518,6 +552,13 @@ function inheritedItems(messages: MainMessage[], from: string, now: number): Ite
         ...closeThoughts(items, now),
         { kind: "user", id: localId("user"), messageId: null, text, images },
       ];
+    } else if (message.type === "bash" && message.result) {
+      items.push({
+        kind: "bash",
+        id: message.id,
+        command: message.command,
+        result: message.result,
+      });
     } else if (message.type === "update") {
       items = applyItems(items, message.update, { now, timed: false });
     } else if (message.type === "inherited") {
@@ -618,6 +659,18 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       return { ...state, account: message.account };
     case "configOptions":
       return { ...state, configOptions: message.configOptions };
+    case "bash": {
+      const item: Item = {
+        kind: "bash",
+        id: message.id,
+        command: message.command,
+        result: message.result,
+      };
+      const items = message.result
+        ? state.items.map((old) => (old.id === item.id ? item : old))
+        : [...state.items, item];
+      return { ...state, items, swarmItems: items, bashRunning: !message.result };
+    }
     case "userMessage": {
       const id = localId("user");
       const items: Item[] = [
@@ -829,6 +882,8 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
   send({ type: "ready" });
 
   const actions = {
+    runBash: (command: string) => send({ type: "runBash", command }),
+    cancelBash: () => send({ type: "cancelBash" }),
     send(draft: Draft, { now = false } = {}) {
       if (state.phase !== "ready") return;
       if ((state.running || state.switching) && !now) patch({ queue: [...state.queue, draft] });

@@ -2292,3 +2292,82 @@ kbd {
     max-height: 24vh;
   }
 }
+
+.bash-hint,
+.bash-label,
+.bash-result summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.bash-hint {
+  flex-wrap: wrap;
+  padding: 0 0.8rem 0.45rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  & button {
+    margin-left: auto;
+  }
+}
+.bash-label,
+.bash-hint strong,
+.bash-result summary svg:first-child {
+  color: var(--yellow);
+}
+.bash-label {
+  height: 2rem;
+  border-right: 1px solid var(--line);
+  padding-right: 0.6rem;
+  font: 600 0.85rem var(--mono);
+}
+.composer.bash-mode {
+  background: color-mix(in oklab, var(--yellow) 9%, var(--bg));
+  border-color: color-mix(in oklab, var(--yellow) 65%, var(--bg));
+  & textarea {
+    font-family: var(--mono);
+  }
+}
+.send.bash-run {
+  width: auto;
+  border-radius: 1rem;
+  padding: 0 0.85rem;
+  gap: 0.35rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  &:enabled {
+    background: var(--yellow);
+    color: var(--bg);
+  }
+}
+.bash-result {
+  & summary {
+    cursor: pointer;
+    flex-wrap: wrap;
+    font-size: 0.9rem;
+  }
+  & summary::-webkit-details-marker {
+    display: none;
+  }
+  & code {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  & .added {
+    margin-left: auto;
+    font-size: 0.8rem;
+  }
+  &[open] summary svg:last-child {
+    transform: rotate(90deg);
+  }
+  & pre {
+    margin: 0.5rem 0 0;
+    padding: 0.7rem 0.9rem;
+    border-radius: 0.65rem;
+    background: var(--well);
+    font-size: 0.85rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 18rem;
+    overflow: auto;
+  }
+}

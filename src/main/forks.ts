@@ -30,6 +30,7 @@ export function conversationOf(history: MainMessage[]) {
   return history.filter(
     (m) =>
       m.type === "userMessage" ||
+      (m.type === "bash" && m.result !== null) ||
       m.type === "inherited" ||
       (m.type === "update" && SHOWN_UPDATES.has(m.update.sessionUpdate)),
   );

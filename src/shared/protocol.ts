@@ -9,6 +9,8 @@ import type {
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import type { ProjectChoice } from "./projectIcons";
 
+export type BashResult = { command: string; status: string; output: string };
+
 export type Drawing = "tiles" | "patches";
 
 export type PromptImage = { data: string; mimeType: string };
@@ -151,6 +153,8 @@ export type UiMessage =
   | { type: "edit"; text: string; images?: PromptImage[] }
   | { type: "caret"; x: number; y: number }
   | { type: "ready" }
+  | { type: "runBash"; command: string }
+  | { type: "cancelBash" }
   | { type: "prompt"; text: string; images: PromptImage[] }
   | { type: "steer"; text: string; images: PromptImage[] }
   | { type: "cancel" }
@@ -205,6 +209,7 @@ export type MainMessage =
   | { type: "selfTurnEnded" }
   | { type: "sessions"; sessions: PastSession[] }
   | { type: "configOptions"; configOptions: SessionConfigOption[] }
+  | { type: "bash"; id: string; command: string; result: BashResult | null }
   | { type: "userMessage"; text: string; images: PromptImage[] }
   | { type: "update"; update: SessionUpdate }
   | {

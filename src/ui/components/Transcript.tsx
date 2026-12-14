@@ -7,6 +7,8 @@ function line(item: Item, agent: string) {
       return [agent, item.text];
     case "user":
       return ["You", item.text || `[${item.images.length} image(s)]`];
+    case "bash":
+      return ["You ran", [item.command, item.result?.status, item.result?.output].join("\n")];
     case "tool":
       return [item.tool.status, item.tool.title];
     case "notice":
