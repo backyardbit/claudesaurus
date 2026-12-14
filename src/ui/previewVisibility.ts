@@ -4,46 +4,69 @@ export function trackPreviewMotion(frame: HTMLIFrameElement) {
   let visible = false;
   let scrolling = false;
   let resume: number | undefined;
+  let lastMode: "normal" | "limited" | "paused" | null = null;
+  let observing = false;
 
-  function send() {
+  function post(force = false) {
     const paused = !visible || scrolling || document.hidden;
-    frame.contentWindow?.postMessage(
-      {
-        claudesaurusMotion: phone.matches ? (paused ? "paused" : "limited") : "normal",
-      },
-      "*",
-    );
+    const next = phone.matches ? (paused ? "paused" : "limited") : "normal";
+    if (!force && next === lastMode) return;
+    lastMode = next;
+    frame.contentWindow?.postMessage({ claudesaurusMotion: next }, "*");
   }
 
   function onScroll() {
     if (!phone.matches || !visible) return;
     if (!scrolling) {
       scrolling = true;
-      send();
+      post();
     }
     window.clearTimeout(resume);
     resume = window.setTimeout(() => {
       scrolling = false;
-      send();
+      post();
     }, 180);
   }
 
   const observer = new IntersectionObserver((entries) => {
     visible = entries.at(-1)?.isIntersecting ?? false;
-    send();
+    post();
   });
-  observer.observe(frame);
-  phone.addEventListener("change", send);
-  frame.addEventListener("load", send);
-  document.addEventListener("visibilitychange", send);
-  scroller?.addEventListener("scroll", onScroll, { passive: true });
-  send();
+
+  function syncListeners() {
+    if (phone.matches && !observing) {
+      observing = true;
+      observer.observe(frame);
+      scroller?.addEventListener("scroll", onScroll, { passive: true });
+      document.addEventListener("visibilitychange", onVisibility);
+    } else if (!phone.matches && observing) {
+      observing = false;
+      window.clearTimeout(resume);
+      scrolling = false;
+      observer.unobserve(frame);
+      scroller?.removeEventListener("scroll", onScroll);
+      document.removeEventListener("visibilitychange", onVisibility);
+    }
+    post();
+  }
+
+  function onVisibility() {
+    post();
+  }
+
+  function onLoad() {
+    post(true);
+  }
+
+  phone.addEventListener("change", syncListeners);
+  frame.addEventListener("load", onLoad);
+  syncListeners();
   return () => {
     window.clearTimeout(resume);
     observer.disconnect();
-    phone.removeEventListener("change", send);
-    frame.removeEventListener("load", send);
-    document.removeEventListener("visibilitychange", send);
+    phone.removeEventListener("change", syncListeners);
+    frame.removeEventListener("load", onLoad);
+    document.removeEventListener("visibilitychange", onVisibility);
     scroller?.removeEventListener("scroll", onScroll);
   };
 }

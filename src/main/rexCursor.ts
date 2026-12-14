@@ -13,6 +13,7 @@ export class CursorFrames extends Transform {
   private tail = EMPTY;
   private drawing = false;
   private position = "";
+  private positionBytes = EMPTY;
 
   move(x: number, y: number, cols: number, rows: number) {
     if (![x, y, cols, rows].every(Number.isFinite) || cols < 1 || rows < 1) return;
@@ -21,24 +22,25 @@ export class CursorFrames extends Transform {
     const next = `\x1b[${cell(y, rows)};${cell(x, cols)}H`;
     if (this.position === next) return;
     this.position = next;
-    if (!this.drawing && !this.tail.length) this.restorePosition();
-  }
-
-  private restorePosition() {
-    if (!this.position) return;
-    this.push(this.position);
+    this.positionBytes = Buffer.from(next);
+    if (!this.drawing && !this.tail.length) this.push(this.positionBytes);
   }
 
   override _transform(chunk: Buffer, _encoding: BufferEncoding, done: () => void) {
     const data = this.tail.length ? Buffer.concat([this.tail, chunk]) : chunk;
     let start = 0;
+    let copied = 0;
+    let parts: Buffer[] | null = null;
     while (start < data.length) {
       const marker = this.drawing ? end : begin;
       const at = data.indexOf(marker, start);
       if (at === -1) break;
-      if (at > start) this.push(data.subarray(start, at));
-      if (this.drawing) this.restorePosition();
-      this.push(marker);
+      if (this.drawing && this.positionBytes.length) {
+        if (!parts) parts = [];
+        if (at > copied) parts.push(data.subarray(copied, at));
+        parts.push(this.positionBytes, marker);
+        copied = at + marker.length;
+      }
       this.drawing = !this.drawing;
       start = at + marker.length;
     }
@@ -50,7 +52,12 @@ export class CursorFrames extends Transform {
       marker.subarray(0, data.length - esc).equals(data.subarray(esc))
         ? esc
         : data.length;
-    if (cut > start) this.push(data.subarray(start, cut));
+    if (parts) {
+      if (cut > copied) parts.push(data.subarray(copied, cut));
+      this.push(Buffer.concat(parts));
+    } else if (cut > 0) {
+      this.push(cut === data.length ? data : data.subarray(0, cut));
+    }
     this.tail = cut < data.length ? Buffer.from(data.subarray(cut)) : EMPTY;
     done();
   }
