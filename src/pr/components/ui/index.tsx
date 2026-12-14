@@ -69,7 +69,7 @@ const BUTTON_VARIANTS = {
   default:
     "border-primary bg-primary text-primary-foreground shadow-xs [:hover,[data-pressed]]:bg-primary/90",
   destructive:
-    "border-destructive bg-destructive text-white shadow-xs [:hover,[data-pressed]]:bg-destructive/90",
+    "border-destructive bg-destructive text-primary-foreground shadow-xs [:hover,[data-pressed]]:bg-destructive/90",
   ghost: "border-transparent text-foreground [:hover,[data-pressed]]:bg-accent",
   "ghost-muted":
     "border-transparent text-muted-foreground [:hover,[data-pressed]]:bg-accent [:hover,[data-pressed]]:text-foreground",

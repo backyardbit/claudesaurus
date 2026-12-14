@@ -12,3 +12,14 @@ test("syntax ranges use DOM offsets across Unicode and language aliases", () => 
   expect(spans.filter(([, color]) => color === "keyword")).toHaveLength(2);
   expect(tokens("unknown-lang", source)).toEqual([]);
 });
+
+test("types and function names get their own colours", () => {
+  const source = "function size(list: string): number { return list.length; }";
+  const spans = tokens("ts", source).map(([start, end, color]) => [
+    source.slice(start, end),
+    color,
+  ]);
+  expect(spans).toContainEqual(["size", "title"]);
+  expect(spans).toContainEqual(["string", "type"]);
+  expect(spans).toContainEqual(["function", "keyword"]);
+});

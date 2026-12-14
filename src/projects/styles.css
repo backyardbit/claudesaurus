@@ -7,7 +7,6 @@
   --green: #1a7f37;
   --yellow: #9a6700;
   --blue: #0969da;
-  --accent: var(--claude);
   --muted: color-mix(in oklab, var(--fg) 64%, var(--bg));
   --faint: color-mix(in oklab, var(--fg) 42%, var(--bg));
   --tint: color-mix(in oklab, var(--accent) 14%, var(--bg));
@@ -79,9 +78,6 @@ svg {
   border: 3px solid transparent;
   background-clip: content-box;
 }
-::selection {
-  background: color-mix(in oklab, var(--accent) 30%, transparent);
-}
 .app {
   display: flex;
   height: 100%;
@@ -146,7 +142,7 @@ svg {
   padding: 0 0.3rem;
   border-radius: 99px;
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   font-size: 0.68rem;
   font-weight: 700;
   line-height: 1;
@@ -374,7 +370,7 @@ svg {
 .button-primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   &:hover:not(:disabled) {
     background: color-mix(in oklab, var(--accent) 86%, black);
   }
@@ -1170,7 +1166,7 @@ svg {
   height: 1.9rem;
   border-radius: 50%;
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   &:disabled {
     background: var(--hover);
     color: var(--faint);

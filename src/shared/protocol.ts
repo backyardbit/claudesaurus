@@ -227,6 +227,7 @@ export type MainMessage =
 
 export const UI_CHANNEL = "claudesaurus:ui";
 export const MAIN_CHANNEL = "claudesaurus:main";
+export const SELECTION_CHANNEL = "claudesaurus:selection";
 
 export type Bridge = {
   caret?(x: number, y: number): void;

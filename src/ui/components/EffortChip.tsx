@@ -29,7 +29,7 @@ export function effortAppearance(values: string[], position: number) {
     if (!value || value === DEFAULT_VALUE) return { color: "var(--faint)", bars: 0 };
     const fraction = levels.length > 1 ? levels.indexOf(value) / (levels.length - 1) : 1;
     const blue = "var(--blue)";
-    const purple = "var(--magenta, #9860fa)";
+    const purple = "var(--magenta)";
     const color =
       fraction <= 0.25
         ? blend("var(--green)", blue, fraction * 4)

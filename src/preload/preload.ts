@@ -8,7 +8,13 @@ import {
   type ProjectEvent,
   type ProjectsBridge,
 } from "../shared/projects";
-import { type Bridge, MAIN_CHANNEL, type MainMessage, UI_CHANNEL } from "../shared/protocol";
+import {
+  type Bridge,
+  MAIN_CHANNEL,
+  type MainMessage,
+  SELECTION_CHANNEL,
+  UI_CHANNEL,
+} from "../shared/protocol";
 
 const bridge: Bridge = {
   caret(x, y) {
@@ -56,9 +62,38 @@ if (window === window.top) {
   contextBridge.exposeInMainWorld("claudesaurus", bridge);
   contextBridge.exposeInMainWorld("claudesaurusPr", prBridge);
   contextBridge.exposeInMainWorld("claudesaurusProjects", projectsBridge);
+  type Theme = NonNullable<ReturnType<typeof pixel.theme>> & { selection?: number[] | null };
+  const fromUrl = (): Theme | null => {
+    try {
+      return JSON.parse(new URLSearchParams(location.search).get("theme") ?? "null");
+    } catch {
+      return null;
+    }
+  };
+  let selected = fromUrl();
+  const subscribers = new Set<(theme: Theme) => void>();
+  const withSelection = (theme: Theme | null) =>
+    theme &&
+    selected &&
+    theme.background.join() === selected.background.join() &&
+    theme.foreground.join() === selected.foreground.join()
+      ? { ...theme, selection: selected.selection }
+      : theme;
+  const publish = (theme: Theme | null) => {
+    const merged = withSelection(theme);
+    if (merged) for (const subscriber of subscribers) subscriber(merged);
+  };
+  pixel.onTheme(publish);
+  ipcRenderer.on(SELECTION_CHANNEL, (_event: IpcRendererEvent, theme: Theme) => {
+    selected = theme;
+    publish(pixel.theme());
+  });
   contextBridge.exposeInMainWorld("pixel", {
-    theme: () => pixel.theme(),
-    onTheme: (subscriber: Parameters<typeof pixel.onTheme>[0]) => pixel.onTheme(subscriber),
+    theme: () => withSelection(pixel.theme()),
+    onTheme(subscriber: (theme: Theme) => void) {
+      subscribers.add(subscriber);
+      return () => subscribers.delete(subscriber);
+    },
     quit: () => pixel.quit(),
   });
 }

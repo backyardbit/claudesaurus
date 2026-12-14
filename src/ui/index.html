@@ -35,9 +35,13 @@
               [3, "--yellow"],
               [4, "--blue"],
               [5, "--magenta"],
+              [6, "--cyan"],
             ]) {
               if (Array.isArray(theme.ansi[i])) style.setProperty(variable, css(theme.ansi[i]));
             }
+          }
+          if (Array.isArray(theme.selection)) {
+            style.setProperty("--selection", css(theme.selection));
           }
         } catch {}
       })();

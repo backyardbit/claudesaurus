@@ -16,7 +16,7 @@
   --color-popover: var(--well);
   --color-popover-foreground: var(--fg);
   --color-primary: var(--primary);
-  --color-primary-foreground: white;
+  --color-primary-foreground: var(--on-accent);
   --color-secondary: var(--hover);
   --color-muted: var(--well);
   --color-muted-foreground: var(--muted-foreground);
@@ -66,7 +66,7 @@
   --control-radius: 999px;
   --background: var(--bg);
   --foreground: var(--fg);
-  --primary: var(--claude);
+  --primary: var(--accent);
   --muted-foreground: color-mix(in srgb, var(--fg) 55%, var(--bg));
   --error: var(--red);
   --error-foreground: color-mix(in oklab, var(--red) 80%, black);
@@ -280,13 +280,19 @@
     cursor: pointer;
     color: var(--muted-foreground);
   }
-  & :is(.hljs-keyword, .hljs-built_in, .hljs-selector-tag) {
+  & :is(.hljs-keyword, .hljs-selector-tag) {
+    color: color-mix(in oklab, var(--magenta) 70%, var(--fg));
+  }
+  & :is(.hljs-built_in, .hljs-type) {
+    color: color-mix(in oklab, var(--cyan) 70%, var(--fg));
+  }
+  & .hljs-title {
     color: color-mix(in oklab, var(--blue) 70%, var(--fg));
   }
   & :is(.hljs-string, .hljs-attr, .hljs-template-variable) {
     color: color-mix(in oklab, var(--green) 75%, var(--fg));
   }
-  & :is(.hljs-number, .hljs-literal, .hljs-title) {
+  & :is(.hljs-number, .hljs-literal) {
     color: color-mix(in oklab, var(--yellow) 75%, var(--fg));
   }
   & :is(.hljs-comment, .hljs-quote) {

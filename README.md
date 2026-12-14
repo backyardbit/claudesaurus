@@ -30,6 +30,10 @@ Bash process in the chat directory. Esc leaves Bash mode or stops a running comm
 exit status and last 16,000 characters of combined output go into the next regular message in
 this session. Running a command alone never asks the agent to respond.
 
+The chat takes all its colours from the terminal's theme and changes with it: the background and
+text, the accent (the palette's blue), code colours from the rest of the palette, and in Rex the
+theme's selection colour.
+
 ## How it works
 
 ```

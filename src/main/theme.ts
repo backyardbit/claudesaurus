@@ -43,6 +43,7 @@ const RexCustomThemeSchema = z.object({
     background: RexColorSchema,
     foreground: RexColorSchema,
     ansi: z.array(RexColorSchema).default([]),
+    selectionBackground: RexColorSchema.nullish(),
   }),
 });
 
@@ -109,6 +110,7 @@ function parseHexRgb(raw: string): number[] | null {
 export function parseRexThemeFile(content: string): TerminalTheme | null {
   let background: number[] | null = null;
   let foreground: number[] | null = null;
+  let selection: number[] | null = null;
   const ansi: (number[] | null)[] = Array.from({ length: 16 }, () => null);
   for (const rawLine of content.split(/\r?\n/)) {
     const line = rawLine.trim();
@@ -119,6 +121,7 @@ export function parseRexThemeFile(content: string): TerminalTheme | null {
     const value = line.slice(eq + 1).trim();
     if (key === "background") background = parseHexRgb(value);
     else if (key === "foreground") foreground = parseHexRgb(value);
+    else if (key === "selection-background") selection = parseHexRgb(value);
     else if (key === "palette") {
       const pair = /^(\d+)\s*=\s*(.+)$/.exec(value);
       if (!pair?.[1] || !pair[2]) continue;
@@ -127,7 +130,7 @@ export function parseRexThemeFile(content: string): TerminalTheme | null {
     }
   }
   if (!background || !foreground) return null;
-  return { background, foreground, ansi };
+  return selection ? { background, foreground, ansi, selection } : { background, foreground, ansi };
 }
 
 function plistString(xml: string, key: string): string | null {
@@ -160,39 +163,95 @@ export type RexConfigTheme = {
   dark: boolean;
 };
 
+type RexCustomTheme = { id?: string; name?: string; theme: TerminalTheme };
+
+export function parseRexCustomThemes(xml: string): RexCustomTheme[] {
+  const customData = plistData(xml, "Workspace.customThemes");
+  if (!customData) return [];
+  try {
+    const parsed = RexCustomThemesSchema.safeParse(JSON.parse(customData));
+    if (!parsed.success) return [];
+    return parsed.data.map(({ id, name, palette }) => ({
+      id,
+      name,
+      theme: {
+        background: floatColorToRgb(palette.background),
+        foreground: floatColorToRgb(palette.foreground),
+        ansi: Array.from({ length: 16 }, (_, index) => {
+          const entry = palette.ansi[index];
+          return entry ? floatColorToRgb(entry) : null;
+        }),
+        ...(palette.selectionBackground && {
+          selection: floatColorToRgb(palette.selectionBackground),
+        }),
+      },
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export function parseRexPlistXml(xml: string, shouldUseDarkColors: boolean): RexPlistTheme {
   const appearance = plistString(xml, "Workspace.appearance");
   const dark = appearance === "dark" ? true : appearance === "light" ? false : shouldUseDarkColors;
   const themeId =
     plistString(xml, dark ? "Workspace.darkThemeID" : "Workspace.lightThemeID") ??
     plistString(xml, "Workspace.themeID");
-  const customData = plistData(xml, "Workspace.customThemes");
-  if (!themeId || !customData) return { theme: null, themeId, dark };
-  try {
-    const parsed = RexCustomThemesSchema.safeParse(JSON.parse(customData));
-    if (!parsed.success) return { theme: null, themeId, dark };
-    const matched = parsed.data.find((entry) => entry.id === themeId || entry.name === themeId);
-    if (!matched) return { theme: null, themeId, dark };
-    return {
-      theme: {
-        background: floatColorToRgb(matched.palette.background),
-        foreground: floatColorToRgb(matched.palette.foreground),
-        ansi: Array.from({ length: 16 }, (_, index) => {
-          const entry = matched.palette.ansi[index];
-          return entry ? floatColorToRgb(entry) : null;
-        }),
-      },
-      themeId,
-      dark,
-    };
-  } catch {
-    return { theme: null, themeId, dark };
-  }
+  const matched = themeId
+    ? parseRexCustomThemes(xml).find((entry) => entry.id === themeId || entry.name === themeId)
+    : undefined;
+  return { theme: matched?.theme ?? null, themeId, dark };
+}
+
+const sameColor = (a: number[], b: number[]) => a.join() === b.join();
+
+export function selectionFrom(theme: TerminalTheme, known: TerminalTheme[]): number[] | null {
+  const match = known.find(
+    (entry) =>
+      entry.selection &&
+      sameColor(entry.background, theme.background) &&
+      sameColor(entry.foreground, theme.foreground),
+  );
+  return match?.selection ?? null;
 }
 
 function rexConfigDir(env: NodeJS.ProcessEnv = process.env): string {
   const xdg = env.XDG_CONFIG_HOME;
   return path.join(xdg || path.join(os.homedir(), ".config"), "rex");
+}
+
+function readRexPlistXml(plistPath?: string): string | null {
+  const plist =
+    plistPath ?? path.join(os.homedir(), "Library", "Preferences", "com.superlogical.rex.plist");
+  if (!fs.existsSync(plist)) return null;
+  try {
+    return execFileSync("plutil", ["-convert", "xml1", "-o", "-", plist], {
+      encoding: "utf8",
+      timeout: 500,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch {
+    return null;
+  }
+}
+
+function readRexThemeFiles(env: NodeJS.ProcessEnv = process.env): TerminalTheme[] {
+  const dir = path.join(rexConfigDir(env), "themes");
+  try {
+    return fs.readdirSync(dir).flatMap((name) => readRexThemeFileByName(name, env) ?? []);
+  } catch {
+    return [];
+  }
+}
+
+export function readRexSelection(
+  theme: TerminalTheme,
+  options: { platform?: NodeJS.Platform; plistPath?: string; env?: NodeJS.ProcessEnv } = {},
+): number[] | null {
+  const xml =
+    (options.platform ?? process.platform) === "darwin" ? readRexPlistXml(options.plistPath) : null;
+  const custom = xml ? parseRexCustomThemes(xml).map((entry) => entry.theme) : [];
+  return selectionFrom(theme, [...custom, ...readRexThemeFiles(options.env)]);
 }
 
 function readRexThemeFileByName(name: string, env: NodeJS.ProcessEnv = process.env) {
@@ -213,26 +272,15 @@ export function readRexConfigTheme(options: {
 }): RexConfigTheme {
   const platform = options.platform ?? process.platform;
   if (platform !== "darwin") return { theme: null, dark: options.shouldUseDarkColors };
-  const plist =
-    options.plistPath ??
-    path.join(os.homedir(), "Library", "Preferences", "com.superlogical.rex.plist");
-  if (!fs.existsSync(plist)) return { theme: null, dark: options.shouldUseDarkColors };
-  try {
-    const xml = execFileSync("plutil", ["-convert", "xml1", "-o", "-", plist], {
-      encoding: "utf8",
-      timeout: 500,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    const parsed = parseRexPlistXml(xml, options.shouldUseDarkColors);
-    if (parsed.theme) return { theme: parsed.theme, dark: parsed.dark };
-    if (parsed.themeId) {
-      const fromFile = readRexThemeFileByName(parsed.themeId, options.env);
-      if (fromFile) return { theme: fromFile, dark: parsed.dark };
-    }
-    return { theme: null, dark: parsed.dark };
-  } catch {
-    return { theme: null, dark: options.shouldUseDarkColors };
+  const xml = readRexPlistXml(options.plistPath);
+  if (!xml) return { theme: null, dark: options.shouldUseDarkColors };
+  const parsed = parseRexPlistXml(xml, options.shouldUseDarkColors);
+  if (parsed.theme) return { theme: parsed.theme, dark: parsed.dark };
+  if (parsed.themeId) {
+    const fromFile = readRexThemeFileByName(parsed.themeId, options.env);
+    if (fromFile) return { theme: fromFile, dark: parsed.dark };
   }
+  return { theme: null, dark: parsed.dark };
 }
 
 const defaultCacheFile = (env: NodeJS.ProcessEnv = process.env) => statePath(["theme.json"], env);

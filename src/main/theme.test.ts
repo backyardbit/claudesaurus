@@ -9,9 +9,11 @@ import {
   parseRexPlistXml,
   parseRexThemeFile,
   parseThemeEnv,
+  readRexSelection,
   resolveInitialTheme,
   rexSetThemeArgs,
   saveCachedTheme,
+  selectionFrom,
   type TerminalTheme,
   THEME_ENV,
   themeFromEngineColors,
@@ -114,6 +116,25 @@ test("parses Ghostty-style Rex theme files", () => {
   ].join("\n");
   expect(parseRexThemeFile(file)).toEqual(TOKYO_NIGHT);
   expect(parseRexThemeFile("background = #1a1b26")).toBeNull();
+  expect(parseRexThemeFile(`${file}\nselection-background = #283457`)?.selection).toEqual([
+    40, 52, 87,
+  ]);
+});
+
+test("takes the selection colour from the Rex theme with the terminal's colours", () => {
+  const night = { ...TOKYO_NIGHT, selection: [40, 52, 87] };
+  expect(selectionFrom(TOKYO_NIGHT, [TOKYO_NIGHT_DAY, night])).toEqual([40, 52, 87]);
+  expect(selectionFrom(TOKYO_NIGHT_DAY, [TOKYO_NIGHT_DAY, night])).toBeNull();
+
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), "claudesaurus-theme-"));
+  fs.mkdirSync(path.join(config, "rex", "themes"), { recursive: true });
+  fs.writeFileSync(
+    path.join(config, "rex", "themes", "Tokyo Night"),
+    "background = #1a1b26\nforeground = #c0caf5\nselection-background = #283457\n",
+  );
+  const options = { platform: "linux" as const, env: { XDG_CONFIG_HOME: config } };
+  expect(readRexSelection(TOKYO_NIGHT, options)).toEqual([40, 52, 87]);
+  expect(readRexSelection(TOKYO_NIGHT_DAY, options)).toBeNull();
 });
 
 test("parses Rex preferences plist XML for dark, light, and system appearance", () => {
@@ -131,6 +152,7 @@ test("parses Rex preferences plist XML for dark, light, and system appearance", 
           { red: 224 / 255, green: 175 / 255, blue: 104 / 255 },
           { red: 122 / 255, green: 162 / 255, blue: 247 / 255 },
         ],
+        selectionBackground: { red: 40 / 255, green: 52 / 255, blue: 87 / 255 },
       },
     },
     {
@@ -158,8 +180,9 @@ test("parses Rex preferences plist XML for dark, light, and system appearance", 
       <key>Workspace.customThemes</key><data>${encoded}</data>
     </dict></plist>`;
 
+  const night = { ...TOKYO_NIGHT, selection: [40, 52, 87] };
   expect(parseRexPlistXml(makeXml("system"), true)).toEqual({
-    theme: TOKYO_NIGHT,
+    theme: night,
     themeId: "custom-dark",
     dark: true,
   });
@@ -169,7 +192,7 @@ test("parses Rex preferences plist XML for dark, light, and system appearance", 
     dark: false,
   });
   expect(parseRexPlistXml(makeXml("dark"), false)).toEqual({
-    theme: TOKYO_NIGHT,
+    theme: night,
     themeId: "custom-dark",
     dark: true,
   });
