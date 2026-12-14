@@ -151,24 +151,36 @@ const components = {
   },
 };
 
-const plainRemarkPlugins = [remarkGfm];
-const mathRemarkPlugins = [remarkGfm, remarkMath];
+const EMPTY_REMARK_PLUGINS: NonNullable<ComponentProps<typeof ReactMarkdown>["remarkPlugins"]> = [];
+const gfmRemarkPlugins = [remarkGfm];
+const mathOnlyRemarkPlugins = [remarkMath];
+const gfmMathRemarkPlugins = [remarkGfm, remarkMath];
 const sanitizePlugin: NonNullable<ComponentProps<typeof ReactMarkdown>["rehypePlugins"]>[number] = [
   rehypeSanitize,
   sanitizeSchema,
 ];
-const plainRehypePlugins = [markOpenFence];
+const EMPTY_REHYPE_PLUGINS: NonNullable<ComponentProps<typeof ReactMarkdown>["rehypePlugins"]> = [];
+const fenceRehypePlugins = [markOpenFence];
 const footnoteRehypePlugins = [markOpenFence, sanitizePlugin];
 const htmlRehypePlugins = [markOpenFence, rehypeRaw, sanitizePlugin];
 const mathRehypePlugins = [markOpenFence, sanitizePlugin, rehypeKatex];
 const htmlMathRehypePlugins = [markOpenFence, rehypeRaw, sanitizePlugin, rehypeKatex];
+const GFM_HINT = /[~|@]|https?:|www\.|mailto:|xmpp:|\[[xX ]\]|\[\^/i;
 
 const urlTransform = (url: string, key: string) =>
   key === "src" && /^file:\/\//i.test(url) ? url : defaultUrlTransform(url);
 
 const Body = memo(function Body({ text }: { text: string }) {
   const math = hasMath(text);
+  const gfm = GFM_HINT.test(text);
   const html = text.includes("<");
+  const remark = math
+    ? gfm
+      ? gfmMathRemarkPlugins
+      : mathOnlyRemarkPlugins
+    : gfm
+      ? gfmRemarkPlugins
+      : EMPTY_REMARK_PLUGINS;
   const rehype = html
     ? math
       ? htmlMathRehypePlugins
@@ -177,10 +189,12 @@ const Body = memo(function Body({ text }: { text: string }) {
       ? mathRehypePlugins
       : text.includes("[^")
         ? footnoteRehypePlugins
-        : plainRehypePlugins;
+        : text.includes("```") || text.includes("~~~")
+          ? fenceRehypePlugins
+          : EMPTY_REHYPE_PLUGINS;
   return (
     <ReactMarkdown
-      remarkPlugins={math ? mathRemarkPlugins : plainRemarkPlugins}
+      remarkPlugins={remark}
       rehypePlugins={rehype}
       components={components}
       urlTransform={urlTransform}
@@ -194,7 +208,12 @@ const UNSAFE_SPLIT = /[\r\0]|^[ \t]{0,3}\[[^\]]+\]:|<!--|<script|<style|<pre|\\\
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const LIST_OR_INDENT = /^(?: {2,}|\t| ?[-*+] |\d{1,9}[.)] )/;
 const BLOCK_CONTINUATION = /^(?: {2,}|\t| ?[-*+] |\d{1,9}[.)] |>|\|)/;
-const BLOCKS_PER_CHUNK = 6;
+
+type SplitState = {
+  text: string;
+  blocks: string[] | null;
+  tailStart: number;
+};
 
 function renderLoneOpenFence(text: string) {
   const opener = /^`{3}([a-zA-Z0-9_+-]+)\n/.exec(text);
@@ -209,7 +228,7 @@ function renderLoneOpenFence(text: string) {
   );
 }
 
-export function splitStreamingBlocks(text: string): string[] | null {
+function splitBlocksWithOffset(text: string): { blocks: string[]; tailStart: number } | null {
   if (UNSAFE_SPLIT.test(text)) return null;
   const blocks: string[] = [];
   let blockStart = 0;
@@ -274,59 +293,62 @@ export function splitStreamingBlocks(text: string): string[] | null {
 
   const tail = text.slice(blockStart).replace(/\n+$/, "");
   if (tail) blocks.push(tail);
-  return blocks;
+  return { blocks, tailStart: blockStart };
 }
 
-function renderChunks(text: string, streaming: boolean) {
-  if (streaming && !/[\r\0]/.test(text)) {
+export function splitStreamingBlocks(text: string): string[] | null {
+  return splitBlocksWithOffset(text)?.blocks ?? null;
+}
+
+export function advanceSplitState(prev: SplitState | null, text: string): SplitState {
+  if (prev && text === prev.text) return prev;
+  if (prev && text.startsWith(prev.text)) {
+    if (prev.blocks === null) return { text, blocks: null, tailStart: 0 };
+    const tail = splitBlocksWithOffset(text.slice(prev.tailStart));
+    if (!tail) return { text, blocks: null, tailStart: 0 };
+    if (
+      prev.blocks.length > 0 &&
+      tail.blocks.length === 1 &&
+      tail.blocks[0] === prev.blocks.at(-1)
+    ) {
+      return { text, blocks: prev.blocks, tailStart: prev.tailStart };
+    }
+    const prefix = prev.blocks.length > 0 ? prev.blocks.slice(0, -1) : [];
+    return {
+      text,
+      blocks: [...prefix, ...tail.blocks],
+      tailStart: prev.tailStart + tail.tailStart,
+    };
+  }
+  const fresh = splitBlocksWithOffset(text);
+  return fresh
+    ? { text, blocks: fresh.blocks, tailStart: fresh.tailStart }
+    : { text, blocks: null, tailStart: 0 };
+}
+
+function renderChunks(text: string, streaming: boolean, blocks: string[] | null) {
+  if (streaming && text.startsWith("```") && !/[\r\0]/.test(text)) {
     const lone = renderLoneOpenFence(text);
     if (lone) return lone;
   }
 
-  const blocks = splitStreamingBlocks(text);
   if (!blocks || blocks.length <= 1) {
-    return streaming ? (
-      <StreamingContext.Provider value>
+    return (
+      <StreamingContext.Provider value={streaming}>
         <Body text={text} />
       </StreamingContext.Provider>
-    ) : (
-      <Body text={text} />
     );
   }
 
-  const chunks: string[] = [];
-  let batch: string[] = [];
-  const flush = () => {
-    if (batch.length === 0) return;
-    chunks.push(batch.join("\n\n"));
-    batch = [];
-  };
-  for (let i = 0; i < blocks.length; i++) {
-    const block = blocks[i] ?? "";
-    const isLast = i === blocks.length - 1;
-    const isFence = FENCE_OPEN.test(block);
-    if (isFence) {
-      flush();
-      chunks.push(block);
-    } else {
-      batch.push(block);
-      if (batch.length >= BLOCKS_PER_CHUNK || isLast) flush();
-    }
-  }
-
-  return chunks.map((chunk, index) => {
-    const isLast = index === chunks.length - 1;
+  return blocks.map((chunk, index) => {
+    const isLast = index === blocks.length - 1;
     const openFence = streaming && isLast ? renderLoneOpenFence(chunk) : null;
     const content = openFence ?? <Body text={chunk} />;
     return (
       // biome-ignore lint/suspicious/noArrayIndexKey: completed chunks keep their position while the tail streams
       <Fragment key={index}>
         {index > 0 && "\n"}
-        {streaming && isLast ? (
-          <StreamingContext.Provider value>{content}</StreamingContext.Provider>
-        ) : (
-          content
-        )}
+        <StreamingContext.Provider value={streaming && isLast}>{content}</StreamingContext.Provider>
       </Fragment>
     );
   });
@@ -340,10 +362,16 @@ export const Markdown = memo(function Markdown({
   streaming?: boolean;
 }) {
   const streamed = useRef(streaming);
+  const split = useRef<SplitState | null>(null);
   if (streaming) streamed.current = true;
+  if (streamed.current) split.current = advanceSplitState(split.current, text);
   return (
     <div className="markdown">
-      {streamed.current ? renderChunks(text, streaming) : <Body text={text} />}
+      {streamed.current ? (
+        renderChunks(text, streaming, split.current?.blocks ?? null)
+      ) : (
+        <Body text={text} />
+      )}
     </div>
   );
 });

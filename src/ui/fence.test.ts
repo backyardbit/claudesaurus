@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { Markdown, splitStreamingBlocks } from "./components/Markdown";
+import { advanceSplitState, Markdown, splitStreamingBlocks } from "./components/Markdown";
 import { fenceIsOpen } from "./fence";
 import { createStore, installStore } from "./store";
 
@@ -122,4 +122,44 @@ test("streaming mixed Markdown splits headings, lists, links and code blocks wit
 
   const looseList = "1. First\n\n   continued paragraph\n\n2. Second\n\nAfter list.";
   expect(render(looseList, true)).toBe(render(looseList, false));
+});
+
+test("incremental streaming block splitting matches full splitting at every prefix", () => {
+  const samples = [
+    [
+      "## Summary",
+      "",
+      "First paragraph with **bold** and `code`.",
+      "",
+      "- item one",
+      "",
+      "  continued item",
+      "- item two",
+      "",
+      "```ts",
+      "const a = 1;",
+      "```",
+      "",
+      "Final paragraph.",
+    ].join("\n"),
+    "Para 1\n\nPara 2\n\n[ref]: https://example.com\n\nPara 3",
+    "Para 1\n\nPara 2<!-- comment -->\n\nPara 3",
+  ];
+  for (const sample of samples) {
+    let state = null;
+    for (let i = 1; i <= sample.length; i += 3) {
+      const prefix = sample.slice(0, i);
+      state = advanceSplitState(state, prefix);
+      expect(state.blocks).toEqual(splitStreamingBlocks(prefix));
+    }
+    state = advanceSplitState(state, sample);
+    expect(state.blocks).toEqual(splitStreamingBlocks(sample));
+  }
+});
+
+test("GFM constructs still render with the fast-path plugin selection", () => {
+  expect(render("~~gone~~", false)).toContain("<del>gone</del>");
+  expect(render("| a | b |\n| - | - |\n| 1 | 2 |", false)).toContain("<table>");
+  expect(render("- [x] done\n- [ ] todo", false)).toContain('type="checkbox"');
+  expect(render("Visit https://example.com or www.example.org", false)).toContain("<a ");
 });
