@@ -20,7 +20,7 @@ import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { markOpenFence } from "../fence";
-import { normalizeMath } from "../math";
+import { hasMath, normalizeMath } from "../math";
 import { useActions, useAppState } from "../store";
 import { isVideo, videoName, videoUrl } from "../video";
 import { CodeBlock } from "./CodeBlock";
@@ -151,62 +151,185 @@ const components = {
   },
 };
 
-const remarkPlugins = [remarkGfm, remarkMath];
-const transforms: ComponentProps<typeof ReactMarkdown>["rehypePlugins"] = [
-  [rehypeSanitize, sanitizeSchema],
-  rehypeKatex,
+const plainRemarkPlugins = [remarkGfm];
+const mathRemarkPlugins = [remarkGfm, remarkMath];
+const sanitizePlugin: NonNullable<ComponentProps<typeof ReactMarkdown>["rehypePlugins"]>[number] = [
+  rehypeSanitize,
+  sanitizeSchema,
 ];
+const plainRehypePlugins = [markOpenFence];
+const footnoteRehypePlugins = [markOpenFence, sanitizePlugin];
+const htmlRehypePlugins = [markOpenFence, rehypeRaw, sanitizePlugin];
+const mathRehypePlugins = [markOpenFence, sanitizePlugin, rehypeKatex];
+const htmlMathRehypePlugins = [markOpenFence, rehypeRaw, sanitizePlugin, rehypeKatex];
 
-const rehypePlugins = [markOpenFence, ...transforms];
-const htmlPlugins = [markOpenFence, rehypeRaw, ...transforms];
+const urlTransform = (url: string, key: string) =>
+  key === "src" && /^file:\/\//i.test(url) ? url : defaultUrlTransform(url);
 
 const Body = memo(function Body({ text }: { text: string }) {
+  const math = hasMath(text);
+  const html = text.includes("<");
+  const rehype = html
+    ? math
+      ? htmlMathRehypePlugins
+      : htmlRehypePlugins
+    : math
+      ? mathRehypePlugins
+      : text.includes("[^")
+        ? footnoteRehypePlugins
+        : plainRehypePlugins;
   return (
     <ReactMarkdown
-      remarkPlugins={remarkPlugins}
-      rehypePlugins={text.includes("<") ? htmlPlugins : rehypePlugins}
+      remarkPlugins={math ? mathRemarkPlugins : plainRemarkPlugins}
+      rehypePlugins={rehype}
       components={components}
-      urlTransform={(url, key) =>
-        key === "src" && /^file:\/\//i.test(url) ? url : defaultUrlTransform(url)
-      }
+      urlTransform={urlTransform}
     >
-      {normalizeMath(text)}
+      {math ? normalizeMath(text) : text}
     </ReactMarkdown>
   );
 });
 
-function streamingBody(text: string) {
+const UNSAFE_SPLIT = /[\r\0]|^[ \t]{0,3}\[[^\]]+\]:|<!--|<script|<style|<pre|\\\[/im;
+const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const LIST_OR_INDENT = /^(?: {2,}|\t| ?[-*+] |\d{1,9}[.)] )/;
+const BLOCK_CONTINUATION = /^(?: {2,}|\t| ?[-*+] |\d{1,9}[.)] |>|\|)/;
+const BLOCKS_PER_CHUNK = 6;
+
+function renderLoneOpenFence(text: string) {
   const opener = /^`{3}([a-zA-Z0-9_+-]+)\n/.exec(text);
   const language = opener?.[1];
-  if (
-    opener &&
-    language &&
-    language !== "math" &&
-    !/[\r\0]/.test(text) &&
-    !text.includes("```", 3)
-  ) {
-    const code = text.slice(opener[0].length).replace(/\n$/, "");
-    const source = code ? `${code}\n` : "";
-    return (
-      <CodeBlock language={language} source={code} writing>
-        <Source language={language} source={source} writing />
-      </CodeBlock>
+  if (!opener || !language || language === "math" || text.includes("```", 3)) return null;
+  const code = text.slice(opener[0].length).replace(/\n$/, "");
+  const source = code ? `${code}\n` : "";
+  return (
+    <CodeBlock language={language} source={code} writing>
+      <Source language={language} source={source} writing />
+    </CodeBlock>
+  );
+}
+
+export function splitStreamingBlocks(text: string): string[] | null {
+  if (UNSAFE_SPLIT.test(text)) return null;
+  const blocks: string[] = [];
+  let blockStart = 0;
+  let fenceChar = "";
+  let fenceLen = 0;
+  let inMath = false;
+  let inList = false;
+  let sawBlank = false;
+  let pos = 0;
+  const len = text.length;
+
+  while (pos <= len) {
+    const nl = text.indexOf("\n", pos);
+    const end = nl === -1 ? len : nl;
+    const line = text.slice(pos, end);
+    const blank = line.trim() === "";
+
+    if (fenceLen > 0) {
+      const trimmed = line.trim();
+      if (
+        trimmed.length >= fenceLen &&
+        trimmed[0] === fenceChar &&
+        trimmed === fenceChar.repeat(trimmed.length) &&
+        line.search(/\S/) <= 3
+      ) {
+        fenceLen = 0;
+        fenceChar = "";
+      }
+    } else if (inMath) {
+      if (/^ {0,3}\$\$[ \t]*$/.test(line)) inMath = false;
+    } else if (blank) {
+      sawBlank = true;
+    } else {
+      if (sawBlank && pos > blockStart) {
+        const startsFence = !inList || !/^[ \t]/.test(line) ? FENCE_OPEN.exec(line) : null;
+        const validFence =
+          startsFence !== null &&
+          (startsFence[1]?.[0] !== "`" || !(startsFence[2] ?? "").includes("`"));
+        const canSplit =
+          validFence || (!BLOCK_CONTINUATION.test(line) && (!inList || !LIST_OR_INDENT.test(line)));
+        if (canSplit) {
+          const piece = text.slice(blockStart, pos).replace(/\n+$/, "");
+          if (piece) blocks.push(piece);
+          blockStart = pos;
+          inList = false;
+        }
+      }
+      sawBlank = false;
+      const open = FENCE_OPEN.exec(line);
+      if (open && (open[1]?.[0] !== "`" || !(open[2] ?? "").includes("`"))) {
+        fenceChar = open[1]?.[0] ?? "";
+        fenceLen = open[1]?.length ?? 0;
+      } else if (/^ {0,3}\$\$[ \t]*$/.test(line)) {
+        inMath = true;
+      } else if (pos === blockStart && LIST_OR_INDENT.test(line)) {
+        inList = true;
+      }
+    }
+    if (nl === -1) break;
+    pos = nl + 1;
+  }
+
+  const tail = text.slice(blockStart).replace(/\n+$/, "");
+  if (tail) blocks.push(tail);
+  return blocks;
+}
+
+function renderChunks(text: string, streaming: boolean) {
+  if (streaming && !/[\r\0]/.test(text)) {
+    const lone = renderLoneOpenFence(text);
+    if (lone) return lone;
+  }
+
+  const blocks = splitStreamingBlocks(text);
+  if (!blocks || blocks.length <= 1) {
+    return streaming ? (
+      <StreamingContext.Provider value>
+        <Body text={text} />
+      </StreamingContext.Provider>
+    ) : (
+      <Body text={text} />
     );
   }
 
-  if (text.length < 1024 || text.includes("\n\n\n") || /[<[$\\\r]|^[^a-zA-Z\n]/m.test(text))
-    return <Body text={text} />;
-  const paragraphs = text.replace(/\n+$/, "").split("\n\n");
-  const groups: ReactNode[] = [];
-  for (let start = 0; start < paragraphs.length; start += 8) {
-    groups.push(
-      <Fragment key={start}>
-        {start > 0 && "\n"}
-        <Body text={paragraphs.slice(start, start + 8).join("\n\n")} />
-      </Fragment>,
-    );
+  const chunks: string[] = [];
+  let batch: string[] = [];
+  const flush = () => {
+    if (batch.length === 0) return;
+    chunks.push(batch.join("\n\n"));
+    batch = [];
+  };
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i] ?? "";
+    const isLast = i === blocks.length - 1;
+    const isFence = FENCE_OPEN.test(block);
+    if (isFence) {
+      flush();
+      chunks.push(block);
+    } else {
+      batch.push(block);
+      if (batch.length >= BLOCKS_PER_CHUNK || isLast) flush();
+    }
   }
-  return groups;
+
+  return chunks.map((chunk, index) => {
+    const isLast = index === chunks.length - 1;
+    const openFence = streaming && isLast ? renderLoneOpenFence(chunk) : null;
+    const content = openFence ?? <Body text={chunk} />;
+    return (
+      // biome-ignore lint/suspicious/noArrayIndexKey: completed chunks keep their position while the tail streams
+      <Fragment key={index}>
+        {index > 0 && "\n"}
+        {streaming && isLast ? (
+          <StreamingContext.Provider value>{content}</StreamingContext.Provider>
+        ) : (
+          content
+        )}
+      </Fragment>
+    );
+  });
 }
 
 export const Markdown = memo(function Markdown({
@@ -216,9 +339,11 @@ export const Markdown = memo(function Markdown({
   text: string;
   streaming?: boolean;
 }) {
+  const streamed = useRef(streaming);
+  if (streaming) streamed.current = true;
   return (
-    <StreamingContext.Provider value={streaming}>
-      <div className="markdown">{streaming ? streamingBody(text) : <Body text={text} />}</div>
-    </StreamingContext.Provider>
+    <div className="markdown">
+      {streamed.current ? renderChunks(text, streaming) : <Body text={text} />}
+    </div>
   );
 });
