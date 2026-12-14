@@ -8,7 +8,68 @@ type TextInput = HTMLTextAreaElement & {
   };
 };
 
-function caretPoint(input: TextInput) {
+function createMirror() {
+  let el: HTMLDivElement | null = null;
+  let text: Text | null = null;
+  let range: Range | null = null;
+  let styled = false;
+  let lastWidth = -1;
+
+  return {
+    invalidate() {
+      styled = false;
+    },
+    measure(input: HTMLTextAreaElement, width: number, offset: number) {
+      if (!el || !text || !range) {
+        el = document.createElement("div");
+        el.setAttribute("aria-hidden", "true");
+        Object.assign(el.style, {
+          position: "fixed",
+          visibility: "hidden",
+          pointerEvents: "none",
+          contain: "layout style paint",
+          left: "0",
+          top: "0",
+          whiteSpace: "pre-wrap",
+          overflowWrap: "break-word",
+        });
+        text = document.createTextNode("");
+        el.append(text);
+        document.body.append(el);
+        range = document.createRange();
+      }
+      if (!styled) {
+        const style = getComputedStyle(input);
+        Object.assign(el.style, {
+          padding: style.padding,
+          fontFamily: style.fontFamily,
+          fontSize: style.fontSize,
+          fontWeight: style.fontWeight,
+          fontStyle: style.fontStyle,
+          lineHeight: style.lineHeight,
+          letterSpacing: style.letterSpacing,
+        });
+        styled = true;
+      }
+      if (width !== lastWidth) {
+        el.style.width = `${width}px`;
+        lastWidth = width;
+      }
+      text.data = `${input.value}\u200b`;
+      range.setStart(text, offset);
+      range.collapse(true);
+      return range.getBoundingClientRect();
+    },
+    dispose() {
+      el?.remove();
+      el = null;
+      text = null;
+      range = null;
+    },
+  };
+}
+
+function caretPoint(input: TextInput, mirror: ReturnType<typeof createMirror>) {
   const box = input.getBoundingClientRect();
   if (!input.value) return { x: box.left, y: box.top + box.height / 2 };
   const offset =
@@ -31,32 +92,7 @@ function caretPoint(input: TextInput) {
       range.disconnect();
     }
   }
-  const style = getComputedStyle(input);
-  const mirror = document.createElement("div");
-  Object.assign(mirror.style, {
-    position: "fixed",
-    visibility: "hidden",
-    left: "0",
-    top: "0",
-    width: `${box.width}px`,
-    padding: style.padding,
-    fontFamily: style.fontFamily,
-    fontSize: style.fontSize,
-    fontWeight: style.fontWeight,
-    fontStyle: style.fontStyle,
-    lineHeight: style.lineHeight,
-    letterSpacing: style.letterSpacing,
-    whiteSpace: "pre-wrap",
-    overflowWrap: "break-word",
-  });
-  const text = document.createTextNode(`${input.value}\u200b`);
-  mirror.append(text);
-  document.body.append(mirror);
-  const range = document.createRange();
-  range.setStart(text, offset);
-  range.collapse(true);
-  const rect = range.getBoundingClientRect();
-  mirror.remove();
+  const rect = mirror.measure(input, box.width, offset);
   return {
     x: box.left + rect.left - input.scrollLeft,
     y: Math.max(
@@ -68,10 +104,15 @@ function caretPoint(input: TextInput) {
 
 export function trackRexCaret(input: HTMLTextAreaElement, report: (x: number, y: number) => void) {
   const dock = input.closest(".dock");
+  const mirror = createMirror();
   let last = "";
+  let scheduled = false;
+  let disposed = false;
+
   function measure() {
-    if (!input.clientWidth || !innerWidth || !innerHeight) return;
-    const { x, y } = caretPoint(input);
+    scheduled = false;
+    if (disposed || !input.clientWidth || !innerWidth || !innerHeight) return;
+    const { x, y } = caretPoint(input, mirror);
     const key = `${x},${y},${innerWidth},${innerHeight}`;
     if (key === last) return;
     last = key;
@@ -79,19 +120,37 @@ export function trackRexCaret(input: HTMLTextAreaElement, report: (x: number, y:
 
     report(fraction(x / innerWidth), fraction(y / innerHeight));
   }
-  const resize = new ResizeObserver(measure);
+
+  function schedule() {
+    if (scheduled || disposed) return;
+    scheduled = true;
+    queueMicrotask(measure);
+  }
+
+  function onResize() {
+    mirror.invalidate();
+    schedule();
+  }
+
+  function onSelection() {
+    if (document.activeElement === input) schedule();
+  }
+
+  const resize = new ResizeObserver(onResize);
   resize.observe(input);
   if (dock) resize.observe(dock);
-  window.addEventListener("resize", measure);
-  document.addEventListener("selectionchange", measure);
-  input.addEventListener("scroll", measure);
-  input.addEventListener("input", measure);
+  window.addEventListener("resize", onResize);
+  document.addEventListener("selectionchange", onSelection);
+  input.addEventListener("scroll", schedule);
+  input.addEventListener("input", schedule);
   measure();
   return () => {
+    disposed = true;
     resize.disconnect();
-    window.removeEventListener("resize", measure);
-    document.removeEventListener("selectionchange", measure);
-    input.removeEventListener("scroll", measure);
-    input.removeEventListener("input", measure);
+    window.removeEventListener("resize", onResize);
+    document.removeEventListener("selectionchange", onSelection);
+    input.removeEventListener("scroll", schedule);
+    input.removeEventListener("input", schedule);
+    mirror.dispose();
   };
 }
