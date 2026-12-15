@@ -315,6 +315,15 @@ reading and writing GitHub through the `gh` CLI and its login:
   worktree goes back to the pool once every chat opened in it has closed and nothing in it is
   uncommitted; the pull request's branch keeps any commits.
 
+### Thread names
+
+For each new chat, Claudesaurus uses a signed-in Codex CLI (`CODEX_PATH` or `codex` on
+PATH) to send up to 2,000 characters of the first text prompt to OpenAI's GPT-6 Luna,
+even when another agent handles the chat. The generated name appears in the resume list
+and on the containing Rex tab. In a split, the panes share that tab label. This leaves
+Rex session naming settings alone. If generation fails, the usual agent or prompt title
+remains. Resuming a chat reuses its saved name without another request.
+
 ## Other agents
 
 `/agent` shows a tile for each agent Claudesaurus supports that runs on this computer: the

@@ -15,13 +15,14 @@ function temporaryFile() {
 test("a session's agent, title and usage survive a restart", () => {
   const file = temporaryFile();
   const first = createSessionStore(file);
-  first.update("a", { agent: "codex-acp", title: "Fix the build" });
+  first.update("a", { agent: "codex-acp", title: "Fix the build", lunaNamed: true });
   first.update("a", { used: 10, size: 100 });
   expect(first.get("a")).toMatchObject({ agent: "codex-acp", title: "Fix the build", used: 10 });
   first.flush();
   expect(createSessionStore(file).get("a")).toMatchObject({
     agent: "codex-acp",
     title: "Fix the build",
+    lunaNamed: true,
     used: 10,
     size: 100,
   });

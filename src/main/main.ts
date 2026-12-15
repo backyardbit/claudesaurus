@@ -59,6 +59,7 @@ import {
   openForkPane,
   openInRexClient,
   openProjectsPane,
+  renameChatTab,
   rexBlock,
   takeDraftFile,
 } from "./rexPanes";
@@ -75,6 +76,7 @@ import {
 } from "./subagents";
 import { SUBAGENT_PROMPT_APPEND, SYSTEM_PROMPT_APPEND } from "./systemPrompt";
 import { THEME_ENV } from "./theme";
+import { createThreadNamer, lunaTitle } from "./threadTitle";
 import { type ReadyUpdate, startAutoUpdater } from "./updater";
 import { clip, ErrorMessageSchema, writeToTerminal } from "./util";
 import { createWorkflowRuns } from "./workflowRuns";
@@ -433,6 +435,24 @@ function describeSessions(sessions: PastSession[]): PastSession[] {
     .toSorted((a, b) => time(b) - time(a));
 }
 
+function showThreadTitle(id: string, title: string) {
+  root.setTitle(`Claudesaurus · ${title}`);
+  status.observe({ type: "update", update: { sessionUpdate: "session_info_update", title } });
+  if (rexBlock && !isSubagent && !process.env.CLAUDESAURUS_REPLAY) {
+    void renameChatTab(rexBlock, title, () => sessionId === id).catch(() => {});
+  }
+}
+
+const threadNamer = createThreadNamer(
+  (text) => lunaTitle(text, agentEnv()),
+  (id, title) => {
+    sessionStore.update(id, { title, lunaNamed: true });
+    if (id !== sessionId) return;
+    showThreadTitle(id, title);
+    subagents.retitle();
+  },
+);
+
 function rememberSession(text: string | null) {
   if (!sessionId) return;
   sessionStore.update(sessionId, { agent: currentAgentId });
@@ -502,6 +522,14 @@ function emit(original: MainMessage) {
   if (message.type === "session" || message.type === "connecting") bash.reset();
   debug?.record(message);
   recordReply(message);
+  if (
+    message.type === "update" &&
+    message.update.sessionUpdate === "session_info_update" &&
+    message.update.title &&
+    sessionId &&
+    sessionStore.get(sessionId)?.lunaNamed
+  )
+    return;
   status.observe(message);
 
   if (message.type === "connecting") {
@@ -521,12 +549,20 @@ function emit(original: MainMessage) {
     canResumeSession = message.session.features.resume;
     hasConversation = message.session.loadingHistory;
     history = history.filter((earlier) => earlier.type === "account");
-    root.setTitle("Claudesaurus");
+    const stored = sessionStore.get(sessionId);
+    threadNamer.start(
+      hasConversation || isSubagent || process.env.CLAUDESAURUS_REPLAY || stored?.lunaNamed
+        ? null
+        : sessionId,
+    );
+    if (stored?.lunaNamed && stored.title) showThreadTitle(sessionId, stored.title);
+    else root.setTitle("Claudesaurus");
     if (hasConversation) rememberSession(null);
     reportResume();
   } else if (message.type === "userMessage") {
     hasConversation = true;
     rememberSession(message.text);
+    void threadNamer.prompt(message.text);
     reportResume();
   } else if (message.type === "update") {
     const { update } = message;
