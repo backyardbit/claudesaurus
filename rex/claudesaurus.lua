@@ -336,8 +336,18 @@ end
 
 local function remote_run(remote, command)
   return detached(remote, command, function(target)
-    local wait, err = rex.exec({ "rex", "-S", remote.host, "wait", "-s", target.session_id,
-      target.block_id, "--for", "12s" }, { timeout = 20 })
+    local argv = { "rex", "-S", remote.host, "wait", "-s", target.session_id, target.block_id, "--for", "12s" }
+    local wait, err = rex.exec(argv, { timeout = 20 })
+    -- The Mac palette runs with launchd's PATH. Only retry a launch failure,
+    -- never a nonzero exit from the remote command.
+    if not wait then
+      local bundled = join(os.getenv("HOME"), "Library/Application Support/com.superlogical.rex/"
+        .. "RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex")
+      if exists(bundled) then
+        argv[1] = bundled
+        wait, err = rex.exec(argv, { timeout = 20 })
+      end
+    end
     if not wait then error(err, 0) end
     local output = assert(remote.server.block.call(TERMINAL, "format", {
       session_id = target.session_id, block_id = target.block_id, trim = true, unwrap = true,
