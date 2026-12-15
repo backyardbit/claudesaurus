@@ -269,6 +269,7 @@ drawn again in the terminal.
 |                          | reopen the current chat                                    |
 | `/agent`                 | Switch to another agent, starting a new chat; type to      |
 |                          | filter. Kept for later runs                                |
+| `/usage`                 | Show local token usage and estimated costs                 |
 | `/fork`                  | Continue this chat with another agent, in a new pane       |
 |                          | beside it (see Forking a chat)                             |
 | `/project`               | With Claude only: pick one of your Claude Code Projects    |
@@ -442,6 +443,19 @@ for 5.2 seconds each while idle, while streaming 600 lines of TypeScript and whi
 Compare runs on the same machine. The script reports gaps between animation callbacks in
 milliseconds, including the time of every gap over 25 ms. This measures the chat page's ability
 to produce frames. Network delivery and the Rex client's final display can add delays.
+
+## Usage
+
+Click the chart and dollar amount beside the context ring or enter `/usage`. Escape returns to
+the chat. The amount covers today since local midnight across Claude Code and Codex logs on
+this machine, including other apps. The dashboard can limit results to the current folder.
+The 24-hour view rolls by hour. Longer ranges include today and use local calendar days.
+
+The estimates use reported costs where available and otherwise bundled base API rates from
+[LiteLLM](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json)
+in USD per million input, output, cache read and cache write tokens respectively. Unknown
+rates are excluded from costs and flagged. These figures do not measure subscription charges
+or remaining plan limits. Usage calculations run locally.
 
 ## Release
 

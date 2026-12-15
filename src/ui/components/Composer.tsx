@@ -20,7 +20,6 @@ import type {
   SessionInfo,
 } from "../../shared/protocol";
 import { formatAge, shortPath } from "../format";
-
 import { trackRexCaret } from "../rexCaret";
 import { useActions, useAppState } from "../store";
 import {
@@ -34,6 +33,7 @@ import {
 import { ConnectorUpdates } from "./ConnectorUpdates";
 import { ProjectLogo } from "./ProjectLogo";
 import { AgentMark } from "./Subagents";
+import { Usage } from "./Usage";
 
 const MAX_ITEMS = 11;
 const AGENT_COLUMNS = 3;
@@ -57,6 +57,7 @@ const LOCAL_COMMANDS: AvailableCommand[] = [
   { name: "restart", description: "Restart Claudesaurus and resume this chat" },
   { name: "agent", description: "Switch to another agent, such as Codex, Grok or Cursor" },
   { name: "fork", description: "Continue this chat with another agent, in a new pane" },
+  { name: "usage", description: "View local token usage and estimated costs" },
   { name: "model", description: "Choose the model" },
   { name: "effort", description: "Choose the reasoning effort" },
   { name: "project", description: "Open one of your Claude Code Projects" },
@@ -211,6 +212,7 @@ const ComposerStatus = memo(function ComposerStatus({
       <span className="status-cwd mono" title={session?.cwd}>
         {session && shortPath(session.cwd)}
       </span>
+      <Usage />
       <ContextChip />
     </div>
   );
@@ -608,6 +610,7 @@ export const Composer = memo(function Composer({
     const command = value.trim();
     if (command === "/agent" || command === "/fork") return openMenu(`${command} `);
     if (choosingAgent) return;
+    if (command === "/usage") return pickWith(() => actions.setUsageOpen(true));
     if (command === "/restart") return pickWith(actions.restart);
     if (command === "/quit" || command === "/exit") return actions.quit();
     if (phase !== "ready" || (command === "" && images.length === 0)) return;

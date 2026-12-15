@@ -100,6 +100,9 @@ export type SidePanelTab = "activity" | "swarms" | "pr";
 export const prKey = (ref: PullRequestRef) => `${ref.repository}#${ref.number}`;
 
 export type State = {
+  today: import("../shared/spending").Spending | null;
+  report: import("../shared/spending").Spending | null;
+  showUsage: boolean;
   phase: "connecting" | "auth" | "ready" | "failed";
   failure: string | null;
   agent: AgentIdentity | null;
@@ -145,6 +148,9 @@ export type State = {
 };
 
 export const initialState: State = {
+  today: null,
+  report: null,
+  showUsage: false,
   phase: "connecting",
   failure: null,
   agent: null,
@@ -595,6 +601,9 @@ export function reduce(state: State, message: MainMessage, now: number): State {
           ? state
           : initialState),
         phase: "connecting",
+        today: state.today,
+        report: state.report,
+        showUsage: state.showUsage,
         connectors: state.connectors,
         agent: message.agent,
         connectingDetail: message.detail,
@@ -610,6 +619,10 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       return { ...state, agents: message.agents };
     case "connectors":
       return { ...state, connectors: message.state };
+    case "spending":
+      return message.report.days === 0
+        ? { ...state, today: message.report }
+        : { ...state, report: message.report };
     case "projects":
       loadProjectIconFont(message.iconFont);
       return { ...state, projects: message.projects ?? [], projectsProblem: message.problem };
@@ -617,6 +630,9 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       return {
         ...initialState,
         phase: "ready",
+        today: state.today,
+        report: state.report,
+        showUsage: state.showUsage,
         connectors: state.connectors,
         agent: message.session.agent,
         account: state.account,
@@ -920,6 +936,12 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
       send({ type: "listSessions" });
     },
     resume: (sessionId: string) => switchTo({ type: "resume", sessionId }),
+    loadSpending(range: import("../shared/spending").RequestRange) {
+      send({ type: "loadSpending", range });
+    },
+    setUsageOpen(showUsage: boolean) {
+      patch({ showUsage });
+    },
     listProjects() {
       patch({ projects: null, projectsProblem: null });
       send({ type: "listProjects" });

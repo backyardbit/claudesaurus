@@ -167,6 +167,7 @@ export type UiMessage =
   | { type: "listAgents" }
   | { type: "checkConnectors" }
   | { type: "updateConnector"; agentId: string }
+  | { type: "loadSpending"; range: import("./spending").RequestRange }
   | { type: "listProjects" }
   | { type: "openProject"; projectId: string }
   | { type: "switchAgent"; agentId: string }
@@ -182,6 +183,7 @@ export type UiMessage =
   | { type: "quit" };
 
 export type MainMessage =
+  | { type: "spending"; report: import("./spending").Spending }
   | { type: "restoreDrafts"; queue: Draft[] }
   | { type: "connecting"; agent: AgentIdentity; detail: string | null }
   | { type: "auth"; auth: AuthRequest }

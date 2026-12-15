@@ -111,7 +111,10 @@ test("offers /resume only to an agent that can reopen sessions", () => {
     matchCommands([], "/res", canResume).map((command) => command.name);
   expect(names(true)).toContain("resume");
   expect(names(false)).not.toContain("resume");
-  expect(matchCommands([], "/age", false).map((command) => command.name)).toEqual(["agent"]);
+  expect(matchCommands([], "/age", false).map((command) => command.name)).toEqual([
+    "agent",
+    "usage",
+  ]);
 });
 
 test("offers /model only when the agent has a model to choose, and over the agent's own", () => {
@@ -149,4 +152,10 @@ test("prefers an exact effort level over a partial name or description", () => {
   expect(matchConfigChoices(levels, " HIGH ")[0]?.value).toBe("high");
   expect(matchConfigChoices(levels, "xhigh")).toEqual([levels[0]]);
   expect(matchConfigChoices(levels, "unknown")).toEqual([]);
+});
+
+test("offers the local usage dashboard even if the agent provides /usage", () => {
+  expect(matchCommands([{ name: "usage", description: "remote" }], "/usage", false)).toEqual([
+    { name: "usage", description: "View local token usage and estimated costs" },
+  ]);
 });
