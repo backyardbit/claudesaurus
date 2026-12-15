@@ -117,6 +117,12 @@ chat in a new tab named after the folder.
 - **Add project…** browses folders. Choose **..** to go up or **Use this folder** to open one.
 - **New project…** accepts a path, including `~/` or a path relative to the current folder.
   Confirm to create missing directories. Existing folders work too.
+- **Remote project…** lets you choose a configured Rex host and browse from its home folder.
+  Choose **New folder or enter path…** to type a path or create a folder there. Install
+  `claudesaurus` on that host and make sure its login shell can find it. The thread opens
+  in the host’s **Claudesaurus** session, or in the current session if already on that host.
+  Saved remote projects show the host next to the path. From a remote pane, **Use current
+  folder**, **Add project…** and **New project…** work on that machine.
 - **Import from T3 Code…** lists new local projects with all preselected. Deselect any
   you want to skip, then press Cmd+Return to import. This uses `sqlite3` to read project
   names and paths from `~/.t3/userdata/statev2.sqlite` (or the older `state.sqlite`),

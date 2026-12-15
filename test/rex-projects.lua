@@ -106,6 +106,68 @@ assert(window.window_label == "Custom title" and window.layout.block.options.cwd
 local before = saved()
 select_project("import", "ok")
 assert(not problem and not window and saved() == before)
+-- The same path on two machines represents two distinct projects.
+local session, selected, missing
+rex.servers = function() return { "studio" } end
+rex.client.queue = function(name, args)
+  assert(name == "session.select" and args.window_id == "chat")
+  selected = args.session_id
+end
+local function list(_, method, args)
+  assert(method == "list_dir" and args.session_id == "remote")
+  local path = args.path == "~" and root or args.path
+  return { path = path, status = missing and "missing" or "ok",
+    entries = { { name = "My Project" } } }
+end
+local function launch(opts)
+  assert(opts.session_id == "remote")
+  window = opts
+  return { window_id = "chat" }
+end
+rex.server = function(host)
+  assert(host == "studio")
+  return {
+    call = function(method, args)
+      if method == "session.list" then return { sessions = { session } } end
+      if method == "session.create" then
+        session = { session_id = "remote", label = args.label }
+        return session
+      end
+      assert(args.session_id == "remote")
+      if method == "session.view" then return { revision = 0 } end
+      if method == "session.destroy" then session = nil end
+      if method == "session.new_block" then return { block_id = "reader" } end
+      return {}
+    end,
+    block = { call = list }, session = { new_window = launch },
+  }
+end
+select_project("remote", "studio")
+assert(not session and not window and saved() == before)
+select_project("remote", "studio", project, "use")
+local remote = rex.json.encode({ "studio", project })
+assert(selected == "remote" and window.window_label == "My Project")
+assert(window.layout.block.options.command[1] == "claudesaurus")
+assert(window.layout.block.options.cwd == project and saved() == remote .. "\n" .. before)
+select_project(remote)
+assert(window and saved() == remote .. "\n" .. before)
+missing = true
+select_project(remote)
+assert(problem and not window)
+missing = false
+select_project("remove", remote)
+assert(saved() == before)
+selected = nil
+rex.session.new_window = launch
+local local_call = rex.block.call
+rex.block.call = function(name, method, args)
+  if method == "list_dir" then return list(name, method, args) end
+  return local_call(name, method, args)
+end
+choices = { "current" }
+action({ server = "studio", session_id = "remote", block_id = "anchor" })
+assert(window.layout.block.options.cwd == root and not selected)
+assert(saved() == rex.json.encode({ "studio", root }) .. "\n" .. before)
 assert(os.remove(db))
 assert(rex.exec({ "rmdir", root .. "/userdata", project }).ok)
 assert(os.remove(state))
