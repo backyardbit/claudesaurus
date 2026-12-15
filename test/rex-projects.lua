@@ -248,6 +248,45 @@ assert(window.layout.block.options.command[1] == "claudesaurus")
 assert(window.layout.block.options.cwd == project and saved() == remote .. "\n" .. before)
 select_project(remote)
 assert(window.session_id == "remote" and window.focus and saved() == remote .. "\n" .. before)
+-- A phone only shows the first few words of the picker row.
+local working_server = rex.server
+rex.server = function()
+  return { call = function() return nil, "Host unavailable" end }
+end
+select_project(remote)
+assert(problem == "studio: Host unavailable", problem)
+-- A mobile client on a non-home server cannot proxy calls to another host.
+rex.server = function()
+  return { call = function(method)
+    assert(method == "session.list")
+    return nil, "session.list: this app makes calls to other servers only for its home server."
+  end }
+end
+local before_mobile = rex.exec
+local cli_target = working_server("studio")
+rex.exec = function(argv, opts)
+  if argv[1] ~= "rex" or argv[2] ~= "-S" then return before_mobile(argv, opts) end
+  assert(argv[3] == "studio" and argv[5] == "call")
+  local result
+  if argv[4] == "block" then
+    assert(argv[6] == "-s" and argv[7] == "remote" and argv[8] == "-b" and argv[9] == "reader")
+    local args = rex.json.decode(argv[11])
+    assert(not args.session_id and not args.block_id)
+    args.session_id = argv[7]
+    result = list(nil, argv[10], args)
+  else
+    assert(argv[4] == "api" and argv[6] ~= "session.attach")
+    result = cli_target.call(argv[6], argv[7] and rex.json.decode(argv[7]))
+  end
+  return { ok = true, stdout = rex.json.encode(result) }
+end
+selected = nil
+select_project(remote)
+assert(not problem, problem)
+assert(window.session_id == "remote" and window.layout.block.options.cwd == project)
+assert(selected == "remote")
+rex.exec = before_mobile
+rex.server = working_server
 missing = true
 select_project(remote)
 assert(problem and not window)
