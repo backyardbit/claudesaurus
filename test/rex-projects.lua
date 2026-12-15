@@ -7,7 +7,7 @@ local project = root .. "/My Project"
 local state = root .. "/claudesaurus/projects"
 local getenv = os.getenv
 os.getenv = function(key)
-  if key == "XDG_STATE_HOME" then return root end
+  if key == "XDG_STATE_HOME" or key == "T3CODE_HOME" then return root end
   return getenv(key)
 end
 local action, window, choices, problem
@@ -25,6 +25,11 @@ rex.ui.pick = function(options)
   end
   local choice = table.remove(choices, 1)
   if not choice then return nil, "cancelled" end
+  if options.multiple then
+    assert(#options.items == 1 and options.items[1].selected)
+    assert(options.items[1].id == project and options.items[1].title == "Custom title")
+    return choice
+  end
   for _, item in ipairs(options.items) do
     if item.id == choice then return choice end
   end
@@ -69,6 +74,29 @@ assert(rex.exec({ "mkdir", project }).ok)
 select_project("remove", project)
 assert(not window and saved() == root .. "\n")
 assert(rex.exec({ "rmdir", project }).ok)
+-- Import only new folders. Keep the custom name when opening the imported project.
+local db = root .. "/userdata/state.sqlite"
+assert(rex.exec({ "mkdir", root .. "/userdata", project }).ok)
+local sql = [[CREATE TABLE projection_projects(workspace_root, title, deleted_at, updated_at);
+  INSERT INTO projection_projects VALUES
+    ('%s', 'Already saved', NULL, 1),
+    ('%s', 'Custom title', NULL, 2),
+    ('%s/.', 'Duplicate', NULL, 1),
+    ('%s/scratch', 'No project', NULL, 1),
+    ('%s/deleted', 'Deleted', 1, 1);]]
+assert(rex.exec({ "sqlite3", "-init", "/dev/null", db,
+  sql:format(root, project, project, root, root) }).ok)
+select_project("import")
+assert(not problem and saved() == root .. "\n")
+select_project("import", { project }, "ok")
+assert(not window and not problem and saved():find("Custom title"))
+select_project(project)
+assert(window.window_label == "Custom title" and window.layout.block.options.cwd == project)
+local before = saved()
+select_project("import", "ok")
+assert(not problem and not window and saved() == before)
+assert(os.remove(db))
+assert(rex.exec({ "rmdir", root .. "/userdata", project }).ok)
 assert(os.remove(state))
 assert(rex.exec({ "rmdir", root .. "/claudesaurus", root }).ok)
 return "passed"
