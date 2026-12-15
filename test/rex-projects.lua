@@ -18,7 +18,18 @@ rex.set = nil
 rex.block.call = function() return { foreground = { cwd = root } } end
 rex.session.new_window = function(options) window = options end
 rex.ui.input = function() return table.remove(choices, 1) end
+-- Like the Mac client, reject prompts inside protected calls.
+local protected = false
+local original_pcall = pcall
+pcall = function(...)
+  local previous = protected
+  protected = true
+  local ok, value = original_pcall(...)
+  protected = previous
+  return ok, value
+end
 rex.ui.pick = function(options)
+  assert(not protected, "Rex cannot prompt inside pcall")
   if options.title == "Claudesaurus projects" then
     problem = options.items[1].title
     return "ok"
