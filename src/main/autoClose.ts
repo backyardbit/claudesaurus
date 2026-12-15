@@ -61,3 +61,45 @@ export function createAutoClose(options: { busy(): boolean; close(): void }) {
     },
   };
 }
+
+const IDLE_MS = 3 * 24 * 60 * 60 * 1000;
+
+export function createThreadClose(options: { busy(): boolean; close(): void }) {
+  let focused = false;
+  let merged = false;
+  let timer: NodeJS.Timeout | undefined;
+
+  function activity() {
+    clearTimeout(timer);
+    if (focused) return;
+    timer = setTimeout(
+      () => {
+        if (!options.busy()) options.close();
+      },
+      merged ? LOOKING_MS : IDLE_MS,
+    );
+  }
+
+  function reset() {
+    merged = false;
+    activity();
+  }
+
+  return {
+    activity,
+    reset,
+    focus(value: boolean) {
+      focused = value;
+      activity();
+    },
+    merged() {
+      merged = true;
+      activity();
+    },
+    turnEnded(reason: StopReason | "error") {
+      if (reason !== "end_turn") merged = false;
+      activity();
+    },
+    dispose: () => clearTimeout(timer),
+  };
+}

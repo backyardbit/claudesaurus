@@ -15,7 +15,7 @@ import {
 } from "../shared/protocol";
 import { isLive, parentMessage } from "../shared/subagents";
 import { type Agent, createAgent, type ResumeTarget, verifyLaunch } from "./agent";
-import { createAutoClose } from "./autoClose";
+import { createAutoClose, createThreadClose } from "./autoClose";
 import { backgroundInfo, createBackgroundWork } from "./background";
 import { createBash } from "./bash";
 import {
@@ -159,6 +159,7 @@ const chatSocket = createChatSocket(
   (message) => {
     switch (message.type) {
       case "celebrate":
+        threadClose?.merged();
         emit(message);
         return undefined;
       case "spawnSubagent":
@@ -277,6 +278,23 @@ const autoClose = isSubagent
     })
   : null;
 
+const threadClose =
+  rexBlock && !isSubagent
+    ? createThreadClose({
+        busy: () =>
+          !pageReady ||
+          !sessionId ||
+          (hasConversation && !canResumeSession) ||
+          !!hasActiveWork() ||
+          bash.running() ||
+          draft !== null ||
+          queuedDrafts.length > 0 ||
+          editing.text.length > 0 ||
+          editing.images.length > 0,
+        close: () => quit(),
+      })
+    : null;
+
 const subagents = createSubagents({
   cwd,
   defaultAgent: () => currentAgentId,
@@ -367,6 +385,7 @@ const page = openPage({
     debug?.note("focus", focused);
     status.focus(focused);
     autoClose?.focus(focused);
+    threadClose?.focus(focused);
   },
 });
 const { root, view } = page;
@@ -535,7 +554,16 @@ function emit(original: MainMessage) {
   if (pageReady) send(message);
 
   switch (message.type) {
+    case "bash":
+    case "background":
+    case "subagents":
+      threadClose?.activity();
+      break;
+    case "connecting":
+      threadClose?.reset();
+      break;
     case "session":
+      threadClose?.reset();
       canSteer = message.session.features.steer;
       turnRunning = false;
       updates = [];
@@ -554,11 +582,13 @@ function emit(original: MainMessage) {
       }
       break;
     case "turnStarted":
+      threadClose?.activity();
       turnRunning = true;
       autoClose?.turnStarted();
       subagents.turnStarted();
       break;
     case "turnEnded":
+      threadClose?.turnEnded(message.stopReason);
       turnRunning = false;
       if (message.stopReason !== "cancelled") deliverUpdates();
       if (!turnRunning) autoClose?.turnEnded(message.stopReason);
@@ -788,6 +818,7 @@ async function forkTo(agentId: string, handoff: string) {
 }
 
 function quit(clearResume = true) {
+  threadClose?.dispose();
   connectors.stop();
   updater?.stop();
   debug?.stop();
@@ -867,9 +898,11 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
   if (event.senderFrame !== view.webContents.mainFrame) return;
   switch (message.type) {
     case "backup":
+      threadClose?.activity();
       queuedDrafts = message.queue;
       return;
     case "edit":
+      threadClose?.activity();
       editing = { text: message.text, images: message.images ?? editing.images };
       return;
     case "caret":
@@ -877,6 +910,7 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
         cursor?.write(`${message.x} ${message.y}\n`);
       return;
     case "ready":
+      threadClose?.activity();
       pageReady = true;
       send({ type: "connectors", state: connectors.state() });
       if (readyUpdate) send({ type: "updateReady", version: readyUpdate.version });
@@ -892,6 +926,7 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       send({ type: "background", commands: background.list().map(backgroundInfo) });
       break;
     case "runBash":
+      threadClose?.reset();
       if (sessionId) {
         autoClose?.userWrote();
         bash.run(message.command);
@@ -902,6 +937,7 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       break;
     case "prompt":
     case "steer":
+      threadClose?.reset();
       autoClose?.userWrote();
       emit({ type: "userMessage", text: message.text, images: message.images });
       if (message.type === "prompt" || background.inSelfTurn()) {
@@ -1011,6 +1047,7 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       subagents.focus(message.id);
       break;
     case "looked":
+      threadClose?.activity();
       autoClose?.looked();
       break;
     case "restart":

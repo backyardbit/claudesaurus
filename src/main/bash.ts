@@ -76,6 +76,7 @@ export function createBash(
   }
 
   return {
+    running: () => active !== null,
     run,
     cancel: () => active?.stop(),
     reset() {

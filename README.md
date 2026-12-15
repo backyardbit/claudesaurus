@@ -143,7 +143,14 @@ along the composer in a party hat and roars while confetti cannons fire from the
 corners. A chat cannot tell from outside when the work in a thread is done; the agent can. The
 tool needs no permission, and a reopened session does not play the party again.
 
-Its other tools run subagents (`src/main/subagents.ts`), much as T3 Code's orchestrator does.
+In Rex, a main chat closes after **three days of inactivity**. When the agent reports a
+merge through `celebrate`, that drops to **one minute** after the turn finishes successfully.
+A new prompt or local shell command resets the three-day timer. Focused chats stay open
+and the quiet period starts again when you leave. Active work, unsent drafts and conversations
+the agent cannot resume also keep the chat open. Use `/resume` in the same directory to
+reopen a conversation. Merges outside the chat do not trigger early closure.
+
+The other MCP tools run subagents (`src/main/subagents.ts`), much as T3 Code's orchestrator does.
 
 - `spawn_subagent` starts another Claudesaurus with any supported agent (`--agent codex`, `grok`, …) in a
   Rex pane, with the task as its first prompt. A chat's subagents open in a Rex session of their

@@ -43,7 +43,7 @@ const TOOLS: ToolDef[] = [
   tool(
     "celebrate",
     "Celebrate",
-    "Plays a short party animation in the Claudesaurus chat. Call it once, right after a pull request from this conversation is merged (for example when `gh pr merge` succeeds), and for nothing else.",
+    "Plays a short party animation and marks the chat for closure in Rex after work finishes. Call it once, right after a pull request from this conversation is merged (for example when `gh pr merge` succeeds), and for nothing else.",
     { pr: { type: "integer", description: "The number of the pull request that was merged." } },
     [],
     true,
