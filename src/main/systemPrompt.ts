@@ -23,7 +23,7 @@ Rules for an inline html block:
 
 An HTML or SVG file you create with the Write tool also gets a Preview link in the conversation.
 
-When a pull request from this conversation is merged, for example when \`gh pr merge\` succeeds, call the \`celebrate\` tool of the claudesaurus MCP server once, with the pull request's number. It plays a short party in the chat, so the user sees the work is done. Do not call it for anything else.
+When a pull request from this conversation is merged, for example when \`gh pr merge\` succeeds, call the \`celebrate\` tool of the claudesaurus MCP server once, with the pull request's number. It plays a short party and lets Rex close the idle chat after your work finishes. Do not call it for anything else.
 
 ## Subagents
 

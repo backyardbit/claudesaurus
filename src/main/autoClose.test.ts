@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createAutoClose } from "./autoClose";
+import { createAutoClose, createThreadClose } from "./autoClose";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -82,4 +82,64 @@ test("a pane stays open while its agent waits for an answer or its own backgroun
   auto.consider();
   vi.runAllTimers();
   expect(close).toHaveBeenCalledTimes(1);
+});
+
+const threeDays = 72 * 60 * 60 * 1000;
+
+function thread() {
+  const close = vi.fn();
+  const busy = vi.fn(() => false);
+  const auto = createThreadClose({ close, busy });
+  auto.reset();
+  return { close, busy, auto };
+}
+
+test("a main chat needs three uninterrupted days of inactivity", () => {
+  const { close, auto } = thread();
+  vi.advanceTimersByTime(threeDays - 1);
+  auto.activity();
+  vi.advanceTimersByTime(threeDays - 1);
+  expect(close).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(close).toHaveBeenCalledOnce();
+});
+
+test("a merge waits for release work, focus loss and a minute of quiet", () => {
+  const { close, busy, auto } = thread();
+  busy.mockReturnValue(true);
+  auto.merged();
+  vi.advanceTimersByTime(120_000);
+  auto.focus(true);
+  busy.mockReturnValue(false);
+  auto.turnEnded("end_turn");
+  vi.advanceTimersByTime(threeDays);
+  auto.focus(false);
+  vi.advanceTimersByTime(59_999);
+  expect(close).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(close).toHaveBeenCalledOnce();
+});
+
+test("clearing a draft starts a fresh grace period", () => {
+  const { close, busy, auto } = thread();
+  auto.merged();
+  auto.turnEnded("end_turn");
+  busy.mockReturnValue(true);
+  vi.advanceTimersByTime(threeDays);
+  expect(close).not.toHaveBeenCalled();
+  busy.mockReturnValue(false);
+  auto.activity();
+  vi.advanceTimersByTime(60_000);
+  expect(close).toHaveBeenCalledOnce();
+});
+
+test.each(["cancelled", "error", "reset"] as const)("%s clears the merge deadline", (reason) => {
+  const { close, auto } = thread();
+  auto.merged();
+  if (reason === "reset") auto.reset();
+  else auto.turnEnded(reason);
+  vi.advanceTimersByTime(threeDays - 1);
+  expect(close).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(close).toHaveBeenCalledOnce();
 });
