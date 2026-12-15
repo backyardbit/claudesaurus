@@ -121,7 +121,11 @@ local session, selected, missing, command, output, fail
 local exec = rex.exec
 local new_dir = root .. "/New $folder 'test'"
 rex.exec = function(argv, opts)
-  if argv[1] ~= "rex" then return exec(argv, opts) end
+  if argv[1] == "rex" then return nil, "rex: executable file not found in PATH" end
+  local bundled = os.getenv("HOME") .. "/Library/Application Support/com.superlogical.rex/"
+    .. "RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+  if argv[1] == "test" and argv[3] == bundled then return { ok = true } end
+  if argv[1] ~= bundled then return exec(argv, opts) end
   assert(argv[2] == "-S" and argv[3] == "studio" and argv[4] == "wait")
   assert(argv[6] == "remote" and argv[7] == "reader")
   if fail then
