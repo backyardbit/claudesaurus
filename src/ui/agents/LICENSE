@@ -1,5 +1,6 @@
 The Claude, Codex (OpenAI), Cursor, Grok and OpenCode logos are adapted from T3 Code
 (https://github.com/pingdotgg/t3code, apps/web/src/components/Icons.tsx).
+Usage parsing and fork detection also draw on apps/server/src/usage/usageTranscripts.ts in T3 Code.
 The remaining SVG files come from LobeHub's lobe-icons
 (https://github.com/lobehub/lobe-icons, package @lobehub/icons-static-svg 1.107.0),
 published under the MIT License:

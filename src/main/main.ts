@@ -13,6 +13,7 @@ import {
   UI_CHANNEL,
   type UiMessage,
 } from "../shared/protocol";
+import type { RequestRange } from "../shared/spending";
 import { isLive, parentMessage } from "../shared/subagents";
 import { type Agent, createAgent, type ResumeTarget, verifyLaunch } from "./agent";
 import { createAutoClose, createThreadClose } from "./autoClose";
@@ -65,6 +66,7 @@ import {
 } from "./rexPanes";
 import { createSessionStore } from "./sessionStore";
 import { loadSettings, saveSettings } from "./settings";
+import { spending, summarize } from "./spending";
 import { createStatusReporter } from "./status";
 import {
   createSubagents,
@@ -85,7 +87,28 @@ const resumeToken = takeResumeToken();
 const restartFile = process.env.CLAUDESAURUS_RESTART_FILE;
 delete process.env.CLAUDESAURUS_RESTART_FILE;
 const RUNTIME_ENV_PREFIXES = ["ELECTRON_", "PIXEL_", "CHROME_"];
+
+let pendingRange: RequestRange | undefined;
+let scanning = false;
+async function requestSpending(range: RequestRange) {
+  pendingRange = range;
+  if (scanning) return;
+  scanning = true;
+  try {
+    while (pendingRange) {
+      const request = pendingRange;
+      pendingRange = undefined;
+      const report = await spending(request, cwd).catch(() =>
+        summarize(request, new Date(), cwd, [], true),
+      );
+      emit({ type: "spending", report });
+    }
+  } finally {
+    scanning = false;
+  }
+}
 const TRANSIENT = new Set([
+  "spending",
   "sessions",
   "agents",
   "projects",
@@ -1018,6 +1041,9 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       void agentChoices(claude.version).then((agents) => emit({ type: "agents", agents }));
       break;
     }
+    case "loadSpending":
+      void requestSpending(message.range);
+      break;
     case "listProjects":
       if (currentAgentId !== CLAUDE_ID) break;
       void createProjectsClient({ signIn: readClaudeSignIn })
