@@ -111,7 +111,9 @@ claudesaurus --remove-rex-actions             # take the Claudesaurus actions ou
 
 In Rex, press Cmd+K and choose **Claudesaurus: New Thread in Project…**. Filter by name
 or pick a folder from the list, with recently used projects first. Each choice opens a fresh
-chat in a new tab. The list includes all saved projects, even from a remote pane.
+chat in a new tab. Rex creates a session named after the project on its machine, using
+the imported T3 title or the folder name. Later threads reuse the session with that exact
+name on that machine. The list includes all saved projects, even from a remote pane.
 Each name shows **Local** or **Remote · host**. Type a host name to filter the list.
 
 - **Use current folder** adds the focused pane’s folder.
@@ -122,10 +124,8 @@ Each name shows **Local** or **Remote · host**. Type a host name to filter the 
   Confirm to create missing directories. Existing folders work too.
 - When browsing another machine, **Add project…** starts in its home folder.
   Choose **New folder or enter path…** to type a path or create a folder there. Install
-  `claudesaurus` on that host and make sure its login shell can find it. The thread opens
-  in the host’s **Claudesaurus** session, or in the current session if already on that host.
-  From a remote pane, **Use current
-  folder**, **Add project…** and **New project…** work on that machine.
+  `claudesaurus` on that host and make sure its login shell can find it. From a remote
+  pane, **Use current folder**, **Add project…** and **New project…** work on that machine.
 - **Import from T3 Code…** lets you choose this machine or a Rex host. From a remote
   pane, import and creation use that host directly. New projects are preselected.
   Deselect any you want to skip, then press Cmd+Return. The picker uses `sqlite3`
