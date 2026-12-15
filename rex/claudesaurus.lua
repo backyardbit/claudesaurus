@@ -334,21 +334,80 @@ local function detached(remote, command, callback)
   return result
 end
 
+local function rex_cli(argv)
+  local opts = { timeout = 20, env = { REX_SERVER = false, REX_BLOCK = false } }
+  local result, err = rex.exec(argv, opts)
+  -- The Mac palette runs with launchd's PATH. Only retry a launch failure,
+  -- never a nonzero exit from the remote command.
+  if not result then
+    local bundled = join(os.getenv("HOME"), "Library/Application Support/com.superlogical.rex/"
+      .. "RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex")
+    if exists(bundled) then
+      argv[1] = bundled
+      result, err = rex.exec(argv, opts)
+    end
+  end
+  if not result then error(err, 0) end
+  return result
+end
+
+-- In a remote pane rex.session targets that host. The CLI runs here on
+-- the client, so use its local server for local bookmarks.
+local function local_call(method, args)
+  local result = rex_cli({ "rex", "api", "call", method, args and assert(rex.json.encode(args)) })
+  if not result.ok then error(result.stderr, 0) end
+  return assert(rex.json.decode(result.stdout))
+end
+
+local function local_window(window)
+  for _, session in ipairs(local_call("session.list").sessions or {}) do
+    if session.label == "Claudesaurus" then
+      window.session_id = session.session_id
+      return { session_id = session.session_id, window_id = local_call("session.new_window", window).window_id }
+    end
+  end
+  window.focus = nil
+  local created = local_call("session.create", { label = "Claudesaurus", initial_windows = { window } })
+  return { session_id = created.session_id, window_id = created.initial_windows[1].window_id }
+end
+
+-- session.select resolves IDs on the receiving server. Match the invoking
+-- app's connection there, never an arbitrary client on the other machine.
+local function select_window(ctx, call, target)
+  local filter = { kinds = { "app" } }
+  local source
+  -- The palette client ID belongs to the local app even in a remote tab.
+  local source_call = ctx.server and local_call or rex.call
+  for _, client in ipairs(assert(source_call("client.list", filter)).clients or {}) do
+    if client.client_id == ctx.client_id then source = client.info end
+  end
+  if not source or not source.label or source.label == "" then return end
+  local id
+  for _, client in ipairs(assert(call("client.list", filter)).clients or {}) do
+    if client.connection_state == "connected" and client.info.label == source.label
+      and client.info.platform == source.platform then
+      if id then return end
+      id = client.client_id
+    end
+  end
+  if id then
+    return assert(call("client.perform", {
+      client_id = id, action = "session.select", args = target, timeout_ms = 3000,
+    }))
+  end
+end
+
+local function focus_created(ctx, call, target)
+  local ok, result = pcall(select_window, ctx, call, target)
+  if not ok or not result then
+    problem("Thread opened. Select its tab in the Rex sidebar." .. (ok and "" or (" " .. tostring(result))))
+  end
+end
+
 local function remote_run(remote, command)
   return detached(remote, command, function(target)
-    local argv = { "rex", "-S", remote.host, "wait", "-s", target.session_id, target.block_id, "--for", "12s" }
-    local wait, err = rex.exec(argv, { timeout = 20 })
-    -- The Mac palette runs with launchd's PATH. Only retry a launch failure,
-    -- never a nonzero exit from the remote command.
-    if not wait then
-      local bundled = join(os.getenv("HOME"), "Library/Application Support/com.superlogical.rex/"
-        .. "RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex")
-      if exists(bundled) then
-        argv[1] = bundled
-        wait, err = rex.exec(argv, { timeout = 20 })
-      end
-    end
-    if not wait then error(err, 0) end
+    local wait = rex_cli({ "rex", "-S", remote.host, "wait", "-s", target.session_id,
+      target.block_id, "--for", "12s" })
     local output = assert(remote.server.block.call(TERMINAL, "format", {
       session_id = target.session_id, block_id = target.block_id, trim = true, unwrap = true,
     })).content
@@ -467,25 +526,24 @@ local function remote_thread(ctx, file, host, path, mode)
   end
   save(file, { first = remote_id(host, dir) })
   if not active then
-    rex.client.queue("session.select", { session_id = remote.session_id, window_id = window })
+    focus_created(ctx, remote.server.call, { session_id = remote.session_id, window_id = window })
   end
 end
 
-local function choose_host(title, include_local)
+local function choose_host(title)
   local labels = rex.servers and rex.servers() or {}
-  if #labels == 0 then
-    if include_local then return "" end
-    problem("Add a host in Rex first")
-    return
-  end
-  local items = {}
-  if include_local then items[1] = { id = "local", title = "This machine", icon = "terminal" } end
+  if #labels == 0 then return "" end
+  local items = { { id = "local", title = "This machine", icon = "terminal" } }
   for _, label in ipairs(labels) do
     items[#items + 1] = { id = "host:" .. label, title = label, icon = "terminal" }
   end
   local id = prompt(rex.ui.pick{ title = title, items = items })
   if id == "local" then return "" end
   if id then return id:sub(6) end
+end
+
+local function machine_label(host)
+  return host and ("Remote · " .. host) or "Local"
 end
 
 local function project_thread(ctx, command, file)
@@ -497,34 +555,33 @@ local function project_thread(ctx, command, file)
   local items, saved = {}, {}
   local paths, names = projects(file)
   for _, path in ipairs(paths) do
-    if #saved == PICK_LIMIT - 6 then break end
+    if #saved == PICK_LIMIT - 5 then break end
     local machine, dir = location(path)
-    local item = { id = path, title = names[path] or basename(dir),
-      subtitle = machine and (machine .. ": " .. dir) or dir, icon = "folder" }
+    local item = { id = path, title = (names[path] or basename(dir)) .. "  ·  " .. machine_label(machine),
+      subtitle = dir, icon = "folder" }
     if host == machine and current == dir then
       listed = true
       item.detail = "Current"
     end
     saved[#saved + 1] = item
-    if not host or machine then items[#items + 1] = item end
+    items[#items + 1] = item
   end
   if not listed then
-    items[#items + 1] = { id = "current", title = "Use current folder", subtitle = current, icon = "terminal" }
+    items[#items + 1] = { id = "current", title = "Use current folder  ·  " .. machine_label(host), subtitle = current, icon = "terminal" }
   end
   items[#items + 1] = { id = "add", title = "Add project…", subtitle = "Browse folders", icon = "folder" }
   items[#items + 1] = { id = "new", title = "New project…", subtitle = "Create or enter a folder path", icon = "plus" }
-  if rex.servers then
-    items[#items + 1] = { id = "remote", title = "Remote project…", subtitle = "Browse a Rex host", icon = "terminal" }
-  end
   items[#items + 1] = { id = "import", title = "Import from T3 Code…", icon = "database" }
   if #saved > 0 then
     items[#items + 1] = { id = "remove", title = "Forget project…", subtitle = "Keep files on disk" }
   end
   local path = prompt(rex.ui.pick{
-    title = host and ("New thread on " .. host) or "New Claudesaurus thread in…", placeholder = "Filter projects", items = items,
+    title = "New Claudesaurus thread in…", placeholder = "Filter by project or machine", items = items,
   })
-  if path == "import" or path == "new" then
-    local selected = host or choose_host(path == "import" and "Import from T3 Code on…" or "New project on…", true)
+  if not path then return end
+  local prompts = { import = "Import from T3 Code on…", new = "New project on…", add = "Browse folders on…" }
+  if prompts[path] then
+    local selected = host or choose_host(prompts[path])
     if not selected then return end
     if selected ~= "" then
       return remote_thread(ctx, file, selected, host and current or nil, path)
@@ -540,19 +597,11 @@ local function project_thread(ctx, command, file)
     if omitted then save(file, { omit = omitted }) end
     return
   end
-  if not path then return end
-  if path == "remote" then
-    local selected = choose_host("Choose a Rex host", false)
-    if selected then remote_thread(ctx, file, selected, nil, "add") end
-    return
-  end
   if path:sub(1, 1) == "[" then
     local machine, dir = location(path)
     return remote_thread(ctx, file, machine, dir)
   end
-  if host then
-    return remote_thread(ctx, file, host, current, path ~= "current" and path or nil)
-  end
+  if host and path == "current" then return remote_thread(ctx, file, host, current) end
   if path == "current" then path = current
   elseif path == "add" then path = browse(current)
   elseif path == "new" then path = enter_path(current) end
@@ -568,12 +617,19 @@ local function project_thread(ctx, command, file)
   if dir:find("[\r\n]") then error("Project paths cannot contain line breaks", 0) end
   local options = { command = command, cwd = dir }
   local name = names[dir] or basename(dir)
-  local _, err = rex.session.new_window{
+  local window = {
     window_label = #name <= 128 and name or "Claudesaurus",
     focus = true,
     layout = { block = { flavor = SHELL, label = "Claudesaurus", options = options } },
   }
-  if err then error(err, 0) end
+  if host then
+    local opened, target = pcall(local_window, window)
+    if not opened then return problem(target) end
+    focus_created(ctx, local_call, target)
+  else
+    local _, err = rex.session.new_window(window)
+    if err then error(err, 0) end
+  end
   save(file, { first = dir })
 end
 
