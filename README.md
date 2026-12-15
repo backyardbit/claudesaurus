@@ -117,6 +117,12 @@ chat in a new tab named after the folder.
 - **Add project…** browses folders. Choose **..** to go up or **Use this folder** to open one.
 - **New project…** accepts a path, including `~/` or a path relative to the current folder.
   Confirm to create missing directories. Existing folders work too.
+- **Import from T3 Code…** lists new local projects with all preselected. Deselect any
+  you want to skip, then press Cmd+Return to import. This uses `sqlite3` to read project
+  names and paths from `~/.t3/userdata/statev2.sqlite` (or the older `state.sqlite`),
+  respecting `T3CODE_HOME`. Deleted projects and the scratch folder are skipped. Unavailable
+  paths stay on disk as bookmarks until you restore the folder or forget the project.
+  Importing leaves T3 Code and its chats untouched.
 - **Forget project…** removes a folder from the list and leaves its files alone.
 
 The picker uses Rex’s Lua UI on the host running the action. It saves folder paths in

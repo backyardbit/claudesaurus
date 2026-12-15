@@ -90,26 +90,50 @@ local PICK_LIMIT = 2000
 -- Keep the most recently opened folders first. Re-read after the prompts so
 -- another picker can add a project while this one is open.
 local function projects(file, first, omit)
-  local paths = { first }
+  local paths, names = { first }, {}
   local input, err = io.open(file, "r")
   if not input then
     if exists(file) then error(err, 0) end
-    return paths
+    return paths, names
   end
-  for path in input:lines() do
+  for line in input:lines() do
+    -- Plain paths are the original format. Keep custom T3 names alongside their paths.
+    local path = line
+    if line:sub(1, 1) == "{" then
+      local entry = assert(rex.json.decode(line))
+      path = entry.path
+      names[path] = entry.title
+    end
     if path:sub(1, 1) == "/" and path ~= first and path ~= omit then
       paths[#paths + 1] = path
     end
   end
   input:close()
-  return paths
+  return paths, names
 end
 
-local function save(file, first, omit)
+local function save(file, change)
   run({ "mkdir", "-p", file:match("^(.*)/") })
-  local paths = projects(file, first, omit)
+  local paths, names = projects(file, change.first, change.omit)
+  if change.add then
+    local seen = {}
+    for _, path in ipairs(paths) do seen[path] = true end
+    for _, path in ipairs(change.add) do
+      if not seen[path] then
+        paths[#paths + 1] = path
+        names[path] = change.titles[path]
+        seen[path] = true
+      end
+    end
+  end
   local out = assert(io.open(file .. ".new", "w"))
-  for _, path in ipairs(paths) do assert(out:write(path, "\n")) end
+  for _, path in ipairs(paths) do
+    local line = path
+    if names[path] and names[path] ~= basename(path) then
+      line = assert(rex.json.encode({ path = path, title = names[path] }))
+    end
+    assert(out:write(line, "\n"))
+  end
   assert(out:close())
   assert(os.rename(file .. ".new", file))
 end
@@ -165,14 +189,69 @@ local function browse(dir)
   end
 end
 
+local function t3_projects(home)
+  local db = join(home, "userdata/statev2.sqlite")
+  if not exists(db) then db = join(home, "userdata/state.sqlite") end
+  if not exists(db) then error("No T3 Code database in " .. join(home, "userdata"), 0) end
+
+  -- Open read-only, including live WAL updates. A closed WAL database can
+  -- lack its sidecars, which some SQLite builds need even for a read.
+  local query = [[SELECT workspace_root AS path, title FROM projection_projects
+    WHERE deleted_at IS NULL ORDER BY updated_at DESC]]
+  local function read(source)
+    return run({ "sqlite3", "-init", "/dev/null", "-readonly", "-json", source, query })
+  end
+  local ok, data = pcall(read, db)
+  if not ok then
+    if exists(db .. "-wal") then error(data, 0) end
+    local uri = db:gsub("%%", "%%25"):gsub("%?", "%%3F"):gsub("#", "%%23")
+    data = read("file:" .. uri .. "?immutable=1")
+  end
+  if data == "" then return {} end
+  return assert(rex.json.decode(data))
+end
+
+local function import_t3(file, paths)
+  local home = os.getenv("T3CODE_HOME") or join(os.getenv("HOME"), ".t3")
+  local seen, items, titles = {}, {}, {}
+  for _, path in ipairs(paths) do seen[path] = true end
+  for _, row in ipairs(t3_projects(home)) do
+    local path = row.path
+    if path:sub(1, 1) == "/" and path ~= join(home, "scratch") and not path:find("[\r\n]") then
+      local ok, pwd = pcall(run, { "pwd", "-P" }, path)
+      if ok then path = pwd:gsub("\n$", "") end
+      if not seen[path] and not path:find("[\r\n]") then
+        seen[path] = true
+        titles[path] = row.title
+        items[#items + 1] = {
+          id = path, title = row.title, subtitle = path, icon = "folder",
+          selected = true, detail = not ok and "Unavailable" or nil,
+        }
+      end
+    end
+  end
+  if #items == 0 then
+    rex.ui.pick{ title = "Import from T3 Code", items = { { id = "ok", title = "No new projects" } } }
+    return
+  end
+  local selected = prompt(rex.ui.pick{
+    title = "Import from T3 Code", items = items, multiple = true, confirm = "Import selected projects",
+  })
+  if not selected or #selected == 0 then return end
+  save(file, { add = selected, titles = titles })
+  local message = #selected == 1 and "Imported 1 project" or "Imported " .. #selected .. " projects"
+  rex.ui.pick{ title = message, items = { { id = "ok", title = "Done" } } }
+end
+
 local function project_thread(ctx, command, file)
   local current = cwd(ctx)
   if not current or current == "" then current = os.getenv("HOME") end
   local listed = false
   local items, saved = {}, {}
-  for _, path in ipairs(projects(file)) do
-    if #saved == PICK_LIMIT - 4 then break end
-    local item = { id = path, title = basename(path), subtitle = path, icon = "folder" }
+  local paths, names = projects(file)
+  for _, path in ipairs(paths) do
+    if #saved == PICK_LIMIT - 5 then break end
+    local item = { id = path, title = names[path] or basename(path), subtitle = path, icon = "folder" }
     if current == path then
       listed = true
       item.detail = "Current"
@@ -185,15 +264,17 @@ local function project_thread(ctx, command, file)
   end
   items[#items + 1] = { id = "add", title = "Add project…", subtitle = "Browse folders", icon = "folder" }
   items[#items + 1] = { id = "new", title = "New project…", subtitle = "Create or enter a folder path", icon = "plus" }
+  items[#items + 1] = { id = "import", title = "Import from T3 Code…", icon = "database" }
   if #saved > 0 then
     items[#items + 1] = { id = "remove", title = "Forget project…", subtitle = "Keep files on disk" }
   end
   local path = prompt(rex.ui.pick{
     title = "New Claudesaurus thread in…", placeholder = "Filter projects", items = items,
   })
+  if path == "import" then return import_t3(file, paths) end
   if path == "remove" then
     local omitted = prompt(rex.ui.pick{ title = "Forget project without deleting files", items = saved })
-    if omitted then save(file, nil, omitted) end
+    if omitted then save(file, { omit = omitted }) end
     return
   end
   if path == "current" then path = current
@@ -205,14 +286,14 @@ local function project_thread(ctx, command, file)
   local dir = run({ "pwd", "-P" }, path):gsub("\n$", "")
   if dir:find("[\r\n]") then error("Project paths cannot contain line breaks", 0) end
   local options = { command = command, cwd = dir }
-  local name = basename(dir)
+  local name = names[dir] or basename(dir)
   local _, err = rex.session.new_window{
     window_label = #name <= 128 and name or "Claudesaurus",
     focus = true,
     layout = { block = { flavor = SHELL, label = "Claudesaurus", options = options } },
   }
   if err then error(err, 0) end
-  save(file, dir)
+  save(file, { first = dir })
 end
 
 function M.setup(opts)
@@ -226,7 +307,7 @@ function M.setup(opts)
         title = "Claudesaurus: New Thread in Project…",
         description = "Choose or create a project and start a fresh chat in a new tab",
         category = "Claudesaurus",
-        keywords = "project folder directory add create open new thread tab",
+        keywords = "project folder directory add create open new thread tab import t3 code",
         run = function(ctx)
           local state = state_home or (os.getenv("HOME") .. "/.local/state")
           local ok, err = pcall(project_thread, ctx, command, state .. "/claudesaurus/projects")
