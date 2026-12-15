@@ -10,7 +10,9 @@ os.getenv = function(key)
   if key == "XDG_STATE_HOME" or key == "T3CODE_HOME" then return root end
   return getenv(key)
 end
+rex.servers = function() return {} end
 local action, window, choices, problem
+local remote_import = false
 rex.action = function(a)
   if a.name == "claudesaurus_new_thread_in_project" then action = a.run end
 end
@@ -37,6 +39,14 @@ rex.ui.pick = function(options)
   local choice = table.remove(choices, 1)
   if not choice then return nil, "cancelled" end
   if options.multiple then
+    if remote_import then
+      assert(#options.items == 2)
+      local item = options.items[1]
+      assert(item.id == rex.json.encode({ "studio", project }))
+      assert(item.selected and item.title == "Custom title" and not item.detail)
+      assert(item.subtitle == "studio: " .. project)
+      return choice
+    end
     assert(#options.items == 1 and options.items[1].selected)
     assert(options.items[1].id == project and options.items[1].title == "Custom title")
     return choice
@@ -107,16 +117,37 @@ local before = saved()
 select_project("import", "ok")
 assert(not problem and not window and saved() == before)
 -- The same path on two machines represents two distinct projects.
-local session, selected, missing
+local session, selected, missing, command, output, fail
+local exec = rex.exec
+local new_dir = root .. "/New $folder 'test'"
+rex.exec = function(argv, opts)
+  if argv[1] ~= "rex" then return exec(argv, opts) end
+  assert(argv[2] == "-S" and argv[3] == "studio" and argv[4] == "wait")
+  assert(argv[6] == "remote" and argv[7] == "reader")
+  if fail then
+    output = "Permission denied"
+    return { ok = false, stderr = "" }
+  end
+  if command[1] == "python3" then
+    local r = assert(exec(command, { env = { T3CODE_HOME = root } }))
+    assert(r.ok, r.stderr)
+    output = r.stdout
+  else
+    assert(command[1] == "mkdir" and command[2] == "-p" and command[3] == new_dir)
+    output = ""
+  end
+  return { ok = true }
+end
 rex.servers = function() return { "studio" } end
 rex.client.queue = function(name, args)
   assert(name == "session.select" and args.window_id == "chat")
   selected = args.session_id
 end
 local function list(_, method, args)
+  if method == "format" then return { content = output } end
   assert(method == "list_dir" and args.session_id == "remote")
   local path = args.path == "~" and root or args.path
-  return { path = path, status = missing and "missing" or "ok",
+  return { path = path, status = (missing or path == new_dir) and "missing" or "ok",
     entries = { { name = "My Project" } } }
 end
 local function launch(opts)
@@ -136,15 +167,18 @@ rex.server = function(host)
       assert(args.session_id == "remote")
       if method == "session.view" then return { revision = 0 } end
       if method == "session.destroy" then session = nil end
-      if method == "session.new_block" then return { block_id = "reader" } end
+      if method == "session.new_block" then
+        command = args.options.command
+        return { block_id = "reader" }
+      end
       return {}
     end,
     block = { call = list }, session = { new_window = launch },
   }
 end
-select_project("remote", "studio")
+select_project("remote", "host:studio")
 assert(not session and not window and saved() == before)
-select_project("remote", "studio", project, "use")
+select_project("remote", "host:studio", project, "use")
 local remote = rex.json.encode({ "studio", project })
 assert(selected == "remote" and window.window_label == "My Project")
 assert(window.layout.block.options.command[1] == "claudesaurus")
@@ -156,6 +190,31 @@ select_project(remote)
 assert(problem and not window)
 missing = false
 select_project("remove", remote)
+assert(saved() == before)
+-- Run the actual remote reader against the fixture, including duplicate aliases,
+-- deleted rows and scratch. Local bookmarks must not hide remote imports.
+remote_import = true
+select_project("import", "host:studio")
+assert(not window and not problem and saved() == before)
+select_project("import", "host:studio", { remote }, "ok")
+assert(not window and not problem)
+select_project(remote)
+assert(window.window_label == "Custom title")
+select_project("remove", remote)
+assert(saved() == before)
+select_project("new", "host:studio", new_dir, "cancel")
+assert(not window and saved() == before)
+fail = true
+select_project("new", "host:studio", new_dir, "create")
+assert(problem:find("Permission denied") and not window and saved() == before)
+select_project("import", "host:studio")
+assert(problem:find("Permission denied") and not window and saved() == before)
+fail = false
+select_project("new", "host:studio", "~/New $folder 'test'", "create")
+assert(window.layout.block.options.cwd == new_dir)
+assert(window.layout.block.options.command[1] == "claudesaurus")
+assert(not exec({ "test", "-e", new_dir }).ok)
+select_project("remove", rex.json.encode({ "studio", new_dir }))
 assert(saved() == before)
 selected = nil
 rex.session.new_window = launch

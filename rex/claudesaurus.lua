@@ -113,6 +113,7 @@ local function projects(file, first, omit)
     if line:sub(1, 1) == "{" then
       local entry = assert(rex.json.decode(line))
       path = entry.path
+      if entry.host then path = remote_id(entry.host, path) end
       names[path] = entry.title
     elseif line:sub(1, 1) == "[" then
       local host, dir = location(line)
@@ -143,8 +144,9 @@ local function save(file, change)
   local out = assert(io.open(file .. ".new", "w"))
   for _, path in ipairs(paths) do
     local line = path
-    if names[path] and names[path] ~= basename(path) then
-      line = assert(rex.json.encode({ path = path, title = names[path] }))
+    local host, dir = location(path)
+    if names[path] and names[path] ~= basename(dir) then
+      line = assert(rex.json.encode({ host = host, path = dir, title = names[path] }))
     end
     assert(out:write(line, "\n"))
   end
@@ -213,6 +215,9 @@ local function browse(dir, remote)
   end
 end
 
+local T3_QUERY = [[SELECT workspace_root AS path, title FROM projection_projects
+  WHERE deleted_at IS NULL ORDER BY updated_at DESC]]
+
 local function t3_projects(home)
   local db = join(home, "userdata/statev2.sqlite")
   if not exists(db) then db = join(home, "userdata/state.sqlite") end
@@ -220,10 +225,8 @@ local function t3_projects(home)
 
   -- Open read-only, including live WAL updates. A closed WAL database can
   -- lack its sidecars, which some SQLite builds need even for a read.
-  local query = [[SELECT workspace_root AS path, title FROM projection_projects
-    WHERE deleted_at IS NULL ORDER BY updated_at DESC]]
   local function read(source)
-    return run({ "sqlite3", "-init", "/dev/null", "-readonly", "-json", source, query })
+    return run({ "sqlite3", "-init", "/dev/null", "-readonly", "-json", source, T3_QUERY })
   end
   local ok, data = pcall(read, db)
   if not ok then
@@ -235,31 +238,62 @@ local function t3_projects(home)
   return assert(rex.json.decode(data))
 end
 
-local function import_t3(file, paths)
-  local home = os.getenv("T3CODE_HOME") or join(os.getenv("HOME"), ".t3")
+-- Query and check folders on the host in one trip. ASCII JSON survives the
+-- terminal transport even for Unicode names and paths containing control bytes.
+local REMOTE_T3 = [[
+import json, os, sqlite3, sys
+from pathlib import Path
+home = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3")
+db = home / "userdata" / "statev2.sqlite"
+if not db.exists():
+    db = db.with_name("state.sqlite")
+if not db.is_file():
+    sys.exit("No T3 Code database in " + str(db.parent))
+uri = db.absolute().as_uri() + "?mode=ro"
+def read(source):
+    with sqlite3.connect(source, uri=True) as conn:
+        return conn.execute(sys.argv[1]).fetchall()
+try:
+    rows = read(uri)
+except sqlite3.OperationalError:
+    if Path(str(db) + "-wal").exists():
+        raise
+    rows = read(uri + "&immutable=1")
+projects = []
+for path, title in rows:
+    if not path or not path.startswith("/") or path == str(home / "scratch"):
+        continue
+    available = os.path.isdir(path) and os.access(path, os.X_OK)
+    projects.append(dict(path=os.path.realpath(path) if available else path,
+                         title=title, available=available))
+print("T3_PROJECTS=" + json.dumps(projects))
+]]
+
+local function import_t3(file, paths, rows, host)
+  local heading = host and ("Import from T3 Code on " .. host) or "Import from T3 Code"
   local seen, items, titles = {}, {}, {}
   for _, path in ipairs(paths) do seen[path] = true end
-  for _, row in ipairs(t3_projects(home)) do
+  for _, row in ipairs(rows) do
     local path = row.path
-    if path:sub(1, 1) == "/" and path ~= join(home, "scratch") and not path:find("[\r\n]") then
-      local ok, pwd = pcall(run, { "pwd", "-P" }, path)
-      if ok then path = pwd:gsub("\n$", "") end
-      if not seen[path] and not path:find("[\r\n]") then
-        seen[path] = true
-        titles[path] = row.title
+    if path:sub(1, 1) == "/" and not path:find("[\r\n]") then
+      local id = host and remote_id(host, path) or path
+      if not seen[id] then
+        seen[id] = true
+        titles[id] = row.title
         items[#items + 1] = {
-          id = path, title = row.title, subtitle = path, icon = "folder",
-          selected = true, detail = not ok and "Unavailable" or nil,
+          id = id, title = row.title, subtitle = host and (host .. ": " .. path) or path, icon = "folder",
+          selected = true, detail = not row.available and "Unavailable" or nil,
         }
+        if #items == PICK_LIMIT then break end
       end
     end
   end
   if #items == 0 then
-    rex.ui.pick{ title = "Import from T3 Code", items = { { id = "ok", title = "No new projects" } } }
+    rex.ui.pick{ title = heading, items = { { id = "ok", title = "No new projects" } } }
     return
   end
   local selected = prompt(rex.ui.pick{
-    title = "Import from T3 Code", items = items, multiple = true, confirm = "Import selected projects",
+    title = heading, items = items, multiple = true, confirm = "Import selected projects",
   })
   if not selected or #selected == 0 then return end
   save(file, { add = selected, titles = titles })
@@ -269,6 +303,56 @@ end
 
 local function problem(message)
   rex.ui.pick{ title = "Claudesaurus projects", items = { { id = "ok", title = tostring(message) } } }
+end
+
+local function local_projects()
+  local home = os.getenv("T3CODE_HOME") or join(os.getenv("HOME"), ".t3")
+  local rows = {}
+  for _, row in ipairs(t3_projects(home)) do
+    local path = row.path
+    if path:sub(1, 1) == "/" and path ~= join(home, "scratch") and not path:find("[\r\n]") then
+      local ok, pwd = pcall(run, { "pwd", "-P" }, path)
+      if ok then row.path = pwd:gsub("\n$", "") end
+      row.available = ok
+      rows[#rows + 1] = row
+    end
+  end
+  return rows
+end
+
+-- Keep the detached terminal until its output has been read. Always close it
+-- before showing a prompt (Rex cannot suspend UI calls inside pcall).
+local function detached(remote, command, callback)
+  local server, id = remote.server, remote.session_id
+  local block = assert(server.call("session.new_block", {
+    session_id = id, flavor = SHELL, options = { command = command, exit = { on_completion = false } },
+  }))
+  local target = { session_id = id, block_id = block.block_id }
+  local ok, result = pcall(callback, target)
+  assert(server.call("block.close", target))
+  if not ok then error(result, 0) end
+  return result
+end
+
+local function remote_run(remote, command)
+  return detached(remote, command, function(target)
+    local wait, err = rex.exec({ "rex", "-S", remote.host, "wait", "-s", target.session_id,
+      target.block_id, "--for", "12s" }, { timeout = 20 })
+    if not wait then error(err, 0) end
+    local output = assert(remote.server.block.call(TERMINAL, "format", {
+      session_id = target.session_id, block_id = target.block_id, trim = true, unwrap = true,
+    })).content
+    if not wait.ok then
+      error(wait.stderr ~= "" and wait.stderr or output:match("([^\n]+)%s*$") or "Remote command failed", 0)
+    end
+    return output
+  end)
+end
+
+local function remote_projects(remote)
+  local output = remote_run(remote, { "python3", "-c", REMOTE_T3, T3_QUERY })
+  local data = assert(output:match("T3_PROJECTS=(%[.*%])%s*$"), "Incomplete T3 Code project list")
+  return assert(rex.json.decode(data))
 end
 
 -- rex.exec runs on the client. Use a terminal on the selected server for
@@ -287,6 +371,7 @@ local function connect(host, session_id, block_id)
   if server ~= rex then
     assert(server.call("session.attach", { session_id = session_id }))
   end
+  local remote = { host = host, server = server, session_id = session_id, created = created }
   local function read(path)
     if block_id then
       local result = server.block.call(TERMINAL, "list_dir", {
@@ -294,16 +379,11 @@ local function connect(host, session_id, block_id)
       })
       if result then return result end
     end
-    local block = assert(server.call("session.new_block", {
-      session_id = session_id, flavor = SHELL, options = { command = { "sleep", "30" } },
-    }))
-    local target = { session_id = session_id, block_id = block.block_id }
-    local ok, result, err = pcall(server.block.call, TERMINAL, "list_dir", {
-      session_id = session_id, block_id = block.block_id, path = path,
-    })
-    assert(server.call("block.close", target))
-    if not ok then error(result, 0) end
-    return assert(result, err)
+    return detached(remote, { "sleep", "30" }, function(target)
+      return assert(server.block.call(TERMINAL, "list_dir", {
+        session_id = session_id, block_id = target.block_id, path = path,
+      }))
+    end)
   end
   -- Browsing starts at home and ends with "Use this folder". Reuse that listing.
   local last
@@ -315,10 +395,11 @@ local function connect(host, session_id, block_id)
     if allow_missing and result.status == "missing" then return result end
     problem(host .. ": " .. path .. " (" .. result.status .. ")")
   end
-  return { host = host, server = server, session_id = session_id, list = list, created = created }
+  remote.list = list
+  return remote
 end
 
-local function choose_remote(remote, path, mode)
+local function choose_remote(remote, path, mode, names)
   if mode then
     local home = remote.list("~")
     if not home then return end
@@ -340,9 +421,10 @@ local function choose_remote(remote, path, mode)
       },
     })
     if choice ~= "create" then return end
-    options = { command = { "sh", "-c", 'mkdir -p "$1" && cd "$1" && exec claudesaurus', "sh", dir.path } }
+    local ok, err = pcall(remote_run, remote, { "mkdir", "-p", dir.path })
+    if not ok then problem(remote.host .. ": " .. tostring(err)) return end
   end
-  local name = basename(dir.path)
+  local name = names[remote_id(remote.host, dir.path)] or basename(dir.path)
   local window, err = remote.server.session.new_window{
     session_id = remote.session_id, window_label = #name <= 128 and name or "Claudesaurus",
     focus = true, layout = { block = { flavor = SHELL, label = "Claudesaurus", options = options } },
@@ -355,7 +437,13 @@ local function remote_thread(ctx, file, host, path, mode)
   local active = ctx.server == host and ctx.session_id
   local ok, remote = pcall(connect, host, active, active and ctx.block_id)
   if not ok then problem(host .. ": " .. tostring(remote)) return end
-  local dir, window = choose_remote(remote, path, mode)
+  local paths, names = projects(file)
+  local dir, window, rows
+  if mode == "import" then
+    ok, rows = pcall(remote_projects, remote)
+  else
+    dir, window = choose_remote(remote, path, mode, names)
+  end
   if not dir then
     if remote.created then
       local view = remote.server.call("session.view", { session_id = remote.session_id })
@@ -363,12 +451,31 @@ local function remote_thread(ctx, file, host, path, mode)
         remote.server.call("session.destroy", { session_id = remote.session_id })
       end
     end
+    if not ok then problem(host .. ": " .. tostring(rows))
+    elseif rows then import_t3(file, paths, rows, host) end
     return
   end
   save(file, { first = remote_id(host, dir) })
   if not active then
     rex.client.queue("session.select", { session_id = remote.session_id, window_id = window })
   end
+end
+
+local function choose_host(title, include_local)
+  local labels = rex.servers and rex.servers() or {}
+  if #labels == 0 then
+    if include_local then return "" end
+    problem("Add a host in Rex first")
+    return
+  end
+  local items = {}
+  if include_local then items[1] = { id = "local", title = "This machine", icon = "terminal" } end
+  for _, label in ipairs(labels) do
+    items[#items + 1] = { id = "host:" .. label, title = label, icon = "terminal" }
+  end
+  local id = prompt(rex.ui.pick{ title = title, items = items })
+  if id == "local" then return "" end
+  if id then return id:sub(6) end
 end
 
 local function project_thread(ctx, command, file)
@@ -399,16 +506,25 @@ local function project_thread(ctx, command, file)
   if rex.servers then
     items[#items + 1] = { id = "remote", title = "Remote project…", subtitle = "Browse a Rex host", icon = "terminal" }
   end
-  if not host then
-    items[#items + 1] = { id = "import", title = "Import from T3 Code…", icon = "database" }
-  end
+  items[#items + 1] = { id = "import", title = "Import from T3 Code…", icon = "database" }
   if #saved > 0 then
     items[#items + 1] = { id = "remove", title = "Forget project…", subtitle = "Keep files on disk" }
   end
   local path = prompt(rex.ui.pick{
     title = host and ("New thread on " .. host) or "New Claudesaurus thread in…", placeholder = "Filter projects", items = items,
   })
-  if path == "import" then return import_t3(file, paths) end
+  if path == "import" or path == "new" then
+    local selected = host or choose_host(path == "import" and "Import from T3 Code on…" or "New project on…", true)
+    if not selected then return end
+    if selected ~= "" then
+      return remote_thread(ctx, file, selected, host and current or nil, path)
+    end
+    if path == "import" then
+      local ok, rows = pcall(local_projects)
+      if not ok then return problem(rows) end
+      return import_t3(file, paths, rows)
+    end
+  end
   if path == "remove" then
     local omitted = prompt(rex.ui.pick{ title = "Forget project without deleting files", items = saved })
     if omitted then save(file, { omit = omitted }) end
@@ -416,12 +532,7 @@ local function project_thread(ctx, command, file)
   end
   if not path then return end
   if path == "remote" then
-    local hosts = {}
-    for _, label in ipairs(rex.servers()) do
-      hosts[#hosts + 1] = { id = label, title = label, icon = "terminal" }
-    end
-    if #hosts == 0 then problem("Add a host in Rex first") return end
-    local selected = prompt(rex.ui.pick{ title = "Choose a Rex host", items = hosts })
+    local selected = choose_host("Choose a Rex host", false)
     if selected then remote_thread(ctx, file, selected, nil, "add") end
     return
   end
