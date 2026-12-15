@@ -20,6 +20,7 @@ const contents = [
   "dist/projects",
   "README.md",
   "LICENSE",
+  "src/ui/agents/LICENSE",
 ];
 
 execFileSync("node", ["scripts/build.mjs"], { stdio: "inherit" });

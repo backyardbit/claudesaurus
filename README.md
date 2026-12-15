@@ -217,8 +217,8 @@ The parent's note tells it to use these tools rather than its own subagent tool,
 subagent fully, when to choose a worktree, and never to sleep or poll.
 
 The chat follows the panes through `rex events`: each pane's Claudesaurus already reports its
-status to Rex, and a pane that closes is gone. Where the agent spawned one, the chat shows a card, marked with the agent's logo (from LobeHub's MIT-licensed
-icons in `src/ui/agents/`),
+status to Rex, and a pane that closes is gone. Where the agent spawned one, the chat shows a card, marked with the agent's logo
+(from T3 Code and LobeHub, credited in `src/ui/agents/LICENSE`),
 with its title, its branch if it has one, its latest activity or the first line of its reply, and
 its status; a rail on the right edge holds one mark for each subagent still working or waiting on
 a permission prompt, and drops it once it finishes. Clicking either runs `rex focus` on the
