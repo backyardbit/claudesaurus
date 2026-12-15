@@ -88,6 +88,12 @@ const BlockPlaceSchema = z.object({
   block: z.object({ window_id: z.string() }),
 });
 
+export async function renameChatTab(block: string, title: string, current: () => boolean) {
+  const place = await rexJson(["block", "inspect", "-s", block, block, "--json"], BlockPlaceSchema);
+  if (current())
+    await rex(["window", "rename", "-s", place.session_id, "--", place.block.window_id, title]);
+}
+
 export async function focusPane(block: string, host: string | null = null) {
   await rex([...onHost(host), "focus", "-s", block, block]).catch(() => {});
   try {

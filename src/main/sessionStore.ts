@@ -7,6 +7,7 @@ const StoredSchema = z.record(
   z.object({
     agent: z.string().optional(),
     title: z.string().optional(),
+    lunaNamed: z.boolean().optional(),
     used: z.number().optional(),
     size: z.number().optional(),
     updatedAt: z.number(),
