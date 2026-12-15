@@ -19,7 +19,27 @@ rex.action = function(a)
 end
 rex.set = nil
 rex.block.call = function() return { foreground = { cwd = root } } end
-rex.session.new_window = function(options) window = options end
+local sessions = { { session_id = "original", label = "Claudesaurus" } }
+local focused
+rex.client.queue = function(action, target)
+  assert(action == "session.select")
+  focused = target
+end
+local function local_api(method, args)
+  if method == "session.list" then return { sessions = sessions } end
+  if method == "session.create" then
+    window = args.initial_windows[1]
+    assert(window.window_label == args.label)
+    local id = "local-" .. (#sessions + 1)
+    sessions[#sessions + 1] = { session_id = id, label = args.label }
+    return { session_id = id, initial_windows = { { window_id = "first" } } }
+  end
+  if method == "session.attach" then return {} end
+  assert(method == "session.new_window")
+  window = args
+  return { window_id = "next" }
+end
+rex.call = local_api
 rex.ui.input = function() return table.remove(choices, 1) end
 -- Like the Mac client, reject prompts inside protected calls.
 local protected = false
@@ -82,13 +102,17 @@ assert(not window)
 select_project("new", "My Project", "cancel")
 assert(not window and not rex.exec({ "test", "-e", project }).ok)
 select_project("new", "My Project", "create")
-assert(window.focus and window.window_label == "My Project")
+assert(window.window_label == "My Project" and sessions[2].label == "My Project")
+assert(focused.session_id == "local-2" and focused.window_id == "first")
 local options = window.layout.block.options
 assert(options.cwd == project and table.concat(options.command, " ") == "/bin/chat")
 assert(saved() == project .. "\n")
 select_project("add", project, "use")
+assert(#sessions == 2 and window.focus and window.session_id == "local-2")
+assert(focused.window_id == "next")
 assert(window and saved() == project .. "\n")
 select_project("current")
+assert(#sessions == 3 and sessions[1].label == "Claudesaurus" and focused.session_id == "local-3")
 assert(window and saved() == root .. "\n" .. project .. "\n")
 select_project(project)
 assert(window and saved() == project .. "\n" .. root .. "\n")
@@ -134,7 +158,10 @@ local function client_call(method, args, machine)
   selected = args.args.session_id
   return { performed_by = machine }
 end
-rex.call = function(method, args) return client_call(method, args, "source") end
+rex.call = function(method, args)
+  if method:match("^client%.") then return client_call(method, args, "source") end
+  return local_api(method, args)
+end
 local exec = rex.exec
 local new_dir = root .. "/New $folder 'test'"
 rex.exec = function(argv, opts)
@@ -149,7 +176,7 @@ rex.exec = function(argv, opts)
       return { ok = true, stdout = rex.json.encode(client_call(argv[4], rex.json.decode(argv[5]), "local")) }
     end
     if argv[4] == "session.list" then
-      return { ok = true, stdout = '{"sessions":[{"session_id":"local","label":"Claudesaurus"}]}' }
+      return { ok = true, stdout = '{"sessions":[{"session_id":"local","label":"Custom title"}]}' }
     end
     assert(argv[4] == "session.new_window")
     window = rex.json.decode(argv[5])
@@ -180,11 +207,6 @@ local function list(_, method, args)
   return { path = path, status = (missing or path == new_dir) and "missing" or "ok",
     entries = { { name = "My Project" } } }
 end
-local function launch(opts)
-  assert(opts.session_id == "remote")
-  window = opts
-  return { window_id = "chat" }
-end
 rex.server = function(host)
   assert(host == "studio")
   return {
@@ -192,10 +214,20 @@ rex.server = function(host)
       if method:match("^client%.") then return client_call(method, args, "remote") end
       if method == "session.list" then return { sessions = { session } } end
       if method == "session.create" then
-        session = { session_id = "remote", label = args.label }
+        session = { session_id = "remote", label = args and args.label }
+        if args and args.initial_windows then
+          window = args.initial_windows[1]
+          assert(window.window_label == session.label)
+          return { session_id = "remote", initial_windows = { { window_id = "chat" } } }
+        end
         return session
       end
       assert(args.session_id == "remote")
+      if method == "session.new_window" then
+        assert(session.label == args.window_label)
+        window = args
+        return { window_id = "chat" }
+      end
       if method == "session.view" then return { revision = 0 } end
       if method == "session.destroy" then session = nil end
       if method == "session.new_block" then
@@ -204,18 +236,18 @@ rex.server = function(host)
       end
       return {}
     end,
-    block = { call = list }, session = { new_window = launch },
+    block = { call = list },
   }
 end
 select_project("add", "host:studio")
 assert(not session and not window and saved() == before)
 select_project("add", "host:studio", project, "use")
 local remote = rex.json.encode({ "studio", project })
-assert(selected == "remote" and window.window_label == "My Project")
+assert(selected == "remote" and session.label == "My Project" and window.window_label == "My Project")
 assert(window.layout.block.options.command[1] == "claudesaurus")
 assert(window.layout.block.options.cwd == project and saved() == remote .. "\n" .. before)
 select_project(remote)
-assert(window and saved() == remote .. "\n" .. before)
+assert(window.session_id == "remote" and window.focus and saved() == remote .. "\n" .. before)
 missing = true
 select_project(remote)
 assert(problem and not window)
@@ -230,7 +262,7 @@ assert(not window and not problem and saved() == before)
 select_project("import", "host:studio", { remote }, "ok")
 assert(not window and not problem)
 select_project(remote)
-assert(window.window_label == "Custom title")
+assert(session.label == "Custom title" and window.window_label == "Custom title")
 select_project("remove", remote)
 assert(saved() == before)
 select_project("new", "host:studio", new_dir, "cancel")
@@ -248,7 +280,7 @@ assert(not exec({ "test", "-e", new_dir }).ok)
 select_project("remove", rex.json.encode({ "studio", new_dir }))
 assert(saved() == before)
 selected = nil
-rex.session.new_window = launch
+
 local local_call = rex.block.call
 rex.block.call = function(name, method, args)
   if method == "list_dir" then return list(name, method, args) end
@@ -256,7 +288,7 @@ rex.block.call = function(name, method, args)
 end
 choices = { "current" }
 action({ server = "studio", session_id = "remote", block_id = "anchor" })
-assert(window.layout.block.options.cwd == root and not selected)
+assert(window.layout.block.options.cwd == root and focused.session_id == "local-3")
 assert(saved() == rex.json.encode({ "studio", root }) .. "\n" .. before)
 local context = { client_id = "local", server = "studio", session_id = "remote", block_id = "anchor" }
 choices = { project }

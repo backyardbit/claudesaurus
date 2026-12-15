@@ -359,15 +359,30 @@ local function local_call(method, args)
   return assert(rex.json.decode(result.stdout))
 end
 
-local function local_window(window)
-  for _, session in ipairs(local_call("session.list").sessions or {}) do
-    if session.label == "Claudesaurus" then
-      window.session_id = session.session_id
-      return { session_id = session.session_id, window_id = local_call("session.new_window", window).window_id }
+local function project_window(call, name, options)
+  -- Keep the project name within Rex's limit without splitting a UTF-8 character.
+  name = name:gsub("[\r\n]", " "):gsub("^%s+", ""):gsub("%s+$", "")
+  if name == "" then name = basename(options.cwd) end
+  local count = 0
+  for pos in name:gmatch("()[%z\1-\127\194-\244][\128-\191]*") do
+    count = count + 1
+    if count == 129 then name = name:sub(1, pos - 1) break end
+  end
+  local window = {
+    window_label = name,
+    layout = { block = { flavor = SHELL, label = "Claudesaurus", options = options } },
+  }
+  for _, session in ipairs(assert(call("session.list")).sessions or {}) do
+    if session.label == name then
+      local id = session.session_id
+      -- The CLI attaches automatically. Lua connections must attach explicitly.
+      if call ~= local_call then assert(call("session.attach", { session_id = id })) end
+      window.session_id, window.focus = id, true
+      local opened = assert(call("session.new_window", window))
+      return { session_id = id, window_id = opened.window_id }
     end
   end
-  window.focus = nil
-  local created = local_call("session.create", { label = "Claudesaurus", initial_windows = { window } })
+  local created = assert(call("session.create", { label = name, initial_windows = { window } }))
   return { session_id = created.session_id, window_id = created.initial_windows[1].window_id }
 end
 
@@ -404,6 +419,19 @@ local function focus_created(ctx, call, target)
   end
 end
 
+local function start_thread(ctx, file, call, id, name, options)
+  local ok, target = pcall(project_window, call, name, options)
+  if not ok then return problem(target) end
+  save(file, { first = id })
+  if target.session_id ~= ctx.session_id then
+    if call == rex.call then
+      rex.client.queue("session.select", target)
+    else
+      focus_created(ctx, call, target)
+    end
+  end
+end
+
 local function remote_run(remote, command)
   return detached(remote, command, function(target)
     local wait = rex_cli({ "rex", "-S", remote.host, "wait", "-s", target.session_id,
@@ -428,15 +456,14 @@ end
 -- directory reads, even when that machine has no open windows yet.
 local function connect(host, session_id, block_id)
   local server = session_id and rex or rex.server(host)
+  -- Directory reads and imports need a detached block, but the project name
+  -- is only known after browsing. Borrow a session or use a temporary empty one.
   if not session_id then
-    for _, session in ipairs(assert(server.call("session.list")).sessions or {}) do
-      if session.label == "Claudesaurus" then session_id = session.session_id break end
-    end
+    local sessions = assert(server.call("session.list")).sessions or {}
+    session_id = sessions[1] and sessions[1].session_id
   end
   local created = not session_id
-  if created then
-    session_id = assert(server.call("session.create", { label = "Claudesaurus" })).session_id
-  end
+  if created then session_id = assert(server.call("session.create")).session_id end
   if server ~= rex then
     assert(server.call("session.attach", { session_id = session_id }))
   end
@@ -468,7 +495,7 @@ local function connect(host, session_id, block_id)
   return remote
 end
 
-local function choose_remote(remote, path, mode, names)
+local function choose_remote(remote, path, mode)
   if mode then
     local home = remote.list("~")
     if not home then return end
@@ -480,7 +507,6 @@ local function choose_remote(remote, path, mode, names)
   if not path then return end
   local dir = remote.list(path, mode ~= nil)
   if not dir then return end
-  local options = { command = { "claudesaurus" }, cwd = dir.path }
   if dir.status == "missing" then
     local choice = prompt(rex.ui.pick{
       title = "Create project on " .. remote.host .. "?",
@@ -493,13 +519,7 @@ local function choose_remote(remote, path, mode, names)
     local ok, err = pcall(remote_run, remote, { "mkdir", "-p", dir.path })
     if not ok then problem(remote.host .. ": " .. tostring(err)) return end
   end
-  local name = names[remote_id(remote.host, dir.path)] or basename(dir.path)
-  local window, err = remote.server.session.new_window{
-    session_id = remote.session_id, window_label = #name <= 128 and name or "Claudesaurus",
-    focus = true, layout = { block = { flavor = SHELL, label = "Claudesaurus", options = options } },
-  }
-  if not window then problem(err) return end
-  return dir.path, window.window_id
+  return dir.path
 end
 
 local function remote_thread(ctx, file, host, path, mode)
@@ -507,27 +527,24 @@ local function remote_thread(ctx, file, host, path, mode)
   local ok, remote = pcall(connect, host, active, active and ctx.block_id)
   if not ok then problem(host .. ": " .. tostring(remote)) return end
   local paths, names = projects(file)
-  local dir, window, rows
+  local dir, rows
   if mode == "import" then
     ok, rows = pcall(remote_projects, remote)
   else
-    dir, window = choose_remote(remote, path, mode, names)
+    dir = choose_remote(remote, path, mode)
   end
-  if not dir then
-    if remote.created then
-      local view = remote.server.call("session.view", { session_id = remote.session_id })
-      if view and view.revision == 0 and not view.active_window_id then
-        remote.server.call("session.destroy", { session_id = remote.session_id })
-      end
+  if remote.created then
+    local view = remote.server.call("session.view", { session_id = remote.session_id })
+    if view and view.revision == 0 and not view.active_window_id then
+      remote.server.call("session.destroy", { session_id = remote.session_id })
     end
-    if not ok then problem(host .. ": " .. tostring(rows))
-    elseif rows then import_t3(file, paths, rows, host) end
-    return
   end
-  save(file, { first = remote_id(host, dir) })
-  if not active then
-    focus_created(ctx, remote.server.call, { session_id = remote.session_id, window_id = window })
-  end
+  if not ok then return problem(host .. ": " .. tostring(rows)) end
+  if rows then return import_t3(file, paths, rows, host) end
+  if not dir then return end
+  local id = remote_id(host, dir)
+  start_thread(ctx, file, remote.server.call, id, names[id] or basename(dir),
+    { command = { "claudesaurus" }, cwd = dir })
 end
 
 local function choose_host(title)
@@ -615,22 +632,8 @@ local function project_thread(ctx, command, file)
   end
   local dir = pwd:gsub("\n$", "")
   if dir:find("[\r\n]") then error("Project paths cannot contain line breaks", 0) end
-  local options = { command = command, cwd = dir }
-  local name = names[dir] or basename(dir)
-  local window = {
-    window_label = #name <= 128 and name or "Claudesaurus",
-    focus = true,
-    layout = { block = { flavor = SHELL, label = "Claudesaurus", options = options } },
-  }
-  if host then
-    local opened, target = pcall(local_window, window)
-    if not opened then return problem(target) end
-    focus_created(ctx, local_call, target)
-  else
-    local _, err = rex.session.new_window(window)
-    if err then error(err, 0) end
-  end
-  save(file, { first = dir })
+  start_thread(ctx, file, host and local_call or rex.call, dir, names[dir] or basename(dir),
+    { command = command, cwd = dir })
 end
 
 function M.setup(opts)
