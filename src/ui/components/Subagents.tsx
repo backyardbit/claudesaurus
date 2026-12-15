@@ -47,7 +47,7 @@ const LOGO_URLS = new Map(
   ).map(([path, url]) => [path.slice(path.lastIndexOf("/") + 1, -4), url]),
 );
 
-const MASK_LOGOS = new Set(["grok", "cursor", "opencode", "pi"]);
+const MASK_LOGOS = new Set(["codex", "grok", "cursor", "opencode", "pi"]);
 
 type LogoStyle = CSSProperties & Record<"--logo", string>;
 
