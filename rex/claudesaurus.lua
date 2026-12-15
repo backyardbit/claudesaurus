@@ -283,7 +283,12 @@ local function project_thread(ctx, command, file)
   if not path then return end
 
   -- Resolve symlinks and reject stale projects before opening a terminal.
-  local dir = run({ "pwd", "-P" }, path):gsub("\n$", "")
+  local ok, pwd = pcall(run, { "pwd", "-P" }, path)
+  if not ok then
+    rex.ui.pick{ title = "Claudesaurus projects", items = { { id = "ok", title = tostring(pwd) } } }
+    return
+  end
+  local dir = pwd:gsub("\n$", "")
   if dir:find("[\r\n]") then error("Project paths cannot contain line breaks", 0) end
   local options = { command = command, cwd = dir }
   local name = names[dir] or basename(dir)
@@ -310,10 +315,8 @@ function M.setup(opts)
         keywords = "project folder directory add create open new thread tab import t3 code",
         run = function(ctx)
           local state = state_home or (os.getenv("HOME") .. "/.local/state")
-          local ok, err = pcall(project_thread, ctx, command, state .. "/claudesaurus/projects")
-          if not ok then
-            rex.ui.pick{ title = "Claudesaurus projects", items = { { id = "ok", title = tostring(err) } } }
-          end
+          -- Rex cannot suspend a UI prompt across pcall. Protect only non-UI operations.
+          project_thread(ctx, command, state .. "/claudesaurus/projects")
         end,
       }
     end

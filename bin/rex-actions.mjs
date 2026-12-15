@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -47,6 +48,7 @@ export function installRexActions(appRoot, command) {
   const block = [
     BEGIN,
     "-- Added by Claudesaurus, which keeps it up to date; `claudesaurus --remove-rex-actions` removes it.",
+    `-- plugin: ${createHash("sha256").update(plugin).digest("hex").slice(0, 16)}`,
     setup,
     END,
   ].join("\n");
