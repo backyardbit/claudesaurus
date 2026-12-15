@@ -106,12 +106,27 @@ claudesaurus --mode plan                      # default, acceptEdits, plan, auto
 claudesaurus --continue                       # reopen the latest session in this directory
 claudesaurus --resume SESSION_ID              # reopen a session, including one from the claude CLI
 claudesaurus --agent codex                    # chat with another agent for this run
-claudesaurus --remove-rex-actions             # take the split actions out of Rex's palette
+claudesaurus --remove-rex-actions             # take the Claudesaurus actions out of Rex's palette
 ```
 
-In Rex, the command palette (Cmd+K) gets two actions, **Claudesaurus: Open in Horizontal Split**
-(a new pane to the right) and **Claudesaurus: Open in Vertical Split** (below), both working in
-the focused pane's folder. Claudesaurus adds them itself on its first run or with `--setup`, and
+In Rex, press Cmd+K and choose **Claudesaurus: New Thread in Project…**. Filter by name
+or pick a folder from the list, with recently used projects first. Each choice opens a fresh
+chat in a new tab named after the folder.
+
+- **Use current folder** adds the focused pane’s folder.
+- **Add project…** browses folders. Choose **..** to go up or **Use this folder** to open one.
+- **New project…** accepts a path, including `~/` or a path relative to the current folder.
+  Confirm to create missing directories. Existing folders work too.
+- **Forget project…** removes a folder from the list and leaves its files alone.
+
+The picker uses Rex’s Lua UI on the host running the action. It saves folder paths in
+`$XDG_STATE_HOME/claudesaurus/projects` (by default `~/.local/state/claudesaurus/projects`).
+It is independent of the Claude Code Projects viewer.
+
+**Claudesaurus: Open in Horizontal Split** opens a pane to the right and **Claudesaurus:
+Open in Vertical Split** opens one below, both in the focused pane’s folder.
+
+Claudesaurus adds the actions on its first run or with `--setup`, and
 keeps them up to date: it copies `rex/claudesaurus.lua` to `~/.config/rex/plugins/claudesaurus/`
 and loads it from a marked block in `~/.config/rex/init.lua` (or `$REX_CONFIG`). The actions
 start whichever install ran last, a Homebrew one or a source checkout.

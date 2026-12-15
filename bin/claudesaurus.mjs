@@ -43,7 +43,7 @@ options:
   --resume ID        reopen the session with this id
   --setup            download what the app needs now, without opening a chat
   --remove-rex-actions
-                     take the Claudesaurus split actions out of Rex's command palette
+                     take the Claudesaurus actions out of Rex's command palette
   --version          print the version
   --help             print this help
 

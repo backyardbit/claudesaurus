@@ -32,8 +32,8 @@ class Claudesaurus < Formula
       Run `claudesaurus` in a terminal that draws images with the Kitty graphics protocol,
       such as Rex, Ghostty or kitty.
 
-      In Rex, the first run (or `claudesaurus --setup`) adds two actions to the command palette,
-      to open Claudesaurus in a horizontal or vertical split. They are loaded from a marked
+      In Rex, the first run (or `claudesaurus --setup`) adds actions to the command palette,
+      to start a thread in a project tab or open a split. They are loaded from a marked
       block in ~/.config/rex/init.lua. To take them out, run:
         claudesaurus --remove-rex-actions
     EOS

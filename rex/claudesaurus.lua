@@ -1,5 +1,5 @@
 -- Claudesaurus for Rex: command palette actions that open Claudesaurus in a new pane beside or
--- below the focused one, working in that pane's folder.
+-- below the focused one, or start a new thread in a project tab.
 --
 -- Claudesaurus installs this itself when it runs or with `claudesaurus --setup`: it copies this
 -- file to plugins/claudesaurus/init.lua in Rex's config folder and loads it from init.lua with
@@ -43,7 +43,7 @@ local function open(ctx, command, direction)
   local layout = { block = { flavor = SHELL, label = "Claudesaurus", options = options } }
   local _, err
   if ctx.block_id == nil then
-    _, err = rex.session.new_window{ label = "Claudesaurus", layout = layout, focus = true }
+    _, err = rex.session.new_window{ window_label = "Claudesaurus", layout = layout, focus = true }
   else
     _, err = rex.session.new_split{
       anchor_id = ctx.block_id,
@@ -56,9 +56,186 @@ local function open(ctx, command, direction)
   if err ~= nil then error("claudesaurus: couldn't open a pane: " .. tostring(err), 0) end
 end
 
+local function run(argv, dir)
+  local result, err = rex.exec(argv, { cwd = dir, timeout = 10 })
+  if not result then error(err, 0) end
+  if not result.ok then error(result.stderr ~= "" and result.stderr or argv[1] .. " failed", 0) end
+  return result.stdout
+end
+
+local function exists(path)
+  local result, err = rex.exec({ "test", "-e", path }, { timeout = 10 })
+  if not result then error(err, 0) end
+  return result.ok
+end
+
+local function prompt(answer, why, detail)
+  if not answer and why ~= "cancelled" and why ~= "timeout" then
+    error(detail or why or "Project picker unavailable", 0)
+  end
+  return answer
+end
+
+local function basename(path)
+  return path:match("[^/]+$") or "/"
+end
+
+local function join(dir, name)
+  return dir:gsub("/+$", "") .. "/" .. name
+end
+
+-- Rex limits each picker to 2,000 rows.
+local PICK_LIMIT = 2000
+
+-- Keep the most recently opened folders first. Re-read after the prompts so
+-- another picker can add a project while this one is open.
+local function projects(file, first, omit)
+  local paths = { first }
+  local input, err = io.open(file, "r")
+  if not input then
+    if exists(file) then error(err, 0) end
+    return paths
+  end
+  for path in input:lines() do
+    if path:sub(1, 1) == "/" and path ~= first and path ~= omit then
+      paths[#paths + 1] = path
+    end
+  end
+  input:close()
+  return paths
+end
+
+local function save(file, first, omit)
+  run({ "mkdir", "-p", file:match("^(.*)/") })
+  local paths = projects(file, first, omit)
+  local out = assert(io.open(file .. ".new", "w"))
+  for _, path in ipairs(paths) do assert(out:write(path, "\n")) end
+  assert(out:close())
+  assert(os.rename(file .. ".new", file))
+end
+
+local function enter_path(dir)
+  local path = prompt(rex.ui.input{
+    title = "Add or create a project",
+    placeholder = "Folder name, ~/path or absolute path",
+    value = join(dir, ""),
+    confirm = "Use folder",
+  })
+  if not path or path:match("^%s*$") then return end
+  if path:find("[\r\n]") then error("Project paths cannot contain line breaks", 0) end
+  if path == "~" or path:sub(1, 2) == "~/" then path = os.getenv("HOME") .. path:sub(2) end
+  if path:sub(1, 1) ~= "/" then path = join(dir, path) end
+  if not exists(path) then
+    local choice = prompt(rex.ui.pick{
+      title = "Create project folder?",
+      items = {
+        { id = "create", title = "Create folder and start thread", subtitle = path, icon = "plus" },
+        { id = "cancel", title = "Cancel" },
+      },
+    })
+    if choice ~= "create" then return end
+    run({ "mkdir", "-p", path })
+  end
+  return path
+end
+
+local function browse(dir)
+  while true do
+    local items = {
+      { id = "use", title = "Use this folder", subtitle = dir, icon = "folder" },
+      { id = "path", title = "New folder or enter path…", icon = "plus" },
+    }
+    if dir ~= "/" then items[#items + 1] = { id = "up", title = "..", icon = "folder" } end
+    local children = {}
+    local listing = run({ "find", "-L", ".", "-mindepth", "1", "-maxdepth", "1",
+      "-type", "d", "-print0" }, dir)
+    for name in listing:gmatch("%./([^%z]+)%z") do
+      if name:sub(1, 1) ~= "." then children[#children + 1] = name end
+    end
+    table.sort(children)
+    for _, name in ipairs(children) do
+      if #items == PICK_LIMIT then break end
+      items[#items + 1] = { id = join(dir, name), title = name, icon = "folder" }
+    end
+    local id = prompt(rex.ui.pick{ title = dir, placeholder = "Filter folders", items = items })
+    if not id then return end
+    if id == "use" then return dir end
+    if id == "path" then return enter_path(dir) end
+    dir = id == "up" and (dir:match("^(.+)/[^/]+$") or "/") or id
+  end
+end
+
+local function project_thread(ctx, command, file)
+  local current = cwd(ctx)
+  if not current or current == "" then current = os.getenv("HOME") end
+  local listed = false
+  local items, saved = {}, {}
+  for _, path in ipairs(projects(file)) do
+    if #saved == PICK_LIMIT - 4 then break end
+    local item = { id = path, title = basename(path), subtitle = path, icon = "folder" }
+    if current == path then
+      listed = true
+      item.detail = "Current"
+    end
+    saved[#saved + 1] = item
+    items[#items + 1] = item
+  end
+  if not listed then
+    items[#items + 1] = { id = "current", title = "Use current folder", subtitle = current, icon = "terminal" }
+  end
+  items[#items + 1] = { id = "add", title = "Add project…", subtitle = "Browse folders", icon = "folder" }
+  items[#items + 1] = { id = "new", title = "New project…", subtitle = "Create or enter a folder path", icon = "plus" }
+  if #saved > 0 then
+    items[#items + 1] = { id = "remove", title = "Forget project…", subtitle = "Keep files on disk" }
+  end
+  local path = prompt(rex.ui.pick{
+    title = "New Claudesaurus thread in…", placeholder = "Filter projects", items = items,
+  })
+  if path == "remove" then
+    local omitted = prompt(rex.ui.pick{ title = "Forget project without deleting files", items = saved })
+    if omitted then save(file, nil, omitted) end
+    return
+  end
+  if path == "current" then path = current
+  elseif path == "add" then path = browse(current)
+  elseif path == "new" then path = enter_path(current) end
+  if not path then return end
+
+  -- Resolve symlinks and reject stale projects before opening a terminal.
+  local dir = run({ "pwd", "-P" }, path):gsub("\n$", "")
+  if dir:find("[\r\n]") then error("Project paths cannot contain line breaks", 0) end
+  local options = { command = command, cwd = dir }
+  local name = basename(dir)
+  local _, err = rex.session.new_window{
+    window_label = #name <= 128 and name or "Claudesaurus",
+    focus = true,
+    layout = { block = { flavor = SHELL, label = "Claudesaurus", options = options } },
+  }
+  if err then error(err, 0) end
+  save(file, dir)
+end
+
 function M.setup(opts)
   local command = (opts or {}).command or { "claudesaurus" }
+  local state_home = os.getenv("XDG_STATE_HOME")
+  if state_home and state_home:sub(1, 1) ~= "/" then state_home = nil end
   if rex and rex.action then
+    if rex.ui then
+      rex.action{
+        name = "claudesaurus_new_thread_in_project",
+        title = "Claudesaurus: New Thread in Project…",
+        description = "Choose or create a project and start a fresh chat in a new tab",
+        category = "Claudesaurus",
+        keywords = "project folder directory add create open new thread tab",
+        run = function(ctx)
+          local state = state_home or (os.getenv("HOME") .. "/.local/state")
+          local ok, err = pcall(project_thread, ctx, command, state .. "/claudesaurus/projects")
+          if not ok then
+            rex.ui.pick{ title = "Claudesaurus projects", items = { { id = "ok", title = tostring(err) } } }
+          end
+        end,
+      }
+    end
     rex.action{
       name = "claudesaurus_split_horizontal",
       title = "Claudesaurus: Open in Horizontal Split",
@@ -77,10 +254,7 @@ function M.setup(opts)
     }
   end
   if rex and rex.set and rex.match and rex.match.under then
-    local state_home = os.getenv("XDG_STATE_HOME")
-    local resume_dir = (type(state_home) == "string" and state_home:sub(1, 1) == "/")
-      and (state_home .. "/claudesaurus/resume")
-      or "~/.local/state/claudesaurus/resume"
+    local resume_dir = (state_home or "~/.local/state") .. "/claudesaurus/resume"
     local resume_command = {}
     for i, part in ipairs(command) do
       resume_command[i] = part
