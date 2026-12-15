@@ -302,7 +302,10 @@ local function import_t3(file, paths, rows, host)
 end
 
 local function problem(message)
-  rex.ui.pick{ title = "Claudesaurus projects", items = { { id = "ok", title = tostring(message) } } }
+  -- Rex prepends the plugin filename and line to Lua errors. On mobile
+  -- that can fill the entire row, hiding the reason the action failed.
+  message = tostring(message):gsub("/[^\n]-%.lua:%d+: ", "", 1)
+  rex.ui.pick{ title = "Claudesaurus projects", items = { { id = "ok", title = message } } }
 end
 
 local function local_projects()
@@ -353,10 +356,32 @@ end
 
 -- In a remote pane rex.session targets that host. The CLI runs here on
 -- the client, so use its local server for local bookmarks.
-local function local_call(method, args)
-  local result = rex_cli({ "rex", "api", "call", method, args and assert(rex.json.encode(args)) })
+local function cli_json(argv)
+  local result = rex_cli(argv)
   if not result.ok then error(result.stderr, 0) end
   return assert(rex.json.decode(result.stdout))
+end
+
+local function local_call(method, args)
+  return cli_json({ "rex", "api", "call", method, args and assert(rex.json.encode(args)) })
+end
+
+-- When the phone is connected to a non-home server, use that server's
+-- configured hosts. Each CLI call attaches using the session ID itself.
+local function cli_server(host)
+  local function call(method, args)
+    if method == "session.attach" then return true end
+    return cli_json({ "rex", "-S", host, "api", "call", method, args and assert(rex.json.encode(args)) })
+  end
+  local function block_call(_, method, args)
+    local params = {}
+    for key, value in pairs(args) do
+      if key ~= "session_id" and key ~= "block_id" then params[key] = value end
+    end
+    return cli_json({ "rex", "-S", host, "block", "call", "-s", args.session_id,
+      "-b", args.block_id, method, assert(rex.json.encode(params)) })
+  end
+  return { call = call, block = { call = block_call } }
 end
 
 local function project_window(call, name, options)
@@ -459,7 +484,12 @@ local function connect(host, session_id, block_id)
   -- Directory reads and imports need a detached block, but the project name
   -- is only known after browsing. Borrow a session or use a temporary empty one.
   if not session_id then
-    local sessions = assert(server.call("session.list")).sessions or {}
+    local result, err = server.call("session.list")
+    if not result and tostring(err):find("only for its home server", 1, true) then
+      server = cli_server(host)
+      result = server.call("session.list")
+    end
+    local sessions = assert(result, err).sessions or {}
     session_id = sessions[1] and sessions[1].session_id
   end
   local created = not session_id
