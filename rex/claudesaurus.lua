@@ -87,6 +87,17 @@ end
 -- Rex limits each picker to 2,000 rows.
 local PICK_LIMIT = 2000
 
+-- A remote bookmark is its own picker ID. Local paths still use the original format.
+local function remote_id(host, path)
+  return assert(rex.json.encode({ host, path }))
+end
+
+local function location(id)
+  if id:sub(1, 1) == "/" then return nil, id end
+  local pair = assert(rex.json.decode(id))
+  return pair[1], pair[2]
+end
+
 -- Keep the most recently opened folders first. Re-read after the prompts so
 -- another picker can add a project while this one is open.
 local function projects(file, first, omit)
@@ -103,8 +114,11 @@ local function projects(file, first, omit)
       local entry = assert(rex.json.decode(line))
       path = entry.path
       names[path] = entry.title
+    elseif line:sub(1, 1) == "[" then
+      local host, dir = location(line)
+      path = remote_id(host, dir)
     end
-    if path:sub(1, 1) == "/" and path ~= first and path ~= omit then
+    if (path:sub(1, 1) == "/" or path:sub(1, 1) == "[") and path ~= first and path ~= omit then
       paths[#paths + 1] = path
     end
   end
@@ -138,17 +152,18 @@ local function save(file, change)
   assert(os.rename(file .. ".new", file))
 end
 
-local function enter_path(dir)
+local function enter_path(dir, remote)
   local path = prompt(rex.ui.input{
-    title = "Add or create a project",
+    title = remote and ("Project on " .. remote.host) or "Add or create a project",
     placeholder = "Folder name, ~/path or absolute path",
     value = join(dir, ""),
     confirm = "Use folder",
   })
   if not path or path:match("^%s*$") then return end
   if path:find("[\r\n]") then error("Project paths cannot contain line breaks", 0) end
-  if path == "~" or path:sub(1, 2) == "~/" then path = os.getenv("HOME") .. path:sub(2) end
+  if path == "~" or path:sub(1, 2) == "~/" then path = (remote and remote.home or os.getenv("HOME")) .. path:sub(2) end
   if path:sub(1, 1) ~= "/" then path = join(dir, path) end
+  if remote then return path end
   if not exists(path) then
     local choice = prompt(rex.ui.pick{
       title = "Create project folder?",
@@ -163,7 +178,7 @@ local function enter_path(dir)
   return path
 end
 
-local function browse(dir)
+local function browse(dir, remote)
   while true do
     local items = {
       { id = "use", title = "Use this folder", subtitle = dir, icon = "folder" },
@@ -171,20 +186,29 @@ local function browse(dir)
     }
     if dir ~= "/" then items[#items + 1] = { id = "up", title = "..", icon = "folder" } end
     local children = {}
-    local listing = run({ "find", "-L", ".", "-mindepth", "1", "-maxdepth", "1",
-      "-type", "d", "-print0" }, dir)
-    for name in listing:gmatch("%./([^%z]+)%z") do
-      if name:sub(1, 1) ~= "." then children[#children + 1] = name end
+    if remote then
+      local listing = remote.list(dir)
+      if not listing then return end
+      dir = listing.path
+      for _, entry in ipairs(listing.entries or {}) do
+        if entry.name:sub(1, 1) ~= "." then children[#children + 1] = entry.name end
+      end
+    else
+      local listing = run({ "find", "-L", ".", "-mindepth", "1", "-maxdepth", "1",
+        "-type", "d", "-print0" }, dir)
+      for name in listing:gmatch("%./([^%z]+)%z") do
+        if name:sub(1, 1) ~= "." then children[#children + 1] = name end
+      end
     end
     table.sort(children)
     for _, name in ipairs(children) do
       if #items == PICK_LIMIT then break end
       items[#items + 1] = { id = join(dir, name), title = name, icon = "folder" }
     end
-    local id = prompt(rex.ui.pick{ title = dir, placeholder = "Filter folders", items = items })
+    local id = prompt(rex.ui.pick{ title = remote and (remote.host .. ": " .. dir) or dir, placeholder = "Filter folders", items = items })
     if not id then return end
     if id == "use" then return dir end
-    if id == "path" then return enter_path(dir) end
+    if id == "path" then return enter_path(dir, remote) end
     dir = id == "up" and (dir:match("^(.+)/[^/]+$") or "/") or id
   end
 end
@@ -243,39 +267,170 @@ local function import_t3(file, paths)
   rex.ui.pick{ title = message, items = { { id = "ok", title = "Done" } } }
 end
 
+local function problem(message)
+  rex.ui.pick{ title = "Claudesaurus projects", items = { { id = "ok", title = tostring(message) } } }
+end
+
+-- rex.exec runs on the client. Use a terminal on the selected server for
+-- directory reads, even when that machine has no open windows yet.
+local function connect(host, session_id, block_id)
+  local server = session_id and rex or rex.server(host)
+  if not session_id then
+    for _, session in ipairs(assert(server.call("session.list")).sessions or {}) do
+      if session.label == "Claudesaurus" then session_id = session.session_id break end
+    end
+  end
+  local created = not session_id
+  if created then
+    session_id = assert(server.call("session.create", { label = "Claudesaurus" })).session_id
+  end
+  if server ~= rex then
+    assert(server.call("session.attach", { session_id = session_id }))
+  end
+  local function read(path)
+    if block_id then
+      local result = server.block.call(TERMINAL, "list_dir", {
+        session_id = session_id, block_id = block_id, path = path,
+      })
+      if result then return result end
+    end
+    local block = assert(server.call("session.new_block", {
+      session_id = session_id, flavor = SHELL, options = { command = { "sleep", "30" } },
+    }))
+    local target = { session_id = session_id, block_id = block.block_id }
+    local ok, result, err = pcall(server.block.call, TERMINAL, "list_dir", {
+      session_id = session_id, block_id = block.block_id, path = path,
+    })
+    assert(server.call("block.close", target))
+    if not ok then error(result, 0) end
+    return assert(result, err)
+  end
+  -- Browsing starts at home and ends with "Use this folder". Reuse that listing.
+  local last
+  local function list(path, allow_missing)
+    if last and last.path == path then return last end
+    local ok, result = pcall(read, path)
+    if not ok then problem(host .. ": " .. tostring(result)) return end
+    if result.status == "ok" then last = result return result end
+    if allow_missing and result.status == "missing" then return result end
+    problem(host .. ": " .. path .. " (" .. result.status .. ")")
+  end
+  return { host = host, server = server, session_id = session_id, list = list, created = created }
+end
+
+local function choose_remote(remote, path, mode)
+  if mode then
+    local home = remote.list("~")
+    if not home then return end
+    remote.home = home.path
+    if path == "~" then path = remote.home end
+    if mode == "new" then path = enter_path(path or remote.home, remote)
+    else path = browse(path or remote.home, remote) end
+  end
+  if not path then return end
+  local dir = remote.list(path, mode ~= nil)
+  if not dir then return end
+  local options = { command = { "claudesaurus" }, cwd = dir.path }
+  if dir.status == "missing" then
+    local choice = prompt(rex.ui.pick{
+      title = "Create project on " .. remote.host .. "?",
+      items = {
+        { id = "create", title = "Create folder and start thread", subtitle = dir.path, icon = "plus" },
+        { id = "cancel", title = "Cancel" },
+      },
+    })
+    if choice ~= "create" then return end
+    options = { command = { "sh", "-c", 'mkdir -p "$1" && cd "$1" && exec claudesaurus', "sh", dir.path } }
+  end
+  local name = basename(dir.path)
+  local window, err = remote.server.session.new_window{
+    session_id = remote.session_id, window_label = #name <= 128 and name or "Claudesaurus",
+    focus = true, layout = { block = { flavor = SHELL, label = "Claudesaurus", options = options } },
+  }
+  if not window then problem(err) return end
+  return dir.path, window.window_id
+end
+
+local function remote_thread(ctx, file, host, path, mode)
+  local active = ctx.server == host and ctx.session_id
+  local ok, remote = pcall(connect, host, active, active and ctx.block_id)
+  if not ok then problem(host .. ": " .. tostring(remote)) return end
+  local dir, window = choose_remote(remote, path, mode)
+  if not dir then
+    if remote.created then
+      local view = remote.server.call("session.view", { session_id = remote.session_id })
+      if view and view.revision == 0 and not view.active_window_id then
+        remote.server.call("session.destroy", { session_id = remote.session_id })
+      end
+    end
+    return
+  end
+  save(file, { first = remote_id(host, dir) })
+  if not active then
+    rex.client.queue("session.select", { session_id = remote.session_id, window_id = window })
+  end
+end
+
 local function project_thread(ctx, command, file)
   local current = cwd(ctx)
-  if not current or current == "" then current = os.getenv("HOME") end
+  local host = ctx.server
+  if host == "" then host = nil end
+  if not current or current == "" then current = host and "~" or os.getenv("HOME") end
   local listed = false
   local items, saved = {}, {}
   local paths, names = projects(file)
   for _, path in ipairs(paths) do
-    if #saved == PICK_LIMIT - 5 then break end
-    local item = { id = path, title = names[path] or basename(path), subtitle = path, icon = "folder" }
-    if current == path then
+    if #saved == PICK_LIMIT - 6 then break end
+    local machine, dir = location(path)
+    local item = { id = path, title = names[path] or basename(dir),
+      subtitle = machine and (machine .. ": " .. dir) or dir, icon = "folder" }
+    if host == machine and current == dir then
       listed = true
       item.detail = "Current"
     end
     saved[#saved + 1] = item
-    items[#items + 1] = item
+    if not host or machine then items[#items + 1] = item end
   end
   if not listed then
     items[#items + 1] = { id = "current", title = "Use current folder", subtitle = current, icon = "terminal" }
   end
   items[#items + 1] = { id = "add", title = "Add project…", subtitle = "Browse folders", icon = "folder" }
   items[#items + 1] = { id = "new", title = "New project…", subtitle = "Create or enter a folder path", icon = "plus" }
-  items[#items + 1] = { id = "import", title = "Import from T3 Code…", icon = "database" }
+  if rex.servers then
+    items[#items + 1] = { id = "remote", title = "Remote project…", subtitle = "Browse a Rex host", icon = "terminal" }
+  end
+  if not host then
+    items[#items + 1] = { id = "import", title = "Import from T3 Code…", icon = "database" }
+  end
   if #saved > 0 then
     items[#items + 1] = { id = "remove", title = "Forget project…", subtitle = "Keep files on disk" }
   end
   local path = prompt(rex.ui.pick{
-    title = "New Claudesaurus thread in…", placeholder = "Filter projects", items = items,
+    title = host and ("New thread on " .. host) or "New Claudesaurus thread in…", placeholder = "Filter projects", items = items,
   })
   if path == "import" then return import_t3(file, paths) end
   if path == "remove" then
     local omitted = prompt(rex.ui.pick{ title = "Forget project without deleting files", items = saved })
     if omitted then save(file, { omit = omitted }) end
     return
+  end
+  if not path then return end
+  if path == "remote" then
+    local hosts = {}
+    for _, label in ipairs(rex.servers()) do
+      hosts[#hosts + 1] = { id = label, title = label, icon = "terminal" }
+    end
+    if #hosts == 0 then problem("Add a host in Rex first") return end
+    local selected = prompt(rex.ui.pick{ title = "Choose a Rex host", items = hosts })
+    if selected then remote_thread(ctx, file, selected, nil, "add") end
+    return
+  end
+  if path:sub(1, 1) == "[" then
+    local machine, dir = location(path)
+    return remote_thread(ctx, file, machine, dir)
+  end
+  if host then
+    return remote_thread(ctx, file, host, current, path ~= "current" and path or nil)
   end
   if path == "current" then path = current
   elseif path == "add" then path = browse(current)
@@ -285,7 +440,7 @@ local function project_thread(ctx, command, file)
   -- Resolve symlinks and reject stale projects before opening a terminal.
   local ok, pwd = pcall(run, { "pwd", "-P" }, path)
   if not ok then
-    rex.ui.pick{ title = "Claudesaurus projects", items = { { id = "ok", title = tostring(pwd) } } }
+    problem(pwd)
     return
   end
   local dir = pwd:gsub("\n$", "")
@@ -312,7 +467,7 @@ function M.setup(opts)
         title = "Claudesaurus: New Thread in Project…",
         description = "Choose or create a project and start a fresh chat in a new tab",
         category = "Claudesaurus",
-        keywords = "project folder directory add create open new thread tab import t3 code",
+        keywords = "project folder directory add create open new thread tab import t3 code remote host",
         run = function(ctx)
           local state = state_home or (os.getenv("HOME") .. "/.local/state")
           -- Rex cannot suspend a UI prompt across pcall. Protect only non-UI operations.
