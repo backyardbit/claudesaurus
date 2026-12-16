@@ -1,4 +1,5 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
+import { codeSlices, sliceTokens } from "../codeSlices";
 import type { Token } from "../syntax";
 import type { Request } from "../syntax.worker";
 import SyntaxWorker from "../syntax.worker?worker&inline";
@@ -113,19 +114,20 @@ export const Source = memo(function Source({
   language: string;
   writing: boolean;
 }) {
+  const slices = useMemo(() => (writing ? [] : codeSlices(source)), [writing, source]);
   const code = useRef<HTMLElement>(null);
   useEffect(() => {
     const element = code.current;
-    const text = element?.firstChild;
-    if (writing || !element || !text || !CSS.highlights) return;
+    if (writing || !element || !source || !CSS.highlights) return;
+    const root = element.closest(".scroller");
     const cacheKey = `${language}\0${source}`;
     let id = 0;
     let visible = false;
-    let active = false;
+    let cleanups: (() => void)[] = [];
     let disposed = false;
     let initialized = false;
     let settleTimer: number | null = null;
-    let built: [Highlight, StaticRange][] | null = null;
+    let colors: Token[][] | undefined;
 
     const cancelSettle = () => {
       if (settleTimer !== null) {
@@ -133,41 +135,50 @@ export const Source = memo(function Source({
         settleTimer = null;
       }
     };
-    const paint = (pairs: [Highlight, StaticRange][]) => {
-      if (active) return;
-      for (const [group, range] of pairs) group.add(range);
-      active = true;
+    const paint = (parts: Token[][]) => {
+      cleanups = Array.from(element.children, (span, index) => {
+        let pairs: [Highlight, StaticRange][] = [];
+        const clear = () => {
+          for (const [group, range] of pairs) group.delete(range);
+          pairs = [];
+        };
+        const stop = observeVisibility(span, root, (near) => {
+          if (!near) return clear();
+          if (!span.firstChild || pairs.length) return;
+          pairs = buildRanges(span.firstChild, parts[index] ?? []);
+          for (const [group, range] of pairs) group.add(range);
+        });
+        return () => {
+          stop();
+          clear();
+        };
+      });
     };
     const hide = () => {
       cancelSettle();
       pending.delete(id);
-      if (!active || !built) return;
-      for (const [group, range] of built) group.delete(range);
-      active = false;
+      for (const cleanup of cleanups) cleanup();
+      cleanups = [];
     };
     const show = () => {
       settleTimer = null;
       if (disposed || !visible) return;
-      if (built) {
-        paint(built);
-        return;
-      }
+      if (colors) return paint(colors);
       const cached = source.length <= MAX_CACHED_SOURCE ? readCache(cacheKey) : undefined;
       if (cached) {
-        built = buildRanges(text, cached);
-        paint(built);
-        return;
+        colors = sliceTokens(slices, cached);
+        return paint(colors);
       }
       id = ++nextId;
       highlight({ id, language, source }, (ranges) => {
         if (source.length <= MAX_CACHED_SOURCE) writeCache(cacheKey, ranges);
         if (disposed || !visible) return;
-        built = buildRanges(text, ranges);
-        paint(built);
+        colors = sliceTokens(slices, ranges);
+        paint(colors);
       });
     };
 
-    const unobserve = observeVisibility(element, element.closest(".scroller"), (isIntersecting) => {
+    const unobserve = observeVisibility(element, root, (isIntersecting) => {
       const first = !initialized;
       initialized = true;
       if (isIntersecting === visible) return;
@@ -189,10 +200,10 @@ export const Source = memo(function Source({
       unobserve();
       hide();
     };
-  }, [language, source, writing]);
+  }, [language, source, writing, slices]);
   return (
     <code ref={code} className={`language-${language}`}>
-      {source}
+      {writing ? source : slices.map(({ offset, text }) => <span key={offset}>{text}</span>)}
     </code>
   );
 });

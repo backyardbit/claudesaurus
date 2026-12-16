@@ -450,6 +450,9 @@ a disposable session, loads 100 synthetic turns and simulates an 1800 × 1440 pa
 for 5.2 seconds each while idle, while streaming 600 lines of TypeScript and while streaming
 150 paragraphs. It closes the test pane when finished.
 
+Run `node scripts/bench-scroll.mjs --highlighted` to scroll through a 6,000-line TypeScript
+replay and check for visible syntax colors after the scroll.
+
 Run `node scripts/bench-scroll.mjs --history` for a 500-turn replay. It times opening message
 history through synchronous layout, then checks the last result, search and keyboard navigation.
 
