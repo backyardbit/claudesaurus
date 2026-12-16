@@ -292,9 +292,8 @@ function History({
     search.current?.focus();
   }, []);
   useLayoutEffect(() => {
-    if (results.length)
-      rows.scrollToIndex(choice, { align: needle && choice === 0 ? "start" : "auto" });
-  }, [rows, choice, needle, results.length]);
+    rows.scrollToIndex(choice, { align: needle && choice === 0 ? "start" : "auto" });
+  }, [rows, choice, needle]);
 
   return (
     <div className="map-history">
