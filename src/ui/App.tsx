@@ -26,6 +26,7 @@ import { shortPath } from "./format";
 
 import { useActions, useAppState } from "./store";
 
+const scrollGutters = new URLSearchParams(window.location.search).get("scrollGutters") === "1";
 const FOLLOW_MARGIN = 24;
 const SENT_MARGIN = 16;
 
@@ -248,10 +249,17 @@ export function App() {
     <div className="app">
       <div
         className="chat-main"
+        data-scroll-gutters={scrollGutters || undefined}
         data-transcript={transcript || undefined}
         data-has-top-corner={hasTopCorner ? "" : undefined}
       >
-        <div className="chat-viewport">
+        <div
+          className="chat-viewport"
+          onWheel={(event) => {
+            if (scrollGutters && event.target === event.currentTarget && scroller.current)
+              scroller.current.scrollTop += event.deltaY;
+          }}
+        >
           <div className="scroller" ref={scroller}>
             <div className={running && hasItems ? "column reserve" : "column"} ref={column}>
               {!hasItems && phase !== "failed" && (
@@ -298,13 +306,15 @@ export function App() {
             <button
               type="button"
               className="chip jump"
+              aria-label="Latest"
+              title={scrollGutters ? "Jump to latest" : undefined}
               onClick={() => {
                 following.current = true;
                 setAwayState(false);
                 follow();
               }}
             >
-              <ArrowDown size={13} /> Latest
+              <ArrowDown size={13} /> <span>Latest</span>
             </button>
           )}
           <PlanPill plan={plan} />
