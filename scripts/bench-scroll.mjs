@@ -114,6 +114,18 @@ async function measureHistory() {
       throw new Error("Last message is not in view");
     if (i < 9) document.querySelector(".map-history button").click();
   }
+  const list = document.querySelector(".map-results");
+  list.scrollTop = 0;
+  await frame();
+  await frame();
+  window.claudesaurus.send({ type: "prompt", text: "wait", images: [] });
+  const deadline = performance.now() + 2000;
+  while (document.querySelector(".map-history header span")?.textContent !== "501") {
+    if (performance.now() > deadline) throw new Error("New prompt did not reach history");
+    await frame();
+  }
+  await frame();
+  if (list.scrollTop !== 0) throw new Error("New prompt moved the history list");
   const search = document.querySelector(".map-history input");
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(
     search,
