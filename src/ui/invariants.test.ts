@@ -533,3 +533,36 @@ test("local actions flush pending updates immediately without a second notificat
     vi.useRealTimers();
   }
 });
+
+test("Only the first send commits a model pick and failed switches preserve images for retry", () => {
+  const { store, sent, deliver } = withStore(false);
+  try {
+    const model = {
+      agent: { id: "codex-acp", name: "Codex" },
+      name: "GPT",
+      value: "gpt",
+      description: null,
+    };
+    const draft = { text: "look", images: [{ mimeType: "image/png", data: "abc" }] };
+    store.actions.pickModel({ ...model, value: "other" });
+    store.actions.pickModel(model);
+    expect(sent).toEqual([{ type: "ready" }]);
+    store.actions.send(draft);
+    expect(sent.at(-1)).toEqual({ type: "prompt", model, ...draft });
+    deliver({ type: "connecting", agent: model.agent, detail: null });
+    deliver(session(false));
+    expect(store.getState().routing).toBe(true);
+    deliver({ type: "modelFailed", draft });
+    expect(store.getState().queue).toEqual([{ ...draft, recovered: true }]);
+    store.actions.pickModel(model);
+    store.actions.sendQueuedNow(0);
+    expect(sent.at(-1)).toEqual({ type: "prompt", model, ...draft });
+    deliver({ type: "userMessage", ...draft });
+    expect(store.getState().routing).toBe(false);
+    expect(store.getState().pendingModel).toBeNull();
+    expect(store.getState().queue).toEqual([]);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});

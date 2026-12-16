@@ -111,10 +111,7 @@ test("offers /resume only to an agent that can reopen sessions", () => {
     matchCommands([], "/res", canResume).map((command) => command.name);
   expect(names(true)).toContain("resume");
   expect(names(false)).not.toContain("resume");
-  expect(matchCommands([], "/age", false).map((command) => command.name)).toEqual([
-    "agent",
-    "usage",
-  ]);
+  expect(matchCommands([], "/age", false).map((command) => command.name)).toEqual(["usage"]);
 });
 
 test("offers /model only when the agent has a model to choose, and over the agent's own", () => {

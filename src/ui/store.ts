@@ -36,6 +36,7 @@ import type {
   Draft,
   Drawing,
   MainMessage,
+  ModelChoice,
   PastSession,
   PromptImage,
   Question,
@@ -109,7 +110,13 @@ export type State = {
   connectingDetail: string | null;
   auth: AuthRequest | null;
   session: SessionInfo | null;
+  signedOut: boolean;
   account: AccountInfo | null;
+  catalog: ModelChoice[];
+  favorites: string[];
+  loadingModels: boolean;
+  pendingModel: ModelChoice | null;
+  routing: boolean;
   configOptions: SessionConfigOption[];
   items: Item[];
   swarmItems: Item[];
@@ -157,7 +164,13 @@ export const initialState: State = {
   connectingDetail: null,
   auth: null,
   session: null,
+  signedOut: false,
   account: null,
+  catalog: [],
+  favorites: [],
+  loadingModels: false,
+  pendingModel: null,
+  routing: false,
   configOptions: [],
   items: [],
   swarmItems: [],
@@ -601,6 +614,8 @@ export function reduce(state: State, message: MainMessage, now: number): State {
           ? state
           : initialState),
         phase: "connecting",
+        favorites: state.favorites,
+        routing: state.routing,
         today: state.today,
         report: state.report,
         showUsage: state.showUsage,
@@ -612,6 +627,17 @@ export function reduce(state: State, message: MainMessage, now: number): State {
         toast: state.toast,
         updateVersion: state.updateVersion,
         updateDismissed: state.updateDismissed,
+      };
+    case "catalog":
+      return { ...state, catalog: message.models, loadingModels: message.loading };
+    case "favorites":
+      return { ...state, favorites: message.keys };
+    case "modelFailed":
+      return {
+        ...state,
+        routing: false,
+        pendingModel: null,
+        queue: [{ ...message.draft, recovered: true }, ...state.queue],
       };
     case "auth":
       return { ...state, phase: "auth", auth: message.auth };
@@ -630,11 +656,14 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       return {
         ...initialState,
         phase: "ready",
+        favorites: state.favorites,
+        routing: state.routing,
         today: state.today,
         report: state.report,
         showUsage: state.showUsage,
         connectors: state.connectors,
         agent: message.session.agent,
+        signedOut: state.signedOut,
         account: state.account,
         session: message.session,
         configOptions: message.session.configOptions,
@@ -671,8 +700,15 @@ export function reduce(state: State, message: MainMessage, now: number): State {
     }
     case "sessions":
       return { ...state, pastSessions: message.sessions };
+    case "signedOut":
+      return {
+        ...state,
+        signedOut: true,
+        account: null,
+        pendingModel: state.pendingModel?.agent.id === state.agent?.id ? null : state.pendingModel,
+      };
     case "account":
-      return { ...state, account: message.account };
+      return { ...state, signedOut: false, account: message.account };
     case "configOptions":
       return { ...state, configOptions: message.configOptions };
     case "bash": {
@@ -695,6 +731,8 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       ];
       return {
         ...state,
+        pendingModel: null,
+        routing: false,
         turns: {
           ...endTurn(state, now, false),
           [id]: { startedAt: now, endedAt: null, stopped: false },
@@ -848,8 +886,13 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
   }
 
   function sendNow(draft: Draft, queue = state.queue) {
+    if (state.routing) return;
     if (state.switching) patch({ queue: [...queue, draft] });
-    else if (!state.running) {
+    else if (state.pendingModel && !state.running) {
+      const model = state.pendingModel;
+      patch({ queue, routing: true });
+      send({ type: "prompt", model, text: draft.text, images: draft.images });
+    } else if (!state.running) {
       patch({ queue });
       sendDraft(draft);
     } else if (state.session?.features.steer) {
@@ -862,6 +905,10 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
   }
 
   bridge.subscribe((message) => {
+    if (message.type === "modelFailed") {
+      inFlight.shift();
+      showToast("Model unavailable. Your message is saved in the queue.");
+    }
     if (message.type === "restoreDrafts") showToast(recoveryNotice(message.queue));
     if (message.type === "toast") return showToast(message.text);
     const first = inFlight[0];
@@ -901,6 +948,8 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
     runBash: (command: string) => send({ type: "runBash", command }),
     cancelBash: () => send({ type: "cancelBash" }),
     send(draft: Draft, { now = false } = {}) {
+      if (state.routing) return;
+      if (state.pendingModel && !state.running && !state.switching) return sendNow(draft);
       if (state.phase !== "ready") return;
       if ((state.running || state.switching) && !now) patch({ queue: [...state.queue, draft] });
       else sendNow(draft);
@@ -908,7 +957,7 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
     unqueue: (index: number) => patch({ queue: state.queue.filter((_, i) => i !== index) }),
     sendQueuedNow(index: number) {
       const draft = state.queue[index];
-      if (draft && !state.switching)
+      if (draft && !state.switching && (state.phase === "ready" || state.pendingModel))
         sendNow(
           { text: draft.text, images: draft.images },
           state.queue.filter((_, i) => i !== index),
@@ -953,7 +1002,9 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
       patch({ agents: null });
       send({ type: "listAgents" });
     },
-    switchAgent: (agentId: string) => switchTo({ type: "switchAgent", agentId }),
+    listModels: () => send({ type: "listModels" }),
+    favorite: (key: string, enabled: boolean) => send({ type: "favorite", key, enabled }),
+    pickModel: (pendingModel: ModelChoice | null) => patch({ pendingModel }),
     fork(agentId: string) {
       if (!canFork(state.items)) return showToast("Nothing to fork yet");
       const handoff = handoffText(state.items, state.agent?.name ?? "the agent");

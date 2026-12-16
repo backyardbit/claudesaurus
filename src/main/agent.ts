@@ -59,6 +59,7 @@ export function accountLabel(label: string) {
 }
 
 const AuthStatusSchema = z.object({
+  state: z.string().optional(),
   accounts: z
     .array(
       z.object({
@@ -252,7 +253,9 @@ export function createAgent(options: {
         const task = grok.success ? grokMessage(grok.data, sessionId) : null;
         if (task) emit(task);
         if (method !== "auth/status_update") return;
-        const accounts = AuthStatusSchema.safeParse(params).data?.accounts ?? [];
+        const identity = AuthStatusSchema.safeParse(params).data;
+        if (identity?.state === "unauthenticated") emit({ type: "signedOut" });
+        const accounts = identity?.accounts ?? [];
         const account = accounts.find((a) => a.active) ?? accounts[0];
         if (account)
           emit({
@@ -624,19 +627,44 @@ function initialize(connection: ClientConnection) {
   });
 }
 
-export async function verifyLaunch(command: LaunchCommand, env: NodeJS.ProcessEnv) {
+export async function verifyLaunch(
+  command: LaunchCommand,
+  env: NodeJS.ProcessEnv,
+  catalogCwd?: string,
+) {
   const child = spawn(command.command, command.args, {
     env: { ...env, ...Object.fromEntries(command.env) },
   });
   child.stderr.resume();
-  const connection = client({ name: "claudesaurus" }).connect(agentStream(child));
-  const timeout = setTimeout(() => child.kill(), 120_000);
+  let signedOut = false;
+  const connection = client({ name: "claudesaurus" })
+    .onNotification("*", ({ method, params }) => {
+      if (method === "auth/status_update")
+        signedOut = AuthStatusSchema.safeParse(params).data?.state === "unauthenticated";
+    })
+    .connect(agentStream(child));
+  const timeout = setTimeout(() => child.kill(), catalogCwd ? 15000 : 120_000);
   try {
     const stopped = new Promise<never>((_, reject) => {
       child.once("error", reject);
       child.once("exit", () => reject(new Error("Connector stopped during initialization.")));
     });
-    await Promise.race([initialize(connection), stopped]);
+    const initialized = await Promise.race([initialize(connection), stopped]);
+    if (catalogCwd) {
+      const session = await Promise.race([
+        connection.agent.request(methods.agent.session.new, { cwd: catalogCwd, mcpServers: [] }),
+        stopped,
+      ]);
+      const status = z
+        .object({ auth: z.object({ status: z.object({}) }) })
+        .safeParse(initialized.agentCapabilities);
+      if (status.success) {
+        const identity = await Promise.race([connection.agent.request("auth/status", {}), stopped]);
+        if (AuthStatusSchema.parse(identity).state !== "authenticated") return [];
+      }
+      return signedOut ? [] : (session.configOptions ?? []);
+    }
+    return [];
   } finally {
     clearTimeout(timeout);
     connection.close();

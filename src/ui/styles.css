@@ -2404,3 +2404,44 @@ kbd {
     overflow: auto;
   }
 }
+.model-menu {
+  width: min(23rem, 74vw);
+  display: grid;
+  gap: 0.4rem;
+  input {
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    border: none;
+    border-bottom: 1px solid var(--line);
+    padding: 0.6rem;
+    width: 100%;
+  }
+}
+.model-tabs,
+.model-row {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.model-tabs {
+  flex-wrap: wrap;
+  padding-inline: 0.3rem;
+}
+.model-tabs [aria-pressed="true"] {
+  background: var(--line);
+  font-weight: 600;
+}
+.model-results {
+  overflow-y: auto;
+  max-height: min(16rem, 38vh);
+}
+.model-row .menu-item {
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.model-row .icon-button[aria-pressed="true"] {
+  color: #d99c28;
+}
