@@ -10,6 +10,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { z } from "zod";
+import { LIMIT_PROVIDER_META, LIMIT_PROVIDERS, type LimitProvider } from "../../shared/limits";
 import {
   add,
   type Period,
@@ -37,18 +38,22 @@ import {
   SegmentedBar,
   UsageAreaChart,
 } from "./UsageChart";
+import { UsageLimitsSkeleton, UsageLimitsView } from "./UsageLimits";
 import "./usage.css";
 
-type Metric = "cost" | "tokens";
+type Metric = "cost" | "tokens" | "limits";
 type BreakdownMode = "model" | "time";
 
 const PREFS_KEY = "claudesaurus:usage-preferences:v1";
 
 const PrefsSchema = z.object({
   days: z.union([z.literal(1), z.literal(7), z.literal(30), z.literal(90)]).default(30),
-  metric: z.union([z.literal("cost"), z.literal("tokens")]).default("cost"),
+  metric: z.union([z.literal("cost"), z.literal("tokens"), z.literal("limits")]).default("cost"),
   folder: z.boolean().default(false),
-  hiddenProviders: z.array(z.enum(["claude", "codex", "grok"])).default([]),
+  showUsed: z.boolean().default(false),
+  hiddenProviders: z
+    .array(z.enum(["claude", "codex", "antigravity", "grok", "cursor"]))
+    .default([]),
 });
 
 type Prefs = z.infer<typeof PrefsSchema>;
@@ -57,6 +62,7 @@ const DEFAULT_PREFS: Prefs = {
   days: 30,
   metric: "cost",
   folder: false,
+  showUsed: false,
   hiddenProviders: [],
 };
 
@@ -89,6 +95,7 @@ const PERIOD_OPTIONS: readonly { days: 1 | 7 | 30 | 90; label: string }[] = [
 const METRIC_OPTIONS: readonly { value: Metric; label: string }[] = [
   { value: "cost", label: "Cost" },
   { value: "tokens", label: "Tokens" },
+  { value: "limits", label: "Limits" },
 ];
 
 const TONE = (pct: number) => `color-mix(in oklab, var(--fg) ${pct}%, var(--bg))`;
@@ -254,25 +261,27 @@ function ScopeMenu({
 }
 
 function ProviderMenu({
+  providers,
   hidden,
   onChange,
 }: {
-  hidden: Set<Provider>;
-  onChange: (next: Provider[]) => void;
+  providers: readonly LimitProvider[];
+  hidden: Set<LimitProvider>;
+  onChange: (next: LimitProvider[]) => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useClickOutside(ref, open, () => setOpen(false));
-  const visible = PROVIDERS.filter((p) => !hidden.has(p));
+  const visible = providers.filter((p) => !hidden.has(p));
   const label =
-    visible.length === PROVIDERS.length
+    visible.length === providers.length
       ? "All providers"
       : visible.length === 0
         ? "No providers"
         : visible.length === 1 && visible[0]
-          ? PROVIDER_META[visible[0]].label
+          ? LIMIT_PROVIDER_META[visible[0]].label
           : `${visible.length} providers`;
-  const allChecked = hidden.size === 0;
+  const allChecked = visible.length === providers.length;
   return (
     <div ref={ref} className="usage-menu-wrap">
       <button
@@ -292,13 +301,20 @@ function ProviderMenu({
             role="menuitemcheckbox"
             aria-checked={allChecked}
             className="usage-menu-item"
-            onClick={() => onChange(allChecked ? [...PROVIDERS] : [])}
+            onClick={() => {
+              const next = new Set(hidden);
+              for (const p of providers) {
+                if (allChecked) next.add(p);
+                else next.delete(p);
+              }
+              onChange([...next]);
+            }}
           >
             <span className="usage-check">{allChecked && <Check size={13} />}</span>
             <span>All providers</span>
           </button>
           <div className="usage-menu-sep" />
-          {PROVIDERS.map((p) => {
+          {providers.map((p) => {
             const checked = !hidden.has(p);
             return (
               <button
@@ -308,15 +324,15 @@ function ProviderMenu({
                 aria-checked={checked}
                 className="usage-menu-item"
                 onClick={() => {
-                  const next = PROVIDERS.filter((item) =>
-                    item === p ? checked : hidden.has(item),
-                  );
-                  onChange(next);
+                  const next = new Set(hidden);
+                  if (checked) next.add(p);
+                  else next.delete(p);
+                  onChange([...next]);
                 }}
               >
                 <span className="usage-check">{checked && <Check size={13} />}</span>
                 <ProviderLogo provider={p} size={14} />
-                <span>{PROVIDER_META[p].label}</span>
+                <span>{LIMIT_PROVIDER_META[p].label}</span>
               </button>
             );
           })}
@@ -414,7 +430,7 @@ function ModelDetailModal({
 }: {
   model: ModelSummary;
   report: Spending;
-  metric: Metric;
+  metric: "cost" | "tokens";
   onClose: () => void;
 }) {
   const hourly = report.days === 1;
@@ -551,7 +567,7 @@ function UsageBody({
   onSelectModel,
 }: {
   report: Spending;
-  metric: Metric;
+  metric: "cost" | "tokens";
   hiddenProviders: Set<Provider>;
   dimming: boolean;
   onSelectModel: (modelKey: string) => void;
@@ -981,13 +997,16 @@ export function Usage() {
   const open = useAppState((s) => s.showUsage);
   const today = useAppState((s) => s.today);
   const report = useAppState((s) => s.report);
+  const limitsReport = useAppState((s) => s.limits);
   const running = useAppState((s) => s.running);
   const dialog = useRef<HTMLDialogElement>(null);
 
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const [selectedModelKey, setSelectedModelKey] = useState<string | null>(null);
   const [manualRefresh, setManualRefresh] = useState(false);
+  const [manualLimitsRefresh, setManualLimitsRefresh] = useState(false);
   const [keptReport, setKeptReport] = useState<Spending | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   const updatePrefs = (patch: Partial<Prefs>) => {
     setPrefs((prev) => {
@@ -997,13 +1016,18 @@ export function Usage() {
     });
   };
 
-  const hiddenSet = useMemo(
-    () => new Set<Provider>(prefs.hiddenProviders),
+  const hiddenLimitSet = useMemo(
+    () => new Set<LimitProvider>(prefs.hiddenProviders),
     [prefs.hiddenProviders],
+  );
+  const hiddenSpendingSet = useMemo(
+    () => new Set<Provider>(PROVIDERS.filter((p) => hiddenLimitSet.has(p))),
+    [hiddenLimitSet],
   );
   const days: Period = prefs.days;
   const folder = prefs.folder;
   const metric = prefs.metric;
+  const isLimits = metric === "limits";
 
   useEffect(() => {
     if (report && report.days === days && report.folder === folder) {
@@ -1013,12 +1037,32 @@ export function Usage() {
   }, [report, days, folder]);
 
   useEffect(() => {
+    if (limitsReport && !limitsReport.refreshing) {
+      setManualLimitsRefresh(false);
+      setNow(Date.now());
+    }
+  }, [limitsReport]);
+
+  useEffect(() => {
     const refresh = () =>
       actions.loadSpending(open ? { days, folder } : { days: 0, folder: false });
     refresh();
     const timer = running ? setInterval(refresh, 15000) : setInterval(refresh, 60000);
     return () => clearInterval(timer);
   }, [actions, open, days, folder, running]);
+
+  useEffect(() => {
+    if (!open) return;
+    actions.loadLimits(false);
+    if (!isLimits) return;
+    setNow(Date.now());
+    const clock = setInterval(() => setNow(Date.now()), 30000);
+    const poll = setInterval(() => actions.loadLimits(false), 60000);
+    return () => {
+      clearInterval(clock);
+      clearInterval(poll);
+    };
+  }, [actions, open, isLimits]);
 
   useEffect(() => {
     const el = dialog.current;
@@ -1036,7 +1080,15 @@ export function Usage() {
     report && report.days === days && report.folder === folder ? report : keptReport;
   const showingKept =
     activeReport !== null && (activeReport.days !== days || activeReport.folder !== folder);
-  const isRefreshing = manualRefresh || Boolean(activeReport?.refreshing);
+  const isRefreshing = isLimits
+    ? manualLimitsRefresh || Boolean(limitsReport?.refreshing)
+    : manualRefresh || Boolean(activeReport?.refreshing);
+
+  const menuProviders = useMemo<readonly LimitProvider[]>(() => {
+    if (!isLimits) return PROVIDERS;
+    const reported = limitsReport?.providers.map((p) => p.provider) ?? [];
+    return reported.length > 0 ? reported : LIMIT_PROVIDERS;
+  }, [isLimits, limitsReport]);
 
   const selectedModel = useMemo<ModelSummary | null>(() => {
     if (!selectedModelKey || !activeReport) return null;
@@ -1046,7 +1098,7 @@ export function Usage() {
     const targetValues = totals();
     for (const bucket of activeReport.buckets) {
       for (const row of bucket.rows) {
-        if (hiddenSet.has(row.provider)) continue;
+        if (hiddenSpendingSet.has(row.provider)) continue;
         add(total, row.values);
         if (`${row.provider}:${row.model}` === selectedModelKey) {
           targetProvider = row.provider;
@@ -1064,7 +1116,7 @@ export function Usage() {
       costShare: total.cost > 0 ? targetValues.cost / total.cost : 0,
       tokenShare: total.tokens > 0 ? targetValues.tokens / total.tokens : 0,
     };
-  }, [selectedModelKey, activeReport, hiddenSet]);
+  }, [selectedModelKey, activeReport, hiddenSpendingSet]);
 
   const dateRangeLabel = useMemo(() => {
     if (!activeReport) return "";
@@ -1120,48 +1172,60 @@ export function Usage() {
             }}
           >
             <div className="usage-shell">
-              <header className="usage-header">
+              <header className="usage-header" data-limits={isLimits ? "true" : undefined}>
                 <div className="usage-header-inner">
                   <nav aria-label="Usage breadcrumb" className="usage-breadcrumb">
                     <h1>Usage</h1>
-                    <span className="usage-sep" aria-hidden="true">
-                      /
-                    </span>
-                    <ScopeMenu
-                      folder={folder}
-                      partial={Boolean(activeReport?.partial)}
-                      onChange={(next) => updatePrefs({ folder: next })}
-                    />
+                    {!isLimits && (
+                      <>
+                        <span className="usage-sep" aria-hidden="true">
+                          /
+                        </span>
+                        <ScopeMenu
+                          folder={folder}
+                          partial={Boolean(activeReport?.partial)}
+                          onChange={(next) => updatePrefs({ folder: next })}
+                        />
+                      </>
+                    )}
                     <span className="usage-sep" aria-hidden="true">
                       /
                     </span>
                     <ProviderMenu
-                      hidden={hiddenSet}
+                      providers={menuProviders}
+                      hidden={hiddenLimitSet}
                       onChange={(next) => updatePrefs({ hiddenProviders: next })}
                     />
                   </nav>
-                  {dateRangeLabel && <span className="usage-range">{dateRangeLabel}</span>}
+                  {!isLimits && dateRangeLabel && (
+                    <span className="usage-range">{dateRangeLabel}</span>
+                  )}
                   <div className="usage-controls">
                     <div className="usage-controls-wide">
-                      <fieldset className="usage-segmented" aria-label="Usage period">
-                        {PERIOD_OPTIONS.map((opt) => (
-                          <button
-                            key={opt.days}
-                            type="button"
-                            aria-pressed={days === opt.days}
-                            onClick={() => updatePrefs({ days: opt.days })}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </fieldset>
+                      {!isLimits && (
+                        <fieldset className="usage-segmented" aria-label="Usage period">
+                          {PERIOD_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.days}
+                              type="button"
+                              aria-pressed={days === opt.days}
+                              onClick={() => updatePrefs({ days: opt.days })}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </fieldset>
+                      )}
                       <fieldset className="usage-segmented" aria-label="Usage metric">
                         {METRIC_OPTIONS.map((opt) => (
                           <button
                             key={opt.value}
                             type="button"
                             aria-pressed={metric === opt.value}
-                            onClick={() => updatePrefs({ metric: opt.value })}
+                            onClick={() => {
+                              if (opt.value === "limits") setNow(Date.now());
+                              updatePrefs({ metric: opt.value });
+                            }}
                           >
                             {opt.label}
                           </button>
@@ -1169,28 +1233,38 @@ export function Usage() {
                       </fieldset>
                     </div>
                     <div className="usage-controls-compact">
-                      <CompactSelectMenu
-                        ariaLabel="Usage period"
-                        value={prefs.days}
-                        options={PERIOD_OPTIONS.map((o) => ({ value: o.days, label: o.label }))}
-                        onChange={(next) => updatePrefs({ days: next })}
-                      />
+                      {!isLimits && (
+                        <CompactSelectMenu
+                          ariaLabel="Usage period"
+                          value={prefs.days}
+                          options={PERIOD_OPTIONS.map((o) => ({ value: o.days, label: o.label }))}
+                          onChange={(next) => updatePrefs({ days: next })}
+                        />
+                      )}
                       <CompactSelectMenu
                         ariaLabel="Usage metric"
                         value={metric}
                         options={METRIC_OPTIONS}
-                        onChange={(next) => updatePrefs({ metric: next })}
+                        onChange={(next) => {
+                          if (next === "limits") setNow(Date.now());
+                          updatePrefs({ metric: next });
+                        }}
                       />
                     </div>
                     <button
                       type="button"
                       className="usage-icon-btn"
-                      aria-label="Refresh usage"
+                      aria-label={isLimits ? "Refresh limits" : "Refresh usage"}
                       aria-busy={isRefreshing}
-                      title="Refresh usage"
+                      title={isLimits ? "Refresh limits" : "Refresh usage"}
                       onClick={() => {
-                        setManualRefresh(true);
-                        actions.loadSpending({ days, folder, force: true });
+                        if (isLimits) {
+                          setManualLimitsRefresh(true);
+                          actions.loadLimits(true);
+                        } else {
+                          setManualRefresh(true);
+                          actions.loadSpending({ days, folder, force: true });
+                        }
                       }}
                     >
                       <RefreshCw size={14} />
@@ -1209,11 +1283,24 @@ export function Usage() {
               </header>
               <div className="usage-scroll">
                 <div className="usage-container">
-                  {activeReport ? (
+                  {isLimits ? (
+                    limitsReport ? (
+                      <UsageLimitsView
+                        report={limitsReport}
+                        hiddenProviders={hiddenLimitSet}
+                        showUsed={prefs.showUsed}
+                        dimming={isRefreshing}
+                        now={now}
+                        onToggleShowUsed={() => updatePrefs({ showUsed: !prefs.showUsed })}
+                      />
+                    ) : (
+                      <UsageLimitsSkeleton />
+                    )
+                  ) : activeReport ? (
                     <UsageBody
                       report={activeReport}
                       metric={metric}
-                      hiddenProviders={hiddenSet}
+                      hiddenProviders={hiddenSpendingSet}
                       dimming={showingKept || isRefreshing}
                       onSelectModel={setSelectedModelKey}
                     />
@@ -1222,7 +1309,7 @@ export function Usage() {
                   )}
                 </div>
               </div>
-              {selectedModel && activeReport && (
+              {!isLimits && selectedModel && activeReport && (
                 <ModelDetailModal
                   model={selectedModel}
                   report={activeReport}
