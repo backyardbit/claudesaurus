@@ -463,9 +463,12 @@ to produce frames. Network delivery and the Rex client's final display can add d
 ## Usage
 
 Click the chart and dollar amount beside the context ring or enter `/usage`. Escape returns to
-the chat. The amount covers today since local midnight across Claude Code and Codex logs on
-this machine, including other apps. The dashboard can limit results to the current folder.
-The 24-hour view rolls by hour. Longer ranges include today and use local calendar days.
+the chat. The amount covers today since local midnight across Claude Code, Codex and Grok logs on
+this machine, including other apps. The dashboard can filter by scope (all local or current folder)
+and by provider, switch between cost and token views, inspect daily or hourly trend charts, and
+open per-model details. The 24-hour view rolls by hour. Longer ranges include today and use local
+calendar days. Parsed session records and recent summaries are cached in `~/.cache/claudesaurus/`
+so reopening or switching periods is immediate.
 
 The estimates use reported costs where available and otherwise bundled base API rates from
 [LiteLLM](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json)
