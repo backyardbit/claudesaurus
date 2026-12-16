@@ -165,6 +165,9 @@ function LimitBar({
   const [showEmail, setShowEmail] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
+  const hoverTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
+
   const open = barHovered || popHovered || pinned;
 
   useEffect(() => {
@@ -217,10 +220,15 @@ function LimitBar({
         aria-expanded={open}
         style={tick?.gappedTrack}
         onMouseEnter={() => {
-          updatePlacement();
-          setBarHovered(true);
+          hoverTimer.current = window.setTimeout(() => {
+            updatePlacement();
+            setBarHovered(true);
+          }, 150);
         }}
-        onMouseLeave={() => setBarHovered(false)}
+        onMouseLeave={() => {
+          window.clearTimeout(hoverTimer.current);
+          setBarHovered(false);
+        }}
         onFocus={() => {
           updatePlacement();
           setBarHovered(true);

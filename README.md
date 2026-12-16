@@ -463,7 +463,8 @@ Run `node scripts/bench-scroll.mjs --models` to time keyboard navigation and fil
 
 Run `node scripts/bench-scroll.mjs --usage --wide` to check dashboard scrolling and hover
 behavior. It opens the local usage report, including the usual limits refresh, and prints
-image counts and dimensions only. The selected report needs at least 90 CSS pixels of overflow.
+image counts and dimensions only. Use `--limits --split` instead of `--usage --wide` to test
+brief and sustained hover over limit bars in a narrow pane. The selected report needs at least 90 CSS pixels of overflow.
 
 In Rex, the message rail and Latest arrow sit outside the scrolling image so Pixel can reuse
 more image strips. This is the default with a fine pointer above 480 CSS pixels. Narrower
