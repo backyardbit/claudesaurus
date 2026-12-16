@@ -69,7 +69,13 @@ import {
 } from "./rexPanes";
 import { createSessionStore } from "./sessionStore";
 import { loadSettings, saveSettings } from "./settings";
-import { spending, summarize } from "./spending";
+import {
+  flushSpendingCache,
+  spending,
+  spendingFast,
+  summarize,
+  warmSpendingCache,
+} from "./spending";
 import { createStatusReporter } from "./status";
 import {
   createSubagents,
@@ -91,9 +97,18 @@ const restartFile = process.env.CLAUDESAURUS_RESTART_FILE;
 delete process.env.CLAUDESAURUS_RESTART_FILE;
 const RUNTIME_ENV_PREFIXES = ["ELECTRON_", "PIXEL_", "CHROME_"];
 
+warmSpendingCache();
+
 let pendingRange: RequestRange | undefined;
 let scanning = false;
 async function requestSpending(range: RequestRange) {
+  if (!range.force) {
+    const fast = await spendingFast(range, cwd).catch(() => null);
+    if (fast) {
+      emit({ type: "spending", report: fast });
+      if (!fast.refreshing) return;
+    }
+  }
   pendingRange = range;
   if (scanning) return;
   scanning = true;
@@ -963,6 +978,7 @@ async function forkTo(agentId: string, handoff: string) {
 }
 
 function quit(clearResume = true) {
+  void flushSpendingCache();
   threadClose?.dispose();
   connectors.stop();
   updater?.stop();
