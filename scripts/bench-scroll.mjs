@@ -5,15 +5,22 @@ import { appPid, debugPort, evaluate, repairElectron, rex } from "./lib/app.mjs"
 
 const historyOnly = process.argv.includes("--history");
 
+const highlighted = process.argv.includes("--highlighted");
+
 function history() {
+  const turns = highlighted ? 10 : historyOnly ? 500 : 100;
   const session = fs.readFileSync("test/fixtures/hello.jsonl", "utf8").split("\n")[0];
   const messages = [session];
-  for (let i = 0; i < (historyOnly ? 500 : 100); i++) {
+  for (let i = 0; i < turns; i++) {
     for (const [sessionUpdate, text] of [
       ["user_message_chunk", `Question ${i}`],
       [
         "agent_message_chunk",
-        `${"A paragraph with **bold**, links and `inline code`. ".repeat(8)}\n\n`.repeat(2),
+        highlighted
+          ? "```typescript\n" +
+            `const render${i} = (value: number) => Math.sqrt(value * 2);\n`.repeat(600) +
+            "```"
+          : `${"A paragraph with **bold**, links and `inline code`. ".repeat(8)}\n\n`.repeat(2),
       ],
     ]) {
       messages.push(
@@ -34,7 +41,9 @@ async function measure(mode) {
   const gaps = [];
   const stalls = [];
   view.scrollTop = 5000;
-  if (mode !== "idle")
+  const speed = mode === "highlighted" ? 16 : 1.5;
+  if (mode === "highlighted") await new Promise((resolve) => setTimeout(resolve, 400));
+  if (mode === "code" || mode === "prose")
     window.claudesaurus.send({ type: "prompt", text: `bench-${mode}`, images: [] });
   const start = performance.now();
   let last = start;
@@ -44,7 +53,20 @@ async function measure(mode) {
     if (now - last > 25) stalls.push({ at: Math.round(last - start), ms: Math.round(now - last) });
     gaps.push(now - last);
     last = now;
-    view.scrollTop = 5000 + Math.round((now - start) * 1.5);
+    view.scrollTop = 5000 + Math.round((now - start) * speed);
+  }
+  if (mode === "highlighted") {
+    if (view.scrollTop < 87000) throw new Error("Did not traverse highlighted blocks");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const ranges = Array.from(CSS.highlights.get("syntax-keyword") ?? []);
+    const viewport = view.getBoundingClientRect();
+    if (
+      !ranges.some((range) => {
+        const rect = range.startContainer.parentElement.getBoundingClientRect();
+        return rect.top < viewport.bottom && rect.bottom > viewport.top;
+      })
+    )
+      throw new Error("Expected syntax highlighting in view");
   }
   if (view.scrollTop < 12700) throw new Error("Scroll did not reach target");
   const answer = Array.from(document.querySelectorAll(".markdown")).at(-1);
@@ -149,10 +171,11 @@ try {
     throw new Error("Expected an 1800 × 1440 pane");
   if (historyOnly) {
     console.log(await evaluate(port, `(${measureHistory})()`));
-  } else
-    for (const mode of ["idle", "code", "prose"]) {
+  } else {
+    for (const mode of highlighted ? ["highlighted"] : ["idle", "code", "prose"]) {
       console.log(await evaluate(port, `(${measure})(${JSON.stringify(mode)})`));
     }
+  }
 } finally {
   fs.unlinkSync(file);
   rex("session", "kill", session.session_id);
