@@ -103,6 +103,7 @@ export const prKey = (ref: PullRequestRef) => `${ref.repository}#${ref.number}`;
 export type State = {
   today: import("../shared/spending").Spending | null;
   report: import("../shared/spending").Spending | null;
+  limits: import("../shared/limits").UsageLimitsReport | null;
   showUsage: boolean;
   phase: "connecting" | "auth" | "ready" | "failed";
   failure: string | null;
@@ -157,6 +158,7 @@ export type State = {
 export const initialState: State = {
   today: null,
   report: null,
+  limits: null,
   showUsage: false,
   phase: "connecting",
   failure: null,
@@ -618,6 +620,7 @@ export function reduce(state: State, message: MainMessage, now: number): State {
         routing: state.routing,
         today: state.today,
         report: state.report,
+        limits: state.limits,
         showUsage: state.showUsage,
         connectors: state.connectors,
         agent: message.agent,
@@ -649,6 +652,8 @@ export function reduce(state: State, message: MainMessage, now: number): State {
       return message.report.days === 0
         ? { ...state, today: message.report }
         : { ...state, report: message.report };
+    case "limits":
+      return { ...state, limits: message.report };
     case "projects":
       loadProjectIconFont(message.iconFont);
       return { ...state, projects: message.projects ?? [], projectsProblem: message.problem };
@@ -660,6 +665,7 @@ export function reduce(state: State, message: MainMessage, now: number): State {
         routing: state.routing,
         today: state.today,
         report: state.report,
+        limits: state.limits,
         showUsage: state.showUsage,
         connectors: state.connectors,
         agent: message.session.agent,
@@ -987,6 +993,9 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
     resume: (sessionId: string) => switchTo({ type: "resume", sessionId }),
     loadSpending(range: import("../shared/spending").RequestRange) {
       send({ type: "loadSpending", range });
+    },
+    loadLimits(force?: boolean) {
+      send({ type: "loadLimits", force });
     },
     setUsageOpen(showUsage: boolean) {
       patch({ showUsage });

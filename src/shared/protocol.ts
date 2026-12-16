@@ -176,6 +176,7 @@ export type UiMessage =
   | { type: "checkConnectors" }
   | { type: "updateConnector"; agentId: string }
   | { type: "loadSpending"; range: import("./spending").RequestRange }
+  | { type: "loadLimits"; force?: boolean }
   | { type: "listProjects" }
   | { type: "openProject"; projectId: string }
   | { type: "listModels" }
@@ -197,6 +198,7 @@ export type MainMessage =
   | { type: "favorites"; keys: string[] }
   | { type: "modelFailed"; draft: Draft }
   | { type: "spending"; report: import("./spending").Spending }
+  | { type: "limits"; report: import("./limits").UsageLimitsReport }
   | { type: "restoreDrafts"; queue: Draft[] }
   | { type: "connecting"; agent: AgentIdentity; detail: string | null }
   | { type: "auth"; auth: AuthRequest }

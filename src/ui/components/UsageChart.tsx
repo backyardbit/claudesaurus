@@ -1,4 +1,5 @@
 import { type CSSProperties, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { LIMIT_PROVIDER_META, type LimitProvider } from "../../shared/limits";
 import { PROVIDER_META, type Provider, type Totals } from "../../shared/spending";
 
 const CHART_WIDTH = 960;
@@ -13,12 +14,12 @@ const LOGO_URLS = new Map(
   ).map(([path, url]) => [path.slice(path.lastIndexOf("/") + 1, -4), url]),
 );
 
-const MASK_LOGOS = new Set(["codex", "grok"]);
+const MASK_LOGOS = new Set(["codex", "grok", "cursor"]);
 
 type LogoStyle = CSSProperties & Record<"--logo", string>;
 
-export function ProviderLogo({ provider, size = 16 }: { provider: Provider; size?: number }) {
-  const meta = PROVIDER_META[provider];
+export function ProviderLogo({ provider, size = 16 }: { provider: LimitProvider; size?: number }) {
+  const meta = LIMIT_PROVIDER_META[provider];
   const url = LOGO_URLS.get(meta.logo);
   if (!url) return null;
   const style: LogoStyle = {

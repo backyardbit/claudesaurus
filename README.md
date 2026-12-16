@@ -268,7 +268,7 @@ drawn again in the terminal.
 |                          | reopen the current chat                                    |
 | `/model`                 | Search models by name or provider. Star favorites in the   |
 |                          | model picker below the composer                            |
-| `/usage`                 | Show local token usage and estimated costs                 |
+| `/usage`                 | Show local token usage, estimated costs, and limits        |
 | `/fork`                  | Continue this chat with another agent, in a new pane       |
 |                          | beside it (see Forking a chat)                             |
 | `/project`               | With Claude only: pick one of your Claude Code Projects    |

@@ -42,6 +42,7 @@ import {
 } from "./forks";
 import { createHostPreparer } from "./hosts";
 import { agentChoices, openRexPane, prepareLaunch, type Release } from "./launch";
+import { flushLimitsCache, limits, limitsFast, warmLimitsCache } from "./limits";
 import { discoverModels, favorite, readFavorites } from "./modelPicker";
 import { approvesEverything, modeOption, modeRank } from "./modes";
 import { openPage } from "./page";
@@ -98,6 +99,7 @@ delete process.env.CLAUDESAURUS_RESTART_FILE;
 const RUNTIME_ENV_PREFIXES = ["ELECTRON_", "PIXEL_", "CHROME_"];
 
 warmSpendingCache();
+warmLimitsCache();
 
 let pendingRange: RequestRange | undefined;
 let scanning = false;
@@ -125,8 +127,37 @@ async function requestSpending(range: RequestRange) {
     scanning = false;
   }
 }
+let loadingLimits = false;
+let pendingLimitsForce: boolean | null = null;
+async function requestLimits(force = false) {
+  if (!force) {
+    const fast = await limitsFast().catch(() => null);
+    if (fast) {
+      emit({ type: "limits", report: fast });
+      if (!fast.refreshing) return;
+    }
+  }
+  pendingLimitsForce = pendingLimitsForce === true || force;
+  if (loadingLimits) return;
+  loadingLimits = true;
+  try {
+    while (pendingLimitsForce !== null) {
+      const nextForce = pendingLimitsForce;
+      pendingLimitsForce = null;
+      const report = await limits(nextForce).catch(() => ({
+        checkedAt: new Date().toISOString(),
+        refreshing: false,
+        providers: [],
+      }));
+      emit({ type: "limits", report });
+    }
+  } finally {
+    loadingLimits = false;
+  }
+}
 const TRANSIENT = new Set([
   "spending",
+  "limits",
   "sessions",
   "agents",
   "projects",
@@ -979,6 +1010,7 @@ async function forkTo(agentId: string, handoff: string) {
 
 function quit(clearResume = true) {
   void flushSpendingCache();
+  void flushLimitsCache();
   threadClose?.dispose();
   connectors.stop();
   updater?.stop();
@@ -1142,6 +1174,9 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
     }
     case "loadSpending":
       void requestSpending(message.range);
+      break;
+    case "loadLimits":
+      void requestLimits(Boolean(message.force));
       break;
     case "listProjects":
       if (currentAgentId !== CLAUDE_ID) break;
