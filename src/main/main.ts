@@ -577,7 +577,7 @@ function emit(original: MainMessage) {
     currentAgentId = message.session.agent.id;
     canResumeSession = message.session.features.resume;
     hasConversation = message.session.loadingHistory;
-    history = history.filter((earlier) => earlier.type === "account");
+    history = history.filter((earlier) => earlier.type === "account" || earlier.type === "signedOut");
     const stored = sessionStore.get(sessionId);
     threadNamer.start(
       hasConversation || isSubagent || process.env.CLAUDESAURUS_REPLAY || stored?.lunaNamed
