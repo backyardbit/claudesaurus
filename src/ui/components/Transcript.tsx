@@ -41,6 +41,7 @@ export function Transcript({
         return (
           <div
             key={item.id}
+            data-prompt={item.kind === "user" ? item.id : undefined}
             className={item.kind === "user" ? "transcript-line user" : "transcript-line"}
           >
             <strong>{label}</strong>
