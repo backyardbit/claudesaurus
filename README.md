@@ -334,7 +334,9 @@ remains. Resuming a chat reuses its saved name without another request.
 ## Other agents
 
 Click the model name below the composer to see models from signed-in connectors. Search across
-providers or filter by provider. Click a star to add or remove a favorite on this machine. The same
+providers or choose a provider icon on the left. Click a star to save a favorite on this machine.
+The picker opens on Favorites when saved models are available. Press Ctrl+1 through Ctrl+9
+in the Favorites search field to choose by position. The grid shows all models. The same
 model on two providers has separate stars. The picker checks bundled and previously connected
 adapters using temporary ACP sessions without sending prompts. For connectors without ACP login
 status, a successful session with a model list is the sign-in check.

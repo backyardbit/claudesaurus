@@ -1,4 +1,4 @@
-import { Check, Star } from "lucide-react";
+import { Check, ChevronDown, LayoutGrid, Search, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type ModelChoice, modelKey } from "../../shared/protocol";
 import { useActions, useAppState } from "../store";
@@ -55,9 +55,10 @@ function ModelMenu({ close }: { close: () => void }) {
   const { models, selected, starred, pick, locked } = useModels();
   const actions = useActions();
   const loading = useAppState((s) => s.loadingModels);
-  const [tab, setTab] = useState(models.some(starred) ? "favorites" : "all");
+  const [section, setSection] = useState<string>();
+  const tab = section ?? (models.some(starred) ? "favorites" : "all");
   const [query, setQuery] = useState("");
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(-1);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     input.current?.focus();
@@ -71,7 +72,15 @@ function ModelMenu({ close }: { close: () => void }) {
     query,
     starred,
   );
-  const active = visible[Math.min(index, visible.length - 1)];
+  const position = Math.min(index, visible.length - 1);
+  const active = visible[position];
+  const shortcuts = tab === "favorites" && !query.trim();
+  function browse(id: string) {
+    setSection(id);
+    setQuery("");
+    setIndex(-1);
+    input.current?.focus();
+  }
   function choose(m: ModelChoice) {
     pick(m);
     close();
@@ -79,91 +88,131 @@ function ModelMenu({ close }: { close: () => void }) {
   }
   return (
     <div className="model-menu">
-      <input
-        ref={input}
-        placeholder="Search models and providers"
-        aria-label="Search models and providers"
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setIndex(0);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && active) {
-            e.preventDefault();
-            choose(active);
-          }
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault();
-            setIndex(
-              Math.max(0, Math.min(visible.length - 1, index + (e.key === "ArrowDown" ? 1 : -1))),
-            );
-          }
-        }}
-      />
-      <div className="model-tabs">
-        {[["all", "All"], ["favorites", "★ Favorites"], ...agents].map(([id, name]) => (
+      {!query.trim() && (
+        <nav className="model-rail" aria-label="Model filters">
           <button
             type="button"
-            key={id}
-            className="chip"
-            aria-pressed={!query.trim() && tab === id}
-            onClick={() => {
-              setTab(id ?? "all");
-              setQuery("");
-              setIndex(0);
-              input.current?.focus();
-            }}
+            aria-label="Favorites"
+            title="Favorites"
+            aria-pressed={tab === "favorites"}
+            onClick={() => browse("favorites")}
           >
-            {name}
+            <Star size={19} fill="currentColor" />
           </button>
-        ))}
+          {[...agents].map(([id, name]) => (
+            <button
+              key={id}
+              type="button"
+              title={name}
+              aria-label={name}
+              aria-pressed={tab === id}
+              onClick={() => browse(id)}
+            >
+              <AgentMark agentId={id} name={name} />
+            </button>
+          ))}
+          <button
+            type="button"
+            title="All models"
+            aria-label="All models"
+            aria-pressed={tab === "all"}
+            onClick={() => browse("all")}
+          >
+            <LayoutGrid size={17} />
+          </button>
+        </nav>
+      )}
+      <div className="model-content">
+        <label className="model-search">
+          <Search size={16} />
+          <input
+            ref={input}
+            placeholder="Search models…"
+            aria-label="Search models and providers"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setIndex(-1);
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              const jump = shortcuts && e.ctrlKey ? visible[Number(e.key) - 1] : undefined;
+              if (jump) {
+                e.preventDefault();
+                choose(jump);
+              } else if (e.key === "Enter" && visible[0]) {
+                e.preventDefault();
+                choose(active ?? visible[0]);
+              } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                setIndex(
+                  Math.max(
+                    0,
+                    Math.min(visible.length - 1, position + (e.key === "ArrowDown" ? 1 : -1)),
+                  ),
+                );
+              }
+            }}
+          />
+          <kbd>esc</kbd>
+        </label>
+        <div className="model-results" key={query || tab}>
+          {visible.map((m, i) => {
+            const key = modelKey(m);
+            const marked = starred(m);
+            const current = selected && modelKey(selected) === key;
+            return (
+              <div key={key} className="model-row" data-active={active === m || undefined}>
+                <button
+                  type="button"
+                  className="model-choice"
+                  aria-current={current}
+                  ref={active === m ? (el) => el?.scrollIntoView({ block: "nearest" }) : null}
+                  onClick={() => choose(m)}
+                  title={m.description ?? m.value}
+                >
+                  <span className="model-label">
+                    <span>{m.name}</span>
+                    <span className="model-provider">
+                      <AgentMark agentId={m.agent.id} name={m.agent.name} />
+                      {m.agent.name}
+                    </span>
+                  </span>
+                  {current && <Check size={15} />}
+                  {shortcuts && i < 9 && <kbd>⌃{i + 1}</kbd>}
+                </button>
+                <button
+                  type="button"
+                  className="model-star"
+                  aria-pressed={marked}
+                  title={marked ? "Remove from favorites" : "Add to favorites"}
+                  aria-label={`${marked ? "Unfavorite" : "Favorite"} ${m.agent.name} ${m.name}`}
+                  onClick={() => {
+                    setSection(tab);
+                    setIndex(-1);
+                    actions.favorite(key, !marked);
+                    input.current?.focus();
+                  }}
+                >
+                  <Star size={15} fill={marked ? "currentColor" : "none"} />
+                </button>
+              </div>
+            );
+          })}
+          {loading && !locked ? (
+            <div className="menu-title">Checking signed-in providers…</div>
+          ) : (
+            !visible.length && (
+              <div className="menu-title">
+                {tab === "favorites" && !query
+                  ? "Star a model in All models to save it here."
+                  : "No matching models"}
+              </div>
+            )
+          )}
+        </div>
+        {locked && <div className="menu-title">Use /fork to continue with another provider.</div>}
       </div>
-      <div className="model-results">
-        {visible.map((m) => {
-          const key = modelKey(m);
-          const marked = starred(m);
-          return (
-            <div key={key} className="model-row">
-              <button
-                type="button"
-                className={active === m ? "menu-item selected" : "menu-item"}
-                ref={active === m ? (el) => el?.scrollIntoView({ block: "nearest" }) : null}
-                onClick={() => choose(m)}
-                title={m.description ?? m.value}
-              >
-                <AgentMark agentId={m.agent.id} name={m.agent.name} />
-                <span>
-                  {m.name}
-                  <span className="menu-description">{m.agent.name}</span>
-                </span>
-                {selected && modelKey(selected) === key && <Check size={15} />}
-              </button>
-              <button
-                type="button"
-                className="icon-button"
-                aria-pressed={marked}
-                aria-label={`${marked ? "Unfavorite" : "Favorite"} ${m.agent.name} ${m.name}`}
-                onClick={() => actions.favorite(key, !marked)}
-              >
-                <Star size={15} fill={marked ? "currentColor" : "none"} />
-              </button>
-            </div>
-          );
-        })}
-        {loading && !locked ? (
-          <div className="menu-title">Checking signed-in providers…</div>
-        ) : (
-          !visible.length && (
-            <div className="menu-title">
-              {tab === "favorites" && !query
-                ? "Star a model in All to save it here."
-                : "No matching models"}
-            </div>
-          )
-        )}
-      </div>
-      {locked && <div className="menu-title">Use /fork to continue with another provider.</div>}
     </div>
   );
 }
@@ -187,6 +236,7 @@ export function ModelPicker() {
         >
           {provider && <AgentMark agentId={provider.id} name={provider.name} />}
           {selected?.name ?? "Choose model"}
+          <ChevronDown size={13} />
         </button>
       )}
       render={(close) => <ModelMenu close={close} />}
