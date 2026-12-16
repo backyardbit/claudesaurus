@@ -1,0 +1,205 @@
+.chat-viewport {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+}
+.minimap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  --rail: min(calc(var(--dock-gutter) + var(--composer-inset)), 2.4rem);
+  --edge: max(0px, calc((100% - var(--column)) / 2 - 0.4rem));
+  font-size: 0.86rem;
+}
+.map-rail {
+  pointer-events: auto;
+  position: absolute;
+  left: var(--edge);
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--rail);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-height: 100%;
+  color: var(--muted);
+  & button {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 26px;
+    flex: none;
+    border-radius: 6px;
+  }
+  & > button:enabled:hover {
+    color: var(--fg);
+    background: var(--hover);
+  }
+  & button:disabled {
+    opacity: 0.25;
+  }
+}
+.map-marks {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100cqh - 84px);
+  width: 100%;
+  & button {
+    height: 16px;
+    flex: 0 1 16px;
+    min-height: 0;
+    justify-items: start;
+    padding-left: 24%;
+  }
+  & span {
+    height: 2px;
+    width: 43%;
+    border-radius: 3px;
+    background: var(--faint);
+    transition: width 0.1s;
+  }
+  & [data-visible] span {
+    background: var(--fg);
+    width: 58%;
+  }
+  & [aria-current] span {
+    background: var(--accent);
+    width: 74%;
+    height: 3px;
+  }
+  & button:is(:hover, :focus-visible) span {
+    background: var(--accent);
+    width: 90%;
+    height: 3px;
+  }
+}
+.map-preview,
+.map-history {
+  position: absolute;
+  left: calc(var(--edge) + var(--rail) + 3px);
+  width: min(21rem, calc(100% - var(--edge) - var(--rail) - 12px));
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: color-mix(in oklab, var(--fg) 3%, var(--bg));
+  box-shadow: 0 8px 28px #0003;
+  overflow: hidden;
+}
+.map-preview {
+  padding: 0.8rem 0.95rem;
+  max-height: 100%;
+  line-height: 1.45;
+  & small {
+    color: var(--accent);
+    display: block;
+    margin-bottom: 0.3rem;
+  }
+  & div,
+  & section {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  & section {
+    color: var(--muted);
+    margin: 0.35rem 0 0;
+    -webkit-line-clamp: 3;
+  }
+}
+.map-history {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  top: 50%;
+  transform: translateY(-50%);
+  max-height: calc(100% - 1rem);
+  padding: 0.65rem;
+  & header,
+  & label,
+  & button {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+  }
+  & header {
+    font-weight: 600;
+    padding: 0 0.35rem 0.6rem;
+  }
+  & header span,
+  & header button,
+  & label,
+  & p {
+    font-weight: 400;
+    color: var(--muted);
+  }
+  & header button {
+    margin-left: auto;
+    padding: 0.2rem;
+  }
+  & label {
+    background: var(--well);
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    padding: 0.45rem 0.6rem;
+    margin-bottom: 0.45rem;
+  }
+  & label:focus-within {
+    border-color: var(--accent);
+  }
+  & input {
+    min-width: 0;
+    flex: 1;
+    background: none;
+    border: none;
+    outline: none;
+    font: inherit;
+    color: var(--fg);
+  }
+  & p {
+    text-align: center;
+  }
+  & button:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+}
+.map-results {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  & button {
+    padding: 0.55rem;
+    width: 100%;
+    text-align: left;
+    border-radius: 0.5rem;
+    align-items: baseline;
+  }
+  & .mono {
+    font-size: 0.8em;
+    color: var(--muted);
+    min-width: 2ch;
+  }
+  & button span:last-child {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  & [data-choice] {
+    background: var(--mine);
+  }
+  & [aria-current] .mono {
+    color: var(--accent);
+  }
+}
+@container (height < 110px) {
+  .map-marks,
+  .map-rail > button:not(:first-child) {
+    display: none;
+  }
+}

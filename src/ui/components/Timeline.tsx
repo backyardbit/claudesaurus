@@ -132,7 +132,7 @@ const ItemView = memo(function ItemView({
       if (isBackgroundUpdate(item.text)) return <BackgroundUpdate text={item.text} />;
       if (isParentMessage(item.text)) return <ParentMessage text={item.text} />;
       return (
-        <div className="user">
+        <div className="user" data-prompt={item.id}>
           <div className="bubble">
             {item.images.map((image, i) => (
               <img

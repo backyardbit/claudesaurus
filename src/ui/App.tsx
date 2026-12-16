@@ -15,6 +15,7 @@ import { Celebration } from "./components/Celebration";
 import { CopyButton } from "./components/CodeBlock";
 import { Composer } from "./components/Composer";
 import { StandingDinosaur } from "./components/Dinosaur";
+import { Minimap } from "./components/Minimap";
 import { Popover } from "./components/Popover";
 import { Question } from "./components/Question";
 import { SidePanel, SidePanelToggle } from "./components/SidePanel";
@@ -250,43 +251,47 @@ export function App() {
         data-transcript={transcript || undefined}
         data-has-top-corner={hasTopCorner ? "" : undefined}
       >
-        <div className="scroller" ref={scroller}>
-          <div className={running && hasItems ? "column reserve" : "column"} ref={column}>
-            {!hasItems && phase !== "failed" && (
-              <div className="welcome">
-                <StandingDinosaur />
-                <h1>Claudesaurus</h1>
-                {session && <p className="mono dim">{shortPath(session.cwd)}</p>}
-                {account && <p className="dim">{account.label}</p>}
-                {phase === "connecting" && connectingDetail && (
-                  <p className="dim">{connectingDetail}</p>
-                )}
-                <p className="dim hints">
-                  <kbd>/</kbd> commands · <kbd>enter</kbd> send · <kbd>shift</kbd>+<kbd>enter</kbd>{" "}
-                  new line · <kbd>esc</kbd> stop · <kbd>ctrl</kbd>+<kbd>q</kbd> quit
-                </p>
-              </div>
-            )}
-            <Conversation transcript={transcript} agentName={agentName} />
-            {questions.map((q) => (
-              <Question key={q.requestId} question={q} />
-            ))}
-            {running && turnStartedAt !== null && <Working since={turnStartedAt} />}
-            {auth && <AuthPrompt agentName={agentName} auth={auth} />}
-            {phase === "failed" && (
-              <div className="notice error fatal">
-                <div>
-                  <strong>{agentName} stopped</strong>
-                  <pre>{failure}</pre>
-                  <div className="dim">
-                    Type <kbd>/agent</kbd> to switch to another agent, or press <kbd>ctrl</kbd>+
-                    <kbd>q</kbd> to quit and start claudesaurus again.
+        <div className="chat-viewport">
+          <div className="scroller" ref={scroller}>
+            <div className={running && hasItems ? "column reserve" : "column"} ref={column}>
+              {!hasItems && phase !== "failed" && (
+                <div className="welcome">
+                  <StandingDinosaur />
+                  <h1>Claudesaurus</h1>
+                  {session && <p className="mono dim">{shortPath(session.cwd)}</p>}
+                  {account && <p className="dim">{account.label}</p>}
+                  {phase === "connecting" && connectingDetail && (
+                    <p className="dim">{connectingDetail}</p>
+                  )}
+                  <p className="dim hints">
+                    <kbd>/</kbd> commands · <kbd>enter</kbd> send · <kbd>shift</kbd>+
+                    <kbd>enter</kbd> new line · <kbd>esc</kbd> stop · <kbd>ctrl</kbd>+<kbd>q</kbd>{" "}
+                    quit
+                  </p>
+                </div>
+              )}
+              <Conversation transcript={transcript} agentName={agentName} />
+              {questions.map((q) => (
+                <Question key={q.requestId} question={q} />
+              ))}
+              {running && turnStartedAt !== null && <Working since={turnStartedAt} />}
+              {auth && <AuthPrompt agentName={agentName} auth={auth} />}
+              {phase === "failed" && (
+                <div className="notice error fatal">
+                  <div>
+                    <strong>{agentName} stopped</strong>
+                    <pre>{failure}</pre>
+                    <div className="dim">
+                      Type <kbd>/agent</kbd> to switch to another agent, or press <kbd>ctrl</kbd>+
+                      <kbd>q</kbd> to quit and start claudesaurus again.
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
-            <div ref={end} />
+              )}
+              <div ref={end} />
+            </div>
           </div>
+          <Minimap scroller={scroller} column={column} transcript={transcript} />
         </div>
         <div className="dock" ref={dock}>
           {away && (

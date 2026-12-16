@@ -279,7 +279,14 @@ drawn again in the terminal.
 | 1–9                      | Answer a permission prompt (with an empty input)           |
 | Ctrl+C                   | Copy the selection, else stop Claude, else clear the input |
 | Ctrl+= / Ctrl+- / Ctrl+0 | Zoom                                                       |
+| Ctrl+Shift+↑ / ↓         | Jump to the previous or next prompt                        |
+| Ctrl+Shift+F             | Search your messages in the current conversation           |
 | Ctrl+Q                   | Quit                                                       |
+
+After three prompts, a minimap appears in the left margin. Hover a mark to preview the
+prompt and reply, or click to jump. The arrows step through individual messages even when
+several share a mark. Open the list above the marks to search your prompts. Use ↑ and ↓ to
+select a match, Enter to jump, or Escape to return to your draft.
 
 Clicking a link copies its address, since the page cannot open a browser on your computer. A
 GitHub pull request link instead opens the pull request viewer in a split beside the chat (in Rex);
