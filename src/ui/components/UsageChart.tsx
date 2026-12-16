@@ -1,4 +1,4 @@
-import { type CSSProperties, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LIMIT_PROVIDER_META, type LimitProvider } from "../../shared/limits";
 import { PROVIDER_META, type Provider, type Totals } from "../../shared/spending";
 
@@ -233,15 +233,13 @@ export function UsageAreaChart({
   metric: "cost" | "tokens";
   loading?: boolean;
 }) {
-  const [hoverFrac, setHoverFrac] = useState<number | null>(null);
+  const [bucketIndex, setBucketIndex] = useState<number | null>(null);
   const plotRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const cursorRef = useRef<{ x: number; y: number } | null>(null);
 
   const hoverIdx =
-    hoverFrac === null || buckets.length === 0
-      ? null
-      : Math.min(buckets.length - 1, Math.round(hoverFrac * (buckets.length - 1)));
+    bucketIndex === null || buckets.length === 0 ? null : Math.min(buckets.length - 1, bucketIndex);
 
   const positionTooltip = useCallback(() => {
     const plot = plotRef.current;
@@ -256,43 +254,47 @@ export function UsageAreaChart({
     const y = cur.y + 12 + th <= ph ? cur.y + 12 : cur.y - 12 - th;
     const clampedX = Math.min(Math.max(0, x), Math.max(0, pw - tw));
     const clampedY = Math.min(Math.max(0, y), Math.max(0, ph - th));
-    plot.style.setProperty("--usage-tip-left", `${clampedX}px`);
-    plot.style.setProperty("--usage-tip-top", `${clampedY}px`);
+    tip.style.setProperty("--usage-tip-left", `${clampedX}px`);
+    tip.style.setProperty("--usage-tip-top", `${clampedY}px`);
   }, []);
 
   useLayoutEffect(() => {
     if (hoverIdx !== null) positionTooltip();
-  }, [hoverIdx, positionTooltip]);
+  });
 
-  const valOf = (b: ChartBucket, p: Provider) => {
-    const v = b.byProvider.get(p);
-    if (!v) return 0;
-    return metric === "tokens" ? v.tokens : v.cost;
-  };
+  const { scale, stepX, series, valOf, formatVal } = useMemo(() => {
+    const valOf = (b: ChartBucket, p: Provider) => {
+      const v = b.byProvider.get(p);
+      if (!v) return 0;
+      return metric === "tokens" ? v.tokens : v.cost;
+    };
 
-  let peak = 0;
-  for (const b of buckets) {
-    for (const p of providers) {
-      const val = valOf(b, p);
-      if (val > peak) peak = val;
+    let peak = 0;
+    for (const b of buckets) {
+      for (const p of providers) {
+        const val = valOf(b, p);
+        if (val > peak) peak = val;
+      }
     }
-  }
-  const scale = niceScale(peak, metric === "tokens" ? 1 : 0.01);
-  const stepX = buckets.length < 2 ? 0 : CHART_WIDTH / (buckets.length - 1);
-  const formatVal = (v: number) => (metric === "tokens" ? formatCompactTokens(v) : formatUsd(v));
+    const scale = niceScale(peak, metric === "tokens" ? 1 : 0.01);
+    const stepX = buckets.length < 2 ? 0 : CHART_WIDTH / (buckets.length - 1);
+    const formatVal = (v: number) => (metric === "tokens" ? formatCompactTokens(v) : formatUsd(v));
 
-  const series = providers
-    .map((p) => {
-      const pts: Point[] = buckets.map((b, i) => ({
-        x: i * stepX,
-        y: yPos(valOf(b, p), scale.max),
-      }));
-      const line = splineLinePath(buildSpline(pts));
-      let sum = 0;
-      for (const b of buckets) sum += valOf(b, p);
-      return { provider: p, total: sum, line, area: splineAreaPath(line) };
-    })
-    .sort((a, b) => b.total - a.total);
+    const series = providers
+      .map((p) => {
+        const pts: Point[] = buckets.map((b, i) => ({
+          x: i * stepX,
+          y: yPos(valOf(b, p), scale.max),
+        }));
+        const line = splineLinePath(buildSpline(pts));
+        let sum = 0;
+        for (const b of buckets) sum += valOf(b, p);
+        return { provider: p, total: sum, line, area: splineAreaPath(line) };
+      })
+      .sort((a, b) => b.total - a.total);
+
+    return { scale, stepX, series, valOf, formatVal };
+  }, [buckets, providers, metric]);
 
   const firstLabel = buckets[0]?.axisLabel ?? "";
   const midLabel = buckets[Math.floor(buckets.length / 2)]?.axisLabel ?? "";
@@ -330,11 +332,11 @@ export function UsageAreaChart({
             const y = Math.min(rect.height, Math.max(0, e.clientY - rect.top));
             cursorRef.current = { x, y };
             positionTooltip();
-            setHoverFrac(x / rect.width);
+            setBucketIndex(Math.round((x / rect.width) * (buckets.length - 1)));
           }}
           onMouseLeave={() => {
             cursorRef.current = null;
-            setHoverFrac(null);
+            setBucketIndex(null);
           }}
         >
           <svg

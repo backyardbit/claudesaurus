@@ -329,6 +329,11 @@
 }
 
 .usage-scroll {
+  --report-width: 72rem;
+  @media (pointer: fine) {
+    width: min(100%, calc(var(--report-width) + var(--scrollbar)));
+    align-self: center;
+  }
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -336,7 +341,7 @@
 }
 
 .usage-container {
-  max-width: 72rem;
+  max-width: var(--report-width);
   margin: 0 auto;
   padding: 1.5rem clamp(1rem, 3vw, 2rem) 2.5rem;
 }
@@ -754,7 +759,6 @@
 
 .usage-table tbody tr {
   position: relative;
-  transition: background-color 0.1s;
 }
 
 .usage-table tbody tr:hover {

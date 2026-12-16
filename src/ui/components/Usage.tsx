@@ -7,7 +7,7 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { z } from "zod";
 import { LIMIT_PROVIDER_META, LIMIT_PROVIDERS, type LimitProvider } from "../../shared/limits";
@@ -559,7 +559,7 @@ function ModelDetailModal({
   );
 }
 
-function UsageBody({
+const UsageBody = memo(function UsageBody({
   report,
   metric,
   hiddenProviders,
@@ -990,7 +990,7 @@ function UsageBody({
       </section>
     </div>
   );
-}
+});
 
 export function Usage() {
   const actions = useActions();
@@ -999,6 +999,7 @@ export function Usage() {
   const report = useAppState((s) => s.report);
   const limitsReport = useAppState((s) => s.limits);
   const running = useAppState((s) => s.running);
+  const scroll = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
 
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
@@ -1171,7 +1172,13 @@ export function Usage() {
               else actions.setUsageOpen(false);
             }}
           >
-            <div className="usage-shell">
+            <div
+              className="usage-shell"
+              onWheel={(event) => {
+                if (event.target === event.currentTarget && scroll.current)
+                  scroll.current.scrollTop += event.deltaY;
+              }}
+            >
               <header className="usage-header" data-limits={isLimits ? "true" : undefined}>
                 <div className="usage-header-inner">
                   <nav aria-label="Usage breadcrumb" className="usage-breadcrumb">
@@ -1281,7 +1288,7 @@ export function Usage() {
                   </div>
                 </div>
               </header>
-              <div className="usage-scroll">
+              <div className="usage-scroll" ref={scroll}>
                 <div className="usage-container">
                   {isLimits ? (
                     limitsReport ? (
