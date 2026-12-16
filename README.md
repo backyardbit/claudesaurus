@@ -458,14 +458,16 @@ replay and check for visible syntax colors after the scroll.
 Run `node scripts/bench-scroll.mjs --history` for a 500-turn replay. It times opening message
 history through synchronous layout, then checks the last result, search and keyboard navigation.
 
-Try `CLAUDESAURUS_SCROLL_GUTTERS=1 claudesaurus` in Rex to move the message rail and Latest
-arrow outside the scrolling image. This lets Pixel reuse more of its existing image strips.
-The experiment applies to fine pointers above 480 CSS pixels. In narrower views the normal
-layout returns. The same PixelGUI renderer handles both layouts.
+In Rex, the message rail and Latest arrow sit outside the scrolling image so Pixel can reuse
+more image strips. This is the default with a fine pointer above 480 CSS pixels. Narrower
+views and views reporting a coarse pointer keep the centered Latest button. The scrollbar
+sits beside the text column when gutters are active. To use the centered button at all widths,
+run `CLAUDESAURUS_SCROLL_GUTTERS=0 claudesaurus`.
 
 Compare `node scripts/bench-scroll.mjs --highlighted --uploads` with the same command plus
-`--scroll-gutters`. Add `--split` to both for a narrower pane. Each pass moves 90 steps in one
-direction. The trace counts 32-bit Kitty image uploads and their pixel area at the launcher,
+`--no-scroll-gutters`. Add `--split` or `--wide` to both to change the pane width. Each chat pass
+moves 90 steps in one direction. Use `--history --uploads` for 120 steps inside the history
+popup. The trace counts 32-bit Kitty image uploads and their pixel area at the launcher,
 including shared memory uploads. Run without `--uploads` for timing, since tracing adds overhead.
 
 Compare runs on the same machine. The script reports gaps between animation callbacks in

@@ -152,6 +152,32 @@ async function measureHistory() {
   return { openAndLayoutMs: times.map((n) => Number(n.toFixed(1))) };
 }
 
+async function measureListUploads() {
+  document.querySelector(".map-rail button").click();
+  await new Promise(requestAnimationFrame);
+  const list = document.querySelector(".map-results");
+  const panel = list.closest(".map-history");
+  const transcript = document.querySelector(".scroller");
+  const before = transcript.scrollTop;
+  list.scrollTop = 1000;
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  const start = Date.now();
+  for (let i = 1; i <= 120; i++) {
+    await new Promise(requestAnimationFrame);
+    list.scrollTop = 1000 + i * 12;
+  }
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const box = panel.getBoundingClientRect();
+  const bounds = panel.offsetParent.getBoundingClientRect();
+  if (
+    Math.abs(box.top + box.bottom - bounds.top - bounds.bottom) > 2 ||
+    Math.abs(list.scrollTop - 2440) > 1 ||
+    transcript.scrollTop !== before
+  )
+    throw new Error("History list lost its position or moved the transcript");
+  return [{ step: 12, start, end: Date.now() }];
+}
+
 async function measureUploads(gutters) {
   const view = document.querySelector(".scroller");
   const viewport = view.parentElement;
@@ -174,6 +200,18 @@ async function measureUploads(gutters) {
       )
     )
       throw new Error("Latest overlaps the scroll surface or is unreachable");
+    const bounds = viewport.getBoundingClientRect();
+    for (const x of [bounds.left + 2, bounds.right - 2]) {
+      const target = document.elementFromPoint(x, bounds.top + 50);
+      if (target !== viewport && !target.closest(".map-rail"))
+        throw new Error("Gutter does not receive wheel input");
+      for (const deltaY of [3, 115, -115, -3]) {
+        const before = view.scrollTop;
+        target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY }));
+        if (Math.abs(view.scrollTop - before - deltaY) > 1)
+          throw new Error("Lost or doubled gutter wheel");
+      }
+    }
     for (const target of [viewport, document.querySelector(".map-rail")]) {
       const before = view.scrollTop;
       target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 24 }));
@@ -222,7 +260,7 @@ function reportUploads(trace, passes) {
   }
 }
 
-const gutters = process.argv.includes("--scroll-gutters");
+const gutters = !process.argv.includes("--no-scroll-gutters");
 const trace = process.argv.includes("--uploads")
   ? path.resolve(`.tmp/uploads-${process.pid}.jsonl`)
   : null;
@@ -238,8 +276,8 @@ const session = JSON.parse(
     process.cwd(),
     "--",
     "env",
+    ...(gutters ? ["-u", "CLAUDESAURUS_SCROLL_GUTTERS"] : ["CLAUDESAURUS_SCROLL_GUTTERS=0"]),
     `CLAUDESAURUS_REPLAY=${file}`,
-    `CLAUDESAURUS_SCROLL_GUTTERS=${gutters ? "1" : "0"}`,
     ...(trace ? [`SCROLL_TRACE=${trace}`] : []),
     process.execPath,
     ...(trace ? ["--import", path.resolve("scripts/lib/scroll-uploads.mjs")] : []),
@@ -252,7 +290,11 @@ if (trace) fs.writeFileSync(trace, "");
 try {
   await delay(historyOnly ? 6500 : 4000);
   const port = debugPort(appPid(block));
-  const width = process.argv.includes("--split") ? 1200 : 1800;
+  const width = process.argv.includes("--split")
+    ? 1200
+    : process.argv.includes("--wide")
+      ? 3000
+      : 1800;
   rex("send", "-s", session.session_id, "-b", block, `\x1b[48;40;100;1440;${width}t`);
   await evaluate(port, "document.fonts.ready.then(()=>true)");
   await delay(800);
@@ -260,7 +302,9 @@ try {
   console.log({ size, gutters });
   if (Math.abs(size[0] * size[2] - width) > 2 || Math.abs(size[1] * size[2] - 1440) > 2)
     throw new Error(`Expected a ${width} × 1440 pane`);
-  if (trace) {
+  if (trace && historyOnly) {
+    reportUploads(trace, await evaluate(port, `(${measureListUploads})()`));
+  } else if (trace) {
     reportUploads(trace, await evaluate(port, `(${measureUploads})(${gutters})`));
   } else if (historyOnly) {
     console.log(await evaluate(port, `(${measureHistory})()`));

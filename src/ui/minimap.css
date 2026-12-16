@@ -115,8 +115,9 @@
   pointer-events: auto;
   display: flex;
   flex-direction: column;
-  top: 50%;
-  transform: translateY(-50%);
+  inset-block: 0;
+  margin-block: auto;
+  height: fit-content;
   max-height: calc(100% - 1rem);
   padding: 0.65rem;
   & header,
