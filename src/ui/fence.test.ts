@@ -50,10 +50,11 @@ test("a block inside a list is tracked too", () => {
   expect(render("- item\n\n  ```html\n  <p>\n  ```", true)).toContain("<iframe");
 });
 
-test("source remains one escaped text run even in a large finished block", () => {
+test("large finished blocks keep escaped source intact across coarse line groups", () => {
   const code = 'const element = "<button>";\n'.repeat(600);
   const page = render(`\`\`\`js\n${code}\`\`\``, false);
-  expect(page).toContain("const element = &quot;&lt;button&gt;&quot;;\n".repeat(600));
+  const group = "const element = &quot;&lt;button&gt;&quot;;\n".repeat(40);
+  expect(page).toContain(`<span>${group}</span>`.repeat(15));
   expect(page).not.toContain("<button>");
 });
 
