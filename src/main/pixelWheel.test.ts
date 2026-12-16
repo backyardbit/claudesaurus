@@ -95,6 +95,22 @@ describe("patched PageInput precise trackpad scrolling", () => {
     vi.useRealTimers();
   });
 
+  test("forwards small trackpad samples before paint but bounds their combined travel", () => {
+    const { input, sent } = createInput();
+    const move = (deltaY: number) =>
+      input.wheel({ x: 800, y: 480, deltaX: 0, deltaY, precise: true, mods: MODS });
+    move(-120);
+    vi.advanceTimersByTime(8);
+    input.onFramePresented(false);
+    move(-120);
+    expect(sent.map((event) => event.deltaY)).toEqual([60, 60]);
+    move(-200);
+    expect(sent).toHaveLength(2);
+    input.onFramePresented(true);
+    expect(sent.map((event) => event.deltaY)).toEqual([60, 60, 100]);
+    input.stop();
+  });
+
   test("dispatches normal scroll immediately and caps huge flicks per presented frame", () => {
     const { input, sent } = createInput({ width: 2444, height: 1734 }, 2, 8.33);
 
