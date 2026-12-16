@@ -97,70 +97,104 @@ async function measure(mode) {
   };
 }
 
-async function measureUsageUploads() {
+async function measureUsageUploads(limits) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const button = document.querySelector(".spend-button");
   button.click();
-  const deadline = performance.now() + 5000;
-  while (
-    !document.querySelector(
-      '.usage-scroll :is(.usage-stack[aria-busy="false"], .usage-limits-stack:not([aria-busy="true"]))',
-    )
-  ) {
-    if (performance.now() >= deadline) throw new Error("Usage report did not finish loading");
-    await new Promise(requestAnimationFrame);
-  }
-  await wait(350);
-  const view = document.querySelector(".usage-scroll");
-  if (!view || !document.querySelector("dialog.spending[open]")) throw Error("usage not open");
-  const range = view.scrollHeight - view.clientHeight;
-  if (range < 90) throw Error("Choose a usage report with at least 90px of overflow");
-  if (view.getBoundingClientRect().left > 1) {
-    for (const x of [2, innerWidth - 2]) {
-      const target = document.elementFromPoint(x, view.getBoundingClientRect().top + 30);
-      const before = view.scrollTop;
-      target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 24 }));
-      if (Math.abs(view.scrollTop - before - 24) > 1) throw Error("Usage gutter wheel missed");
-    }
-    view.scrollTop = 0;
-  }
-  const plot = view.querySelector(".usage-plot");
-  if (plot) {
-    const rect = plot.getBoundingClientRect();
-    for (const frac of [0.05, 0.5, 0.95]) {
-      plot.dispatchEvent(
-        new MouseEvent("mousemove", {
-          bubbles: true,
-          clientX: rect.left + frac * rect.width,
-          clientY: rect.top + rect.height / 2,
-        }),
-      );
-      await wait(50);
-      if (!plot.querySelector(".usage-tooltip")) throw Error("missing tooltip");
-    }
-    plot.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }));
-    await wait(100);
-    if (plot.querySelector(".usage-tooltip")) throw Error("tooltip stuck");
-  }
+  await new Promise(requestAnimationFrame);
+  const metrics = [...document.querySelectorAll('fieldset[aria-label="Usage metric"] button')];
+  const previous = metrics.find((b) => b.getAttribute("aria-pressed") === "true");
   const passes = [];
-  for (const label of ["down", "up"]) {
-    await wait(350);
-    const delta = Math.min(12, Math.floor(range / 90));
-    const start = Date.now();
-    for (let i = 1; i <= 90; i++) {
+  if (limits) metrics.find((b) => b.textContent === "Limits").click();
+  try {
+    const deadline = performance.now() + 5000;
+    while (
+      !document.querySelector(
+        limits
+          ? ".usage-limits-stack:not([aria-busy=true])"
+          : '.usage-scroll :is(.usage-stack[aria-busy="false"], .usage-limits-stack:not([aria-busy="true"]))',
+      )
+    ) {
+      if (performance.now() >= deadline) throw new Error("Usage report did not finish loading");
       await new Promise(requestAnimationFrame);
-      view.scrollTop = (label === "down" ? i : 90 - i) * delta;
     }
-    await wait(150);
-    if (Math.abs(view.scrollTop - (label === "down" ? 90 * delta : 0)) > 1)
-      throw Error("scroll missed");
-    passes.push({
-      step: `${label} ${delta}px ${view.clientWidth}w chart=${!!plot}`,
-      start,
-      end: Date.now(),
-    });
+    await wait(350);
+    const view = document.querySelector(".usage-scroll");
+    if (!view || !document.querySelector("dialog.spending[open]")) throw Error("usage not open");
+    const range = view.scrollHeight - view.clientHeight;
+    if (range < 90) throw Error("Choose a usage report with at least 90px of overflow");
+    if (view.getBoundingClientRect().left > 1) {
+      for (const x of [2, innerWidth - 2]) {
+        const target = document.elementFromPoint(x, view.getBoundingClientRect().top + 30);
+        const before = view.scrollTop;
+        target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 24 }));
+        if (Math.abs(view.scrollTop - before - 24) > 1) throw Error("Usage gutter wheel missed");
+      }
+      view.scrollTop = 0;
+    }
+    if (limits) {
+      const bar = view.querySelector(".usage-limit-bar");
+      if (!bar) throw Error("Limits benchmark needs a limit bar");
+      const enter = () => bar.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      const leave = () =>
+        bar.dispatchEvent(
+          new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }),
+        );
+      enter();
+      await new Promise(requestAnimationFrame);
+      const flashed = view.querySelector(".usage-limit-popover");
+      leave();
+      await wait(250);
+      if (flashed || view.querySelector(".usage-limit-popover"))
+        throw Error("Passing over a bar opened limit details");
+      enter();
+      await wait(250);
+      if (!view.querySelector(".usage-limit-popover"))
+        throw Error("Missing limit details on hover");
+      leave();
+      await wait(100);
+    }
+    const plot = view.querySelector(".usage-plot");
+    if (plot) {
+      const rect = plot.getBoundingClientRect();
+      for (const frac of [0.05, 0.5, 0.95]) {
+        plot.dispatchEvent(
+          new MouseEvent("mousemove", {
+            bubbles: true,
+            clientX: rect.left + frac * rect.width,
+            clientY: rect.top + rect.height / 2,
+          }),
+        );
+        await wait(50);
+        if (!plot.querySelector(".usage-tooltip")) throw Error("missing tooltip");
+      }
+      plot.dispatchEvent(
+        new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }),
+      );
+      await wait(100);
+      if (plot.querySelector(".usage-tooltip")) throw Error("tooltip stuck");
+    }
+    for (const label of ["down", "up"]) {
+      await wait(350);
+      const delta = Math.min(12, Math.floor(range / 90));
+      const start = Date.now();
+      for (let i = 1; i <= 90; i++) {
+        await new Promise(requestAnimationFrame);
+        view.scrollTop = (label === "down" ? i : 90 - i) * delta;
+      }
+      await wait(150);
+      if (Math.abs(view.scrollTop - (label === "down" ? 90 * delta : 0)) > 1)
+        throw Error("scroll missed");
+      passes.push({
+        step: `${label} ${delta}px ${view.clientWidth}w chart=${!!plot}`,
+        start,
+        end: Date.now(),
+      });
+    }
+  } finally {
+    if (limits) previous.click();
+    document.querySelector('[aria-label="Close usage"]').click();
   }
-  document.querySelector('[aria-label="Close usage"]').click();
   await wait(100);
   if (document.querySelector("dialog.spending[open]")) throw Error("usage failed to close");
   return passes;
@@ -393,7 +427,8 @@ function reportUploads(trace, passes) {
 }
 
 const gutters = !process.argv.includes("--no-scroll-gutters");
-const usage = process.argv.includes("--usage");
+const limits = process.argv.includes("--limits");
+const usage = limits || process.argv.includes("--usage");
 const trace =
   usage || process.argv.includes("--uploads")
     ? path.resolve(`.tmp/uploads-${process.pid}.jsonl`)
@@ -437,7 +472,7 @@ try {
   if (Math.abs(size[0] * size[2] - width) > 2 || Math.abs(size[1] * size[2] - 1440) > 2)
     throw new Error(`Expected a ${width} × 1440 pane`);
   if (usage) {
-    reportUploads(trace, await evaluate(port, `(${measureUsageUploads})()`));
+    reportUploads(trace, await evaluate(port, `(${measureUsageUploads})(${limits})`));
   } else if (modelsOnly) {
     console.log(await evaluate(port, `(${measureModels})()`));
   } else if (trace && historyOnly) {
