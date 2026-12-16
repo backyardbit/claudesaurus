@@ -1,3 +1,4 @@
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronUp, List, Search, X } from "lucide-react";
 import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
@@ -273,16 +274,27 @@ function History({
 }) {
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
-  const row = useCallback(
-    (el: HTMLButtonElement | null) => el?.scrollIntoView({ block: "nearest" }),
-    [],
-  );
+  const list = useRef<HTMLDivElement>(null);
   const needle = query.trim().toLowerCase();
-  const results = needle ? entries.filter((e) => e.text.toLowerCase().includes(needle)) : entries;
+  const results = useMemo(
+    () => (needle ? entries.filter((e) => e.text.toLowerCase().includes(needle)) : entries),
+    [entries, needle],
+  );
   const [choice, setChoice] = useState(current);
+  const rows = useVirtualizer({
+    count: results.length,
+    getScrollElement: () => list.current,
+    estimateSize: () => 40,
+    getItemKey: useCallback((index: number) => results[index]?.id ?? index, [results]),
+    overscan: 6,
+  });
   useLayoutEffect(() => {
     search.current?.focus();
   }, []);
+  useLayoutEffect(() => {
+    if (results.length)
+      rows.scrollToIndex(choice, { align: needle && choice === 0 ? "start" : "auto" });
+  }, [rows, choice, needle, results.length]);
 
   return (
     <div className="map-history">
@@ -317,21 +329,34 @@ function History({
           }}
         />
       </label>
-      <div className="map-results">
+      <div className="map-results" ref={list}>
         {results.length === 0 && <p>No matching messages</p>}
-        {results.map((entry, i) => (
-          <button
-            type="button"
-            key={entry.id}
-            ref={choice === i ? row : null}
-            data-choice={choice === i || undefined}
-            aria-current={entry.index === current ? "location" : undefined}
-            onClick={() => jump(entry.index)}
-          >
-            <span className="mono">{entry.index + 1}</span>
-            <span>{entry.text}</span>
-          </button>
-        ))}
+        <div style={{ height: rows.getTotalSize(), position: "relative" }}>
+          {rows.getVirtualItems().map(({ index: i, start }) => {
+            const entry = results[i];
+            if (!entry) return null;
+            return (
+              <button
+                type="button"
+                key={entry.id}
+                ref={rows.measureElement}
+                data-index={i}
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  transform: `translateY(${start}px)`,
+                }}
+                data-choice={choice === i || undefined}
+                aria-current={entry.index === current ? "location" : undefined}
+                onClick={() => jump(entry.index)}
+              >
+                <span className="mono">{entry.index + 1}</span>
+                <span>{entry.text}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
