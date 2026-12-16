@@ -136,18 +136,24 @@ export const Source = memo(function Source({
       }
     };
     const paint = (parts: Token[][]) => {
-      cleanups = Array.from(element.children, (span, index) => {
+      const targets = parts.length === 1 ? [element] : Array.from(element.children);
+      cleanups = targets.map((span, index) => {
         let pairs: [Highlight, StaticRange][] = [];
         const clear = () => {
           for (const [group, range] of pairs) group.delete(range);
           pairs = [];
         };
-        const stop = observeVisibility(span, root, (near) => {
+        const update = (near: boolean) => {
           if (!near) return clear();
           if (!span.firstChild || pairs.length) return;
           pairs = buildRanges(span.firstChild, parts[index] ?? []);
           for (const [group, range] of pairs) group.add(range);
-        });
+        };
+        if (span === element) {
+          update(true);
+          return clear;
+        }
+        const stop = observeVisibility(span, root, update);
         return () => {
           stop();
           clear();
@@ -203,7 +209,9 @@ export const Source = memo(function Source({
   }, [language, source, writing, slices]);
   return (
     <code ref={code} className={`language-${language}`}>
-      {writing ? source : slices.map(({ offset, text }) => <span key={offset}>{text}</span>)}
+      {slices.length <= 1
+        ? source
+        : slices.map(({ offset, text }) => <span key={offset}>{text}</span>)}
     </code>
   );
 });
