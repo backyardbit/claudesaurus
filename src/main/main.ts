@@ -577,7 +577,9 @@ function emit(original: MainMessage) {
     currentAgentId = message.session.agent.id;
     canResumeSession = message.session.features.resume;
     hasConversation = message.session.loadingHistory;
-    history = history.filter((earlier) => earlier.type === "account" || earlier.type === "signedOut");
+    history = history.filter(
+      (earlier) => earlier.type === "account" || earlier.type === "signedOut",
+    );
     const stored = sessionStore.get(sessionId);
     threadNamer.start(
       hasConversation || isSubagent || process.env.CLAUDESAURUS_REPLAY || stored?.lunaNamed
@@ -730,6 +732,17 @@ function listModels() {
   catalog.list([...installed].map((id) => ({ id, name: agentName(id, null) })));
 }
 
+function deliverPrompt(message: Draft, steer: boolean) {
+  threadClose?.reset();
+  autoClose?.userWrote();
+  emit({ type: "userMessage", text: message.text, images: message.images });
+  if (!steer || background.inSelfTurn()) {
+    background.promptStarting();
+    void agent.prompt(bash.withContext(message.text), message.images);
+  } else {
+    void agent.steer(bash.withContext(message.text), message.images);
+  }
+}
 let routing = false;
 async function sendSelected(model: ModelChoice, draft: Draft) {
   const id = model.agent.id;
@@ -773,11 +786,7 @@ async function sendSelected(model: ModelChoice, draft: Draft) {
         send({ type: "toast", text: "Could not save default agent" });
       }
     }
-    threadClose?.reset();
-    autoClose?.userWrote();
-    emit({ type: "userMessage", ...draft });
-    background.promptStarting();
-    void target.prompt(bash.withContext(draft.text), draft.images);
+    deliverPrompt(draft, false);
   } finally {
     routing = false;
   }
@@ -1078,15 +1087,7 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
         void sendSelected(message.model, { text: message.text, images: message.images });
         break;
       }
-      threadClose?.reset();
-      autoClose?.userWrote();
-      emit({ type: "userMessage", text: message.text, images: message.images });
-      if (message.type === "prompt" || background.inSelfTurn()) {
-        background.promptStarting();
-        void agent.prompt(bash.withContext(message.text), message.images);
-      } else {
-        void agent.steer(bash.withContext(message.text), message.images);
-      }
+      deliverPrompt(message, message.type === "steer");
       break;
     case "cancel":
       subagents.stopThisTurn();
