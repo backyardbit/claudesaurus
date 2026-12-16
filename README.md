@@ -458,6 +458,13 @@ replay and check for visible syntax colors after the scroll.
 Run `node scripts/bench-scroll.mjs --history` for a 500-turn replay. It times opening message
 history through synchronous layout, then checks the last result, search and keyboard navigation.
 
+Run `node scripts/bench-scroll.mjs --models` to time keyboard navigation and filtering in a
+140-model picker. It checks that matching rows stay mounted and search resets the list position.
+
+Run `node scripts/bench-scroll.mjs --usage --wide` to check dashboard scrolling and hover
+behavior. It opens the local usage report, including the usual limits refresh, and prints
+image counts and dimensions only. The selected report needs at least 90 CSS pixels of overflow.
+
 In Rex, the message rail and Latest arrow sit outside the scrolling image so Pixel can reuse
 more image strips. This is the default with a fine pointer above 480 CSS pixels. Narrower
 views and views reporting a coarse pointer keep the centered Latest button. The scrollbar

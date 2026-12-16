@@ -1,5 +1,5 @@
 import { Check, ChevronDown, LayoutGrid, Search, Star } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type ModelChoice, modelKey } from "../../shared/protocol";
 import { useActions, useAppState } from "../store";
 import { choices, modelOptions } from "./ConfigChips";
@@ -20,17 +20,19 @@ export function useModels() {
       s.items.some((i) => i.kind === "user" || i.kind === "assistant"),
   );
   const available = useAppState((s) => !s.signedOut && s.phase === "ready");
-  const option = available ? modelOptions(config)[0] : undefined;
-  const local = agent && option ? choices(option).map((c) => ({ ...c, agent })) : [];
-  const current = local.find((m) => m.value === option?.currentValue);
-  const selected = pending ?? current;
-  const models = locked ? local : [...local, ...catalog.filter((m) => m.agent.id !== agent?.id)];
-  const starred = (m: ModelChoice) => favorites.includes(modelKey(m));
-  function pick(m: ModelChoice) {
-    if (locked && option) actions.setConfig(option.id, m.value);
-    else actions.pickModel(current && modelKey(current) === modelKey(m) ? null : m);
-  }
-  return { models, selected, starred, pick, locked };
+  return useMemo(() => {
+    const option = available ? modelOptions(config)[0] : undefined;
+    const local = agent && option ? choices(option).map((c) => ({ ...c, agent })) : [];
+    const current = local.find((m) => m.value === option?.currentValue);
+    const selected = pending ?? current;
+    const models = locked ? local : [...local, ...catalog.filter((m) => m.agent.id !== agent?.id)];
+    const starred = (m: ModelChoice) => favorites.includes(modelKey(m));
+    function pick(m: ModelChoice) {
+      if (locked && option) actions.setConfig(option.id, m.value);
+      else actions.pickModel(current && modelKey(current) === modelKey(m) ? null : m);
+    }
+    return { models, selected, starred, pick, locked };
+  }, [available, config, agent, pending, locked, catalog, favorites, actions]);
 }
 
 export function filterModels(
@@ -48,8 +50,61 @@ export function filterModels(
       ? 3
       : 4;
   }
-  return models.filter((m) => score(m) < 4).sort((a, b) => score(a) - score(b));
+  const groups: ModelChoice[][] = [[], [], [], []];
+  for (const model of models) groups[score(model)]?.push(model);
+  return groups.flat();
 }
+
+const ModelRow = memo(function ModelRow({
+  model: m,
+  marked,
+  current,
+  active,
+  shortcut,
+  choose,
+  toggleFavorite,
+}: {
+  model: ModelChoice;
+  marked: boolean;
+  current: boolean | undefined;
+  active: boolean;
+  shortcut: number | undefined;
+  choose: (model: ModelChoice) => void;
+  toggleFavorite: (key: string, value: boolean) => void;
+}) {
+  return (
+    <div className="model-row" data-active={active || undefined}>
+      <button
+        type="button"
+        className="model-choice"
+        aria-current={current}
+        ref={active ? (el) => el?.scrollIntoView({ block: "nearest" }) : null}
+        onClick={() => choose(m)}
+        title={m.description ?? m.value}
+      >
+        <span className="model-label">
+          <span>{m.name}</span>
+          <span className="model-provider">
+            <AgentMark agentId={m.agent.id} name={m.agent.name} />
+            {m.agent.name}
+          </span>
+        </span>
+        {current && <Check size={15} />}
+        {shortcut && <kbd>⌃{shortcut}</kbd>}
+      </button>
+      <button
+        type="button"
+        className="model-star"
+        aria-pressed={marked}
+        title={marked ? "Remove from favorites" : "Add to favorites"}
+        aria-label={`${marked ? "Unfavorite" : "Favorite"} ${m.agent.name} ${m.name}`}
+        onClick={() => toggleFavorite(modelKey(m), !marked)}
+      >
+        <Star size={15} fill={marked ? "currentColor" : "none"} />
+      </button>
+    </div>
+  );
+});
 
 function ModelMenu({ close }: { close: () => void }) {
   const { models, selected, starred, pick, locked } = useModels();
@@ -60,17 +115,24 @@ function ModelMenu({ close }: { close: () => void }) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(-1);
   const input = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLDivElement>(null);
   useEffect(() => {
     input.current?.focus();
   }, []);
-  const agents = new Map(models.map((m) => [m.agent.id, m.agent.name]));
-  const visible = filterModels(
-    models.filter(
-      (m) =>
-        query.trim() || tab === "all" || (tab === "favorites" ? starred(m) : m.agent.id === tab),
-    ),
-    query,
-    starred,
+  const agents = useMemo(() => new Map(models.map((m) => [m.agent.id, m.agent.name])), [models]);
+  const visible = useMemo(
+    () =>
+      filterModels(
+        models.filter(
+          (m) =>
+            query.trim() ||
+            tab === "all" ||
+            (tab === "favorites" ? starred(m) : m.agent.id === tab),
+        ),
+        query,
+        starred,
+      ),
+    [models, query, tab, starred],
   );
   const position = Math.min(index, visible.length - 1);
   const active = visible[position];
@@ -81,11 +143,23 @@ function ModelMenu({ close }: { close: () => void }) {
     setIndex(-1);
     input.current?.focus();
   }
-  function choose(m: ModelChoice) {
-    pick(m);
-    close();
-    document.querySelector<HTMLTextAreaElement>(".composer-wrap textarea")?.focus();
-  }
+  const choose = useCallback(
+    (m: ModelChoice) => {
+      pick(m);
+      close();
+      document.querySelector<HTMLTextAreaElement>(".composer-wrap textarea")?.focus();
+    },
+    [pick, close],
+  );
+  const toggleFavorite = useCallback(
+    (key: string, value: boolean) => {
+      setSection(tab);
+      setIndex(-1);
+      actions.favorite(key, value);
+      input.current?.focus();
+    },
+    [actions, tab],
+  );
   return (
     <div className="model-menu">
       {!query.trim() && (
@@ -131,6 +205,7 @@ function ModelMenu({ close }: { close: () => void }) {
             aria-label="Search models and providers"
             value={query}
             onChange={(e) => {
+              if (results.current) results.current.scrollTop = 0;
               setQuery(e.target.value);
               setIndex(-1);
             }}
@@ -156,49 +231,19 @@ function ModelMenu({ close }: { close: () => void }) {
           />
           <kbd>esc</kbd>
         </label>
-        <div className="model-results" key={query || tab}>
-          {visible.map((m, i) => {
-            const key = modelKey(m);
-            const marked = starred(m);
-            const current = selected && modelKey(selected) === key;
-            return (
-              <div key={key} className="model-row" data-active={active === m || undefined}>
-                <button
-                  type="button"
-                  className="model-choice"
-                  aria-current={current}
-                  ref={active === m ? (el) => el?.scrollIntoView({ block: "nearest" }) : null}
-                  onClick={() => choose(m)}
-                  title={m.description ?? m.value}
-                >
-                  <span className="model-label">
-                    <span>{m.name}</span>
-                    <span className="model-provider">
-                      <AgentMark agentId={m.agent.id} name={m.agent.name} />
-                      {m.agent.name}
-                    </span>
-                  </span>
-                  {current && <Check size={15} />}
-                  {shortcuts && i < 9 && <kbd>⌃{i + 1}</kbd>}
-                </button>
-                <button
-                  type="button"
-                  className="model-star"
-                  aria-pressed={marked}
-                  title={marked ? "Remove from favorites" : "Add to favorites"}
-                  aria-label={`${marked ? "Unfavorite" : "Favorite"} ${m.agent.name} ${m.name}`}
-                  onClick={() => {
-                    setSection(tab);
-                    setIndex(-1);
-                    actions.favorite(key, !marked);
-                    input.current?.focus();
-                  }}
-                >
-                  <Star size={15} fill={marked ? "currentColor" : "none"} />
-                </button>
-              </div>
-            );
-          })}
+        <div className="model-results" ref={results} key={tab}>
+          {visible.map((m, i) => (
+            <ModelRow
+              key={modelKey(m)}
+              model={m}
+              marked={starred(m)}
+              current={selected && modelKey(selected) === modelKey(m)}
+              active={active === m}
+              shortcut={shortcuts && i < 9 ? i + 1 : undefined}
+              choose={choose}
+              toggleFavorite={toggleFavorite}
+            />
+          ))}
           {loading && !locked ? (
             <div className="menu-title">Checking signed-in providers…</div>
           ) : (

@@ -3,6 +3,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { appPid, debugPort, evaluate, repairElectron, rex } from "./lib/app.mjs";
 
+const modelsOnly = process.argv.includes("--models");
 const historyOnly = process.argv.includes("--history");
 
 const highlighted = process.argv.includes("--highlighted");
@@ -10,7 +11,16 @@ const highlighted = process.argv.includes("--highlighted");
 function history() {
   const turns = highlighted ? 10 : historyOnly ? 500 : 100;
   const session = fs.readFileSync("test/fixtures/hello.jsonl", "utf8").split("\n")[0];
-  const messages = [session];
+  const fixture = JSON.parse(session);
+  if (modelsOnly) {
+    const model = fixture.session.configOptions.find((option) => option.id === "model");
+    model.options = Array.from({ length: 140 }, (_, i) => ({
+      name: `Model ${i}`,
+      value: `model${i}`,
+    }));
+    model.currentValue = "model0";
+  }
+  const messages = [JSON.stringify(fixture)];
   for (let i = 0; i < turns; i++) {
     for (const [sessionUpdate, text] of [
       ["user_message_chunk", `Question ${i}`],
@@ -85,6 +95,128 @@ async function measure(mode) {
     over25: stalls.length,
     stalls,
   };
+}
+
+async function measureUsageUploads() {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const button = document.querySelector(".spend-button");
+  button.click();
+  const deadline = performance.now() + 5000;
+  while (
+    !document.querySelector(
+      '.usage-scroll :is(.usage-stack[aria-busy="false"], .usage-limits-stack:not([aria-busy="true"]))',
+    )
+  ) {
+    if (performance.now() >= deadline) throw new Error("Usage report did not finish loading");
+    await new Promise(requestAnimationFrame);
+  }
+  await wait(350);
+  const view = document.querySelector(".usage-scroll");
+  if (!view || !document.querySelector("dialog.spending[open]")) throw Error("usage not open");
+  const range = view.scrollHeight - view.clientHeight;
+  if (range < 90) throw Error("Choose a usage report with at least 90px of overflow");
+  if (view.getBoundingClientRect().left > 1) {
+    for (const x of [2, innerWidth - 2]) {
+      const target = document.elementFromPoint(x, view.getBoundingClientRect().top + 30);
+      const before = view.scrollTop;
+      target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 24 }));
+      if (Math.abs(view.scrollTop - before - 24) > 1) throw Error("Usage gutter wheel missed");
+    }
+    view.scrollTop = 0;
+  }
+  const plot = view.querySelector(".usage-plot");
+  if (plot) {
+    const rect = plot.getBoundingClientRect();
+    for (const frac of [0.05, 0.5, 0.95]) {
+      plot.dispatchEvent(
+        new MouseEvent("mousemove", {
+          bubbles: true,
+          clientX: rect.left + frac * rect.width,
+          clientY: rect.top + rect.height / 2,
+        }),
+      );
+      await wait(50);
+      if (!plot.querySelector(".usage-tooltip")) throw Error("missing tooltip");
+    }
+    plot.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }));
+    await wait(100);
+    if (plot.querySelector(".usage-tooltip")) throw Error("tooltip stuck");
+  }
+  const passes = [];
+  for (const label of ["down", "up"]) {
+    await wait(350);
+    const delta = Math.min(12, Math.floor(range / 90));
+    const start = Date.now();
+    for (let i = 1; i <= 90; i++) {
+      await new Promise(requestAnimationFrame);
+      view.scrollTop = (label === "down" ? i : 90 - i) * delta;
+    }
+    await wait(150);
+    if (Math.abs(view.scrollTop - (label === "down" ? 90 * delta : 0)) > 1)
+      throw Error("scroll missed");
+    passes.push({
+      step: `${label} ${delta}px ${view.clientWidth}w chart=${!!plot}`,
+      start,
+      end: Date.now(),
+    });
+  }
+  document.querySelector('[aria-label="Close usage"]').click();
+  await wait(100);
+  if (document.querySelector("dialog.spending[open]")) throw Error("usage failed to close");
+  return passes;
+}
+
+async function measureModels() {
+  const frame = () => new Promise(requestAnimationFrame);
+  document.querySelector('[title^="Choose a model"]').click();
+  await frame();
+  document.querySelector('.model-rail [title="All models"]').click();
+  await frame();
+  const input = document.querySelector(".model-search input");
+  const list = document.querySelector(".model-results");
+  const first = list.firstElementChild;
+  const select = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+  const timings = { arrows: [], typing: [] };
+  for (let i = 0; i < 60; i++) {
+    await frame();
+    const start = performance.now();
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await Promise.resolve();
+    const active = list.querySelector("[data-active]");
+    const bounds = active.getBoundingClientRect();
+    timings.arrows.push(performance.now() - start);
+    if (active !== list.children[i] || bounds.bottom > list.getBoundingClientRect().bottom + 1)
+      throw new Error("Model selection missed its row");
+  }
+  for (const query of ["m", "mo", "mod", "mode", "model", "", "model139"]) {
+    await frame();
+    const start = performance.now();
+    select.call(input, query);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await Promise.resolve();
+    const top = list.scrollTop;
+    timings.typing.push(performance.now() - start);
+    if (!list.isConnected || top > 1) throw new Error("Model list remounted or did not reset");
+    if (
+      query !== "model139" &&
+      (list.firstElementChild !== first || list.childElementCount !== 140)
+    )
+      throw new Error("Matching rows were replaced");
+  }
+  if (list.childElementCount !== 1 || !list.textContent.includes("Model 139"))
+    throw new Error("Model filtering failed");
+  return Object.fromEntries(
+    Object.entries(timings).map(([name, values]) => {
+      values.sort((a, b) => a - b);
+      return [
+        name,
+        {
+          medianMs: Number(values[Math.floor(values.length / 2)].toFixed(1)),
+          maxMs: Number(values.at(-1).toFixed(1)),
+        },
+      ];
+    }),
+  );
 }
 
 async function measureHistory() {
@@ -261,9 +393,11 @@ function reportUploads(trace, passes) {
 }
 
 const gutters = !process.argv.includes("--no-scroll-gutters");
-const trace = process.argv.includes("--uploads")
-  ? path.resolve(`.tmp/uploads-${process.pid}.jsonl`)
-  : null;
+const usage = process.argv.includes("--usage");
+const trace =
+  usage || process.argv.includes("--uploads")
+    ? path.resolve(`.tmp/uploads-${process.pid}.jsonl`)
+    : null;
 repairElectron();
 fs.mkdirSync(".tmp", { recursive: true });
 const file = path.resolve(`.tmp/scroll-${process.pid}.jsonl`);
@@ -302,7 +436,11 @@ try {
   console.log({ size, gutters });
   if (Math.abs(size[0] * size[2] - width) > 2 || Math.abs(size[1] * size[2] - 1440) > 2)
     throw new Error(`Expected a ${width} × 1440 pane`);
-  if (trace && historyOnly) {
+  if (usage) {
+    reportUploads(trace, await evaluate(port, `(${measureUsageUploads})()`));
+  } else if (modelsOnly) {
+    console.log(await evaluate(port, `(${measureModels})()`));
+  } else if (trace && historyOnly) {
     reportUploads(trace, await evaluate(port, `(${measureListUploads})()`));
   } else if (trace) {
     reportUploads(trace, await evaluate(port, `(${measureUploads})(${gutters})`));
