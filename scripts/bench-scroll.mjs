@@ -3,10 +3,12 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { appPid, debugPort, evaluate, repairElectron, rex } from "./lib/app.mjs";
 
+const historyOnly = process.argv.includes("--history");
+
 function history() {
   const session = fs.readFileSync("test/fixtures/hello.jsonl", "utf8").split("\n")[0];
   const messages = [session];
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < (historyOnly ? 500 : 100); i++) {
     for (const [sessionUpdate, text] of [
       ["user_message_chunk", `Question ${i}`],
       [
@@ -63,6 +65,59 @@ async function measure(mode) {
   };
 }
 
+async function measureHistory() {
+  const view = document.querySelector(".scroller");
+  const frame = () => new Promise(requestAnimationFrame);
+  view.scrollTop = view.scrollHeight;
+  await frame();
+  await frame();
+  const times = [];
+  for (let i = 0; i < 10; i++) {
+    await frame();
+    const start = performance.now();
+    document.querySelector(".map-rail button").click();
+    await Promise.resolve();
+    const list = document.querySelector(".map-results");
+    if (!list?.offsetHeight) throw new Error("History did not open");
+    times.push(performance.now() - start);
+    await frame();
+    await frame();
+    const selected = list.querySelector("[data-choice]");
+    const bounds = list.getBoundingClientRect();
+    if (
+      selected?.lastElementChild.textContent !== "Question 499" ||
+      selected.getBoundingClientRect().top < bounds.top - 1 ||
+      selected.getBoundingClientRect().bottom > bounds.bottom + 1
+    )
+      throw new Error("Last message is not in view");
+    if (i < 9) document.querySelector(".map-history button").click();
+  }
+  const search = document.querySelector(".map-history input");
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(
+    search,
+    "Question 42",
+  );
+  search.dispatchEvent(new Event("input", { bubbles: true }));
+  await frame();
+  const press = (key) => search.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  press("ArrowDown");
+  await frame();
+  if (
+    document.querySelector(".map-results [data-choice] span:last-child")?.textContent !==
+    "Question 420"
+  )
+    throw new Error("Keyboard selection failed");
+  press("Enter");
+  await frame();
+  await frame();
+  if (
+    document.querySelector(".map-history") ||
+    !document.querySelector(".map-marks [aria-current]")?.ariaLabel.includes("Question 420")
+  )
+    throw new Error("Jump to filtered prompt failed");
+  return { openAndLayoutMs: times.map((n) => Number(n.toFixed(1))) };
+}
+
 repairElectron();
 fs.mkdirSync(".tmp", { recursive: true });
 const file = path.resolve(`.tmp/scroll-${process.pid}.jsonl`);
@@ -83,7 +138,7 @@ const session = JSON.parse(
 const block = session.initial_windows[0].block_ids[0];
 process.env.REX_BLOCK = block;
 try {
-  await delay(4000);
+  await delay(historyOnly ? 6500 : 4000);
   const port = debugPort(appPid(block));
   rex("send", "-s", block, "-b", block, "\x1b[48;40;100;1440;1800t");
   await evaluate(port, "document.fonts.ready.then(()=>true)");
@@ -92,9 +147,12 @@ try {
   console.log(size);
   if (Math.abs(size[0] * size[2] - 1800) > 2 || Math.abs(size[1] * size[2] - 1440) > 2)
     throw new Error("Expected an 1800 × 1440 pane");
-  for (const mode of ["idle", "code", "prose"]) {
-    console.log(await evaluate(port, `(${measure})(${JSON.stringify(mode)})`));
-  }
+  if (historyOnly) {
+    console.log(await evaluate(port, `(${measureHistory})()`));
+  } else
+    for (const mode of ["idle", "code", "prose"]) {
+      console.log(await evaluate(port, `(${measure})(${JSON.stringify(mode)})`));
+    }
 } finally {
   fs.unlinkSync(file);
   rex("session", "kill", session.session_id);
