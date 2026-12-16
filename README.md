@@ -7,9 +7,8 @@ bubbles, tool cards, diffs, permission prompts, and a composer with model, effor
 mode chips. Markdown, LaTeX and HTML (scripts included) render for real, because the chat is a web
 page drawn into the terminal.
 
-Claude is the default. `/agent` switches the chat to another big-name agent from the
-[ACP registry](https://agentclientprotocol.com/registry), such as OpenAI Codex, xAI Grok or Cursor
-(see [Other agents](#other-agents)).
+Claude is the default. Click the model name or type `/model` to search across signed-in
+providers and choose the model for your first message (see [Other agents](#other-agents)).
 
 ## Moving from 0.17
 
@@ -267,8 +266,8 @@ drawn again in the terminal.
 | `/resume`                | Pick a past chat from this directory; type to filter       |
 | `/restart`               | Restart Claudesaurus, apply any downloaded update, and     |
 |                          | reopen the current chat                                    |
-| `/agent`                 | Switch to another agent, starting a new chat; type to      |
-|                          | filter. Kept for later runs                                |
+| `/model`                 | Search models by name or provider. Star favorites in the   |
+|                          | model picker below the composer                            |
 | `/usage`                 | Show local token usage and estimated costs                 |
 | `/fork`                  | Continue this chat with another agent, in a new pane       |
 |                          | beside it (see Forking a chat)                             |
@@ -334,15 +333,19 @@ remains. Resuming a chat reuses its saved name without another request.
 
 ## Other agents
 
-`/agent` shows a tile for each agent Claudesaurus supports that runs on this computer: the
-big-name agents [T3 Code](https://github.com/pingdotgg/t3code) runs over ACP, which behave
-predictably. They are Claude, Codex, Grok, Cursor, Antigravity, OpenCode, Kiro, Muse Code and Pi;
-other agents in the [ACP registry](https://agentclientprotocol.com/registry) are not offered and do
-not start. Type to filter the tiles, and pick one with the arrow keys and enter or a click. Picking
-one starts a new chat with it, and later runs start with it too; `--agent NAME` picks one for a
-single run. `NAME` is `claude`, `codex`, `grok`, `cursor`, `antigravity`, `opencode`, `kiro`,
-`muse`, `pi` or the agent's registry id. The composer shows the agent in a chip, which opens the
-tiles.
+Click the model name below the composer to see models from signed-in connectors. Search across
+providers or filter by provider. Click a star to add or remove a favorite on this machine. The same
+model on two providers has separate stars. The picker checks bundled and previously connected
+adapters using temporary ACP sessions without sending prompts. For connectors without ACP login
+status, a successful session with a model list is the sign-in check.
+
+In a new chat, change your selection as often as you like. The first send starts the selected
+provider if needed, sets the model and sends your message. The provider becomes the default for
+later runs. After that first message, you can change models within the provider or use `/fork`
+to continue with another provider in a new pane.
+
+To connect a new provider, run `claudesaurus --agent NAME` and sign in. Supported names are
+`claude`, `codex`, `grok`, `cursor`, `antigravity`, `opencode`, `kiro`, `muse` and `pi`.
 
 Claude starts with the adapter that ships with Claudesaurus. For other agents, the first
 connection uses the ACP registry. Claudesaurus caches its index in `~/.cache/claudesaurus/`
@@ -354,7 +357,7 @@ for when the network is down and starts each agent as the registry says:
   its symlinks. Antigravity's is about 100 MB to download and 300 MB unpacked.
 
 Claudesaurus checks for updates to connectors you've used on this machine when you connect and
-every 30 minutes. Click **Update** above the composer, or open `/agent` to see versions, check
+every 30 minutes. Click **Update** above the composer, or open `/fork` to see versions, check
 again, or retry a failed update. Codex's npm adapter and its `@openai/codex` CLI are checked
 separately so a cached adapter doesn't hide new models. Setting `CODEX_PATH` opts out of CLI
 management and uses that executable.

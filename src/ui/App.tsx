@@ -282,8 +282,8 @@ export function App() {
                     <strong>{agentName} stopped</strong>
                     <pre>{failure}</pre>
                     <div className="dim">
-                      Type <kbd>/agent</kbd> to switch to another agent, or press <kbd>ctrl</kbd>+
-                      <kbd>q</kbd> to quit and start claudesaurus again.
+                      Choose another model, or press <kbd>ctrl</kbd>+<kbd>q</kbd> to quit and start
+                      claudesaurus again.
                     </div>
                   </div>
                 </div>

@@ -90,7 +90,7 @@ export const ConnectorUpdates = memo(function ConnectorUpdates({
           type="button"
           className="icon-button"
           aria-label="Dismiss connector updates"
-          title="Dismiss · review in /agent"
+          title="Dismiss · review in /fork"
           onClick={() => setDismissed(key)}
         >
           <X size={14} />

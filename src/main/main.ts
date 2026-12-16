@@ -9,6 +9,7 @@ import {
   type Draft,
   MAIN_CHANNEL,
   type MainMessage,
+  type ModelChoice,
   type PastSession,
   UI_CHANNEL,
   type UiMessage,
@@ -19,6 +20,7 @@ import { type Agent, createAgent, type ResumeTarget, verifyLaunch } from "./agen
 import { createAutoClose, createThreadClose } from "./autoClose";
 import { backgroundInfo, createBackgroundWork } from "./background";
 import { createBash } from "./bash";
+import { selectChoices } from "./capabilities";
 import {
   type ChatMessage,
   createChatSocket,
@@ -40,6 +42,7 @@ import {
 } from "./forks";
 import { createHostPreparer } from "./hosts";
 import { agentChoices, openRexPane, prepareLaunch, type Release } from "./launch";
+import { discoverModels, favorite, readFavorites } from "./modelPicker";
 import { approvesEverything, modeOption, modeRank } from "./modes";
 import { openPage } from "./page";
 import { attachPrIpc } from "./prIpc";
@@ -341,10 +344,12 @@ const subagents = createSubagents({
   onFinished: queueUpdate,
 });
 
+let modelConfig: SessionConfigOption | undefined;
 function rememberModel(options: SessionConfigOption[]) {
   const effort = options.find((o) => o.category === "thought_level");
   if (effort?.type === "select") currentEffort = effort.currentValue;
   const model = options.find((o) => o.id === "model" || o.category === "model");
+  modelConfig = model;
   if (model?.type === "select") currentModel = model.currentValue;
   currentMode = modeOption(options)?.currentValue ?? currentMode;
 }
@@ -556,6 +561,7 @@ function emit(original: MainMessage) {
   status.observe(message);
 
   if (message.type === "connecting") {
+    modelConfig = undefined;
     currentModel = null;
     currentMode = null;
     currentEffort = null;
@@ -707,6 +713,77 @@ const connectors = createConnectors({
   },
 });
 
+const catalog = discoverModels(
+  async (id) => {
+    const release = await connectors.resolve(id);
+    const { launch } = await prepareLaunch(release, claude, () => {});
+    return verifyLaunch(launch, agentEnv(), cwd);
+  },
+  (models, loading) => send({ type: "catalog", models, loading }),
+);
+
+function listModels() {
+  send({ type: "favorites", keys: readFavorites() });
+  if (hasConversation || process.env.CLAUDESAURUS_REPLAY) return;
+  const installed = new Set([CLAUDE_ID, ...connectors.state().connectors.map((c) => c.id)]);
+  installed.delete(currentAgentId);
+  catalog.list([...installed].map((id) => ({ id, name: agentName(id, null) })));
+}
+
+let routing = false;
+async function sendSelected(model: ModelChoice, draft: Draft) {
+  const id = model.agent.id;
+  const failed = () => send({ type: "modelFailed", draft });
+  if (routing || hasConversation || turnRunning) return failed();
+  routing = true;
+  try {
+    const changing = id !== currentAgentId;
+    if (changing) {
+      if (!catalog.has(id, model.value)) return failed();
+      agent.dispose();
+      pendingResumeId = null;
+      currentAgentId = id;
+      agent = startAgent(id, null);
+    }
+    const target = agent;
+    await startup;
+    const option = modelConfig;
+    if (
+      target !== agent ||
+      !sessionId ||
+      hasConversation ||
+      !option ||
+      !selectChoices(option).some((c) => c.value === model.value)
+    )
+      return failed();
+    if (option.currentValue !== model.value) {
+      const updated = await target.setConfig(option.id, model.value);
+      if (
+        !updated?.some((o) => o.id === option.id && o.currentValue === model.value) ||
+        target !== agent ||
+        hasConversation
+      )
+        return failed();
+    }
+    if (changing) {
+      settings.agent = id;
+      try {
+        saveSettings(settings);
+      } catch {
+        send({ type: "toast", text: "Could not save default agent" });
+      }
+    }
+    threadClose?.reset();
+    autoClose?.userWrote();
+    emit({ type: "userMessage", ...draft });
+    background.promptStarting();
+    void target.prompt(bash.withContext(draft.text), draft.images);
+  } finally {
+    routing = false;
+  }
+}
+
+let startup = Promise.resolve();
 function startAgent(
   agentId: string,
   target: ResumeTarget | null,
@@ -763,7 +840,7 @@ function startAgent(
       emit(message);
     },
   });
-  void started.start();
+  startup = started.start();
   return started;
 }
 
@@ -971,6 +1048,7 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
     case "ready":
       threadClose?.activity();
       pageReady = true;
+      send({ type: "favorites", keys: readFavorites() });
       send({ type: "connectors", state: connectors.state() });
       if (readyUpdate) send({ type: "updateReady", version: readyUpdate.version });
       if (draft !== null) {
@@ -996,6 +1074,10 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
       break;
     case "prompt":
     case "steer":
+      if (message.type === "prompt" && message.model) {
+        void sendSelected(message.model, { text: message.text, images: message.images });
+        break;
+      }
       threadClose?.reset();
       autoClose?.userWrote();
       emit({ type: "userMessage", text: message.text, images: message.images });
@@ -1076,14 +1158,17 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
         send({ type: "toast", text: error.message }),
       );
       break;
-    case "switchAgent":
-      agent.dispose();
-      pendingResumeId = null;
-      currentAgentId = message.agentId;
-      settings.agent = message.agentId;
-      saveSettings(settings);
-      agent = startAgent(message.agentId, null);
+    case "listModels":
+      listModels();
       break;
+    case "favorite": {
+      try {
+        send({ type: "favorites", keys: favorite(message.key, message.enabled) });
+      } catch {
+        send({ type: "toast", text: "Could not save favorites" });
+      }
+      break;
+    }
     case "fork":
       void forkTo(message.agentId, message.handoff);
       break;

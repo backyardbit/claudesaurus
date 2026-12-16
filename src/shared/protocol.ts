@@ -148,6 +148,14 @@ export type Draft = {
   recovered?: boolean;
   unconfirmed?: boolean;
 };
+export type ModelChoice = {
+  agent: AgentIdentity;
+  value: string;
+  name: string;
+  description: string | null;
+};
+export const modelKey = (m: ModelChoice) => JSON.stringify([m.agent.id, m.value]);
+
 export type UiMessage =
   | { type: "backup"; queue: Draft[] }
   | { type: "edit"; text: string; images?: PromptImage[] }
@@ -155,7 +163,7 @@ export type UiMessage =
   | { type: "ready" }
   | { type: "runBash"; command: string }
   | { type: "cancelBash" }
-  | { type: "prompt"; text: string; images: PromptImage[] }
+  | { type: "prompt"; model?: ModelChoice; text: string; images: PromptImage[] }
   | { type: "steer"; text: string; images: PromptImage[] }
   | { type: "cancel" }
   | { type: "permission"; requestId: string; optionId: string | null }
@@ -170,7 +178,8 @@ export type UiMessage =
   | { type: "loadSpending"; range: import("./spending").RequestRange }
   | { type: "listProjects" }
   | { type: "openProject"; projectId: string }
-  | { type: "switchAgent"; agentId: string }
+  | { type: "listModels" }
+  | { type: "favorite"; key: string; enabled: boolean }
   | { type: "fork"; agentId: string; handoff: string }
   | { type: "authenticate"; methodId: string }
   | { type: "retryAuth" }
@@ -183,6 +192,10 @@ export type UiMessage =
   | { type: "quit" };
 
 export type MainMessage =
+  | { type: "signedOut" }
+  | { type: "catalog"; models: ModelChoice[]; loading: boolean }
+  | { type: "favorites"; keys: string[] }
+  | { type: "modelFailed"; draft: Draft }
   | { type: "spending"; report: import("./spending").Spending }
   | { type: "restoreDrafts"; queue: Draft[] }
   | { type: "connecting"; agent: AgentIdentity; detail: string | null }

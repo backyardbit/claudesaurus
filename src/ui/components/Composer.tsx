@@ -12,13 +12,8 @@ import {
   useState,
 } from "react";
 import { PROJECTS_AGENT_ID, type ProjectChoice } from "../../shared/projectIcons";
-import type {
-  AgentChoice,
-  AgentIdentity,
-  PastSession,
-  PromptImage,
-  SessionInfo,
-} from "../../shared/protocol";
+import type { AgentChoice, PastSession, PromptImage, SessionInfo } from "../../shared/protocol";
+import { modelKey } from "../../shared/protocol";
 import { formatAge, shortPath } from "../format";
 import { trackRexCaret } from "../rexCaret";
 import { useActions, useAppState } from "../store";
@@ -31,6 +26,7 @@ import {
   SelectChip,
 } from "./ConfigChips";
 import { ConnectorUpdates } from "./ConnectorUpdates";
+import { filterModels, ModelPicker, useModels } from "./ModelPicker";
 import { ProjectLogo } from "./ProjectLogo";
 import { AgentMark } from "./Subagents";
 import { Usage } from "./Usage";
@@ -43,7 +39,6 @@ const EMPTY_COMMANDS: AvailableCommand[] = [];
 const EMPTY_ENTRIES: MenuEntry[] = [];
 const TYPED_INPUT = new Set(["insertText", "insertLineBreak", "insertParagraph"]);
 const RESUME_PATTERN = /^\/resume\s+(.*)$/s;
-const AGENT_PATTERN = /^\/agent\s+(.*)$/s;
 const FORK_PATTERN = /^\/fork\s+(.*)$/s;
 const EFFORT_PATTERN = /^\/effort\s+(.*)$/s;
 const MODEL_PATTERN = /^\/model\s+(.*)$/s;
@@ -55,7 +50,6 @@ const LOCAL_COMMANDS: AvailableCommand[] = [
   { name: "clear", description: "Start a new chat, as /new does" },
   { name: "resume", description: "Open a past chat from this folder" },
   { name: "restart", description: "Restart Claudesaurus and resume this chat" },
-  { name: "agent", description: "Switch to another agent, such as Codex, Grok or Cursor" },
   { name: "fork", description: "Continue this chat with another agent, in a new pane" },
   { name: "usage", description: "View local token usage and estimated costs" },
   { name: "model", description: "Choose the model" },
@@ -116,7 +110,10 @@ export function matchCommands(
     : local;
   const all = [
     ...ordered,
-    ...commands.filter((c) => !LOCAL_NAMES.has(c.name) || (c.name === "effort" && !canPickEffort)),
+    ...commands.filter(
+      (c) =>
+        (c.name !== "agent" && !LOCAL_NAMES.has(c.name)) || (c.name === "effort" && !canPickEffort),
+    ),
   ];
   return [
     ...all.filter((c) => c.name.toLowerCase().startsWith(query)),
@@ -180,34 +177,20 @@ function readImage(file: File) {
 }
 
 const ComposerStatus = memo(function ComposerStatus({
-  agent,
-  models,
   configOptions,
   session,
-  onSwitchAgent,
 }: {
-  agent: AgentIdentity | null;
-  models: ReturnType<typeof modelOptions>;
   configOptions: Parameters<typeof ConfigChips>[0]["options"];
   session: SessionInfo | null;
-  onSwitchAgent: () => void;
 }) {
   return (
     <div className="composer-status">
-      {agent && (
-        <button
-          type="button"
-          className="status-button"
-          title={`${agent.name}: switch agent (/agent)`}
-          aria-label="Switch agent"
-          onClick={onSwitchAgent}
-        >
-          <AgentMark agentId={agent.id} name={agent.name} />
-        </button>
-      )}
-      {models.map((option) => (
-        <SelectChip key={option.id} option={option} />
-      ))}
+      <ModelPicker />
+      {modelOptions(configOptions)
+        .slice(1)
+        .map((option) => (
+          <SelectChip key={option.id} option={option} />
+        ))}
       <ConfigChips options={configOptions} />
       <span className="status-cwd mono" title={session?.cwd}>
         {session && shortPath(session.cwd)}
@@ -237,17 +220,23 @@ export const Composer = memo(function Composer({
   const agents = useAppState((s) => s.agents);
   const projects = useAppState((s) => s.projects);
   const projectsProblem = useAppState((s) => s.projectsProblem);
-  const canOpenProjects = agent?.id === PROJECTS_AGENT_ID;
+
   const auth = useAppState((s) => (s.phase === "auth" ? s.auth : null));
   const draft = useAppState((s) => s.draft);
   const suggestion = useAppState((s) => (s.running ? null : s.suggestion));
   const canResume = session?.features.resume ?? false;
-  const agentName = agent?.name ?? "the agent";
-  const models = useMemo(() => modelOptions(configOptions), [configOptions]);
-  const model = models[0];
+  const pending = useAppState((s) => s.pendingModel);
+  const changingProvider = pending && pending.agent.id !== agent?.id;
+  const canOpenProjects = !changingProvider && agent?.id === PROJECTS_AGENT_ID;
+  const routing = useAppState((s) => s.routing);
+  const { models, selected: chosen, starred, pick, locked } = useModels();
+  const ready =
+    !routing &&
+    (phase === "ready" || (pending !== null && (phase === "auth" || phase === "failed")));
+  const agentName = pending?.agent.name ?? agent?.name ?? "the agent";
   const effort = configOptions.find((o) => o.category === "thought_level" && choices(o).length > 0);
-  const canPickEffort = effort !== undefined;
-  const canPickModel = model !== undefined;
+  const canPickEffort = !changingProvider && effort !== undefined;
+  const canPickModel = !routing && (!locked || models.length > 0);
 
   const bashRunning = useAppState((s) => s.bashRunning);
   const [bash, setBash] = useState(false);
@@ -358,16 +347,19 @@ export const Composer = memo(function Composer({
   const slash = slashText !== "";
   const resumeQuery = slash && canResume ? (RESUME_PATTERN.exec(slashText)?.[1] ?? null) : null;
   const resuming = resumeQuery !== null;
-  const forkQuery = slash ? (FORK_PATTERN.exec(slashText)?.[1] ?? null) : null;
-  const forking = forkQuery !== null;
-  const agentQuery = forkQuery ?? (slash ? (AGENT_PATTERN.exec(slashText)?.[1] ?? null) : null);
+  const agentQuery = slash ? (FORK_PATTERN.exec(slashText)?.[1] ?? null) : null;
+
   const choosingAgent = agentQuery !== null;
-  const pickAgent = forking ? actions.fork : actions.switchAgent;
+
   const modelQuery = slash && canPickModel ? (MODEL_PATTERN.exec(slashText)?.[1] ?? null) : null;
   const effortQuery = slash && canPickEffort ? (EFFORT_PATTERN.exec(slashText)?.[1] ?? null) : null;
-  const configQuery = effortQuery ?? modelQuery;
-  const config = effortQuery !== null ? effort : model;
-  const choosingConfig = configQuery !== null;
+  const configQuery = effortQuery;
+  const config = effort;
+  const choosingModel = modelQuery !== null;
+  useEffect(() => {
+    if (choosingModel) actions.listModels();
+  }, [choosingModel, actions]);
+  const choosingConfig = choosingModel || configQuery !== null;
   const projectQuery =
     slash && canOpenProjects ? (PROJECT_PATTERN.exec(slashText)?.[1] ?? null) : null;
   const choosingProject = projectQuery !== null;
@@ -448,41 +440,52 @@ export const Composer = memo(function Composer({
           detail: "",
           mono: false,
           typed: true,
-          pick: () => pickWith(() => pickAgent(c.id)),
-          fill: () => pickWith(() => pickAgent(c.id)),
+          pick: () => pickWith(() => actions.fork(c.id)),
+          fill: () => pickWith(() => actions.fork(c.id)),
         }))
-      : choosingConfig && config
-        ? configMatches.map((c) => ({
-            key: c.value,
-            name: c.name,
-            detail: c.description ?? "",
+      : modelQuery !== null && !menuDismissed
+        ? filterModels(models, modelQuery, starred).map((m) => ({
+            key: modelKey(m),
+            name: m.name,
+            detail: (starred(m) ? "★ " : "") + m.agent.name,
             mono: false,
             typed: true,
-            current: c.value === config.currentValue,
-            pick: () => pickWith(() => actions.setConfig(config.id, c.value)),
-            fill: () => pickWith(() => actions.setConfig(config.id, c.value)),
+            current: chosen && modelKey(chosen) === modelKey(m),
+            pick: () => pickWith(() => pick(m)),
+            fill: () => pickWith(() => pick(m)),
           }))
-        : resuming
-          ? sessionMatches.map((p) => ({
-              key: p.sessionId,
-              name: p.title ?? "Untitled chat",
-              detail: p.updatedAt ? formatAge(p.updatedAt, Date.now()) : "",
+        : choosingConfig && config
+          ? configMatches.map((c) => ({
+              key: c.value,
+              name: c.name,
+              detail: c.description ?? "",
               mono: false,
               typed: true,
-              pick: () => pickWith(() => actions.resume(p.sessionId)),
-              fill: () => pickWith(() => actions.resume(p.sessionId)),
+              current: c.value === config.currentValue,
+              pick: () => pickWith(() => actions.setConfig(config.id, c.value)),
+              fill: () => pickWith(() => actions.setConfig(config.id, c.value)),
             }))
-          : matches.length === 0
-            ? EMPTY_ENTRIES
-            : matches.map((c) => ({
-                key: c.name,
-                name: `/${c.name}`,
-                detail: c.description ?? "",
-                mono: true,
-                typed: `/${c.name}`.toLowerCase().startsWith(slashText.toLowerCase()),
-                pick: () => (c.input ? complete(c) : submit(false, `/${c.name}`)),
-                fill: () => complete(c),
-              }));
+          : resuming
+            ? sessionMatches.map((p) => ({
+                key: p.sessionId,
+                name: p.title ?? "Untitled chat",
+                detail: p.updatedAt ? formatAge(p.updatedAt, Date.now()) : "",
+                mono: false,
+                typed: true,
+                pick: () => pickWith(() => actions.resume(p.sessionId)),
+                fill: () => pickWith(() => actions.resume(p.sessionId)),
+              }))
+            : matches.length === 0
+              ? EMPTY_ENTRIES
+              : matches.map((c) => ({
+                  key: c.name,
+                  name: `/${c.name}`,
+                  detail: c.description ?? "",
+                  mono: true,
+                  typed: `/${c.name}`.toLowerCase().startsWith(slashText.toLowerCase()),
+                  pick: () => (c.input ? complete(c) : submit(false, `/${c.name}`)),
+                  fill: () => complete(c),
+                }));
 
   const active = entries[Math.min(selected, entries.length - 1)];
   const menuTitle = menuDismissed
@@ -499,9 +502,7 @@ export const Composer = memo(function Composer({
         ? agents === null
           ? "Listing agents…"
           : entries.length > 0
-            ? forking
-              ? "Fork to an agent: it opens beside this chat and picks up the conversation"
-              : "Switch agent: a new chat starts on the one you pick"
+            ? "Fork to an agent in a new pane"
             : "No agents match"
         : choosingConfig
           ? entries.length > 0
@@ -524,9 +525,7 @@ export const Composer = memo(function Composer({
             : null;
   const menuOpen = entries.length > 0 || menuTitle !== null;
   const canSend =
-    phase === "ready" &&
-    !bashRunning &&
-    (bash ? hasText && !images.length : hasText || images.length > 0);
+    ready && !bashRunning && (bash ? hasText && !images.length : hasText || images.length > 0);
 
   useEffect(() => {
     const el = input.current;
@@ -608,15 +607,15 @@ export const Composer = memo(function Composer({
       return;
     }
     const command = value.trim();
-    if (command === "/agent" || command === "/fork") return openMenu(`${command} `);
+    if (command === "/fork") return openMenu(`${command} `);
     if (choosingAgent) return;
     if (command === "/usage") return pickWith(() => actions.setUsageOpen(true));
     if (command === "/restart") return pickWith(actions.restart);
     if (command === "/quit" || command === "/exit") return actions.quit();
-    if (phase !== "ready" || (command === "" && images.length === 0)) return;
+    if (command === "/model" && canPickModel) return openMenu("/model ");
+    if (!ready || (command === "" && images.length === 0)) return;
     if (command === "/resume" && canResume) return openMenu("/resume ");
     if (command === "/effort" && canPickEffort) return openMenu("/effort ");
-    if (command === "/model" && canPickModel) return openMenu("/model ");
     if (command === "/project" && canOpenProjects) return openMenu("/project ");
     if (choosingConfig || choosingProject) return;
     if (resuming) {
@@ -733,12 +732,6 @@ export const Composer = memo(function Composer({
     setImages((current) => [...current, ...pasted]);
   }
 
-  const openAgentMenu = useCallback(() => {
-    syncText("/agent ", true);
-    setMenuDismissed(false);
-    input.current?.focus();
-  }, [syncText]);
-
   return (
     <div className="composer-wrap">
       <ConnectorUpdates menu={false} hidden={menuOpen} />
@@ -795,7 +788,7 @@ export const Composer = memo(function Composer({
                     key={choice.id}
                     className={`agent-tile ${entries[index] === active ? "selected" : ""}`}
                     onClick={() => {
-                      pickWith(() => pickAgent(choice.id));
+                      pickWith(() => actions.fork(choice.id));
                       input.current?.focus();
                     }}
                   >
@@ -891,8 +884,8 @@ export const Composer = memo(function Composer({
                 ? "Enter a command"
                 : phase === "connecting"
                   ? `Starting ${agentName}…`
-                  : phase === "auth"
-                    ? `Sign in to ${agentName} above, or /agent to switch`
+                  : phase === "auth" && !pending
+                    ? `Sign in to ${agentName} above, or choose a model`
                     : suggestion
                       ? `${suggestion}   (Tab to use)`
                       : `Ask ${agentName} anything`
@@ -948,13 +941,7 @@ export const Composer = memo(function Composer({
           )}
         </div>
       </div>
-      <ComposerStatus
-        agent={agent}
-        models={models}
-        configOptions={configOptions}
-        session={session}
-        onSwitchAgent={openAgentMenu}
-      />
+      <ComposerStatus configOptions={changingProvider ? [] : configOptions} session={session} />
     </div>
   );
 });
