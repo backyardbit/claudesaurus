@@ -87,6 +87,8 @@ export function openPage(
     pageOptions.style = { width: "100%", height: "100%", cornerRadius: 10 * root.displayScale };
   }
   const url = pathToFileURL(path.resolve(__dirname, options.html));
+  if (inRex && process.env.CLAUDESAURUS_SCROLL_GUTTERS === "1")
+    url.searchParams.set("scrollGutters", "1");
   if (initialTheme) url.searchParams.set("theme", JSON.stringify(initialTheme));
   const view = root.loadURL(url.href, pageOptions);
   view.webContents.on("did-finish-load", () => {

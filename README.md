@@ -458,6 +458,16 @@ replay and check for visible syntax colors after the scroll.
 Run `node scripts/bench-scroll.mjs --history` for a 500-turn replay. It times opening message
 history through synchronous layout, then checks the last result, search and keyboard navigation.
 
+Try `CLAUDESAURUS_SCROLL_GUTTERS=1 claudesaurus` in Rex to move the message rail and Latest
+arrow outside the scrolling image. This lets Pixel reuse more of its existing image strips.
+The experiment applies to fine pointers above 480 CSS pixels. In narrower views the normal
+layout returns. The same PixelGUI renderer handles both layouts.
+
+Compare `node scripts/bench-scroll.mjs --highlighted --uploads` with the same command plus
+`--scroll-gutters`. Add `--split` to both for a narrower pane. Each pass moves 90 steps in one
+direction. The trace counts 32-bit Kitty image uploads and their pixel area at the launcher,
+including shared memory uploads. Run without `--uploads` for timing, since tracing adds overhead.
+
 Compare runs on the same machine. The script reports gaps between animation callbacks in
 milliseconds, including the time of every gap over 25 ms. This measures the chat page's ability
 to produce frames. Network delivery and the Rex client's final display can add delays.

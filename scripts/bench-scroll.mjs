@@ -152,6 +152,80 @@ async function measureHistory() {
   return { openAndLayoutMs: times.map((n) => Number(n.toFixed(1))) };
 }
 
+async function measureUploads(gutters) {
+  const view = document.querySelector(".scroller");
+  const viewport = view.parentElement;
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  view.scrollTop = 5000;
+  await wait(450);
+  const jump = document.querySelector(".chip.jump");
+  const inset = view.getBoundingClientRect().left - viewport.getBoundingClientRect().left;
+  const insetLayout = inset > 1;
+  if (!jump || gutters !== insetLayout) throw new Error("Unexpected scroll layout");
+  if (gutters) {
+    const rail = document.querySelector(".map-rail").getBoundingClientRect();
+    if (rail.right > view.getBoundingClientRect().left + 0.1)
+      throw new Error("Rail overlaps the scroll surface");
+    const rect = jump.getBoundingClientRect();
+    if (
+      rect.left < view.getBoundingClientRect().right ||
+      !jump.contains(
+        document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2),
+      )
+    )
+      throw new Error("Latest overlaps the scroll surface or is unreachable");
+    for (const target of [viewport, document.querySelector(".map-rail")]) {
+      const before = view.scrollTop;
+      target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 24 }));
+      if (Math.abs(view.scrollTop - before - 24) > 1) throw new Error("Lost or doubled wheel");
+    }
+  }
+  const passes = [];
+  for (const step of [3, 14, 115]) {
+    view.scrollTop = 5000;
+    await wait(300);
+    for (const direction of [1, -1]) {
+      const start = Date.now();
+      for (let i = 1; i <= 90; i++) {
+        await new Promise(requestAnimationFrame);
+        view.scrollTop = 5000 + (direction === 1 ? i : 90 - i) * step;
+      }
+      await wait(150);
+      if (Math.abs(view.scrollTop - (5000 + (direction === 1 ? 90 : 0) * step)) > 1)
+        throw new Error("Scroll missed target");
+      passes.push({ step: direction * step, start, end: Date.now() });
+    }
+  }
+  jump.click();
+  await wait(150);
+  if (
+    document.querySelector(".chip.jump") ||
+    view.scrollHeight - view.clientHeight - view.scrollTop > 24
+  )
+    throw new Error("Latest did not resume following");
+  return passes;
+}
+
+function reportUploads(trace, passes) {
+  const frames = fs.readFileSync(trace, "utf8").trim().split("\n").map(JSON.parse);
+  for (const { step, start, end } of passes) {
+    const batch = frames.filter(({ time }) => time >= start && time < end);
+    const uploads = batch.reduce((sum, f) => sum + f.uploads, 0);
+    const pixels = batch.reduce((sum, f) => sum + f.pixels, 0);
+    if (!uploads) throw new Error("Missing Kitty upload data");
+    console.log({
+      step,
+      frames: batch.length,
+      uploads,
+      megapixels: Number((pixels / 1e6).toFixed(2)),
+    });
+  }
+}
+
+const gutters = process.argv.includes("--scroll-gutters");
+const trace = process.argv.includes("--uploads")
+  ? path.resolve(`.tmp/uploads-${process.pid}.jsonl`)
+  : null;
 repairElectron();
 fs.mkdirSync(".tmp", { recursive: true });
 const file = path.resolve(`.tmp/scroll-${process.pid}.jsonl`);
@@ -165,23 +239,30 @@ const session = JSON.parse(
     "--",
     "env",
     `CLAUDESAURUS_REPLAY=${file}`,
+    `CLAUDESAURUS_SCROLL_GUTTERS=${gutters ? "1" : "0"}`,
+    ...(trace ? [`SCROLL_TRACE=${trace}`] : []),
     process.execPath,
+    ...(trace ? ["--import", path.resolve("scripts/lib/scroll-uploads.mjs")] : []),
     "bin/claudesaurus.mjs",
   ),
 );
 const block = session.initial_windows[0].block_ids[0];
 process.env.REX_BLOCK = block;
+if (trace) fs.writeFileSync(trace, "");
 try {
   await delay(historyOnly ? 6500 : 4000);
   const port = debugPort(appPid(block));
-  rex("send", "-s", block, "-b", block, "\x1b[48;40;100;1440;1800t");
+  const width = process.argv.includes("--split") ? 1200 : 1800;
+  rex("send", "-s", session.session_id, "-b", block, `\x1b[48;40;100;1440;${width}t`);
   await evaluate(port, "document.fonts.ready.then(()=>true)");
   await delay(800);
   const size = await evaluate(port, "[innerWidth,innerHeight,devicePixelRatio]");
-  console.log(size);
-  if (Math.abs(size[0] * size[2] - 1800) > 2 || Math.abs(size[1] * size[2] - 1440) > 2)
-    throw new Error("Expected an 1800 × 1440 pane");
-  if (historyOnly) {
+  console.log({ size, gutters });
+  if (Math.abs(size[0] * size[2] - width) > 2 || Math.abs(size[1] * size[2] - 1440) > 2)
+    throw new Error(`Expected a ${width} × 1440 pane`);
+  if (trace) {
+    reportUploads(trace, await evaluate(port, `(${measureUploads})(${gutters})`));
+  } else if (historyOnly) {
     console.log(await evaluate(port, `(${measureHistory})()`));
   } else {
     for (const mode of highlighted ? ["highlighted"] : ["idle", "code", "prose"]) {
@@ -189,6 +270,7 @@ try {
     }
   }
 } finally {
-  fs.unlinkSync(file);
   rex("session", "kill", session.session_id);
+  if (trace) fs.rmSync(trace, { force: true });
+  fs.unlinkSync(file);
 }

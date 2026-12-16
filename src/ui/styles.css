@@ -14,6 +14,7 @@
   --sans: "Inter Variable", system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, monospace;
   --column: 54rem;
+  --scrollbar: 10px;
   --dock-gutter: 1.5rem;
   --composer-inset: 1.1rem;
   font-size: 15px;
@@ -69,7 +70,7 @@ kbd {
   color: var(--faint);
 }
 ::-webkit-scrollbar {
-  width: 10px;
+  width: var(--scrollbar);
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
@@ -1554,6 +1555,39 @@ kbd {
   left: 50%;
   transform: translateX(-50%);
   box-shadow: 0 2px 10px color-mix(in oklab, black 10%, transparent);
+}
+/* Keep stationary controls outside Pixel's scrolling image. The chat viewport
+   remains the size container, so wrapping and the reserved turn height stay put. */
+@media (pointer: fine) and (width > 480px) {
+  .chat-main[data-scroll-gutters] {
+    --inset: 2.35rem;
+    & .minimap {
+      --rail: var(--inset);
+    }
+    & .scroller {
+      margin-inline: max(
+        var(--inset),
+        calc((100% - var(--column) - var(--scrollbar)) / 2 + var(--inset))
+      );
+      container-type: normal;
+    }
+    & .column {
+      max-width: calc(var(--column) - 2 * var(--inset));
+      padding-inline: calc(var(--dock-gutter) + var(--composer-inset) - var(--inset));
+    }
+    & .chip.jump {
+      left: auto;
+      right: 0.2rem;
+      transform: none;
+      width: 1.75rem;
+      padding: 0;
+      justify-content: center;
+      box-shadow: none;
+      & span {
+        display: none;
+      }
+    }
+  }
 }
 .toast {
   position: absolute;
