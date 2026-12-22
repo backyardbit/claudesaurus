@@ -35,7 +35,7 @@ for (const model of ["claude-fable-5", "claude-mythos-5", "claude-mythos-preview
   rates.set(model, [10, 50, 1, 12.5]);
 for (const model of ["claude-fable-5-1", "claude-mythos-5-1"])
   rates.set(model, [10, 50, 0.25, 12.5]);
-for (const model of ["claude-opus-5-5"]) rates.set(model, [4, 20, 0.2, 5]);
+for (const model of ["claude-opus-5-5", "claude-opus-5-6"]) rates.set(model, [4, 20, 0.2, 5]);
 for (const model of ["gpt-4", "gpt-4-0613"]) rates.set(model, [30, 60, 30, 30]);
 for (const model of ["gpt-4-1106-preview", "gpt-4-turbo", "gpt-4-turbo-2024-04-09"])
   rates.set(model, [10, 30, 10, 10]);

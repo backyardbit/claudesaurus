@@ -59,6 +59,25 @@ test("Claude messages count once across logs, split category costs, and use repo
   expect(entries[1]?.values.cost).toBe(0.21);
 });
 
+test("estimates Opus 5.6 usage when Claude omits the cost", async () => {
+  const [entry] = await parse("claude", [
+    {
+      type: "assistant",
+      message: {
+        id: "opus",
+        model: "claude-opus-5-6",
+        usage: {
+          input_tokens: 1000,
+          output_tokens: 200,
+          cache_read_input_tokens: 10000,
+          cache_creation_input_tokens: 1000,
+        },
+      },
+    },
+  ]);
+  expect(entry?.values.cost).toBeCloseTo(0.015, 9);
+});
+
 test("Codex removes repeated and inherited events, cached input and reasoning count once", async () => {
   const start = now.getTime() - 5000;
   const count = {

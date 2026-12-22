@@ -22,7 +22,7 @@ const sel = (
 
 let configOptions: SessionConfigOption[] = [
   sel("model", "Model", "model", "opus", [
-    ["opus", "Opus 5.5", "For complex work and everyday tasks"],
+    ["opus", "Opus 5.6", "For complex work and everyday tasks"],
     ["fable", "Fable 5.2", "For your toughest challenges"],
     ["sonnet", "Sonnet 5.5", "Most efficient for simpler tasks"],
     ["haiku", "Haiku 5.5", "Fastest for quick answers"],
