@@ -1,6 +1,6 @@
 {
   "name": "claudesaurus",
-  "version": "0.26.10",
+  "version": "0.26.11",
   "description": "A graphical Claude Code chat for the Rex terminal, built on PixelGUI and ACP.",
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -20,7 +20,7 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@agentclientprotocol/claude-agent-acp": "^0.110.0",
+    "@agentclientprotocol/claude-agent-acp": "^0.119.0",
     "@zenbu-labs/pixel": "^0.3.3",
     "react": "18"
   },
@@ -70,6 +70,9 @@
     "claudesaurus": "bin/claudesaurus.mjs"
   },
   "pnpm": {
+    "overrides": {
+      "@agentclientprotocol/claude-agent-acp>@anthropic-ai/claude-agent-sdk": "0.3.354"
+    },
     "patchedDependencies": {
       "@zenbu-labs/pixel@0.3.3": "patches/@zenbu-labs__pixel@0.3.3.patch"
     }

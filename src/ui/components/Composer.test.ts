@@ -62,7 +62,7 @@ const modelOption: SessionConfigOption = {
   type: "select",
   currentValue: "sonnet",
   options: [
-    { value: "opus", name: "Opus 5.5", description: "For complex work and everyday tasks" },
+    { value: "opus", name: "Opus 5.6", description: "For complex work and everyday tasks" },
     { value: "sonnet", name: "Sonnet 5.5", description: "Most efficient for simpler tasks" },
     { value: "haiku", name: "Haiku 5.5", description: "Fastest for quick answers" },
     { value: "fast-preview", name: "Fast Preview", description: "Experimental low-latency" },
@@ -80,7 +80,7 @@ test("lists every model when nothing is typed", () => {
 
 test("finds models by name, value or description, words in any order", () => {
   expect(models("SONNET")).toEqual(["sonnet"]);
-  expect(models("5.5 complex")).toEqual(["opus"]);
+  expect(models("5.6 complex")).toEqual(["opus"]);
   expect(models("answers quick")).toEqual(["haiku"]);
   expect(models("opus haiku")).toEqual([]);
 });
