@@ -152,3 +152,40 @@ test("the update probe requires an ACP handshake", async () => {
     verifyLaunch({ ...launch, args: ["-e", "process.exit(1)"] }, process.env),
   ).rejects.toThrow();
 });
+
+test("update all waits for the app, saves successes and retries only failed connectors", async () => {
+  const entry = {
+    id: "claude-acp",
+    name: "Claude",
+    version: "0.117.1",
+    distribution: { npx: { package: "@agentclientprotocol/claude-agent-acp@0.117.1" } },
+  };
+  const verified: string[] = [];
+  let fail = true;
+  const app = pane({
+    registry: async () => [entry, codex],
+    verify: async ({ entry }) => {
+      verified.push(entry.id);
+      if (fail && entry.id === codex.id) throw new Error("offline");
+    },
+  });
+  await app.connected(await app.resolve(entry.id));
+  await app.connected({ entry: codex, cli: "0.176.1" });
+  let finish = () => {};
+  const download = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const batch = app.updateAll(() => download);
+  expect(await app.updateAll()).toBeUndefined();
+  expect(await app.update(codex.id)).toBe(false);
+  expect(app.state().updatingAll).toBe(true);
+  finish();
+  expect(await batch).toMatchObject([{ id: codex.id, problem: "offline" }]);
+  expect((await pane().resolve(entry.id)).entry.version).toBe(entry.version);
+  fail = false;
+  expect(await app.updateAll()).toEqual([]);
+  expect(app.needsReconnect(codex.id)).toBe(true);
+  expect((await pane().resolve(codex.id)).cli).toBe("0.177.3");
+  expect(verified).toEqual([entry.id, codex.id, codex.id]);
+  expect(app.state().updatingAll).toBe(false);
+});

@@ -77,9 +77,10 @@ Electron and Claude Code, into `~/.local/share/claudesaurus`, which takes about 
 `claudesaurus --setup` does it ahead of time. They are signed programs that Homebrew would rewrite
 and re-sign, which breaks Electron on macOS. If macOS still calls Electron damaged, the next run
 sees it and sets the runtime up again. When a newer release is published on GitHub, packaged
-installs download and prepare it in the background into the same folder, show a restart toast in the
-top right, and switch to it on `/restart` (or the next launch); set `CLAUDESAURUS_NO_AUTO_UPDATE=1`
-to disable. Uninstalling leaves that folder behind.
+installs download and prepare it in the background into the same folder. Click **Update all** in
+the top left when the chat is idle. Claudesaurus installs pending connector and CLI updates,
+then restarts once to apply the app release and resume the chat. A staged release also applies on
+`/restart` or the next launch. Set `CLAUDESAURUS_NO_AUTO_UPDATE=1` to disable app updates. Uninstalling leaves that folder behind.
 
 From source, with Node 22 or newer and pnpm:
 
@@ -359,14 +360,14 @@ for when the network is down and starts each agent as the registry says:
   its symlinks. Antigravity's is about 100 MB to download and 300 MB unpacked.
 
 Claudesaurus checks for updates to connectors you've used on this machine when you connect and
-every 30 minutes. Click **Update** above the composer, or open `/fork` to see versions, check
+every 30 minutes. Click **Update all** in the top left, or open `/fork` to see versions, check
 again, or retry a failed update. Codex's npm adapter and its `@openai/codex` CLI are checked
 separately so a cached adapter doesn't hide new models. Setting `CODEX_PATH` opts out of CLI
 management and uses that executable.
 
 Claudesaurus starts the new connector and checks that it responds before saving the version
 for future panes. It reopens an idle, resumable chat with the same model, effort and mode.
-If work is running, click **Reconnect** when it finishes. For an agent that can't reopen a
+If work starts during installation, click **Update all** again when it finishes. For an agent that can't reopen a
 conversation, the update takes effect on the next new chat. Each machine has its own cache.
 
 The pane shows the progress while an agent downloads and starts. Each agent uses its own login

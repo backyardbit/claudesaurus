@@ -1,5 +1,5 @@
-import { Download, RefreshCw, X } from "lucide-react";
-import { memo, useState } from "react";
+import { Download, RefreshCw } from "lucide-react";
+import { memo } from "react";
 import type { Connector } from "../../shared/protocol";
 import { useActions, useAppState } from "../store";
 import { AgentMark } from "./Subagents";
@@ -8,6 +8,7 @@ function ConnectorRow({ connector }: { connector: Connector }) {
   const actions = useActions();
   const active = useAppState((s) => s.agent?.id === connector.id);
   const starting = useAppState((s) => s.switching || s.replaying || s.phase === "connecting");
+  const updatingAll = useAppState((s) => s.connectors.updatingAll);
   const busy = useAppState((s) => s.running);
   const nextChat = useAppState(
     (s) => s.session && !s.session.features.resume && s.items.length > 0,
@@ -34,7 +35,7 @@ function ConnectorRow({ connector }: { connector: Connector }) {
           <button
             type="button"
             className="chip update-toast-action"
-            disabled={active && (starting || (busy && reconnect))}
+            disabled={updatingAll || (active && (starting || (busy && reconnect)))}
             title={active && busy ? "Reconnect after this turn" : `${action} ${name}`}
             onClick={() => actions.updateConnector(id)}
           >
@@ -47,55 +48,29 @@ function ConnectorRow({ connector }: { connector: Connector }) {
   );
 }
 
-export const ConnectorUpdates = memo(function ConnectorUpdates({
-  menu,
-  hidden,
-}: {
-  menu: boolean;
-  hidden?: boolean;
-}) {
+export const ConnectorUpdates = memo(function ConnectorUpdates() {
   const actions = useActions();
-  const { connectors, checking, problem } = useAppState((s) => s.connectors);
-  const [dismissed, setDismissed] = useState("");
-  const pending = connectors.filter((item) => item.status !== "current");
-  const key = pending.map((item) => [item.id, ...item.changes, item.status].join("/")).join(",");
-  if (hidden || (!menu && (!pending.length || key === dismissed))) return null;
+  const { connectors, checking, updatingAll, problem } = useAppState((s) => s.connectors);
   return (
-    <section
-      className={menu ? "connector-list" : "connector-banner"}
-      aria-label="Connector updates"
-    >
-      {menu && (
-        <div className="connector-header">
-          <strong>Connectors</strong>
-          <button
-            type="button"
-            className="chip"
-            disabled={checking}
-            onClick={actions.checkConnectors}
-          >
-            <RefreshCw size={12} />
-            {checking ? "Checking…" : "Check for updates"}
-          </button>
-        </div>
-      )}
-      {menu && problem && <div className="connector-error">{problem}</div>}
+    <section className="connector-list" aria-label="Connector updates">
+      <div className="connector-header">
+        <strong>Connectors</strong>
+        <button
+          type="button"
+          className="chip"
+          disabled={checking || updatingAll}
+          onClick={actions.checkConnectors}
+        >
+          <RefreshCw size={12} />
+          {checking ? "Checking…" : "Check for updates"}
+        </button>
+      </div>
+      {problem && <div className="connector-error">{problem}</div>}
       <div className="connector-rows" aria-live="polite">
-        {(menu ? connectors : pending).map((connector) => (
+        {connectors.map((connector) => (
           <ConnectorRow key={connector.id} connector={connector} />
         ))}
       </div>
-      {!menu && (
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="Dismiss connector updates"
-          title="Dismiss · review in /fork"
-          onClick={() => setDismissed(key)}
-        >
-          <X size={14} />
-        </button>
-      )}
     </section>
   );
 });

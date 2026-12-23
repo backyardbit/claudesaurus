@@ -290,7 +290,7 @@ export function startAutoUpdater(options: {
   const checkRuntime = options.checkRuntime ?? electronIntact;
   const controller = new AbortController();
   let stopped = false;
-  let checking = false;
+  let checking: Promise<void> | undefined;
   let firstCheck = true;
   let notifiedVersion = options.currentVersion;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -307,14 +307,20 @@ export function startAutoUpdater(options: {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
-      void tick();
+      void check();
     }, delayMs);
     timer.unref();
   }
 
-  async function tick() {
-    if (stopped || checking) return;
-    checking = true;
+  function check(force = false) {
+    if (stopped || !isSemver(options.currentVersion)) return;
+    checking ??= tick(force).finally(() => {
+      checking = undefined;
+    });
+    return checking;
+  }
+
+  async function tick(force: boolean) {
     try {
       const existing = latestInstalledVersion(home, notifiedVersion, checkRuntime);
       if (existing) notify(existing);
@@ -323,7 +329,7 @@ export function startAutoUpdater(options: {
         url: options.releaseUrl ?? LATEST_RELEASE_URL,
         currentVersion: options.currentVersion,
         cacheFile,
-        checkIntervalMs: firstCheck ? 0 : options.checkIntervalMs,
+        checkIntervalMs: firstCheck || force ? 0 : options.checkIntervalMs,
         now: options.now,
         signal: controller.signal,
         fetchFn: options.fetchFn,
@@ -344,7 +350,6 @@ export function startAutoUpdater(options: {
     } catch {
     } finally {
       firstCheck = false;
-      checking = false;
       schedule(options.pollIntervalMs ?? POLL_INTERVAL_MS);
     }
   }
@@ -352,6 +357,7 @@ export function startAutoUpdater(options: {
   if (isSemver(options.currentVersion)) schedule(options.initialDelayMs ?? 0);
 
   return {
+    checkNow: () => check(true),
     stop() {
       stopped = true;
       if (timer) clearTimeout(timer);

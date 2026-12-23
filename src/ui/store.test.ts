@@ -286,13 +286,8 @@ test("updateReady outlasts new sessions and agent switches, and re-opens on a ne
     { type: "connecting", agent: { id: "codex-acp", name: "Codex" }, detail: null },
   ]);
   expect(ready.updateVersion).toBe("0.3.1");
-  expect(ready.updateDismissed).toBe(false);
-
-  const dismissed = { ...ready, updateDismissed: true };
-  expect(play([{ type: "updateReady", version: "0.3.1" }], dismissed).updateDismissed).toBe(true);
-  const newer = play([{ type: "updateReady", version: "0.3.2" }], dismissed);
+  const newer = play([{ type: "updateReady", version: "0.3.2" }], ready);
   expect(newer.updateVersion).toBe("0.3.2");
-  expect(newer.updateDismissed).toBe(false);
 });
 
 test("keeps the subagent list main sends, and a new session starts with none", () => {

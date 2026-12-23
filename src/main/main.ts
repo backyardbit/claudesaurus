@@ -942,6 +942,37 @@ const updater =
       })
     : null;
 
+async function updateAll() {
+  const previous = agent;
+  const session = sessionId;
+  const failures = await connectors.updateAll(updater?.checkNow);
+  if (!failures) return;
+  if (failures.length) {
+    const names = failures.map((item) => item.name).join(", ");
+    send({ type: "toast", text: `Could not update ${names}. Retry or see /fork for details.` });
+    return;
+  }
+  if (!readyUpdate && !connectors.needsReconnect(currentAgentId)) {
+    send({ type: "toast", text: "Connectors updated" });
+    return;
+  }
+  if (previous !== agent || session !== sessionId || hasActiveWork() || bash.running()) {
+    send({ type: "toast", text: "Updates ready. Apply when the chat is idle." });
+    return;
+  }
+  if (hasConversation && !canResumeSession) {
+    send({ type: "toast", text: "Updates ready for the next chat." });
+    return;
+  }
+  if (readyUpdate) {
+    if (editing.text || editing.images.length || queuedDrafts.length) {
+      send({ type: "toast", text: "Send or clear drafts before restarting to apply updates." });
+      return;
+    }
+    restart();
+  } else reconnect(hasConversation ? session : null);
+}
+
 async function updateConnector(id: string) {
   const previous = agent;
   const session = sessionId;
@@ -1027,6 +1058,11 @@ function quit(clearResume = true) {
 }
 
 function restart() {
+  const state = connectors.state();
+  if (state.updatingAll || state.connectors.some((item) => item.status === "installing")) {
+    send({ type: "toast", text: "Wait for connector updates to finish." });
+    return;
+  }
   if (hasActiveWork()) {
     send({ type: "toast", text: "Wait for active work to finish before restarting." });
     return;
@@ -1161,6 +1197,9 @@ view.webContents.ipc.on(UI_CHANNEL, (event, message: UiMessage) => {
     case "resume":
       if (connectors.needsReconnect(currentAgentId)) reconnect(message.sessionId);
       else void agent.resume(message.sessionId);
+      break;
+    case "updateAll":
+      void updateAll();
       break;
     case "checkConnectors":
       void connectors.check();
