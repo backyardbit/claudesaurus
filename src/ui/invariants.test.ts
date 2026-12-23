@@ -466,17 +466,16 @@ test("An interrupted prompt stays available for review until its host echo arriv
   }
 });
 
-test("Update notices survive host recovery and stay dismissed until a newer release", () => {
-  const { store, deliver } = withStore(false);
+test("Update notices survive host recovery and one click requests the entire batch", () => {
+  const { store, deliver, sent } = withStore(false);
   try {
     deliver({ type: "updateReady", version: "0.18.0" });
     store.recover([session(false)]);
-    expect(store.getState()).toMatchObject({ updateVersion: "0.18.0", updateDismissed: false });
-    store.actions.dismissUpdate();
-    store.recover([session(false)]);
-    expect(store.getState().updateDismissed).toBe(true);
+    expect(store.getState().updateVersion).toBe("0.18.0");
+    store.actions.updateAll();
+    expect(sent.at(-1)).toEqual({ type: "updateAll" });
     store.recover([session(false), { type: "updateReady", version: "0.18.1" }]);
-    expect(store.getState()).toMatchObject({ updateVersion: "0.18.1", updateDismissed: false });
+    expect(store.getState()).toMatchObject({ updateVersion: "0.18.1" });
   } finally {
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -524,7 +523,7 @@ test("local actions flush pending updates immediately without a second notificat
     store.subscribe(changed);
     deliver(turnStarted);
     expect(changed).not.toHaveBeenCalled();
-    store.actions.dismissUpdate();
+    store.actions.endCelebration();
     expect(changed).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(100);
     expect(changed).toHaveBeenCalledTimes(1);

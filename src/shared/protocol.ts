@@ -69,6 +69,7 @@ export type Connector = {
 
 export type ConnectorState = {
   connectors: Connector[];
+  updatingAll: boolean;
   checking: boolean;
   problem: string | null;
 };
@@ -173,6 +174,7 @@ export type UiMessage =
   | { type: "listSessions" }
   | { type: "resume"; sessionId: string }
   | { type: "listAgents" }
+  | { type: "updateAll" }
   | { type: "checkConnectors" }
   | { type: "updateConnector"; agentId: string }
   | { type: "loadSpending"; range: import("./spending").RequestRange }

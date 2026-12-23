@@ -140,7 +140,6 @@ export type State = {
   projectsProblem: string | null;
   replaying: boolean;
   updateVersion: string | null;
-  updateDismissed: boolean;
   draft: string | null;
   toast: string | null;
   celebration: Celebration | null;
@@ -190,12 +189,11 @@ export const initialState: State = {
   commands: [],
   pastSessions: null,
   agents: null,
-  connectors: { connectors: [], checking: false, problem: null },
+  connectors: { connectors: [], updatingAll: false, checking: false, problem: null },
   projects: null,
   projectsProblem: null,
   replaying: false,
   updateVersion: null,
-  updateDismissed: false,
   draft: null,
   toast: null,
   celebration: null,
@@ -629,7 +627,6 @@ export function reduce(state: State, message: MainMessage, now: number): State {
         switching: false,
         toast: state.toast,
         updateVersion: state.updateVersion,
-        updateDismissed: state.updateDismissed,
       };
     case "catalog":
       return { ...state, catalog: message.models, loadingModels: message.loading };
@@ -675,7 +672,6 @@ export function reduce(state: State, message: MainMessage, now: number): State {
         configOptions: message.session.configOptions,
         commands: state.commands,
         updateVersion: state.updateVersion,
-        updateDismissed: state.updateDismissed,
         draft: state.draft,
         queue: state.queue,
         replaying: message.session.loadingHistory,
@@ -689,7 +685,7 @@ export function reduce(state: State, message: MainMessage, now: number): State {
     case "updateReady":
       return message.version === state.updateVersion
         ? state
-        : { ...state, updateVersion: message.version, updateDismissed: false };
+        : { ...state, updateVersion: message.version };
     case "restoreDrafts":
       return { ...state, queue: message.queue.map((draft) => ({ ...draft, recovered: true })) };
     case "draft":
@@ -1005,6 +1001,7 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
       send({ type: "listProjects" });
     },
     openProject: (projectId: string) => send({ type: "openProject", projectId }),
+    updateAll: () => send({ type: "updateAll" }),
     checkConnectors: () => send({ type: "checkConnectors" }),
     updateConnector: (agentId: string) => send({ type: "updateConnector", agentId }),
     listAgents() {
@@ -1107,7 +1104,6 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
       if (state.running) return showToast("Wait for the current turn to finish before restarting.");
       send({ type: "restart" });
     },
-    dismissUpdate: () => patch({ updateDismissed: true }),
     endCelebration: () => patch({ celebration: null }),
     quit: () => send({ type: "quit" }),
   };
@@ -1120,7 +1116,6 @@ export function createStore(bridge: Bridge, backup?: (drafts: Draft[]) => void) 
       const snapshot = messages.reduce((s, message) => reduce(s, message, now), {
         ...initialState,
         updateVersion: state.updateVersion,
-        updateDismissed: state.updateDismissed,
       });
       afterTurn = null;
       const same = state.session?.sessionId === snapshot.session?.sessionId;

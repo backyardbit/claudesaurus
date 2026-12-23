@@ -7,10 +7,10 @@ import {
   KeyRound,
   RefreshCw,
   RotateCw,
-  X,
 } from "lucide-react";
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { AuthRequest } from "../shared/protocol";
+import { isLive } from "../shared/subagents";
 import { Celebration } from "./components/Celebration";
 import { CopyButton } from "./components/CodeBlock";
 import { Composer } from "./components/Composer";
@@ -160,14 +160,35 @@ export function App() {
   const agentName = useAppState((s) => s.agent?.name ?? "The agent");
   const auth = useAppState((s) => (s.phase === "auth" ? s.auth : null));
   const celebration = useAppState((s) => s.celebration);
-  const updateVersion = useAppState((s) => (s.updateDismissed ? null : s.updateVersion));
-  const hasTopCorner = useAppState(
+  const updateVersion = useAppState((s) => s.updateVersion);
+  const { connectors, checking, updatingAll } = useAppState((s) => s.connectors);
+  const pending = connectors.filter((item) => item.status !== "current");
+  const updating = updatingAll || pending.some((item) => item.status === "installing");
+  const retry = pending.some((item) => item.status === "failed");
+  const nextChat = useAppState(
+    (s) => s.session && !s.session.features.resume && s.items.length > 0,
+  );
+  const busy = useAppState(
     (s) =>
-      (!s.updateDismissed && s.updateVersion !== null) ||
-      (!s.sidePanelOpen &&
-        (s.subagents.length > 0 ||
-          s.background.some((c) => c.endedAt === null) ||
-          s.openPrs.length > 0)),
+      s.running ||
+      s.switching ||
+      s.replaying ||
+      s.phase === "connecting" ||
+      s.background.some((c) => c.endedAt === null) ||
+      s.subagents.some(isLive),
+  );
+  const updates = [
+    ...(updateVersion ? [`Claudesaurus v${updateVersion}`] : []),
+    ...pending.map((item) => `${item.name} ${item.changes.join(", ")}`),
+  ];
+  const deferred = nextChat && pending.every((item) => item.status === "reconnect");
+  const showUpdates = updates.length > 0 || updating;
+  const hasPanelToggle = useAppState(
+    (s) =>
+      !s.sidePanelOpen &&
+      (s.subagents.length > 0 ||
+        s.background.some((c) => c.endedAt === null) ||
+        s.openPrs.length > 0),
   );
   const actions = useActions();
 
@@ -251,7 +272,7 @@ export function App() {
         className="chat-main"
         data-scroll-gutters={scrollGutters || undefined}
         data-transcript={transcript || undefined}
-        data-has-top-corner={hasTopCorner ? "" : undefined}
+        data-has-top-corner={showUpdates || hasPanelToggle ? "" : undefined}
       >
         <div
           className="chat-viewport"
@@ -321,31 +342,35 @@ export function App() {
           <Composer toggleTranscript={toggleTranscript} />
         </div>
         {toast && <div className="toast">{toast}</div>}
-        {hasTopCorner && (
+        {(showUpdates || hasPanelToggle) && (
           <div className="top-corner">
-            {updateVersion && (
-              <output className="update-toast">
-                <RefreshCw size={14} className="update-toast-icon" />
-                <span className="update-toast-label">v{updateVersion} ready</span>
-                <button
-                  type="button"
-                  className="chip update-toast-action"
-                  title="Apply the update and resume this chat"
-                  disabled={running}
-                  onClick={actions.restart}
-                >
-                  /restart
-                </button>
-                <button
-                  type="button"
-                  className="icon-button"
-                  title="Dismiss"
-                  aria-label="Dismiss update notification"
-                  onClick={actions.dismissUpdate}
-                >
-                  <X size={13} />
-                </button>
-              </output>
+            {showUpdates && (
+              <button
+                type="button"
+                className="chip update-toast-action update-all"
+                disabled={busy || checking || updating || !!deferred}
+                title={[
+                  ...updates,
+                  deferred
+                    ? "Applies on next launch"
+                    : busy
+                      ? "Wait for active work to finish"
+                      : updateVersion
+                        ? "Restart and resume this chat"
+                        : "Update connectors",
+                ].join("\n")}
+                onClick={actions.updateAll}
+              >
+                <RefreshCw size={13} />
+                {updating
+                  ? "Updating…"
+                  : deferred
+                    ? "Next launch"
+                    : retry
+                      ? "Retry updates"
+                      : "Update all"}
+                {!updating && !deferred && <span>{updates.length}</span>}
+              </button>
             )}
             <SidePanelToggle />
           </div>

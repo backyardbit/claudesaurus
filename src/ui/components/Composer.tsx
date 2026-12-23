@@ -734,7 +734,6 @@ export const Composer = memo(function Composer({
 
   return (
     <div className="composer-wrap">
-      <ConnectorUpdates menu={false} hidden={menuOpen} />
       {queue.length > 0 && (
         <div className="queue">
           {queue.map((item, index) => (
@@ -802,7 +801,7 @@ export const Composer = memo(function Composer({
                   </button>
                 ))}
               </div>
-              <ConnectorUpdates menu />
+              <ConnectorUpdates />
             </>
           ) : (
             entries.map((entry) => (

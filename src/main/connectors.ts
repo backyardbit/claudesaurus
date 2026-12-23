@@ -77,6 +77,7 @@ export function createConnectors(options: {
   let active: Release | undefined;
   let entries: RegistryAgent[] = [];
   let cli: string | undefined;
+  let updatingAll = false;
   let checking = false;
   let problem: string | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -126,12 +127,12 @@ export function createConnectors(options: {
       const planned = plan(id);
       return planned ? [planned.connector] : [];
     });
-    return { connectors, checking, problem };
+    return { connectors, checking, updatingAll, problem };
   }
   const notify = () => options.notify(state());
 
   async function check() {
-    if (checking) return;
+    if (checking || updatingAll) return;
     checking = true;
     notify();
     const checkCli = managed && (active?.entry.id === CODEX || installed(CODEX));
@@ -147,6 +148,35 @@ export function createConnectors(options: {
     problem = failed.length ? `Could not check ${failed.join(" or ")}. Try again later.` : null;
     checking = false;
     notify();
+  }
+
+  async function update(id: string) {
+    if (!isSupported(id) || installing.has(id)) return false;
+    const planned = plan(id);
+    if (!planned || planned.connector.status === "current") return false;
+    if (planned.connector.status === "reconnect") return true;
+    const lock = `${file(id)}.lock`;
+    errors.delete(id);
+    installing.add(id);
+    notify();
+    try {
+      fs.mkdirSync(folder, { recursive: true });
+      if (!acquireLock(lock, Date.now()))
+        throw new Error("Another pane is updating this connector. Try again shortly.");
+      try {
+        await options.verify(planned.target);
+        writeAtomic(file(id), JSON.stringify(planned.target));
+      } finally {
+        fs.rmSync(lock, { force: true });
+      }
+      return true;
+    } catch (error) {
+      errors.set(id, ErrorMessageSchema.parse(error));
+      return false;
+    } finally {
+      installing.delete(id);
+      notify();
+    }
   }
 
   return {
@@ -187,31 +217,21 @@ export function createConnectors(options: {
     stop() {
       clearInterval(timer);
     },
-    async update(id: string) {
-      if (!isSupported(id) || installing.has(id)) return false;
-      const planned = plan(id);
-      if (!planned || planned.connector.status === "current") return false;
-      if (planned.connector.status === "reconnect") return true;
-      const lock = `${file(id)}.lock`;
-      errors.delete(id);
-      installing.add(id);
+    update(id: string) {
+      return updatingAll ? Promise.resolve(false) : update(id);
+    },
+    async updateAll(checkApp?: () => Promise<void> | undefined) {
+      if (checking || updatingAll || installing.size) return;
+      updatingAll = true;
       notify();
       try {
-        fs.mkdirSync(folder, { recursive: true });
-        if (!acquireLock(lock, Date.now()))
-          throw new Error("Another pane is updating this connector. Try again shortly.");
-        try {
-          await options.verify(planned.target);
-          writeAtomic(file(id), JSON.stringify(planned.target));
-        } finally {
-          fs.rmSync(lock, { force: true });
-        }
-        return true;
-      } catch (error) {
-        errors.set(id, ErrorMessageSchema.parse(error));
-        return false;
+        const pending = state().connectors.filter(
+          (item) => item.status === "available" || item.status === "failed",
+        );
+        await Promise.all([checkApp?.(), ...pending.map((item) => update(item.id))]);
+        return state().connectors.filter((item) => item.status === "failed");
       } finally {
-        installing.delete(id);
+        updatingAll = false;
         notify();
       }
     },
